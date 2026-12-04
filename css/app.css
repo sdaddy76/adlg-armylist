@@ -76,3 +76,4 @@ pre{white-space:pre-wrap;font:13px/1.4 ui-monospace,monospace;background:#f4f1ea
 .banner[hidden],[hidden]{display:none!important}
 table.ref td.ucell{vertical-align:middle;border-left:1px solid var(--line);border-right:1px solid var(--line);border-bottom:2px solid #c9bca2;font-weight:bold}
 table.ref tr.blk td{border-bottom:2px solid #c9bca2}
+.pickers .card{margin-bottom:0}.pickers h3{margin-top:0}

@@ -424,41 +424,106 @@ async function loadShared(tok) {
 // STATISTICHE
 // =====================================================================
 const bar = (p) => `<div class="bar" style="width:${Math.max(0, Math.min(100, +p || 0))}%"></div>`;
-async function renderStats(listId) {
+// tipi di truppa presenti nelle liste (chiave = tipo del catalogo Excel)
+let TYPES = null;
+function typesInLists() {
+  if (TYPES) return TYPES;
+  const used = new Set();
+  ids.forEach((i) => LISTS[i].sections.forEach((s) => s.slots.forEach((sl) => sl.items.forEach((it) => { if (it.type) used.add(it.type.trim()); }))));
+  TYPES = CATALOG.map((c) => c.key.trim()).filter((k) => used.has(k));
+  return TYPES;
+}
+const typeName = (k) => (NAMES[k] || {})[LANG] || (NAMES[k] || {}).en || k;
+function statsPickers(sel) {
+  const types = typesInLists().map((k, i) => ({ k, i, n: typeName(k) })).sort((a, b) => a.n.localeCompare(b.n, LANG));
+  return `<div class="grid2 pickers">
+    <div class="card"><h3>${T("byArmy")}</h3><select id="stArmy" style="width:100%"><option value="">— ${T("chooseArmy")} —</option>${ids.map((i) => `<option value="${i}" ${sel.army === i ? "selected" : ""}>${i} – ${esc(listName(LISTS[i]))}</option>`).join("")}</select></div>
+    <div class="card"><h3>${T("byType")}</h3><select id="stType" style="width:100%"><option value="">— ${T("chooseType")} —</option>${types.map((t) => `<option value="${t.i}" ${sel.type === t.i ? "selected" : ""}>${esc(t.n)}</option>`).join("")}</select></div>
+  </div>`;
+}
+function wirePickers() {
+  $("stArmy").onchange = (e) => { if (e.target.value) location.hash = "#stats-" + e.target.value; };
+  $("stType").onchange = (e) => { if (e.target.value) location.hash = "#stats-t" + e.target.value; };
+}
+async function renderStats(arg) {
   const B = $("statsBody");
-  if (!session) { B.innerHTML = `<p>${T("statsLogin")}</p><button class="pri" id="sLogin">${T("login")}</button>`; $("sLogin").onclick = () => openAuth("login"); return; }
-  B.textContent = T("loading");
-  if (listId) return renderArmyStats(listId);
+  const sel = { army: arg && /^\d+$/.test(arg) ? +arg : null, type: arg && /^t\d+$/.test(arg) ? +arg.slice(1) : null };
+  B.innerHTML = statsPickers(sel) + `<div id="stOut">${T("loading")}</div>`; wirePickers();
+  const O = $("stOut");
+  if (sel.type != null) return renderTypeStats(O, typesInLists()[sel.type]);
+  if (sel.army) return renderArmyStats(O, sel.army);
+  if (!session) { O.innerHTML = `<p>${T("statsLogin")}</p><button class="pri" id="sLogin">${T("login")}</button>`; $("sLogin").onclick = () => openAuth("login"); return; }
   const [ov, ty] = await Promise.all([sb.rpc("adlg_stats_overview"), sb.rpc("adlg_stats_types")]);
-  if (ov.error) { B.textContent = T("error", { e: ov.error.message }); return; }
+  if (ov.error) { O.textContent = T("error", { e: ov.error.message }); return; }
   const rows = ov.data || [];
   const tot = rows.reduce((a, r) => a + +r.n_lists, 0);
   let h = `<p class="mut">${T("statsIntro")}</p><div class="kpis"><div class="kpi"><b>${tot}</b>${T("nLists")}</div><div class="kpi"><b>${rows.length}</b>${T("army")}</div></div>`;
-  if (!rows.length) { B.innerHTML = h + `<p>${T("noData")}</p>`; return; }
+  if (!rows.length) { O.innerHTML = h + `<p>${T("noData")}</p>`; return; }
   h += `<div class="grid2"><div><h3>${T("armiesTitle")}</h3><table class="st"><thead><tr><th>${T("listCol")}</th><th class="n">${T("nLists")}</th><th class="n">${T("pctLists")}</th><th></th><th class="n">${T("players")}</th><th class="n">${T("avgPts")}</th><th class="n">${T("pctValid")}</th><th class="n">${T("pctAlly")}</th></tr></thead><tbody>` +
     rows.map((r) => `<tr><td><a href="#stats-${r.list_id}">#${r.list_id} ${esc(LISTS[r.list_id] ? listName(LISTS[r.list_id]) : "")}</a></td><td class="n">${r.n_lists}</td><td class="n">${r.pct_lists}%</td><td class="barcell">${bar(r.pct_lists)}</td><td class="n">${r.n_players}</td><td class="n">${r.avg_total}</td><td class="n">${r.pct_valid}%</td><td class="n">${r.pct_with_ally}%</td></tr>`).join("") + `</tbody></table></div>`;
+  const tIdx = typesInLists();
   h += `<div><h3>${T("topTypes")}</h3><table class="st"><thead><tr><th>${T("colTroop")}</th><th class="n">${T("pctListsUsing")}</th><th></th><th class="n">${T("colUnits")}</th></tr></thead><tbody>` +
-    (ty.data || []).map((r) => `<tr><td>${esc((NAMES[r.type_key.trim()] || {})[LANG] || r.type_key)}</td><td class="n">${r.pct_lists}%</td><td class="barcell">${bar(r.pct_lists)}</td><td class="n">${r.units}</td></tr>`).join("") + `</tbody></table></div></div>`;
-  B.innerHTML = h;
+    (ty.data || []).map((r) => { const i = tIdx.indexOf(r.type_key.trim()); return `<tr><td>${i >= 0 ? `<a href="#stats-t${i}">${esc(typeName(r.type_key.trim()))}</a>` : esc(typeName(r.type_key.trim()))}</td><td class="n">${r.pct_lists}%</td><td class="barcell">${bar(r.pct_lists)}</td><td class="n">${r.units}</td></tr>`; }).join("") + `</tbody></table></div></div>`;
+  O.innerHTML = h;
 }
-async function renderArmyStats(id) {
-  const B = $("statsBody"); const L = LISTS[id];
-  const { data: d, error } = await sb.rpc("adlg_stats_army", { p_list: id });
-  if (error) { B.textContent = T("error", { e: error.message }); return; }
-  let h = `<p><a href="#stats">${T("back")}</a></p><h3>#${id} ${esc(L ? listName(L) : "")}</h3>`;
-  if (!d || !+d.n_lists) { B.innerHTML = h + `<p>${T("noData")}</p>`; return; }
-  h += `<div class="kpis"><div class="kpi"><b>${d.n_lists}</b>${T("nLists")}</div><div class="kpi"><b>${d.pct_of_all}%</b>${T("pctLists")}</div><div class="kpi"><b>${d.n_players}</b>${T("players")}</div><div class="kpi"><b>${d.avg_total}</b>${T("avgPts")}</div><div class="kpi"><b>${d.pct_valid}%</b>${T("pctValid")}</div><div class="kpi"><b>${d.avg_units}</b>${T("avgUnits")}</div></div>`;
-  const nameOfKey = (u) => { if (!L) return u.troop; const [slot, item] = u.key.split("|"); const x = A.slotById(L, slot); const it = x && x.slot.items[+item]; return it ? (it.label ? it.label + " – " : "") + troopName(it) : u.troop; };
-  h += `<h3>${T("unitsUsed")}</h3><table class="st"><thead><tr><th>${T("colTroop")}</th><th class="n">${T("pctListsUsing")}</th><th></th><th class="n">${T("avgQty")}</th><th class="n">${T("pctUnits")}</th></tr></thead><tbody>` +
-    d.units.map((u) => `<tr><td>${esc(nameOfKey(u))}</td><td class="n">${u.pct_lists}%</td><td class="barcell">${bar(u.pct_lists)}</td><td class="n">${u.avg_qty}</td><td class="n">${u.pct_units}%</td></tr>`).join("") + `</tbody></table>`;
-  h += `<div class="grid2">`;
-  h += `<div><h3>${T("alliesUsed")}</h3>${d.allies.length ? `<table class="st"><tbody>${d.allies.map((a) => `<tr><td>#${a.list} ${esc(LISTS[a.list] ? listName(LISTS[a.list]) : "")}</td><td class="n">${a.pct}%</td><td class="barcell">${bar(a.pct)}</td></tr>`).join("")}</tbody></table>` : `<p class="mut">–</p>`}</div>`;
-  const gTot = d.generals.reduce((a, g) => a + +g.n, 0);
-  h += `<div><h3>${T("generalsQ")}</h3><table class="st"><tbody>${d.generals.map((g) => { const p = Math.round(1000 * g.n / gTot) / 10; return `<tr><td>${T(g.quality)}</td><td class="n">${p}%</td><td class="barcell">${bar(p)}</td></tr>`; }).join("")}</tbody></table></div>`;
-  h += `<div><h3>${T("optionsUsed")}</h3>${d.options.length ? `<table class="st"><tbody>${d.options.map((o) => `<tr><td>${esc(o.option)}</td><td class="n">${o.pct}%</td><td class="barcell">${bar(o.pct)}</td></tr>`).join("")}</tbody></table>` : `<p class="mut">–</p>`}</div>`;
-  h += `<div><h3>${T("pointsDist")}</h3><table class="st"><tbody>${d.points.map((p) => `<tr><td>${p.points} pt</td><td class="n">${p.n}</td></tr>`).join("")}</tbody></table></div>`;
-  h += `</div>`;
-  B.innerHTML = h;
+
+// Utilizzo di tutte le unità di un esercito (anche quelle mai scelte)
+async function renderArmyStats(O, id) {
+  const L = LISTS[id];
+  let d = null;
+  if (session) { const r = await sb.rpc("adlg_stats_army", { p_list: id }); if (r.error) { O.textContent = T("error", { e: r.error.message }); return; } d = r.data; }
+  const use = {}; ((d && d.units) || []).forEach((u) => (use[u.key] = u));
+  const n = d ? +d.n_lists : 0;
+  let h = `<h3>#${id} ${esc(listName(L))} <span class="mut">${esc(L.dates)}</span> <a href="#" data-goto="${id}" class="mut">→ ${T("openInBuilder")}</a></h3>`;
+  if (!session) h += `<p class="msg info">${T("statsLoginShort")}</p>`;
+  else if (!n) h += `<p class="mut">${T("noData")}</p>`;
+  else h += `<div class="kpis"><div class="kpi"><b>${d.n_lists}</b>${T("nLists")}</div><div class="kpi"><b>${d.pct_of_all}%</b>${T("pctLists")}</div><div class="kpi"><b>${d.n_players}</b>${T("players")}</div><div class="kpi"><b>${d.avg_total}</b>${T("avgPts")}</div><div class="kpi"><b>${d.pct_valid}%</b>${T("pctValid")}</div><div class="kpi"><b>${d.avg_units}</b>${T("avgUnits")}</div></div>`;
+  h += `<p class="mut">${T("allUnitsOfList")}</p><table class="st"><thead><tr><th>${T("colTroop")}</th><th class="n">${T("colPts")}</th><th class="n">${T("colUnits")}</th>${session ? `<th class="n">${T("pctListsUsing")}</th><th></th><th class="n">${T("avgQty")}</th><th class="n">${T("pctUnits")}</th>` : ""}</tr></thead><tbody>`;
+  L.sections.forEach((s) => {
+    if (s.title) h += `<tr class="sec"><td colspan="${session ? 7 : 3}"><b>${esc(s.title)}</b></td></tr>`;
+    s.slots.forEach((sl) => sl.items.forEach((it, ii) => {
+      const u = use[sl.id + "|" + ii]; const p = u ? +u.pct_lists : 0;
+      h += `<tr><td>${it.label ? `<span class="lbl">${esc(it.label)}</span> – ` : ""}${esc(troopName(it))}</td><td class="n">${it.cost}</td><td class="n">${ii === 0 ? (sl.min === "all" ? T("all") : sl.min + "-" + sl.max) : ""}</td>` +
+        (session ? `<td class="n">${n ? p + "%" : "–"}</td><td class="barcell">${n ? bar(p) : ""}</td><td class="n">${u ? u.avg_qty : ""}</td><td class="n">${u ? u.pct_units + "%" : ""}</td>` : "") + `</tr>`;
+    }));
+  });
+  h += `</tbody></table>`;
+  if (n) {
+    h += `<div class="grid2">`;
+    h += `<div><h3>${T("alliesUsed")}</h3>${d.allies.length ? `<table class="st"><tbody>${d.allies.map((a) => `<tr><td>#${a.list} ${esc(LISTS[a.list] ? listName(LISTS[a.list]) : "")}</td><td class="n">${a.pct}%</td><td class="barcell">${bar(a.pct)}</td></tr>`).join("")}</tbody></table>` : `<p class="mut">–</p>`}</div>`;
+    const gTot = d.generals.reduce((a, g) => a + +g.n, 0);
+    h += `<div><h3>${T("generalsQ")}</h3><table class="st"><tbody>${d.generals.map((g) => { const p = Math.round(1000 * g.n / gTot) / 10; return `<tr><td>${T(g.quality)}</td><td class="n">${p}%</td><td class="barcell">${bar(p)}</td></tr>`; }).join("")}</tbody></table></div>`;
+    h += `<div><h3>${T("optionsUsed")}</h3>${d.options.length ? `<table class="st"><tbody>${d.options.map((o) => `<tr><td>${esc(o.option)}</td><td class="n">${o.pct}%</td><td class="barcell">${bar(o.pct)}</td></tr>`).join("")}</tbody></table>` : `<p class="mut">–</p>`}</div>`;
+    h += `<div><h3>${T("pointsDist")}</h3><table class="st"><tbody>${d.points.map((p) => `<tr><td>${p.points} pt</td><td class="n">${p.n}</td></tr>`).join("")}</tbody></table></div>`;
+    h += `</div>`;
+  }
+  O.innerHTML = h;
+}
+
+// Tutte le liste in cui compare un tipo di truppa
+async function renderTypeStats(O, key) {
+  if (!key) { O.innerHTML = ""; return; }
+  const rows = [];
+  ids.forEach((i) => LISTS[i].sections.forEach((s) => s.slots.forEach((sl) => sl.items.forEach((it, ii) => {
+    if (it.type && it.type.trim() === key) rows.push({ L: LISTS[i], s, sl, it, ii });
+  }))));
+  const byList = new Set(rows.map((r) => r.L.id));
+  let use = {};
+  if (session) { const r = await sb.rpc("adlg_stats_type", { p_type: key }); (r.data || []).forEach((x) => (use[x.list_id] = x)); }
+  const q = { M: T("mediocre"), O: T("ordinary"), E: T("elite") };
+  let h = `<h3>${esc(typeName(key))}</h3><p>${T("listsWithType", { n: byList.size })}</p>`;
+  if (!session) h += `<p class="msg info">${T("statsLoginShort")}</p>`;
+  h += `<table class="st"><thead><tr><th>${T("listCol")}</th><th>${T("colSection")}</th><th>${T("colBox")}</th><th>${T("colQuality")}</th><th class="n">${T("colPts")}</th><th class="n">${T("colUnits")}</th>${session ? `<th class="n">${T("pctArmyLists")}</th><th></th>` : ""}</tr></thead><tbody>`;
+  let last = null;
+  rows.forEach((r) => {
+    const first = last !== r.L.id; last = r.L.id; const u = use[r.L.id];
+    h += `<tr><td>${first ? `<a href="#stats-${r.L.id}">#${r.L.id} ${esc(listName(r.L))}</a> <a href="#" data-goto="${r.L.id}" class="mut" title="${T("openInBuilder")}">→</a>` : ""}</td>
+      <td class="mut">${esc(r.s.title || T("baseSection"))}</td><td>${esc(r.it.label || "")}</td><td>${q[r.it.quality] || ""}${r.it.max != null ? ` (max ${esc(r.it.max)})` : ""}</td>
+      <td class="n">${r.it.cost}</td><td class="n">${r.sl.min === "all" ? T("all") : r.sl.min + "-" + r.sl.max}</td>
+      ${session ? `<td class="n">${first && u ? u.pct_lists + "%" : first ? "0%" : ""}</td><td class="barcell">${first && u ? bar(u.pct_lists) : ""}</td>` : ""}</tr>`;
+  });
+  h += `</tbody></table>`;
+  O.innerHTML = h;
 }
 
 // =====================================================================
@@ -516,13 +581,13 @@ function previewNames(wb) {
 // =====================================================================
 function route() {
   const h = (location.hash || "#builder").slice(1);
-  const [view, arg] = h.split("-");
+  const i = h.indexOf("-"); const view = i < 0 ? h : h.slice(0, i); const arg = i < 0 ? null : h.slice(i + 1);
   const v = ["builder", "mine", "stats", "admin"].includes(view) ? view : "builder";
   document.querySelectorAll(".view").forEach((s) => (s.hidden = s.id !== "view-" + v));
   document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", a.dataset.nav === v));
   if (v === "builder") render();
   if (v === "mine") renderMine();
-  if (v === "stats") renderStats(arg ? +arg : null);
+  if (v === "stats") renderStats(arg);
   if (v === "admin") renderAdmin();
 }
 window.addEventListener("hashchange", route);

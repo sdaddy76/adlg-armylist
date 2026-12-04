@@ -5,6 +5,7 @@
 
   const S = {
   it: {
+    chooseArmy: "Scegli un esercito", chooseType: "Scegli un tipo di truppa", byArmy: "Utilizzo delle unità in un esercito", byType: "In quali liste c'è un tipo di truppa", listsWithType: "{n} liste contengono questo tipo di truppa", colBox: "Riquadro", colSection: "Sezione", colQuality: "Qualità", baseSection: "base", typeUsage: "Utilizzo nelle armylist salvate", pctArmyLists: "% delle armylist di quell'esercito", statsLoginShort: "Accedi per vedere le percentuali di utilizzo.", allUnitsOfList: "Tutte le unità della lista, anche quelle mai scelte (0%).", openInBuilder: "Apri nel costruttore", anyQuality: "tutte",
     title: "L'Art de la Guerre V4 · Armylist", navBuilder: "Costruttore", navMine: "Le mie armylist", navStats: "Statistiche", navAdmin: "Admin",
     login: "Accedi", logout: "Esci", register: "Registrati", email: "Email", password: "Password", displayName: "Nome giocatore",
     forgot: "Password dimenticata?", resetSent: "Ti abbiamo inviato un'email per reimpostare la password.", signupDone: "Registrazione fatta: controlla l'email per confermare l'account, poi accedi.",
@@ -37,6 +38,7 @@
     unknownTypes: "Tipi non presenti nel catalogo", users: "Giocatori registrati", savedLists: "Armylist salvate", loading: "Caricamento…", error: "Errore: {e}", language: "Lingua",
   },
   en: {
+    chooseArmy: "Choose an army", chooseType: "Choose a troop type", byArmy: "Unit usage in an army", byType: "Which lists include a troop type", listsWithType: "{n} lists include this troop type", colBox: "Box", colSection: "Section", colQuality: "Quality", baseSection: "base", typeUsage: "Usage in saved army lists", pctArmyLists: "% of that army's lists", statsLoginShort: "Log in to see usage percentages.", allUnitsOfList: "All units of the list, including those never chosen (0%).", openInBuilder: "Open in builder", anyQuality: "all",
     title: "L'Art de la Guerre V4 · Army lists", navBuilder: "Builder", navMine: "My army lists", navStats: "Statistics", navAdmin: "Admin",
     login: "Log in", logout: "Log out", register: "Sign up", email: "Email", password: "Password", displayName: "Player name",
     forgot: "Forgot your password?", resetSent: "We sent you an email to reset your password.", signupDone: "Signed up: check your email to confirm the account, then log in.",
@@ -69,6 +71,7 @@
     unknownTypes: "Types not in the catalogue", users: "Registered players", savedLists: "Saved army lists", loading: "Loading…", error: "Error: {e}", language: "Language",
   },
   fr: {
+    chooseArmy: "Choisir une armée", chooseType: "Choisir un type de troupe", byArmy: "Utilisation des unités d'une armée", byType: "Dans quelles listes figure un type de troupe", listsWithType: "{n} listes contiennent ce type de troupe", colBox: "Cadre", colSection: "Section", colQuality: "Qualité", baseSection: "base", typeUsage: "Utilisation dans les listes enregistrées", pctArmyLists: "% des listes de cette armée", statsLoginShort: "Connectez-vous pour voir les pourcentages d'utilisation.", allUnitsOfList: "Toutes les unités de la liste, même jamais choisies (0 %).", openInBuilder: "Ouvrir dans le constructeur", anyQuality: "toutes",
     title: "L'Art de la Guerre V4 · Listes d'armée", navBuilder: "Constructeur", navMine: "Mes listes", navStats: "Statistiques", navAdmin: "Admin",
     login: "Connexion", logout: "Déconnexion", register: "S'inscrire", email: "E-mail", password: "Mot de passe", displayName: "Nom du joueur",
     forgot: "Mot de passe oublié ?", resetSent: "Un e-mail pour réinitialiser le mot de passe vous a été envoyé.", signupDone: "Inscription faite : vérifiez votre e-mail pour confirmer le compte, puis connectez-vous.",
@@ -101,6 +104,7 @@
     unknownTypes: "Types absents du catalogue", users: "Joueurs inscrits", savedLists: "Listes enregistrées", loading: "Chargement…", error: "Erreur : {e}", language: "Langue",
   },
   es: {
+    chooseArmy: "Elige un ejército", chooseType: "Elige un tipo de tropa", byArmy: "Uso de las unidades de un ejército", byType: "En qué listas aparece un tipo de tropa", listsWithType: "{n} listas incluyen este tipo de tropa", colBox: "Recuadro", colSection: "Sección", colQuality: "Calidad", baseSection: "base", typeUsage: "Uso en las listas guardadas", pctArmyLists: "% de las listas de ese ejército", statsLoginShort: "Entra para ver los porcentajes de uso.", allUnitsOfList: "Todas las unidades de la lista, también las nunca elegidas (0%).", openInBuilder: "Abrir en el constructor", anyQuality: "todas",
     title: "L'Art de la Guerre V4 · Listas de ejército", navBuilder: "Constructor", navMine: "Mis listas", navStats: "Estadísticas", navAdmin: "Admin",
     login: "Entrar", logout: "Salir", register: "Registrarse", email: "Correo", password: "Contraseña", displayName: "Nombre de jugador",
     forgot: "¿Olvidaste la contraseña?", resetSent: "Te hemos enviado un correo para restablecer la contraseña.", signupDone: "Registro hecho: revisa tu correo para confirmar la cuenta y luego entra.",
@@ -133,6 +137,7 @@
     unknownTypes: "Tipos que no están en el catálogo", users: "Jugadores registrados", savedLists: "Listas guardadas", loading: "Cargando…", error: "Error: {e}", language: "Idioma",
   },
   de: {
+    chooseArmy: "Armee wählen", chooseType: "Truppentyp wählen", byArmy: "Nutzung der Einheiten einer Armee", byType: "In welchen Listen ein Truppentyp vorkommt", listsWithType: "{n} Listen enthalten diesen Truppentyp", colBox: "Kasten", colSection: "Abschnitt", colQuality: "Qualität", baseSection: "Basis", typeUsage: "Nutzung in gespeicherten Listen", pctArmyLists: "% der Listen dieser Armee", statsLoginShort: "Melde dich an, um die Nutzungsanteile zu sehen.", allUnitsOfList: "Alle Einheiten der Liste, auch nie gewählte (0 %).", openInBuilder: "Im Editor öffnen", anyQuality: "alle",
     title: "L'Art de la Guerre V4 · Armeelisten", navBuilder: "Editor", navMine: "Meine Listen", navStats: "Statistiken", navAdmin: "Admin",
     login: "Anmelden", logout: "Abmelden", register: "Registrieren", email: "E-Mail", password: "Passwort", displayName: "Spielername",
     forgot: "Passwort vergessen?", resetSent: "Wir haben dir eine E-Mail zum Zurücksetzen des Passworts geschickt.", signupDone: "Registriert: bestätige das Konto über die E-Mail und melde dich dann an.",

@@ -127,21 +127,28 @@ function renderField() {
   const tt = tourOf();
   const seg = army.corps.map((c, ci) => `<span style="width:${Math.min(100, 100 * cost.perCorps[ci] / pts)}%;background:${corpsColor(c, ci)}" title="${esc(T("corps", { n: ci + 1 }))}: ${cost.perCorps[ci]} pt"></span>`).join("");
   const over = cost.total > pts;
-  const rows = army.corps.map((c, ci) => {
-    const CL = listOf(c); const col = corpsColor(c, ci);
-    const bases = (c.units || []).flatMap((u) => { const x = A.slotById(CL, u.slot); const it = x && x.slot.items[u.item]; if (!it) return [];
+  const REAR = new Set(["camp", "fort", "obst", "wagon"]), FRONT = new Set(["li", "lh"]);
+  const order = army.corps.map((c, ci) => ci); if (order.length > 1) { order.splice(0, 2, 1, 0); }
+  const cols = order.map((ci) => {
+    const c = army.corps[ci]; const CL = listOf(c); const col = corpsColor(c, ci);
+    const ranks = { front: [], main: [], rear: [] };
+    (c.units || []).forEach((u) => { const x = A.slotById(CL, u.slot); const it = x && x.slot.items[u.item]; if (!it) return;
       const name = troopName(it) + (u.upgrades.length ? " + " + u.upgrades.map(upName).join(", ") : "");
-      return Array.from({ length: u.qty }, () => G.glyph(it, col, 46, 23, esc(name))); });
+      const f = G.family(it); const r = REAR.has(f) ? "rear" : FRONT.has(f) ? "front" : "main";
+      for (let i = 0; i < u.qty; i++) ranks[r].push(G.glyph(it, col, 46, 23, esc(name))); });
     const g = c.general;
-    return `<div class="frow"><div class="flabel"><span class="flag" style="background:${col}"></span><b>${ci === 0 ? T("corpsCiC") : T("corps", { n: ci + 1 })}</b>
-      <span>${T(g.quality)}${c.ally ? " · " + esc(listName(CL)) : ""} · ${cost.perCorps[ci]} pt</span></div>
-      <div class="fbases">${bases.join("") || `<span class="fempty">${T("noUnits")}</span>`}</div></div>`;
+    const rk = (k) => `<div class="rank ${k}">${ranks[k].join("")}</div>`;
+    const empty = !ranks.front.length && !ranks.main.length && !ranks.rear.length;
+    return `<div class="dcorps" style="--cc:${col}">${empty ? `<div class="rank main"><span class="fempty">${T("noUnits")}</span></div>` : rk("front") + rk("main") + rk("rear")}
+      <div class="dlabel"><span class="flag" style="background:${col}"></span><b>${ci === 0 ? T("corpsCiC") : T("corps", { n: ci + 1 })}</b>
+      <span>${T(g.quality)}${c.ally ? " · " + esc(listName(CL)) : ""} · ${cost.perCorps[ci]} pt</span></div></div>`;
   }).join("");
+  $("deploy").innerHTML = `<div class="dtable"><div class="dline">${cols}</div></div>`;
   $("field").innerHTML = `<div class="fhead">
       <div class="ftitle"><h2>${esc(armyName || listName(L))}</h2>
         <p>#${L.id} ${esc(L.name)}${L.name_en && LANG !== "it" ? "" : ""} · ${esc(L.dates)} · ${esc((L.terrain || []).join(", "))}${tt ? ` · <span class="ftour">${esc(tt.name)}</span>` : ""}</p></div>
       <div class="fpts ${over ? "over" : ""}"><b>${cost.total}</b><small>/ ${pts} pt</small><div class="pbar">${seg}</div></div>
-    </div><div class="table">${rows}</div>`;
+    </div>`;
 }
 
 function renderAllyBox(L) {

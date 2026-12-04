@@ -85,3 +85,4 @@ table.ref tr.blk td{border-bottom:2px solid #c9bca2}
 .tform label{display:grid;gap:3px}.tform textarea{font:inherit;min-height:60px;padding:4px 6px;border:1px solid var(--line);border-radius:4px}
 .rulerow{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:4px 0}
 details.sub summary{cursor:pointer}
+#msgs.flash{outline:3px solid var(--err);outline-offset:4px;border-radius:6px;transition:outline .3s}

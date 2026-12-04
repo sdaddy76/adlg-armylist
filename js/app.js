@@ -421,7 +421,13 @@ async function saveArmy(asNew) {
 async function sendToChecker() {
   const t = tourOf(); if (!t) { toast(T("sendNeedT")); return; }
   if (!session) { toast(T("saveLogin")); openAuth("login"); return; }
-  const v = validate(); if (!v.valid) { toast(T("sendNeedValid")); return; }
+  const v = validate();
+  if (!v.valid) {
+    const first = A.tournamentCheck(army, LISTS, t, typeName).concat(A.validate(army, LISTS)).find((m) => m.level === "err");
+    toast(T("sendNeedValid") + (first ? " → " + first.text : ""));
+    const box = $("msgs"); box.scrollIntoView({ behavior: "smooth", block: "center" }); box.classList.add("flash"); setTimeout(() => box.classList.remove("flash"), 1600);
+    return;
+  }
   $("bSend").disabled = true;
   try {
     const id = await saveArmy(false); if (!id) return;

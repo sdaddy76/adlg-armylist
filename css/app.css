@@ -163,3 +163,13 @@ table.ref td.ucell{border-bottom-color:#b9bfb2}table.ref tr.blk td{border-bottom
 .dlabel b{color:#f6f1e1;font-weight:500}
 .dlabel .flag{top:8px;height:24px;width:6px}
 @media(max-width:700px){.dline{justify-content:flex-start}}
+
+/* linea di battaglia */
+.dline{gap:16px;align-items:flex-start;flex-wrap:nowrap}
+.dcorps{min-width:0;max-width:none;gap:6px}
+.dl{display:flex;flex-wrap:nowrap;justify-content:center;align-items:flex-start;gap:2px}
+.dl .glyph{filter:drop-shadow(0 2px 1px rgba(0,0,0,.35));flex:none}
+.d2{margin-top:10px}
+.dterr{margin-bottom:4px}
+.dcamp{display:flex;justify-content:center;gap:6px;margin-top:14px;padding-top:10px;border-top:1px dashed rgba(255,255,255,.18)}
+.dcamp .glyph{filter:drop-shadow(0 2px 1px rgba(0,0,0,.35))}

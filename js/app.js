@@ -127,28 +127,65 @@ function renderField() {
   const tt = tourOf();
   const seg = army.corps.map((c, ci) => `<span style="width:${Math.min(100, 100 * cost.perCorps[ci] / pts)}%;background:${corpsColor(c, ci)}" title="${esc(T("corps", { n: ci + 1 }))}: ${cost.perCorps[ci]} pt"></span>`).join("");
   const over = cost.total > pts;
-  const REAR = new Set(["camp", "fort", "obst", "wagon"]), FRONT = new Set(["li", "lh"]);
-  const order = army.corps.map((c, ci) => ci); if (order.length > 1) { order.splice(0, 2, 1, 0); }
-  const cols = order.map((ci) => {
-    const c = army.corps[ci]; const CL = listOf(c); const col = corpsColor(c, ci);
-    const ranks = { front: [], main: [], rear: [] };
-    (c.units || []).forEach((u) => { const x = A.slotById(CL, u.slot); const it = x && x.slot.items[u.item]; if (!it) return;
-      const name = troopName(it) + (u.upgrades.length ? " + " + u.upgrades.map(upName).join(", ") : "");
-      const f = G.family(it); const r = REAR.has(f) ? "rear" : FRONT.has(f) ? "front" : "main";
-      for (let i = 0; i < u.qty; i++) ranks[r].push(G.glyph(it, col, 72, 0, esc(name))); });
-    const g = c.general;
-    const rk = (k) => `<div class="rank ${k}">${ranks[k].join("")}</div>`;
-    const empty = !ranks.front.length && !ranks.main.length && !ranks.rear.length;
-    return `<div class="dcorps" style="--cc:${col}">${empty ? `<div class="rank main"><span class="fempty">${T("noUnits")}</span></div>` : rk("front") + rk("main") + rk("rear")}
-      <div class="dlabel"><span class="flag" style="background:${col}"></span><b>${ci === 0 ? T("corpsCiC") : T("corps", { n: ci + 1 })}</b>
-      <span>${T(g.quality)}${c.ally ? " · " + esc(listName(CL)) : ""} · ${cost.perCorps[ci]} pt</span></div></div>`;
-  }).join("");
-  $("deploy").innerHTML = `<div class="dtable"><div class="dline">${cols}</div></div>`;
+  renderDeploy(cost);
   $("field").innerHTML = `<div class="fhead">
       <div class="ftitle"><h2>${esc(armyName || listName(L))}</h2>
         <p>#${L.id} ${esc(L.name)}${L.name_en && LANG !== "it" ? "" : ""} · ${esc(L.dates)} · ${esc((L.terrain || []).join(", "))}${tt ? ` · <span class="ftour">${esc(tt.name)}</span>` : ""}</p></div>
       <div class="fpts ${over ? "over" : ""}"><b>${cost.total}</b><small>/ ${pts} pt</small><div class="pbar">${seg}</div></div>
     </div>`;
+}
+
+// Schieramento plausibile: corpi affiancati su una linea, eventuale seconda linea di sostegno
+const MOUNTED = new Set(["lh", "cav", "knight", "camel", "lcamel", "chariot", "lchariot"]);
+function renderDeploy(cost) {
+  const host = $("deploy"); if (!host) return;
+  const avail = Math.max(560, (host.clientWidth || 990) - 60);
+  const N = army.corps.length;
+  const order = N === 1 ? [0] : N === 2 ? [1, 0] : N === 3 ? [1, 0, 2] : [3, 1, 0, 2].filter((i) => i < N).concat([...Array(N).keys()].filter((i) => i > 3));
+  const mid = order.indexOf(0);
+  const C = order.map((ci, pos) => {
+    const c = army.corps[ci]; const CL = listOf(c); const col = corpsColor(c, ci);
+    const side = pos < mid ? -1 : pos > mid ? 1 : 0;
+    const g = { lh: [], cav: [], li: [], foot: [], terr: [], camp: [] };
+    (c.units || []).forEach((u) => { const x = A.slotById(CL, u.slot); const it = x && x.slot.items[u.item]; if (!it) return;
+      const f = G.family(it); const name = troopName(it) + (u.upgrades.length ? " + " + u.upgrades.map(upName).join(", ") : "");
+      const si = CL.sections.flatMap((S) => S.slots).findIndex((sl) => sl.id === u.slot);
+      const k = f === "camp" ? "camp" : f === "fort" || f === "obst" ? "terr" : f === "lh" || f === "lcamel" ? "lh" : MOUNTED.has(f) ? "cav" : f === "li" ? "li" : "foot";
+      for (let i = 0; i < u.qty; i++) g[k].push({ it, name, d: G.depthOf(f), si: si * 100 + u.item }); });
+    g.foot.sort((p, q) => p.si - q.si);
+    return { ci, c, CL, col, side, g, n: g.lh.length + g.cav.length + g.li.length + g.foot.length, l2: [] };
+  });
+  const total = C.reduce((s, x) => s + x.n, 0);
+  let bw = 72; const gapC = 16;
+  const cap = (w) => Math.floor((avail - gapC * (N - 1)) / (w + 2));
+  if (total > cap(bw)) { // seconda linea: il sostegno (ultimi reparti della lista) va dietro il proprio corpo
+    const C1 = cap(bw);
+    C.forEach((x) => { let front = Math.max(Math.ceil(x.n / 2), Math.round(x.n * C1 / total)); let move = x.n - front;
+      const FIXED = new Set(["art", "eleph", "wagon"]);
+      for (let i = x.g.foot.length - 1; i >= 0 && move > 0; i--) { const b = x.g.foot[i];
+        if (FIXED.has(G.family(b.it)) || x.g.foot.length - 1 <= 0) continue;
+        x.l2.unshift(...x.g.foot.splice(i, 1)); move--; } });
+  }
+  const frontN = C.reduce((s, x) => s + x.n - x.l2.length, 0);
+  bw = Math.max(36, Math.min(72, Math.floor((avail - gapC * (N - 1)) / Math.max(1, frontN)) - 2));
+  const half = (a) => [a.slice(0, Math.ceil(a.length / 2)), a.slice(Math.ceil(a.length / 2))];
+  const line = (x) => { const { lh, cav, li, foot } = x.g;
+    if (x.side < 0) return [...lh, ...cav, ...li, ...foot];
+    if (x.side > 0) return [...foot, ...li, ...cav, ...lh];
+    const [a1, a2] = half(lh), [b1, b2] = half(cav), [c1, c2] = half(li);
+    return [...a1, ...b1, ...c1, ...foot, ...c2, ...b2, ...a2]; };
+  const px = (b) => Math.round(bw * b.d / 40);
+  const hOf = (arr) => arr.reduce((m, b) => Math.max(m, px(b)), 0);
+  const L1 = C.map(line), H1 = Math.max(0, ...L1.map(hOf)), H2 = Math.max(0, ...C.map((x) => hOf(x.l2))), HT = Math.max(0, ...C.map((x) => hOf(x.g.terr)));
+  const base = (b, col) => G.glyph(b.it, col, bw, 0, esc(b.name));
+  const cols = C.map((x, i) => `<div class="dcorps" style="--cc:${x.col}">
+      ${HT ? `<div class="dl dterr" style="height:${HT}px">${x.g.terr.map((b) => base(b, x.col)).join("")}</div>` : ""}
+      <div class="dl d1" style="height:${Math.max(H1, 20)}px">${L1[i].map((b) => base(b, x.col)).join("") || `<span class="fempty">${T("noUnits")}</span>`}</div>
+      ${H2 ? `<div class="dl d2" style="height:${H2}px">${x.l2.map((b) => base(b, x.col)).join("")}</div>` : ""}
+      <div class="dlabel"><span class="flag" style="background:${x.col}"></span><b>${x.ci === 0 ? T("corpsCiC") : T("corps", { n: x.ci + 1 })}</b>
+      <span>${T(x.c.general.quality)}${x.c.ally ? " · " + esc(listName(x.CL)) : ""} · ${cost.perCorps[x.ci]} pt</span></div></div>`).join("");
+  const camps = C.flatMap((x) => x.g.camp.map((b) => base(b, x.col))).join("");
+  host.innerHTML = `<div class="dtable"><div class="dline">${cols}</div>${camps ? `<div class="dcamp">${camps}</div>` : ""}</div>`;
 }
 
 function renderAllyBox(L) {

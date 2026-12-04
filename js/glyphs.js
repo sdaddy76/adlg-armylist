@@ -172,5 +172,5 @@
       <pattern id="gl-sand" width="12" height="12" patternUnits="userSpaceOnUse"><rect width="12" height="12" fill="#dcc157"/>${speck(["#e6cd6a", "#cdb04a", "#e9d47c", "#c9ab44"], 18, 11)}</pattern>
     </defs></svg>`;
   }
-  root.GLYPHS = { glyph, family, defs, CORPS, ALLY };
+  root.GLYPHS = { glyph, family, depthOf, defs, CORPS, ALLY };
 })(typeof window !== "undefined" ? window : globalThis);

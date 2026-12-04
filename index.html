@@ -4,11 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ADLG V4 – Armylist</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Marcellus&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
 <header>
-  <h1 id="appTitle">L'Art de la Guerre V4 · Armylist</h1>
+  <a href="#builder" class="brand" aria-label="Home">
+    <svg class="emblem" viewBox="0 0 40 48" width="30" height="36" aria-hidden="true"><path d="M20 3 v42" stroke="currentColor" stroke-width="2.2"/><path d="M9 11 h22" stroke="currentColor" stroke-width="2"/><path d="M11 13 h18 v14 q-9 6 -18 0 z" fill="currentColor" opacity=".9"/><circle cx="20" cy="5" r="3" fill="currentColor"/><path d="M8 36 q-4 -8 2 -14 M32 36 q4 -8 -2 -14" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+    <h1 id="appTitle">L'Art de la Guerre V4 · Armylist</h1>
+  </a>
   <nav id="nav">
     <a href="#builder" data-nav="builder" data-t="navBuilder">Costruttore</a>
     <a href="#mine" data-nav="mine" data-t="navMine">Le mie armylist</a>
@@ -36,6 +41,7 @@
     <button id="bSend" class="pri" data-t="sendChecker" hidden>Invia al list checker</button>
     <div class="tot"><span id="tot">0</span> <small>/ <span id="totMax">200</span> pt</small></div>
   </div>
+  <section class="field" id="field" aria-live="polite"></section>
   <main>
     <section>
       <div class="card">
@@ -115,6 +121,7 @@
 
 <script src="js/vendor/supabase.js"></script>
 <script src="js/i18n.js"></script>
+<script src="js/glyphs.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/config.js"></script>
 <script src="js/app.js"></script>

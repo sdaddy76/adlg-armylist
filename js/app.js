@@ -116,7 +116,32 @@ function render() {
     (army.points !== 200 ? " " + T("cmdAt", { p: army.points, c: A.commandFor(L.command, army.points) }) : "") +
     (L.strategists.length ? ` · ${T("strategist")}: ${esc(L.strategists.join(", "))}` : "");
   $("optBox").innerHTML = optionBoxes(L, army.options, "main");
-  renderAllyBox(L); renderCorps(); renderRef(); validate(); saveLocal();
+  renderAllyBox(L); renderCorps(); renderRef(); validate(); renderField(); saveLocal();
+}
+
+// ---------- l'armata sul tavolo ----------
+const G = window.GLYPHS;
+const corpsColor = (c, ci) => (c.ally ? G.ALLY : G.CORPS[ci % G.CORPS.length]);
+function renderField() {
+  const L = LISTS[army.list]; const cost = A.armyCost(army, LISTS); const pts = army.points;
+  const tt = tourOf();
+  const seg = army.corps.map((c, ci) => `<span style="width:${Math.min(100, 100 * cost.perCorps[ci] / pts)}%;background:${corpsColor(c, ci)}" title="${esc(T("corps", { n: ci + 1 }))}: ${cost.perCorps[ci]} pt"></span>`).join("");
+  const over = cost.total > pts;
+  const rows = army.corps.map((c, ci) => {
+    const CL = listOf(c); const col = corpsColor(c, ci);
+    const bases = (c.units || []).flatMap((u) => { const x = A.slotById(CL, u.slot); const it = x && x.slot.items[u.item]; if (!it) return [];
+      const name = troopName(it) + (u.upgrades.length ? " + " + u.upgrades.map(upName).join(", ") : "");
+      return Array.from({ length: u.qty }, () => G.glyph(it, col, 46, 23, esc(name))); });
+    const g = c.general;
+    return `<div class="frow"><div class="flabel"><span class="flag" style="background:${col}"></span><b>${ci === 0 ? T("corpsCiC") : T("corps", { n: ci + 1 })}</b>
+      <span>${T(g.quality)}${c.ally ? " · " + esc(listName(CL)) : ""} · ${cost.perCorps[ci]} pt</span></div>
+      <div class="fbases">${bases.join("") || `<span class="fempty">${T("noUnits")}</span>`}</div></div>`;
+  }).join("");
+  $("field").innerHTML = `<div class="fhead">
+      <div class="ftitle"><h2>${esc(armyName || listName(L))}</h2>
+        <p>#${L.id} ${esc(L.name)}${L.name_en && LANG !== "it" ? "" : ""} · ${esc(L.dates)} · ${esc((L.terrain || []).join(", "))}${tt ? ` · <span class="ftour">${esc(tt.name)}</span>` : ""}</p></div>
+      <div class="fpts ${over ? "over" : ""}"><b>${cost.total}</b><small>/ ${pts} pt</small><div class="pbar">${seg}</div></div>
+    </div><div class="table">${rows}</div>`;
 }
 
 function renderAllyBox(L) {
@@ -145,7 +170,7 @@ function renderCorps() {
     const CL = listOf(c); const g = c.general;
     const genUnits = (c.units || []).map((u, ui) => { const x = A.slotById(CL, u.slot); return x && x.slot.items[u.item].general ? `<option value="${ui}" ${g.includedIn === ui ? "selected" : ""}>${esc(A.unitLabel(CL, u))}</option>` : ""; }).join("");
     const gc = A.generalCost(g, army.points, !!c.ally);
-    return `<div class="corp ${c.ally ? "ally" : ""}">
+    return `<div class="corp ${c.ally ? "ally" : ""}" style="--cc:${corpsColor(c, ci)}">
       <h3><span>${ci === 0 ? T("corpsCiC") : T("corps", { n: ci + 1 })}${c.ally ? ` <span class="badge">${T("allyBadge")}: ${esc(listName(CL))}</span>` : ""}</span><span>${cost.perCorps[ci]} pt</span></h3>
       <div class="row">
         <label>${T("general")} <select data-c="${ci}" data-f="quality">${A.QUALITIES.filter((q) => !(c.ally && q === "Stratega")).map((q) => `<option value="${q}" ${g.quality === q ? "selected" : ""}>${T(q)}</option>`).join("")}</select></label>
@@ -162,7 +187,7 @@ function unitRow(CL, ci, u, ui) {
   const x = A.slotById(CL, u.slot); if (!x) return "";
   const it = x.slot.items[u.item]; const ups = A.upgradesFor(x.slot, u.item);
   return `<div class="unit">
-    <div>${esc(troopName(it))}${it.general ? " *" : ""} ${it.label ? `<span class="lbl">${esc(it.label)}</span>` : ""}</div>
+    <div class="trp">${G.glyph(it, corpsColor(army.corps[ci], ci), 30, 15)}<div>${esc(troopName(it))}${it.general ? " *" : ""} ${it.label ? `<span class="lbl">${esc(it.label)}</span>` : ""}</div></div>
     <div class="qty"><button data-c="${ci}" data-u="${ui}" data-q="-1">−</button><b>${u.qty}</b><button data-c="${ci}" data-u="${ui}" data-q="1">+</button><span class="pts">${A.unitCost(CL, u) * u.qty}</span></div>
     ${ups.length ? `<div class="ups">${ups.map((p) => `<label><input type="checkbox" data-c="${ci}" data-u="${ui}" data-up="${esc(p.name)}" ${u.upgrades.includes(p.name) ? "checked" : ""}> ${esc(upName(p.name))} (${p.cost > 0 ? "+" : ""}${p.cost})</label>`).join("")}</div>` : ""}
   </div>`;
@@ -216,7 +241,7 @@ function renderRef() {
             const can = on && !(ally && A.isFort(it.troop));
             const n = cnt((u) => u.slot === sl.id && u.item === ii);
             const newBox = it.label && (ii === 0 || sl.items[ii - 1].label !== it.label);
-            html += `<tr class="${cls}"><td>${newBox ? `<div class="lbl">${esc(it.label)}${it.general ? " *" : ""}</div>` : ""}${esc(troopName(it))}${it.max != null ? ` <b>(max ${esc(it.max)})</b>` : ""}</td>
+            html += `<tr class="${cls}"><td class="trp">${G.glyph(it, ally ? G.ALLY : "#b9b2a0", 30, 15)}<div>${newBox ? `<div class="lbl">${esc(it.label)}${it.general ? " *" : ""}</div>` : ""}${esc(troopName(it))}${it.max != null ? ` <b>(max ${esc(it.max)})</b>` : ""}</div></td>
               <td>${it.cost}${costCheck(it)}</td>${first ? unitsCell : ""}
               <td class="noprint tk">${n ? `<b>${n}</b>` : `<span class="mut">0</span>`}</td>
               <td class="noprint pm"><button class="add" data-rem="${L.id}|${esc(sl.id)}|${ii}|${ally ? 1 : 0}" title="${T("removeOne")}" ${n ? "" : "disabled"}>−</button><button class="add" data-add="${L.id}|${esc(sl.id)}|${ii}|${ally ? 1 : 0}" title="${T("addOne")}" ${can ? "" : "disabled"}>+</button></td></tr>`;
@@ -910,6 +935,7 @@ $("lang").innerHTML = Object.entries(I.LANGS).map(([k, v]) => `<option value="${
 $("lang").onchange = async () => { LANG = $("lang").value; try { localStorage.setItem("adlg-lang", LANG); } catch (e) {}
   if (session) sb.from("profiles").update({ lang: LANG }).eq("id", session.user.id).then(() => {});
   applyI18n(); setupBuilder(); paintAuth(); onSession(); };
+document.body.insertAdjacentHTML("afterbegin", G.defs());
 applyI18n();
 await loadData();
 await loadTours();

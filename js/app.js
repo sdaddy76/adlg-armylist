@@ -85,7 +85,7 @@ function setupBuilder() {
   const ok = allowedIds();
   $("selList").innerHTML = ok.map((i) => `<option value="${i}">${i} – ${esc(listName(LISTS[i]))} (${esc(LISTS[i].dates)})</option>`).join("");
   $("dl").innerHTML = ok.map((i) => `<option value="${i} – ${esc(LISTS[i].name)}${LISTS[i].name_en ? " / " + esc(LISTS[i].name_en) : ""}">`).join("");
-  $("selTour").innerHTML = `<option value="">${T("noTournament")}</option>` + TOURS.filter((t) => t.published || (army && army.tournament === t.id)).map((t) => `<option value="${t.id}">${esc(t.name)}${t.event_date ? " – " + new Date(t.event_date).toLocaleDateString(LANG) : ""}${t.location ? " – " + esc(t.location) : ""}</option>`).join("");
+  $("selTour").innerHTML = `<option value="">${T("noTournament")}</option>` + TOURS.filter((t) => t.published || (profile && profile.is_admin) || (army && army.tournament === t.id)).map((t) => `<option value="${t.id}">${esc(t.name)}${t.published ? "" : " (" + T("draft") + ")"}${t.event_date ? " – " + new Date(t.event_date).toLocaleDateString(LANG) : ""}${t.location ? " – " + esc(t.location) : ""}</option>`).join("");
   $("selTour").value = (army && army.tournament) || "";
 }
 function setTournament(id) {
@@ -639,7 +639,7 @@ function yearFields(id, y) {
 }
 const readYear = (id) => { const v = $(id + "N").value; if (v === "") return null; return $(id + "E").value === "bc" ? -Math.abs(+v) : Math.abs(+v); };
 async function tourForm(t) {
-  t = t || { name: "", location: "", event_date: "", description: "", points: 200, list_mode: "all", allowed_lists: [], period_from: null, period_to: null, allies_allowed: true, rules: [], published: false };
+  t = t || { name: "", location: "", event_date: "", description: "", points: 200, list_mode: "all", allowed_lists: [], period_from: null, period_to: null, allies_allowed: true, rules: [], published: true };
   let checker = "";
   if (t.id) { const { data } = await sb.from("tournament_checkers").select("checker_email").eq("tournament_id", t.id).maybeSingle(); checker = (data && data.checker_email) || ""; }
   const types = typesInLists().map((k) => ({ k, n: typeName(k) })).sort((a, b) => a.n.localeCompare(b.n, LANG));

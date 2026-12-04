@@ -18,3 +18,12 @@ where id = (select id from auth.users where email = 'TUA-EMAIL');
 ## Impostazioni di Supabase Auth
 Authentication → URL Configuration: imposta *Site URL* con l'indirizzo del sito e aggiungilo ai *Redirect URLs*,
 così i link di conferma e di reset password riportano al sito.
+
+## Tornei e invio al list checker
+- L'admin crea i tornei (Admin → Tornei): luogo, data, punteggio, liste ammesse (tutte / elenco / periodo), alleati sì/no,
+  regole su tipi di truppa (minimo, massimo, esclusione) ed email del list checker (salvata in una tabella visibile solo all'admin).
+- Il giocatore sceglie il torneo nel Costruttore: vede solo le liste ammesse e le regole vengono verificate; "Invia al list checker"
+  salva la lista, la registra tra gli invii del torneo e chiama la funzione `send-list`.
+- La funzione `supabase/functions/send-list` invia l'email via SMTP con i segreti `SMTP_HOST`, `SMTP_PORT` (465, SSL),
+  `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`. Le porte 25 e 587 sono bloccate da Supabase: usare la 465.
+  Senza segreti l'invio resta registrato e visibile nell'area admin.

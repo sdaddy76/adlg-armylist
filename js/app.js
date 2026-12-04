@@ -11,6 +11,12 @@ let LANG = (() => { try { return localStorage.getItem("adlg-lang") || (navigator
 if (!I.LANGS[LANG]) LANG = "it";
 let LISTS = {}, CATALOG = [], NAMES = {}, ids = [];
 let army, armyName = "", currentId = null, session = null, profile = null;
+let TOURS = []; // tornei visibili
+const tourOf = () => (army && army.tournament ? TOURS.find((t) => t.id === army.tournament) || null : null);
+const yearTxt = (y) => y == null ? "?" : y < 0 ? `${-y} ${T("bc")}` : `${y} ${T("ad")}`;
+async function loadTours() {
+  try { const { data } = await sb.from("tournaments").select("*").order("event_date", { ascending: true }); TOURS = data || []; } catch (e) { TOURS = []; }
+}
 const T = (k, p) => I.fmt((I.S[LANG] && I.S[LANG][k] != null) ? I.S[LANG][k] : (I.S.it[k] != null ? I.S.it[k] : k), p);
 
 function toast(m) { let t = $("toast"); if (!t) { t = document.createElement("div"); t.id = "toast"; document.body.appendChild(t); } t.textContent = m; t.style.display = "block"; clearTimeout(t._h); t._h = setTimeout(() => (t.style.display = "none"), 4500); }
@@ -67,19 +73,44 @@ function loadLocal() { try { const s = JSON.parse(localStorage.getItem("adlg-arm
 // COSTRUTTORE
 // =====================================================================
 function poolOf(c) { return c.ally ? (c.units || []) : army.corps.filter((x) => !x.ally).flatMap((x) => x.units || []); }
-function checkAdd(c, slot, item, upN) { return A.canAdd(listOf(c), poolOf(c), optsOf(c), c.ally ? "ally" : "main", army.points, slot, item, upN); }
+function checkAdd(c, slot, item, upN) {
+  const r = A.canAdd(listOf(c), poolOf(c), optsOf(c), c.ally ? "ally" : "main", army.points, slot, item, upN); if (r || upN) return r;
+  const x = A.slotById(listOf(c), slot); return A.tournamentCanAdd(army, LISTS, tourOf(), x && x.slot.items[item], typeName);
+}
 function listOf(c) { return LISTS[c.ally ? c.ally.list : army.list]; }
 function optsOf(c) { return c.ally ? c.ally.options : army.options; }
 
+function allowedIds() { const t = tourOf(); return t ? ids.filter((i) => A.tournamentAllows(LISTS[i], t)) : ids; }
 function setupBuilder() {
-  $("selList").innerHTML = ids.map((i) => `<option value="${i}">${i} – ${esc(listName(LISTS[i]))} (${esc(LISTS[i].dates)})</option>`).join("");
-  $("dl").innerHTML = ids.map((i) => `<option value="${i} – ${esc(LISTS[i].name)}${LISTS[i].name_en ? " / " + esc(LISTS[i].name_en) : ""}">`).join("");
+  const ok = allowedIds();
+  $("selList").innerHTML = ok.map((i) => `<option value="${i}">${i} – ${esc(listName(LISTS[i]))} (${esc(LISTS[i].dates)})</option>`).join("");
+  $("dl").innerHTML = ok.map((i) => `<option value="${i} – ${esc(LISTS[i].name)}${LISTS[i].name_en ? " / " + esc(LISTS[i].name_en) : ""}">`).join("");
+  $("selTour").innerHTML = `<option value="">${T("noTournament")}</option>` + TOURS.filter((t) => t.published || (army && army.tournament === t.id)).map((t) => `<option value="${t.id}">${esc(t.name)}${t.event_date ? " – " + new Date(t.event_date).toLocaleDateString(LANG) : ""}${t.location ? " – " + esc(t.location) : ""}</option>`).join("");
+  $("selTour").value = (army && army.tournament) || "";
 }
-function openList(id) { army = A.newArmy(id, army ? army.points : 200, LISTS); armyName = ""; currentId = null; $("selList").value = id; $("armyName").value = ""; render(); }
+function setTournament(id) {
+  const t = TOURS.find((x) => x.id === id) || null;
+  const prev = army;
+  let list = prev.list;
+  if (t && !A.tournamentAllows(LISTS[list], t)) { const ok = ids.filter((i) => A.tournamentAllows(LISTS[i], t)); list = ok[0] || list; }
+  if (t && (t.points !== prev.points || list !== prev.list)) { army = A.newArmy(list, t.points, LISTS); currentId = null; }
+  army.tournament = t ? t.id : null;
+  setupBuilder(); render();
+}
+function tourInfoHtml(t) {
+  const n = ids.filter((i) => A.tournamentAllows(LISTS[i], t)).length;
+  const rules = (t.rules || []).map((r) => r.kind === "exclude" ? T("ruleExclude", { u: typeName(r.type) }) : T(r.kind === "min" ? "ruleMin" : "ruleMax", { n: r.n, u: typeName(r.type) }));
+  return `${T("tActive", { t: esc(t.name), d: t.event_date ? new Date(t.event_date).toLocaleDateString(LANG) : "?", l: esc(t.location || "?"), n })}` +
+    `<br>${T("tPointsL")}: <b>${t.points}</b> · ${T("tAllies")}: <b>${t.allies_allowed ? T("alliesYes") : T("alliesNo")}</b>` + (rules.length ? ` · ${T("tRules")}: ${rules.map(esc).join("; ")}` : "");
+}
+function openList(id) { const t = tourOf(); army = A.newArmy(id, t ? t.points : army ? army.points : 200, LISTS); if (t) army.tournament = t.id; armyName = ""; currentId = null; $("selList").value = id; $("armyName").value = ""; render(); }
 
 function render() {
   const L = LISTS[army.list];
   $("selList").value = army.list; $("selPts").value = army.points; $("armyName").value = armyName;
+  const tt = tourOf(); $("selTour").value = tt ? tt.id : ""; $("selPts").disabled = !!tt;
+  $("tourInfo").hidden = !tt; if (tt) $("tourInfo").innerHTML = tourInfoHtml(tt);
+  $("bSend").hidden = !tt;
   $("totMax").textContent = army.points;
   $("listInfo").innerHTML = `<b>#${L.id} ${esc(L.name)}</b>${L.name_en ? ` <i>(${esc(L.name_en)})</i>` : ""} · ${esc(L.dates)} · ${esc((L.terrain || []).join(", "))} · ${T("command")} +${L.command}` +
     (army.points !== 200 ? " " + T("cmdAt", { p: army.points, c: A.commandFor(L.command, army.points) }) : "") +
@@ -207,7 +238,7 @@ function renderRef() {
 
 function validate() {
   const cost = A.armyCost(army, LISTS); $("tot").textContent = cost.total;
-  const msgs = A.validate(army, LISTS);
+  const msgs = A.tournamentCheck(army, LISTS, tourOf(), typeName).concat(A.validate(army, LISTS));
   const errs = msgs.filter((m) => m.level === "err").length;
   $("msgs").innerHTML = (errs === 0 ? `<div class="msg ok">${T("valid")}</div>` : `<div class="msg err"><b>${T("problems", { n: errs })}</b></div>`) + msgs.map((m) => `<div class="msg ${m.level}">${esc(m.text)}</div>`).join("");
   const nUnits = army.corps.reduce((a, c) => a + c.units.reduce((b, u) => b + u.qty, 0), 0);
@@ -225,7 +256,8 @@ function exportText() {
     c.units.forEach((u, ui) => { s += `  ${u.qty} x ${A.unitLabel(CL, u)}${g.included && g.includedIn === ui ? " [" + T("exportGen") + "]" : ""} – ${A.unitCost(CL, u) * u.qty}\n`; });
   });
   s += `\n${T("exportTotal")}: ${cost.total}/${army.points}\n`;
-  const errs = A.validate(army, LISTS).filter((m) => m.level === "err");
+  const errs = A.tournamentCheck(army, LISTS, tourOf(), typeName).concat(A.validate(army, LISTS)).filter((m) => m.level === "err");
+  if (tourOf()) s = `${T("tournament")}: ${tourOf().name}\n` + s;
   s += errs.length ? T("exportWarn", { n: errs.length }) + "\n" + errs.map((m) => " - " + m.text).join("\n") : T("exportOk");
   return s;
 }
@@ -255,6 +287,7 @@ document.addEventListener("click", async (e) => {
     u.qty += +t.dataset.q;
     if (u.qty <= 0) { const i = +t.dataset.u; c.units.splice(i, 1); if (c.general.includedIn === i) c.general.includedIn = null; else if (c.general.includedIn > i) c.general.includedIn--; }
     render(); return; }
+  if (t.id === "allyAdd" && tourOf() && tourOf().allies_allowed === false) { toast(T("tNoAllies")); return; }
   if (t.id === "allyAdd") { const ci = +$("allyCorps").value; const c = army.corps[ci];
     c.ally = { list: +$("allySel").value, options: [] }; c.units = []; c.general.included = false; c.general.includedIn = null; c.general.unreliable = false; if (c.general.quality === "Stratega") c.general.quality = "Ordinario";
     render(); const ar = $("allyTable"); if (ar) ar.scrollIntoView({ behavior: "smooth" }); toast(T("allyAdded", { n: ci + 1 })); return; }
@@ -325,6 +358,8 @@ function wireBuilder() {
   $("bCopy").onclick = () => { try { navigator.clipboard.writeText($("dlgText").textContent).then(() => toast(T("copied")), () => toast(T("copyFail"))); } catch (e) { toast(T("copyFail")); } };
   $("bSave").onclick = () => saveArmy(false);
   $("bSaveAs").onclick = () => saveArmy(true);
+  $("bSend").onclick = sendToChecker;
+  $("selTour").onchange = () => setTournament($("selTour").value || null);
 }
 
 // =====================================================================
@@ -364,19 +399,43 @@ async function onSession() {
   $("who").textContent = session ? (profile && profile.display_name) || session.user.email : "";
   $("bAuth").textContent = session ? T("logout") : T("login");
   $("navAdmin").hidden = !(profile && profile.is_admin);
+  await loadTours(); setupBuilder();
   route();
 }
 
 async function saveArmy(asNew) {
   if (!session) { toast(T("saveLogin")); openAuth("login"); return; }
   const v = validate();
-  const row = { name: armyName || `#${army.list} ${LISTS[army.list].name}`, list_id: army.list, points: army.points, total: v.total, valid: v.valid, data: { army }, summary: summaryOf() };
+  const row = { name: armyName || `#${army.list} ${LISTS[army.list].name}`, list_id: army.list, points: army.points, total: v.total, valid: v.valid, data: { army }, summary: summaryOf(), tournament_id: army.tournament || null };
   let r;
   if (currentId && !asNew) r = await sb.from("armylists").update(row).eq("id", currentId).select("id").maybeSingle();
   if (!r || !r.data) r = await sb.from("armylists").insert(row).select("id").single();
   if (r.error) { toast(T("error", { e: r.error.message })); return; }
   currentId = r.data.id; if (!armyName) { armyName = row.name; $("armyName").value = armyName; }
   saveLocal(); toast(T("savedAs", { n: row.name }));
+  return currentId;
+}
+
+// ---------- invio al list checker ----------
+async function sendToChecker() {
+  const t = tourOf(); if (!t) { toast(T("sendNeedT")); return; }
+  if (!session) { toast(T("saveLogin")); openAuth("login"); return; }
+  const v = validate(); if (!v.valid) { toast(T("sendNeedValid")); return; }
+  $("bSend").disabled = true;
+  try {
+    const id = await saveArmy(false); if (!id) return;
+    let { data: al } = await sb.from("armylists").select("share_token").eq("id", id).single();
+    let tok = al && al.share_token;
+    if (!tok) { tok = crypto.randomUUID().replace(/-/g, ""); await sb.from("armylists").update({ share_token: tok }).eq("id", id); }
+    const sub = { tournament_id: t.id, armylist_id: id, player_name: (profile && profile.display_name) || session.user.email, list_id: army.list, total: v.total, valid: v.valid, text_export: exportText(), data: { army }, share_token: tok };
+    const ins = await sb.from("submissions").insert(sub).select("id").single();
+    if (ins.error) { toast(T("error", { e: ins.error.message })); return; }
+    const r = await sb.functions.invoke("send-list", { body: { submission_id: ins.data.id, share_url: shareUrl(tok) } });
+    const st = r.data && r.data.status;
+    if (st === "sent") toast(T("sent", { t: t.name }));
+    else if (st === "not_configured" || (r.error && /404|not found/i.test(String(r.error.message || r.error)))) toast(T("sentNoEmail", { t: t.name }));
+    else toast(T("sendFail", { e: (r.data && r.data.error) || (r.error && r.error.message) || "?" }));
+  } finally { $("bSend").disabled = false; }
 }
 
 // =====================================================================
@@ -386,12 +445,12 @@ async function renderMine() {
   const B = $("mineBody");
   if (!session) { B.innerHTML = `<p>${T("saveLogin")}</p><button class="pri" id="mLogin">${T("login")}</button>`; $("mLogin").onclick = () => openAuth("login"); return; }
   B.textContent = T("loading");
-  const { data, error } = await sb.from("armylists").select("id,name,list_id,points,total,valid,share_token,updated_at").order("updated_at", { ascending: false });
+  const { data, error } = await sb.from("armylists").select("id,name,list_id,points,total,valid,share_token,updated_at,tournament_id").order("updated_at", { ascending: false });
   if (error) { B.textContent = T("error", { e: error.message }); return; }
   if (!data.length) { B.innerHTML = `<p class="mut">${T("noSaved")}</p>`; return; }
   B.innerHTML = `<table class="st"><thead><tr><th>${T("armyName")}</th><th>${T("listCol")}</th><th class="n">pt</th><th></th><th>${T("updated")}</th><th></th></tr></thead><tbody>${data.map((r) => `
     <tr><td><b>${esc(r.name)}</b></td><td>#${r.list_id} ${esc(LISTS[r.list_id] ? listName(LISTS[r.list_id]) : "")}</td><td class="n">${r.total}/${r.points}</td>
-    <td><span class="badge ${r.valid ? "ok" : "ko"}">${r.valid ? T("validShort") : T("invalidShort")}</span></td><td class="mut">${new Date(r.updated_at).toLocaleString(LANG)}</td>
+    <td><span class="badge ${r.valid ? "ok" : "ko"}">${r.valid ? T("validShort") : T("invalidShort")}</span>${r.tournament_id && TOURS.find((x) => x.id === r.tournament_id) ? `<div class="mut">${T("tournament")}: ${esc(TOURS.find((x) => x.id === r.tournament_id).name)}</div>` : ""}</td><td class="mut">${new Date(r.updated_at).toLocaleString(LANG)}</td>
     <td class="row"><button data-mopen="${r.id}">${T("open")}</button>
       ${r.share_token ? `<button data-mcopy="${r.share_token}">${T("linkCopied").split(" ")[0]} 🔗</button><button data-munshare="${r.id}">${T("unshare")}</button>` : `<button data-mshare="${r.id}">${T("share")}</button>`}
       <button data-mdel="${r.id}" data-name="${esc(r.name)}">${T("del")}</button></td></tr>`).join("")}</tbody></table>`;
@@ -526,6 +585,117 @@ async function renderTypeStats(O, key) {
   O.innerHTML = h;
 }
 
+
+// =====================================================================
+// TORNEI
+// =====================================================================
+function tourListsHtml(t) {
+  if (t.list_mode === "period") { const n = ids.filter((i) => A.tournamentAllows(LISTS[i], t)).length; return `${T("tPeriod")}: ${T("tFrom")} ${yearTxt(t.period_from)} ${T("tTo")} ${yearTxt(t.period_to)} (${n})`; }
+  if (t.list_mode === "lists") return `<div class="chips">${(t.allowed_lists || []).filter((i) => LISTS[i]).map((i) => `<span class="chip">#${i} ${esc(listName(LISTS[i]))}</span>`).join("")}</div>`;
+  return T("tAllLists");
+}
+function tourRulesHtml(t) {
+  const r = (t.rules || []).map((x) => x.kind === "exclude" ? T("ruleExclude", { u: typeName(x.type) }) : T(x.kind === "min" ? "ruleMin" : "ruleMax", { n: x.n, u: typeName(x.type) }));
+  return r.length ? r.map((x) => `<li>${esc(x)}</li>`).join("") : "";
+}
+function renderTournaments(arg) {
+  const B = $("tourBody");
+  let list = TOURS.filter((t) => t.published);
+  if (arg) list = list.filter((t) => t.id === arg);
+  if (!list.length) { B.innerHTML = `<p class="mut">${T("noTournaments")}</p>`; return; }
+  B.innerHTML = list.map((t) => `<div class="tcard">
+    <h3>${esc(t.name)}</h3>
+    <div class="row mut"><span>📅 ${t.event_date ? new Date(t.event_date).toLocaleDateString(LANG, { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "?"}</span><span>📍 ${esc(t.location || "?")}</span><span>${t.points} pt</span></div>
+    ${t.description ? `<p>${esc(t.description)}</p>` : ""}
+    <div><b>${T("tLists")}:</b> ${tourListsHtml(t)}</div>
+    <div><b>${T("tAllies")}:</b> ${t.allies_allowed ? T("alliesYes") : T("alliesNo")}</div>
+    ${(t.rules || []).length ? `<div><b>${T("tRules")}:</b><ul>${tourRulesHtml(t)}</ul></div>` : ""}
+    <div class="row"><button class="pri" data-tbuild="${t.id}">${T("createForT")}</button></div>
+  </div>`).join("");
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-tbuild]"); if (!b) return;
+  const t = TOURS.find((x) => x.id === b.dataset.tbuild); if (!t) return;
+  const ok = ids.filter((i) => A.tournamentAllows(LISTS[i], t));
+  army = A.newArmy(ok.includes(army.list) ? army.list : ok[0], t.points, LISTS); army.tournament = t.id; armyName = ""; currentId = null;
+  location.hash = "#builder"; setupBuilder(); render(); window.scrollTo(0, 0);
+});
+
+// ---- admin: gestione tornei ----
+function parseListNums(txt) {
+  const out = new Set();
+  String(txt || "").split(/[,;\s]+/).forEach((p) => { const m = p.match(/^(\d+)(?:-(\d+))?$/); if (!m) return;
+    const a = +m[1], b = m[2] ? +m[2] : a; for (let i = Math.min(a, b); i <= Math.max(a, b); i++) if (LISTS[i]) out.add(i); });
+  return [...out].sort((a, b) => a - b);
+}
+function compactNums(arr) {
+  const r = []; let s0 = null, p = null;
+  (arr || []).forEach((n) => { if (s0 === null) { s0 = p = n; } else if (n === p + 1) p = n; else { r.push(s0 === p ? s0 : s0 + "-" + p); s0 = p = n; } });
+  if (s0 !== null) r.push(s0 === p ? s0 : s0 + "-" + p); return r.join(", ");
+}
+function yearFields(id, y) {
+  const v = y == null ? "" : Math.abs(y), bc = y != null && y < 0;
+  return `<span class="row"><input type="number" id="${id}N" min="0" max="3000" value="${v}" style="width:90px"><select id="${id}E"><option value="bc" ${bc ? "selected" : ""}>${T("bc")}</option><option value="ad" ${!bc && y != null ? "selected" : ""}>${T("ad")}</option></select></span>`;
+}
+const readYear = (id) => { const v = $(id + "N").value; if (v === "") return null; return $(id + "E").value === "bc" ? -Math.abs(+v) : Math.abs(+v); };
+async function tourForm(t) {
+  t = t || { name: "", location: "", event_date: "", description: "", points: 200, list_mode: "all", allowed_lists: [], period_from: null, period_to: null, allies_allowed: true, rules: [], published: false };
+  let checker = "";
+  if (t.id) { const { data } = await sb.from("tournament_checkers").select("checker_email").eq("tournament_id", t.id).maybeSingle(); checker = (data && data.checker_email) || ""; }
+  const types = typesInLists().map((k) => ({ k, n: typeName(k) })).sort((a, b) => a.n.localeCompare(b.n, LANG));
+  const ruleRow = (r) => `<div class="rulerow"><select class="rk"><option value="min" ${r.kind === "min" ? "selected" : ""}>${T("kindMin")}</option><option value="max" ${r.kind === "max" ? "selected" : ""}>${T("kindMax")}</option><option value="exclude" ${r.kind === "exclude" ? "selected" : ""}>${T("kindExclude")}</option></select>
+    <input type="number" class="rn" min="0" value="${r.n ?? 1}" style="width:70px" ${r.kind === "exclude" ? "hidden" : ""}>
+    <select class="rt">${types.map((x) => `<option value="${esc(x.k)}" ${x.k === r.type ? "selected" : ""}>${esc(x.n)}</option>`).join("")}</select><button type="button" class="rdel">✕</button></div>`;
+  $("adTourForm").innerHTML = `<div class="card"><h3>${t.id ? T("edit") : T("newTour")}</h3>
+    <div class="tform">
+      <label>${T("tName")}<input type="text" id="tfName" value="${esc(t.name)}" required></label>
+      <label>${T("tLocation")}<input type="text" id="tfLoc" value="${esc(t.location || "")}"></label>
+      <label>${T("tDate")}<input type="date" id="tfDate" value="${esc(t.event_date || "")}"></label>
+      <label>${T("tPointsL")}<select id="tfPts">${[100, 200, 300].map((p) => `<option ${t.points === p ? "selected" : ""}>${p}</option>`).join("")}</select></label>
+      <label>${T("checkerEmail")}<input type="email" id="tfMail" value="${esc(checker)}"></label>
+      <label><span><input type="checkbox" id="tfAllies" ${t.allies_allowed ? "checked" : ""}> ${T("tAllies")}: ${T("alliesYes")}</span><span><input type="checkbox" id="tfPub" ${t.published ? "checked" : ""}> ${T("published")}</span></label>
+    </div>
+    <label style="display:grid;margin-top:8px">${T("tDesc")}<textarea id="tfDesc">${esc(t.description || "")}</textarea></label>
+    <h3>${T("tLists")}</h3>
+    <div class="row"><select id="tfMode"><option value="all" ${t.list_mode === "all" ? "selected" : ""}>${T("modeAll")}</option><option value="lists" ${t.list_mode === "lists" ? "selected" : ""}>${T("modeLists")}</option><option value="period" ${t.list_mode === "period" ? "selected" : ""}>${T("modePeriod")}</option></select></div>
+    <div id="tfListsBox" ${t.list_mode === "lists" ? "" : "hidden"}><input type="text" id="tfLists" style="width:100%" value="${esc(compactNums(t.allowed_lists))}" placeholder="1-20, 53, 61"><div class="mut">${T("listsHelp")}</div></div>
+    <div id="tfPeriodBox" class="row" ${t.list_mode === "period" ? "" : "hidden"}>${T("tFrom")} ${yearFields("tfFrom", t.period_from)} ${T("tTo")} ${yearFields("tfTo", t.period_to)}</div>
+    <div id="tfCount" class="mut"></div>
+    <h3>${T("tRules")}</h3><div id="tfRules">${(t.rules || []).map(ruleRow).join("")}</div><button type="button" id="tfAddRule">${T("addRule")}</button>
+    <div class="row" style="margin-top:12px"><button class="pri" id="tfSave">${T("saveT")}</button><button id="tfCancel">${T("cancel")}</button></div></div>`;
+  const tmp = () => ({ list_mode: $("tfMode").value, allowed_lists: parseListNums($("tfLists").value), period_from: readYear("tfFrom"), period_to: readYear("tfTo") });
+  const count = () => { const x = tmp(); const n = ids.filter((i) => A.tournamentAllows(LISTS[i], x)).length; $("tfCount").textContent = `${T("tLists")}: ${n}`; };
+  $("tfMode").onchange = () => { $("tfListsBox").hidden = $("tfMode").value !== "lists"; $("tfPeriodBox").hidden = $("tfMode").value !== "period"; count(); };
+  ["tfLists", "tfFromN", "tfFromE", "tfToN", "tfToE"].forEach((id) => { $(id).oninput = count; $(id).onchange = count; }); count();
+  $("tfAddRule").onclick = () => { $("tfRules").insertAdjacentHTML("beforeend", ruleRow({ kind: "max", n: 1, type: types[0] && types[0].k })); };
+  $("tfRules").onclick = (e) => { if (e.target.classList.contains("rdel")) e.target.parentElement.remove(); };
+  $("tfRules").onchange = (e) => { if (e.target.classList.contains("rk")) e.target.parentElement.querySelector(".rn").hidden = e.target.value === "exclude"; };
+  $("tfCancel").onclick = () => ($("adTourForm").innerHTML = "");
+  $("tfSave").onclick = async () => {
+    const row = { name: $("tfName").value.trim(), location: $("tfLoc").value.trim() || null, event_date: $("tfDate").value || null, description: $("tfDesc").value.trim() || null,
+      points: +$("tfPts").value, allies_allowed: $("tfAllies").checked, published: $("tfPub").checked, ...tmp(),
+      rules: [...$("tfRules").querySelectorAll(".rulerow")].map((r) => ({ kind: r.querySelector(".rk").value, type: r.querySelector(".rt").value, n: +r.querySelector(".rn").value || 0 })) };
+    if (!row.name) { toast(T("tName") + "?"); return; }
+    const q = t.id ? sb.from("tournaments").update(row).eq("id", t.id).select("id").single() : sb.from("tournaments").insert(row).select("id").single();
+    const r = await q; if (r.error) { toast(T("error", { e: r.error.message })); return; }
+    const mail = $("tfMail").value.trim();
+    const c = mail ? await sb.from("tournament_checkers").upsert({ tournament_id: r.data.id, checker_email: mail }) : await sb.from("tournament_checkers").delete().eq("tournament_id", r.data.id);
+    if (c.error) { toast(T("error", { e: c.error.message })); return; }
+    toast(T("tSaved")); $("adTourForm").innerHTML = ""; await loadTours(); setupBuilder(); renderAdmin();
+  };
+  $("adTourForm").scrollIntoView({ behavior: "smooth" });
+}
+async function showSubmissions(tid) {
+  const t = TOURS.find((x) => x.id === tid);
+  const { data, error } = await sb.from("submissions").select("*").eq("tournament_id", tid).order("created_at", { ascending: false });
+  if (error) { toast(T("error", { e: error.message })); return; }
+  $("adTourForm").innerHTML = `<div class="card"><h3>${T("submissionsT")}: ${esc(t ? t.name : "")}</h3>` + (data.length ? `<table class="st"><thead><tr><th>${T("player")}</th><th>${T("listCol")}</th><th class="n">pt</th><th></th><th>${T("tDate")}</th><th>${T("emailStatus")}</th><th></th></tr></thead><tbody>` +
+    data.map((x) => `<tr><td>${esc(x.player_name || "")}</td><td>#${x.list_id} ${esc(LISTS[x.list_id] ? listName(LISTS[x.list_id]) : "")}</td><td class="n">${x.total}</td><td><span class="badge ${x.valid ? "ok" : "ko"}">${x.valid ? T("validShort") : T("invalidShort")}</span></td>
+      <td class="mut">${new Date(x.created_at).toLocaleString(LANG)}</td><td>${T("st_" + x.email_status)}${x.email_error ? `<div class="mut">${esc(x.email_error)}</div>` : ""}</td>
+      <td>${x.share_token ? `<a href="${shareUrl(x.share_token)}" target="_blank">${T("viewList")}</a>` : ""}<details class="sub"><summary>txt</summary><pre>${esc(x.text_export)}</pre></details></td></tr>`).join("") + `</tbody></table>` : `<p class="mut">${T("tNone")}</p>`) + `</div>`;
+  $("adTourForm").scrollIntoView({ behavior: "smooth" });
+}
+
 // =====================================================================
 // ADMIN
 // =====================================================================
@@ -536,11 +706,16 @@ async function renderAdmin() {
   const c = await sb.rpc("adlg_admin_counts");
   const k = c.data || {};
   B.innerHTML = `<div class="kpis"><div class="kpi"><b>${k.users ?? "–"}</b>${T("users")}</div><div class="kpi"><b>${k.lists ?? "–"}</b>${T("savedLists")}</div></div>
+    <h3>${T("adminTour")}</h3>
+    <table class="st"><tbody>${TOURS.map((t) => `<tr><td><b>${esc(t.name)}</b> ${t.published ? "" : `<span class="badge">${T("draft")}</span>`}</td><td class="mut">${t.event_date ? new Date(t.event_date).toLocaleDateString(LANG) : ""} ${esc(t.location || "")}</td><td class="row"><button data-tedit="${t.id}">${T("edit")}</button><button data-tsubs="${t.id}">${T("submissionsT")}</button><button data-tdel="${t.id}">${T("del")}</button></td></tr>`).join("")}</tbody></table>
+    <div class="row"><button class="pri" id="adNewTour">${T("newTour")}</button></div>
+    <div id="adTourForm"></div>
     <h3>${T("namesTitle")}</h3><p class="mut">${T("namesHelp")}</p>
     <div class="row"><a href="assets/ADLG_nomi_unita_modello.xlsx" download><button type="button">${T("template")}</button></a>
       <button id="adCur">${T("currentNames")}</button>
       <label class="pri"><span>${T("chooseFile")}:</span> <input type="file" id="adFile" accept=".xlsx,.xls,.csv"></label></div>
     <div id="adPrev"></div>`;
+  $("adNewTour").onclick = () => tourForm(null);
   $("adCur").onclick = async () => { await loadXlsx(); const rows = Object.values(NAMES).map((n) => ({ type_key: n.type_key, EN: n.en || "", IT: n.it || "", FR: n.fr || "", ES: n.es || "", DE: n.de || "" }));
     const ws = XLSX.utils.json_to_sheet(rows); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Unit names"); XLSX.writeFile(wb, "ADLG_nomi_unita_attuali.xlsx"); };
   $("adFile").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; await loadXlsx(); previewNames(XLSX.read(await f.arrayBuffer())); };
@@ -576,18 +751,28 @@ function previewNames(wb) {
   };
 }
 
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-tedit],[data-tsubs],[data-tdel]"); if (!b) return;
+  if (b.dataset.tedit) return tourForm(TOURS.find((t) => t.id === b.dataset.tedit));
+  if (b.dataset.tsubs) return showSubmissions(b.dataset.tsubs);
+  if (b.dataset.tdel) { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "✓?"; setTimeout(() => { delete b.dataset.sure; b.textContent = T("del"); }, 4000); return; }
+    const { error } = await sb.from("tournaments").delete().eq("id", b.dataset.tdel); if (error) return toast(T("error", { e: error.message }));
+    toast(T("tDeleted")); await loadTours(); setupBuilder(); renderAdmin(); }
+});
+
 // =====================================================================
 // NAVIGAZIONE
 // =====================================================================
 function route() {
   const h = (location.hash || "#builder").slice(1);
   const i = h.indexOf("-"); const view = i < 0 ? h : h.slice(0, i); const arg = i < 0 ? null : h.slice(i + 1);
-  const v = ["builder", "mine", "stats", "admin"].includes(view) ? view : "builder";
+  const v = ["builder", "mine", "tournaments", "stats", "admin"].includes(view) ? view : "builder";
   document.querySelectorAll(".view").forEach((s) => (s.hidden = s.id !== "view-" + v));
   document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", a.dataset.nav === v));
   if (v === "builder") render();
   if (v === "mine") renderMine();
   if (v === "stats") renderStats(arg);
+  if (v === "tournaments") renderTournaments(arg);
   if (v === "admin") renderAdmin();
 }
 window.addEventListener("hashchange", route);
@@ -601,6 +786,7 @@ $("lang").onchange = async () => { LANG = $("lang").value; try { localStorage.se
   applyI18n(); setupBuilder(); paintAuth(); onSession(); };
 applyI18n();
 await loadData();
+await loadTours();
 setupBuilder(); wireBuilder(); wireAuth();
 if (!loadLocal()) army = A.newArmy(ids[0], 200, LISTS);
 const tok = new URLSearchParams(location.search).get("share");

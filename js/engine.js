@@ -361,6 +361,51 @@
     return null;
   }
 
+  // ---- tornei ----
+  // t: { points, list_mode: 'all'|'lists'|'period', allowed_lists:[], period_from, period_to, allies_allowed, rules:[{kind:'min'|'max'|'exclude', type, n}] }
+  function tournamentAllows(L, t) {
+    if (!t || !L) return true;
+    if (t.list_mode === "lists") return (t.allowed_lists || []).includes(L.id);
+    if (t.list_mode === "period") {
+      const y = L.years; if (!y) return false;
+      const from = t.period_from == null ? -99999 : t.period_from, to = t.period_to == null ? 99999 : t.period_to;
+      return y[0] <= to && y[1] >= from; // il periodo della lista si sovrappone a quello del torneo
+    }
+    return true;
+  }
+  function typeCount(army, lists, key) {
+    let n = 0;
+    army.corps.forEach((c) => { const L = lists[c.ally ? c.ally.list : army.list]; (c.units || []).forEach((u) => {
+      const x = slotById(L, u.slot); const it = x && x.slot.items[u.item]; if (it && it.type && it.type.trim() === key) n += u.qty || 1; }); });
+    return n;
+  }
+  function tournamentCheck(army, lists, t, typeName) {
+    const out = []; if (!t) return out;
+    const TN = typeName || ((k) => k);
+    const L = lists[army.list];
+    if (!tournamentAllows(L, t)) out.push({ level: "err", text: T("tNotAllowed", { l: LN(L), t: t.name }) });
+    if (t.points && army.points !== t.points) out.push({ level: "err", text: T("tPoints", { p: t.points }) });
+    if (t.allies_allowed === false && army.corps.some((c) => c.ally)) out.push({ level: "err", text: T("tNoAllies") });
+    (t.rules || []).forEach((r) => {
+      const n = typeCount(army, lists, r.type);
+      if (r.kind === "exclude" && n > 0) out.push({ level: "err", text: T("tExcluded", { u: TN(r.type) }) });
+      if (r.kind === "max" && n > r.n) out.push({ level: "err", text: T("tMax", { u: TN(r.type), n: r.n, have: n }) });
+      if (r.kind === "min" && n < r.n) out.push({ level: "err", text: T("tMin", { u: TN(r.type), n: r.n, have: n }) });
+    });
+    return out;
+  }
+  // si può aggiungere 1 unità di quel tipo rispettando le regole del torneo? null = sì
+  function tournamentCanAdd(army, lists, t, item, typeName) {
+    if (!t || !item || !item.type) return null;
+    const key = item.type.trim(); const TN = typeName || ((k) => k);
+    for (const r of t.rules || []) {
+      if (r.type !== key) continue;
+      if (r.kind === "exclude") return T("tExcluded", { u: TN(key) });
+      if (r.kind === "max" && typeCount(army, lists, key) + 1 > r.n) return T("tMax", { u: TN(key), n: r.n, have: typeCount(army, lists, key) });
+    }
+    return null;
+  }
+
   function newArmy(listId, points, lists) {
     const n = corpsCount(points);
     return {
@@ -369,6 +414,6 @@
     };
   }
 
-  const api = { upFor, setI18n, T, canAdd, GEN_COST, GEN_VALUE, QUALITIES, corpsCount, commandFor, scaleMain, scaleAlly, allSlots, slotById, unitCost, unitLabel, upgradesFor, generalCost, armyCost, validate, newArmy, isFort, sectionEnabled };
+  const api = { tournamentAllows, tournamentCheck, tournamentCanAdd, typeCount, upFor, setI18n, T, canAdd, GEN_COST, GEN_VALUE, QUALITIES, corpsCount, commandFor, scaleMain, scaleAlly, allSlots, slotById, unitCost, unitLabel, upgradesFor, generalCost, armyCost, validate, newArmy, isFort, sectionEnabled };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.ADLG = api;
 })(typeof window !== "undefined" ? window : globalThis);

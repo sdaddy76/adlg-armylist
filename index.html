@@ -12,6 +12,7 @@
   <nav id="nav">
     <a href="#builder" data-nav="builder" data-t="navBuilder">Costruttore</a>
     <a href="#mine" data-nav="mine" data-t="navMine">Le mie armylist</a>
+    <a href="#tournaments" data-nav="tournaments" data-t="navTour">Tornei</a>
     <a href="#stats" data-nav="stats" data-t="navStats">Statistiche</a>
     <a href="#admin" data-nav="admin" data-t="navAdmin" id="navAdmin" hidden>Admin</a>
   </nav>
@@ -31,12 +32,15 @@
     <button id="bSave" class="pri" data-t="save">Salva</button>
     <button id="bSaveAs" data-t="saveAs">Salva come nuova</button>
     <button id="bExport" data-t="export">Esporta testo</button>
+    <button id="bSend" class="pri" data-t="sendChecker" hidden>Invia al list checker</button>
     <div class="tot"><span id="tot">0</span> <small>/ <span id="totMax">200</span> pt</small></div>
   </div>
   <main>
     <section>
       <div class="card">
         <h2 data-t="army">Esercito</h2>
+        <div class="row tourrow"><label><span data-t="tournament">Torneo</span> <select id="selTour"></select></label></div>
+        <div id="tourInfo" class="tourinfo" hidden></div>
         <div class="row">
           <label><span data-t="searchList">Cerca lista</span> <input type="text" id="q" list="dl" style="width:280px"></label><datalist id="dl"></datalist>
           <label class="mut"><span data-t="orSelect">oppure</span> <select id="selList"></select></label>
@@ -66,6 +70,11 @@
 <!-- LE MIE ARMYLIST -->
 <section id="view-mine" class="view wrap" hidden>
   <div class="card"><h2 data-t="myLists">Le mie armylist</h2><div id="mineBody"></div></div>
+</section>
+
+<!-- TORNEI -->
+<section id="view-tournaments" class="view wrap" hidden>
+  <div class="card"><h2 data-t="tournaments">Tornei</h2><div id="tourBody"></div></div>
 </section>
 
 <!-- STATISTICHE -->

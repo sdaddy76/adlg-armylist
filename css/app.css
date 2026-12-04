@@ -42,7 +42,8 @@ header button{background:transparent;color:#fff;border-color:rgba(255,255,255,.5
 table.ref,table.st{width:100%;border-collapse:collapse;font-size:13px}
 table.ref td,table.st td{border-bottom:1px solid var(--line);padding:3px 4px;vertical-align:top}
 table.ref th,table.st th{background:#4a4434;color:#fff;text-align:left;padding:5px 6px;font-weight:bold}
-table.ref th:nth-child(2),table.ref th:nth-child(3),table.ref th:nth-child(4),table.ref td:nth-child(2),table.ref td:nth-child(3),table.ref td:nth-child(4){text-align:center}
+table.ref th:nth-child(2),table.ref th:nth-child(3),table.ref th:nth-child(4),table.ref td:nth-child(2),table.ref td.ucell,table.ref td.tk{text-align:center}
+table.ref td.pm{text-align:right;width:70px}table.ref td.tk{width:90px}table.ref td.ucell{width:120px}
 table.st td.n,table.st th.n{text-align:right;white-space:nowrap}
 table.ref tr.sec td{background:var(--gold);font-weight:bold}
 table.ref tr.off{opacity:.4}
@@ -86,3 +87,4 @@ table.ref tr.blk td{border-bottom:2px solid #c9bca2}
 .rulerow{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:4px 0}
 details.sub summary{cursor:pointer}
 #msgs.flash{outline:3px solid var(--err);outline-offset:4px;border-radius:6px;transition:outline .3s}
+.pickmenu{position:fixed;z-index:20;background:#fff;border:1px solid var(--line);border-radius:6px;box-shadow:0 6px 20px rgba(0,0,0,.18);display:grid;padding:4px}.pickmenu button{border:0;text-align:left;padding:6px 10px}.pickmenu button:hover{background:var(--gold)}

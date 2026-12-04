@@ -218,14 +218,14 @@ function renderRef() {
             const newBox = it.label && (ii === 0 || sl.items[ii - 1].label !== it.label);
             html += `<tr class="${cls}"><td>${newBox ? `<div class="lbl">${esc(it.label)}${it.general ? " *" : ""}</div>` : ""}${esc(troopName(it))}${it.max != null ? ` <b>(max ${esc(it.max)})</b>` : ""}</td>
               <td>${it.cost}${costCheck(it)}</td>${first ? unitsCell : ""}
-              <td class="noprint">${n ? `<b>${n}</b>` : `<span class="mut">0</span>`}</td>
+              <td class="noprint tk">${n ? `<b>${n}</b>` : `<span class="mut">0</span>`}</td>
               <td class="noprint pm"><button class="add" data-rem="${L.id}|${esc(sl.id)}|${ii}|${ally ? 1 : 0}" title="${T("removeOne")}" ${n ? "" : "disabled"}>−</button><button class="add" data-add="${L.id}|${esc(sl.id)}|${ii}|${ally ? 1 : 0}" title="${T("addOne")}" ${can ? "" : "disabled"}>+</button></td></tr>`;
           } else {
             const { p } = r;
             const n = cnt((u) => u.slot === sl.id && (!p.appliesTo || p.appliesTo.includes(u.item)) && (u.upgrades || []).includes(p.name));
-            html += `<tr class="${cls}"><td class="mut">&nbsp;&nbsp;${esc(upName(p.name))}${p.max != null ? ` (max ${esc(p.max)}${p.shared ? " " + T("inTotal") : ""})` : ""}${p.mode === "all_half_none" ? " " + T("allHalfNone") : p.mode === "all_or_none" ? " " + T("allOrNone") : ""}</td><td>${p.cost > 0 ? "+" : ""}${p.cost} ${upRef(p)}</td>${first ? unitsCell : ""}<td class="noprint">${n ? `<b>${n}</b>` : ""}</td>
+            html += `<tr class="${cls}"><td class="mut">&nbsp;&nbsp;${esc(upName(p.name))}${p.max != null ? ` (max ${esc(p.max)}${p.shared ? " " + T("inTotal") : ""})` : ""}${p.mode === "all_half_none" ? " " + T("allHalfNone") : p.mode === "all_or_none" ? " " + T("allOrNone") : ""}</td><td>${p.cost > 0 ? "+" : ""}${p.cost} ${upRef(p)}</td>${first ? unitsCell : ""}<td class="noprint tk">${n ? `<b>${n}</b>` : ""}</td>
               <td class="noprint pm">${(() => { const elig = cnt((u) => u.slot === sl.id && (!p.appliesTo || p.appliesTo.includes(u.item))); const spec = `${L.id}|${esc(sl.id)}|${r.pi}|${ally ? 1 : 0}`;
-                return `<button class="add" data-uprem="${spec}" title="${T("removeOne")}" ${n ? "" : "disabled"}>−</button><button class="add" data-upadd="${spec}" title="${T("addOne")}" ${on && elig > n ? "" : "disabled"}>+</button>`; })()}</td></tr>`;
+                return `<button class="add" data-uprem="${spec}" title="${T("removeOne")}" ${n ? "" : "disabled"}>−</button><button class="add" data-upadd="${spec}" title="${T("addOne")}" ${on ? "" : "disabled"}>+</button>`; })()}</td></tr>`;
           }
         });
       });
@@ -305,7 +305,35 @@ function sheetUpgrade(spec, on) {
       setUpgrade(c, ui, p.name, on); render(); return;
     }
   }
-  toast(lastWhy ? T("cannot", { r: lastWhy }) : T("cannot", { r: upName(p.name) }));
+  if (!on) return;
+  if (lastWhy) { toast(T("cannot", { r: lastWhy })); return; }
+  // nessuna unità da migliorare: aggiungo una nuova unità già migliorata
+  const items = x.slot.items.map((it, ii) => ({ it, ii })).filter(({ ii }) => !p.appliesTo || p.appliesTo.includes(ii));
+  const addNew = (ii) => {
+    let ci = sel; if (!corps.some((k) => k.ci === ci)) ci = corps[0].ci; const c = army.corps[ci];
+    let why = checkAdd(c, slot, ii); if (why) { toast(T("cannotAdd", { r: why })); return; }
+    // aggiungo l'unità, poi verifico la miglioria contando anche lei (es. "max ½")
+    c.units.push({ slot, item: ii, qty: 1, upgrades: [] }); const k = c.units.length - 1;
+    why = checkAdd(c, slot, ii, p.name);
+    if (why) { c.units.pop(); toast(T("cannotAdd", { r: why })); return; }
+    setUpgrade(c, k, p.name, true);
+    render();
+  };
+  if (items.length === 1) return addNew(items[0].ii);
+  pickMenu(items.map(({ it, ii }) => ({ label: `${troopName(it)} + ${upName(p.name)}`, fn: () => addNew(ii) })));
+}
+// piccolo menu di scelta vicino al pulsante cliccato
+let lastClick = { x: 0, y: 0 };
+document.addEventListener("pointerdown", (e) => { lastClick = { x: e.clientX, y: e.clientY }; }, true);
+function pickMenu(opts) {
+  let m = $("pickMenu"); if (m) m.remove();
+  m = document.createElement("div"); m.id = "pickMenu"; m.className = "pickmenu";
+  m.innerHTML = opts.map((o, i) => `<button data-pick="${i}">${esc(o.label)}</button>`).join("");
+  document.body.appendChild(m);
+  m.style.left = Math.max(8, Math.min(lastClick.x - m.offsetWidth + 20, innerWidth - m.offsetWidth - 8)) + "px";
+  m.style.top = Math.min(lastClick.y + 10, innerHeight - m.offsetHeight - 8) + "px";
+  m.onclick = (e) => { const b = e.target.closest("[data-pick]"); if (b) { m.remove(); opts[+b.dataset.pick].fn(); } };
+  setTimeout(() => document.addEventListener("click", function off(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener("click", off); } }), 0);
 }
 
 // ---------- eventi del costruttore ----------

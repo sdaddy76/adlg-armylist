@@ -352,7 +352,7 @@
         if (tot + 1 > lim.max) return T("addReplCount",{n:LB(rep.slot.items[0]),max:lim.max,have:tot});
       }
     }
-    if (it.max != null) {
+    if (it.max != null && it.max !== "1/2") { // il "max ½" dipende dal totale finale del blocco: lo verifica il pannello Verifica
       const n = units.filter((u) => u.slot === slotId && u.item === itemIdx).reduce((a, u) => a + (u.qty || 1), 0);
       const tot = own + 1;
       const m = it.max === "1/2" ? Math.floor(tot / 2) : (mode === "ally" ? Math.max(1, Math.floor(it.max / 2)) : it.max);

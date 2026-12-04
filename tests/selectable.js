@@ -1,0 +1,28 @@
+// Test: ogni truppa, opzione e miglioria di ogni lista deve essere selezionabile.
+// Uso: node tests/selectable.js [percorso/lists.json]
+require("../js/i18n.js"); const A = require("../js/engine.js"); A.setI18n(globalThis.I18N.M.it);
+const L = require(process.argv[2] ? require("path").resolve(process.argv[2]) : "../data/lists.json");
+const out = { items: [], upgrades: [], allies: [], other: [] }; let nItems = 0, nUps = 0;
+for (const l of Object.values(L)) {
+  l.sections.forEach((s, si) => s.slots.forEach((sl) => {
+    const opts = s.optional ? [si] : [];
+    sl.items.forEach((it, ii) => {
+      nItems++;
+      // per "sostituisci tutti" fuori opzione o slot sostituiti, l'aggiunta parte da esercito vuoto
+      const why = A.canAdd(l, [], opts, "main", 200, sl.id, ii);
+      if (why && !(sl.max === 0)) out.items.push([l.id, sl.id, it.troop, why]);
+      (sl.upgrades || []).forEach((up) => {
+        if (up.appliesTo && !up.appliesTo.includes(ii)) return;
+        nUps++;
+        const units = [{ slot: sl.id, item: ii, qty: 2, upgrades: [] }];
+        const w2 = A.canAdd(l, units, opts, "main", 200, sl.id, ii, up.name);
+        if (w2) out.upgrades.push([l.id, sl.id, it.troop, up.name, w2]);
+        if (A.unitCost(l, { slot: sl.id, item: ii, upgrades: [up.name] }) !== it.cost + up.cost) out.upgrades.push([l.id, sl.id, it.troop, up.name, "costo miglioria non applicato"]);
+      });
+    });
+  }));
+  (l.allies || []).forEach((a) => { if (a.list != null && !L[a.list]) out.allies.push([l.id, a.list, a.name, "lista alleata inesistente"]); });
+}
+console.log(`truppe: ${nItems} · migliorie: ${nUps}`);
+for (const k of Object.keys(out)) { console.log(`${k} non selezionabili: ${out[k].length}`); out[k].slice(0, 60).forEach((r) => console.log("  " + JSON.stringify(r))); }
+process.exit(Object.values(out).some((x) => x.length) ? 1 : 0);

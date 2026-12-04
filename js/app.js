@@ -135,7 +135,7 @@ function renderField() {
     (c.units || []).forEach((u) => { const x = A.slotById(CL, u.slot); const it = x && x.slot.items[u.item]; if (!it) return;
       const name = troopName(it) + (u.upgrades.length ? " + " + u.upgrades.map(upName).join(", ") : "");
       const f = G.family(it); const r = REAR.has(f) ? "rear" : FRONT.has(f) ? "front" : "main";
-      for (let i = 0; i < u.qty; i++) ranks[r].push(G.glyph(it, col, 46, 23, esc(name))); });
+      for (let i = 0; i < u.qty; i++) ranks[r].push(G.glyph(it, col, 72, 0, esc(name))); });
     const g = c.general;
     const rk = (k) => `<div class="rank ${k}">${ranks[k].join("")}</div>`;
     const empty = !ranks.front.length && !ranks.main.length && !ranks.rear.length;

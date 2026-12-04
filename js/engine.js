@@ -50,12 +50,19 @@
   function slotById(list, id) { return allSlots(list).find((x) => x.slot.id === id); }
   function sectionEnabled(sec, si, enabled) { return !sec.optional || (enabled || []).includes(si); }
 
+  // la miglioria con quel nome che si applica a quella truppa (due riquadri dello stesso blocco possono avere migliorie omonime)
+  function upFor(slot, itemIdx, name) {
+    const ups = slot.upgrades || [];
+    return ups.find((p) => p.name === name && (!p.appliesTo || p.appliesTo.includes(itemIdx))) || ups.find((p) => p.name === name);
+  }
+  const appliesTo = (up, itemIdx) => !up.appliesTo || up.appliesTo.includes(itemIdx);
+
   function unitCost(list, u) {
     const x = slotById(list, u.slot); if (!x) return 0;
     const it = x.slot.items[u.item]; if (!it) return 0;
     let c = Number(it.cost) || 0;
     (u.upgrades || []).forEach((name) => {
-      const up = (x.slot.upgrades || []).find((p) => p.name === name);
+      const up = upFor(x.slot, u.item, name);
       if (up) c += Number(up.cost) || 0;
     });
     return c;
@@ -107,10 +114,11 @@
       if (!sectionEnabled(x.section, x.si, enabled)) push("err", T("inactiveOption",{w:where,u:unitLabel(list,u),o:x.section.title}));
       if (mode === "ally" && isFort(x.slot.items[u.item].troop)) push("err", T("allyNoFort",{w:where,t:NM(x.slot.items[u.item])}));
       (u.upgrades || []).forEach((n) => {
-        const up = (x.slot.upgrades || []).find((p) => p.name === n);
+        const up = upFor(x.slot, u.item, n);
         if (!up) return;
-        if (up.appliesTo && !up.appliesTo.includes(u.item)) push("err", T("upNotApplies",{w:where,up:UN(n),t:NM(x.slot.items[u.item])}));
-        upCounts[u.slot + "|" + n] = (upCounts[u.slot + "|" + n] || 0) + q;
+        if (!appliesTo(up, u.item)) push("err", T("upNotApplies",{w:where,up:UN(n),t:NM(x.slot.items[u.item])}));
+        const ui = x.slot.upgrades.indexOf(up);
+        upCounts[u.slot + "|" + ui] = (upCounts[u.slot + "|" + ui] || 0) + q;
         if (up.shared) sharedCounts[up.shared] = (sharedCounts[up.shared] || 0) + q;
         upByName[n] = upByName[n] || {}; upByName[n][u.slot] = (upByName[n][u.slot] || 0) + q;
       });
@@ -177,8 +185,10 @@
         if (n > m) push("err", T("itemMax",{w:where,t:NM(it),max:m,have:n}));
       });
       // upgrade
-      (slot.upgrades || []).forEach((up) => {
-        const n = upCounts[slot.id + "|" + up.name] || 0;
+      (slot.upgrades || []).forEach((up, upi) => {
+        const n = upCounts[slot.id + "|" + upi] || 0;
+        // unità delle truppe a cui la miglioria si applica
+        const own = slot.items.reduce((a, it2, ii) => a + (appliesTo(up, ii) ? (itemCounts[slot.id + "|" + ii] || 0) : 0), 0);
         if (up.max != null && !up.shared) {
           const m = up.max === "1/2" ? Math.floor(own / 2) : up.max;
           if (n > m) push("err", T("upMax",{w:where,up:UN(up.name),n:name,max:m,have:n}));
@@ -297,9 +307,10 @@
     const name = LB(it);
     const replacersOf = (id) => allSlots(list).filter((y) => y.slot.replaces === id && sectionEnabled(y.section, y.si, enabled)).map((y) => y.slot);
     if (upgradeName) {
-      const up = (slot.upgrades || []).find((p) => p.name === upgradeName); if (!up) return null;
-      const own = slotCount(units, slotId);
-      const n = units.filter((u) => u.slot === slotId && (u.upgrades || []).includes(upgradeName)).reduce((a, u) => a + (u.qty || 1), 0);
+      const up = upFor(slot, itemIdx, upgradeName); if (!up) return null;
+      const mine = units.filter((u) => u.slot === slotId && appliesTo(up, u.item));
+      const own = mine.reduce((a, u) => a + (u.qty || 1), 0);
+      const n = mine.filter((u) => (u.upgrades || []).includes(upgradeName)).reduce((a, u) => a + (u.qty || 1), 0);
       if (up.max != null && !up.shared) { const m = up.max === "1/2" ? Math.floor(own / 2) : up.max; if (n + 1 > m) return T("addUpMax",{up:UN(upgradeName),max:m,n:name}); }
       if (up.shared && up.max != null) {
         const keyN = units.reduce((a, u) => { const y = slotById(list, u.slot); return a + ((y && (y.slot.upgrades || []).some((p) => p.shared === up.shared && (u.upgrades || []).includes(p.name))) ? (u.qty || 1) : 0); }, 0);
@@ -358,6 +369,6 @@
     };
   }
 
-  const api = { setI18n, T, canAdd, GEN_COST, GEN_VALUE, QUALITIES, corpsCount, commandFor, scaleMain, scaleAlly, allSlots, slotById, unitCost, unitLabel, upgradesFor, generalCost, armyCost, validate, newArmy, isFort, sectionEnabled };
+  const api = { upFor, setI18n, T, canAdd, GEN_COST, GEN_VALUE, QUALITIES, corpsCount, commandFor, scaleMain, scaleAlly, allSlots, slotById, unitCost, unitLabel, upgradesFor, generalCost, armyCost, validate, newArmy, isFort, sectionEnabled };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.ADLG = api;
 })(typeof window !== "undefined" ? window : globalThis);

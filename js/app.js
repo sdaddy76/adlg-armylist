@@ -170,17 +170,29 @@ function renderRef() {
       if (s.title) html += `<tr class="sec ${on ? "" : "off"}"><td colspan="5">${esc(s.title)}${s.optional ? (on ? " ✓" : " " + T("optOff")) : ""}</td></tr>`;
       s.slots.forEach((sl) => {
         const mm = sl.min === "all" ? T("all") : ally ? (() => { const a = A.scaleAlly(sl.min, sl.max); return `${a.min}-${a.max}`; })() : `${A.scaleMain(sl.min, army.points, sl.items[0].troop)}-${A.scaleMain(sl.max, army.points, sl.items[0].troop)}`;
-        sl.items.forEach((it, ii) => {
-          const can = on && !(ally && A.isFort(it.troop));
-          const n = cnt((u) => u.slot === sl.id && u.item === ii), tot = cnt((u) => u.slot === sl.id);
-          html += `<tr class="${on ? "" : "off"}"><td>${it.label && (ii === 0 || sl.items[ii - 1].label !== it.label) ? `<div class="lbl">${esc(it.label)}${it.general ? " *" : ""}</div>` : ""}${esc(troopName(it))}${it.max != null ? ` (max ${esc(it.max)})` : ""}</td>
-            <td>${it.cost}${costCheck(it)}</td><td>${ii === 0 ? mm : ""}${ii === 0 && sl.replaces ? `<div class="mut">${T("replaces")}</div>` : ""}</td>
-            <td class="noprint">${n ? `<b>${n}</b>` : `<span class="mut">0</span>`}${ii === 0 && sl.items.length > 1 && tot ? `<div class="mut">${T("block", { n: tot })}</div>` : ""}</td>
-            <td class="noprint pm"><button class="add" data-rem="${L.id}|${esc(sl.id)}|${ii}|${ally ? 1 : 0}" title="${T("removeOne")}" ${n ? "" : "disabled"}>−</button><button class="add" data-add="${L.id}|${esc(sl.id)}|${ii}|${ally ? 1 : 0}" title="${T("addOne")}" ${can ? "" : "disabled"}>+</button></td></tr>`;
-        });
-        (sl.upgrades || []).forEach((p) => {
-          const n = cnt((u) => u.slot === sl.id && (u.upgrades || []).includes(p.name));
-          html += `<tr class="${on ? "" : "off"}"><td class="mut">&nbsp;&nbsp;${esc(upName(p.name))}${p.max != null ? ` (max ${esc(p.max)}${p.shared ? " " + T("inTotal") : ""})` : ""}${p.mode === "all_half_none" ? " " + T("allHalfNone") : p.mode === "all_or_none" ? " " + T("allOrNone") : ""}</td><td>${p.cost > 0 ? "+" : ""}${p.cost} ${upRef(p)}</td><td></td><td class="noprint">${n ? `<b>${n}</b>` : ""}</td><td class="noprint"></td></tr>`;
+        // ordine delle righe come nel libro: ogni miglioria sotto l'ultima truppa a cui si applica, quelle di tutto il blocco in fondo
+        const ups = (sl.upgrades || []).map((p, pi) => ({ p, pi, after: p.appliesTo && p.appliesTo.length ? Math.max(...p.appliesTo) : sl.items.length - 1 }));
+        const rows = [];
+        sl.items.forEach((it, ii) => { rows.push({ it, ii }); ups.filter((u) => u.after === ii).forEach((u) => rows.push(u)); });
+        const tot = cnt((u) => u.slot === sl.id);
+        const unitsCell = `<td rowspan="${rows.length}" class="ucell">${mm}${sl.replaces ? `<div class="mut">${T("replaces")}</div>` : ""}${sl.items.length > 1 && tot ? `<div class="mut">${T("block", { n: tot })}</div>` : ""}</td>`;
+        rows.forEach((r, ri) => {
+          const first = ri === 0, last = ri === rows.length - 1;
+          const cls = `${on ? "" : "off"}${last ? " blk" : ""}`;
+          if (r.it) {
+            const { it, ii } = r;
+            const can = on && !(ally && A.isFort(it.troop));
+            const n = cnt((u) => u.slot === sl.id && u.item === ii);
+            const newBox = it.label && (ii === 0 || sl.items[ii - 1].label !== it.label);
+            html += `<tr class="${cls}"><td>${newBox ? `<div class="lbl">${esc(it.label)}${it.general ? " *" : ""}</div>` : ""}${esc(troopName(it))}${it.max != null ? ` <b>(max ${esc(it.max)})</b>` : ""}</td>
+              <td>${it.cost}${costCheck(it)}</td>${first ? unitsCell : ""}
+              <td class="noprint">${n ? `<b>${n}</b>` : `<span class="mut">0</span>`}</td>
+              <td class="noprint pm"><button class="add" data-rem="${L.id}|${esc(sl.id)}|${ii}|${ally ? 1 : 0}" title="${T("removeOne")}" ${n ? "" : "disabled"}>−</button><button class="add" data-add="${L.id}|${esc(sl.id)}|${ii}|${ally ? 1 : 0}" title="${T("addOne")}" ${can ? "" : "disabled"}>+</button></td></tr>`;
+          } else {
+            const { p } = r;
+            const n = cnt((u) => u.slot === sl.id && (!p.appliesTo || p.appliesTo.includes(u.item)) && (u.upgrades || []).includes(p.name));
+            html += `<tr class="${cls}"><td class="mut">&nbsp;&nbsp;${esc(upName(p.name))}${p.max != null ? ` (max ${esc(p.max)}${p.shared ? " " + T("inTotal") : ""})` : ""}${p.mode === "all_half_none" ? " " + T("allHalfNone") : p.mode === "all_or_none" ? " " + T("allOrNone") : ""}</td><td>${p.cost > 0 ? "+" : ""}${p.cost} ${upRef(p)}</td>${first ? unitsCell : ""}<td class="noprint">${n ? `<b>${n}</b>` : ""}</td><td class="noprint"></td></tr>`;
+          }
         });
       });
     });

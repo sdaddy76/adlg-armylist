@@ -193,12 +193,13 @@ function renderRef() {
     if (ally) { const k = army.corps.findIndex((c) => c.ally && c.ally.list === L.id);
       html += `<h3 id="allyTable" style="margin-top:18px">${T("allyHeader", { id: L.id, l: esc(listName(L)), k: k + 1 })} <span class="mut">${T("allyHeaderHelp")}</span></h3>`;
       const oc = optionBoxes(L, army.corps[k].ally.options, k); if (oc.trim()) html += `<div class="row mut">${T("allyOptions")} ${oc}</div>`; }
+    const optKey = ally ? army.corps.findIndex((c) => c.ally && c.ally.list === L.id) : "main";
     const pool = ally ? army.corps.filter((c) => c.ally && c.ally.list === L.id).flatMap((c) => c.units || []) : army.corps.filter((c) => !c.ally).flatMap((c) => c.units || []);
     const cnt = (f) => pool.filter(f).reduce((a, u) => a + (u.qty || 1), 0);
     html += `<table class="ref"><thead><tr><th>${T("colTroop")}</th><th>${T("colPts")}</th><th>${T("colUnits")}</th><th class="noprint">${T("colTaken")}</th><th class="noprint"></th></tr></thead><tbody>`;
     L.sections.forEach((s, si) => {
       const on = A.sectionEnabled(s, si, opts);
-      if (s.title) html += `<tr class="sec ${on ? "" : "off"}"><td colspan="5">${esc(s.title)}${s.optional ? (on ? " ✓" : " " + T("optOff")) : ""}</td></tr>`;
+      if (s.title) html += `<tr class="sec ${on ? "" : "off"}"${s.optional ? ` data-togsec="${optKey}|${si}" style="cursor:pointer" title="${esc(T("toggleOpt"))}"` : ""}><td colspan="5">${s.optional ? (on ? "☑ " : "☐ ") : ""}${esc(s.title)}${s.optional ? (on ? "" : " " + T("optOff")) : ""}</td></tr>`;
       s.slots.forEach((sl) => {
         const mm = sl.min === "all" ? T("all") : ally ? (() => { const a = A.scaleAlly(sl.min, sl.max); return `${a.min}-${a.max}`; })() : `${A.scaleMain(sl.min, army.points, sl.items[0].troop)}-${A.scaleMain(sl.max, army.points, sl.items[0].troop)}`;
         // ordine delle righe come nel libro: ogni miglioria sotto l'ultima truppa a cui si applica, quelle di tutto il blocco in fondo
@@ -222,7 +223,9 @@ function renderRef() {
           } else {
             const { p } = r;
             const n = cnt((u) => u.slot === sl.id && (!p.appliesTo || p.appliesTo.includes(u.item)) && (u.upgrades || []).includes(p.name));
-            html += `<tr class="${cls}"><td class="mut">&nbsp;&nbsp;${esc(upName(p.name))}${p.max != null ? ` (max ${esc(p.max)}${p.shared ? " " + T("inTotal") : ""})` : ""}${p.mode === "all_half_none" ? " " + T("allHalfNone") : p.mode === "all_or_none" ? " " + T("allOrNone") : ""}</td><td>${p.cost > 0 ? "+" : ""}${p.cost} ${upRef(p)}</td>${first ? unitsCell : ""}<td class="noprint">${n ? `<b>${n}</b>` : ""}</td><td class="noprint"></td></tr>`;
+            html += `<tr class="${cls}"><td class="mut">&nbsp;&nbsp;${esc(upName(p.name))}${p.max != null ? ` (max ${esc(p.max)}${p.shared ? " " + T("inTotal") : ""})` : ""}${p.mode === "all_half_none" ? " " + T("allHalfNone") : p.mode === "all_or_none" ? " " + T("allOrNone") : ""}</td><td>${p.cost > 0 ? "+" : ""}${p.cost} ${upRef(p)}</td>${first ? unitsCell : ""}<td class="noprint">${n ? `<b>${n}</b>` : ""}</td>
+              <td class="noprint pm">${(() => { const elig = cnt((u) => u.slot === sl.id && (!p.appliesTo || p.appliesTo.includes(u.item))); const spec = `${L.id}|${esc(sl.id)}|${r.pi}|${ally ? 1 : 0}`;
+                return `<button class="add" data-uprem="${spec}" title="${T("removeOne")}" ${n ? "" : "disabled"}>−</button><button class="add" data-upadd="${spec}" title="${T("addOne")}" ${on && elig > n ? "" : "disabled"}>+</button>`; })()}</td></tr>`;
           }
         });
       });
@@ -278,10 +281,41 @@ function summaryOf() {
   };
 }
 
+// applica/toglie una miglioria a UNA unità del gruppo u (separando il gruppo se serve)
+function setUpgrade(c, ui, name, on) {
+  const u = c.units[ui];
+  const newUps = on ? [...u.upgrades, name] : u.upgrades.filter((n) => n !== name);
+  const twin = c.units.find((v) => v !== u && v.slot === u.slot && v.item === u.item && v.upgrades.slice().sort().join() === newUps.slice().sort().join());
+  if (u.qty > 1 || twin) { u.qty--; if (twin) twin.qty++; else c.units.push({ slot: u.slot, item: u.item, qty: 1, upgrades: newUps }); if (u.qty === 0) c.units.splice(ui, 1); }
+  else u.upgrades = newUps;
+}
+// − / + sulle righe delle migliorie della scheda lista
+function sheetUpgrade(spec, on) {
+  const [lid, slot, pi, isAlly] = spec.split("|");
+  const sel = +$("addTo").value;
+  const corps = army.corps.map((c, ci) => ({ c, ci })).filter(({ c }) => +isAlly ? (c.ally && c.ally.list === +lid) : !c.ally).sort((a, b) => (b.ci === sel) - (a.ci === sel));
+  const L = LISTS[+lid]; const x = A.slotById(L, slot); const p = x.slot.upgrades[+pi];
+  const applies = (u) => u.slot === slot && (!p.appliesTo || p.appliesTo.includes(u.item));
+  let lastWhy = null;
+  for (const { c } of corps) {
+    for (let ui = 0; ui < c.units.length; ui++) {
+      const u = c.units[ui]; if (!applies(u)) continue;
+      const has = u.upgrades.includes(p.name); if (has === on) continue;
+      if (on) { const why = checkAdd(c, u.slot, u.item, p.name); if (why) { lastWhy = why; continue; } }
+      setUpgrade(c, ui, p.name, on); render(); return;
+    }
+  }
+  toast(lastWhy ? T("cannot", { r: lastWhy }) : T("cannot", { r: upName(p.name) }));
+}
+
 // ---------- eventi del costruttore ----------
 document.addEventListener("click", async (e) => {
+  const sec = e.target.closest("[data-togsec]");
+  if (sec) { const [k, si] = sec.dataset.togsec.split("|"); const arr = k === "main" ? army.options : army.corps[+k].ally.options; const i = arr.indexOf(+si); if (i < 0) arr.push(+si); else arr.splice(i, 1); render(); return; }
   const t = e.target.closest("button,a,[data-goto]"); if (!t) return;
   if (t.dataset.goto) { e.preventDefault(); location.hash = "#builder"; openList(+t.dataset.goto); window.scrollTo(0, 0); return; }
+  if (t.dataset.upadd) { sheetUpgrade(t.dataset.upadd, true); return; }
+  if (t.dataset.uprem) { sheetUpgrade(t.dataset.uprem, false); return; }
   if (t.dataset.q) { const c = army.corps[+t.dataset.c]; const u = c.units[+t.dataset.u];
     if (+t.dataset.q > 0) { const why = checkAdd(c, u.slot, u.item) || u.upgrades.map((n) => checkAdd(c, u.slot, u.item, n)).find(Boolean); if (why) { toast(T("cannotAdd", { r: why })); return; } }
     u.qty += +t.dataset.q;
@@ -329,10 +363,7 @@ document.addEventListener("change", (e) => {
   if (t.dataset.up !== undefined) {
     const u = c.units[+t.dataset.u]; const name = t.dataset.up;
     if (t.checked) { const why = checkAdd(c, u.slot, u.item, name); if (why) { t.checked = false; toast(T("cannot", { r: why })); return; } }
-    const newUps = t.checked ? [...u.upgrades, name] : u.upgrades.filter((n) => n !== name);
-    const twin = c.units.find((v) => v !== u && v.slot === u.slot && v.item === u.item && v.upgrades.slice().sort().join() === newUps.slice().sort().join());
-    if (u.qty > 1 || twin) { u.qty--; if (twin) twin.qty++; else c.units.push({ slot: u.slot, item: u.item, qty: 1, upgrades: newUps }); if (u.qty === 0) c.units.splice(+t.dataset.u, 1); }
-    else u.upgrades = newUps;
+    setUpgrade(c, +t.dataset.u, name, t.checked);
     render(); return;
   }
   const f = t.dataset.f;

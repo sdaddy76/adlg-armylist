@@ -1,0 +1,363 @@
+// ADLG V4 – motore di costo e validazione armylist
+// Esportato come window.ADLG nel browser e module.exports in Node.
+(function (root) {
+  "use strict";
+
+  const GEN_COST = {
+    100: { Stratega: 6, Brillante: 4, Competente: 2, Ordinario: 0, malus: 2, camp: 3 },
+    200: { Stratega: 10, Brillante: 6, Competente: 3, Ordinario: 0, malus: 3, camp: 6 },
+    300: { Stratega: 16, Brillante: 10, Competente: 5, Ordinario: 0, malus: 5, camp: 9 },
+  };
+  const GEN_VALUE = { Ordinario: 0, Competente: 1, Brillante: 2, Stratega: 2 }; // lo stratega conta 2
+  const QUALITIES = ["Ordinario", "Competente", "Brillante", "Stratega"];
+
+  // ---- hook di traduzione (impostati dall'app) ----
+  let MSG = {}; let HOOK = { troop: (it) => it.troop, label: (it) => it.label || it.troop, up: (n) => n, list: (l) => l.name };
+  function T(k, p) { let s = (MSG[k] != null ? MSG[k] : k); for (const key in (p || {})) s = s.split("{" + key + "}").join(p[key]); return s; }
+  const NM = (it) => HOOK.troop(it), LB = (it) => HOOK.label(it), UN = (n) => HOOK.up(n), LN = (l) => HOOK.list(l);
+  function setI18n(messages, hooks) { MSG = messages || {}; Object.assign(HOOK, hooks || {}); }
+
+  function corpsCount(points) { return points === 100 ? 2 : points === 300 ? 4 : 3; }
+  function maxAllies(points) { return points === 300 ? 2 : 1; }
+  function commandFor(cmd, points) {
+    if (points === 100) return cmd <= 3 ? 2 : cmd <= 5 ? 3 : 4;
+    if (points === 300) return cmd + 1;
+    return cmd;
+  }
+  const isFort = (t) => /^(fortificazion|ostacol|campo fortificato|accampamento)/i.test(t || "");
+  const isCamp = (t) => /^(campo fortificato|accampamento)/i.test(t || "");
+
+  // ---- limiti scalati ----
+  function scaleMain(n, points, troop) {
+    if (n === "all") return n;
+    if (points === 100) return Math.ceil(n / 2);
+    if (points === 300 && !isCamp(troop)) return Math.floor(n * 1.5);
+    return n;
+  }
+  function scaleAlly(min, max) {
+    // min dimezzato per difetto (1 resta 1), max dimezzato per difetto
+    if (min === "all") return { min, max, optionalOne: false };
+    const m = min === 1 ? 1 : Math.floor(min / 2);
+    return { min: m, max: Math.floor(max / 2), optionalOne: min === 1 };
+  }
+
+  // ---- utilità sulla lista ----
+  function allSlots(list) {
+    const out = [];
+    (list.sections || []).forEach((s, si) => (s.slots || []).forEach((sl) => out.push({ slot: sl, section: s, si })));
+    return out;
+  }
+  function slotById(list, id) { return allSlots(list).find((x) => x.slot.id === id); }
+  function sectionEnabled(sec, si, enabled) { return !sec.optional || (enabled || []).includes(si); }
+
+  function unitCost(list, u) {
+    const x = slotById(list, u.slot); if (!x) return 0;
+    const it = x.slot.items[u.item]; if (!it) return 0;
+    let c = Number(it.cost) || 0;
+    (u.upgrades || []).forEach((name) => {
+      const up = (x.slot.upgrades || []).find((p) => p.name === name);
+      if (up) c += Number(up.cost) || 0;
+    });
+    return c;
+  }
+  function unitLabel(list, u) {
+    const x = slotById(list, u.slot); if (!x) return "?";
+    const it = x.slot.items[u.item];
+    let s = NM(it) + (it.label ? ` (${it.label})` : "");
+    if (u.upgrades && u.upgrades.length) s += " + " + u.upgrades.map(UN).join(", ");
+    return s;
+  }
+  function upgradesFor(slot, itemIdx) {
+    return (slot.upgrades || []).filter((up) => !up.appliesTo || up.appliesTo.includes(itemIdx));
+  }
+
+  // ---- costo totale ----
+  function generalCost(g, points, isAlly) {
+    const t = GEN_COST[points];
+    let c = t[g.quality] || 0;
+    if (isAlly || g.unreliable) c -= t.malus;
+    if (g.included) c -= t.malus;
+    return c;
+  }
+  function armyCost(army, lists) {
+    let total = 0; const perCorps = [];
+    army.corps.forEach((c, i) => {
+      const list = lists[c.ally ? c.ally.list : army.list];
+      let pts = generalCost(c.general, army.points, !!c.ally);
+      (c.units || []).forEach((u) => { pts += unitCost(list, u) * (u.qty || 1); });
+      perCorps.push(pts); total += pts;
+    });
+    return { total, perCorps };
+  }
+
+  // ---- validazione di un insieme di unità contro una lista ----
+  function validateTroops(list, units, enabled, mode, points, push, where) {
+    // mode: "main" | "ally"
+    const counts = {}; // per slot
+    const itemCounts = {}; // slot|item
+    const upCounts = {}; // slot|upgrade
+    const sharedCounts = {}; // shared key
+    const upByName = {}; // nome upgrade -> per slot
+    units.forEach((u) => {
+      const q = u.qty || 1;
+      counts[u.slot] = (counts[u.slot] || 0) + q;
+      itemCounts[u.slot + "|" + u.item] = (itemCounts[u.slot + "|" + u.item] || 0) + q;
+      const x = slotById(list, u.slot);
+      if (!x) { push("err", T("unknownUnit",{w:where,s:u.slot})); return; }
+      if (!sectionEnabled(x.section, x.si, enabled)) push("err", T("inactiveOption",{w:where,u:unitLabel(list,u),o:x.section.title}));
+      if (mode === "ally" && isFort(x.slot.items[u.item].troop)) push("err", T("allyNoFort",{w:where,t:NM(x.slot.items[u.item])}));
+      (u.upgrades || []).forEach((n) => {
+        const up = (x.slot.upgrades || []).find((p) => p.name === n);
+        if (!up) return;
+        if (up.appliesTo && !up.appliesTo.includes(u.item)) push("err", T("upNotApplies",{w:where,up:UN(n),t:NM(x.slot.items[u.item])}));
+        upCounts[u.slot + "|" + n] = (upCounts[u.slot + "|" + n] || 0) + q;
+        if (up.shared) sharedCounts[up.shared] = (sharedCounts[up.shared] || 0) + q;
+        upByName[n] = upByName[n] || {}; upByName[n][u.slot] = (upByName[n][u.slot] || 0) + q;
+      });
+    });
+
+    const slots = allSlots(list);
+    // sostituzioni
+    const replacers = {}; // id sostituito -> [slot sostituti attivi]
+    slots.forEach(({ slot, section, si }) => {
+      if (slot.replaces && sectionEnabled(section, si, enabled)) (replacers[slot.replaces] = replacers[slot.replaces] || []).push(slot);
+    });
+
+    const minMax = (slot) => {
+      const troop = slot.items[0] && slot.items[0].troop;
+      let mn = slot.min, mx = slot.max;
+      if (mode === "ally") { const a = scaleAlly(mn, mx); return a; }
+      return { min: scaleMain(mn, points, troop), max: scaleMain(mx, points, troop), optionalOne: false };
+    };
+
+    let haveMinZeroPick = false; const unmetOnes = [];
+    slots.forEach(({ slot, section, si }) => {
+      if (!sectionEnabled(section, si, enabled)) return;
+      const name = LB(slot.items[0]);
+      const own = counts[slot.id] || 0;
+      if (slot.max === "all") {
+        // sostituisce tutti: usa i limiti dello slot sostituito (fuori da un'opzione è facoltativo: vale solo se lo si prende)
+        const rep = slotById(list, slot.replaces);
+        if (rep && (section.optional || own > 0)) {
+          const lim = minMax(rep.slot);
+          if (own < lim.min || own > lim.max) push("err", T("replAllRange",{w:where,n:name,r:LB(rep.slot.items[0]),min:lim.min,max:lim.max,have:own}));
+        }
+        return;
+      }
+      const lim = minMax(slot);
+      const reps = replacers[slot.id] || [];
+      const repAll = reps.find((r) => {
+        if (r.max !== "all") return false;
+        const rx = slotById(list, r.id);
+        return (rx && rx.section.optional) || (counts[r.id] || 0) > 0;
+      });
+      if (repAll) {
+        if (own > 0) push("err", T("mustReplaceAll",{w:where,n:name}));
+        return;
+      }
+      const repCount = reps.reduce((a, r) => a + (counts[r.id] || 0), 0);
+      const tot = own + repCount;
+      if (lim.max === 0 && own > 0) push("err", T("maxZero",{w:where,n:name}));
+      else if (own > lim.max && !slot.replaces) push("err", T("slotMax",{w:where,n:name,max:lim.max,have:own}));
+      if (slot.replaces) {
+        if (own > lim.max) push("err", T("replMax",{w:where,n:name,max:lim.max,have:own}));
+      } else {
+        if (tot > lim.max && lim.max > 0) push("err", T("slotReplMax",{w:where,n:name,max:lim.max,have:tot}));
+        if (tot < lim.min) push("err", T("slotMin",{w:where,n:name,min:lim.min,have:tot}));
+      }
+      if (mode === "ally") {
+        if (slot.min === 0 && own > 0) haveMinZeroPick = true;
+        if (lim.optionalOne && tot === 0) unmetOnes.push(name);
+      }
+      // limiti per item
+      slot.items.forEach((it, ii) => {
+        if (it.max == null) return;
+        const n = itemCounts[slot.id + "|" + ii] || 0;
+        const m = it.max === "1/2" ? Math.floor(tot / 2) : (mode === "ally" ? Math.max(1, Math.floor(it.max / 2)) : it.max);
+        if (n > m) push("err", T("itemMax",{w:where,t:NM(it),max:m,have:n}));
+      });
+      // upgrade
+      (slot.upgrades || []).forEach((up) => {
+        const n = upCounts[slot.id + "|" + up.name] || 0;
+        if (up.max != null && !up.shared) {
+          const m = up.max === "1/2" ? Math.floor(own / 2) : up.max;
+          if (n > m) push("err", T("upMax",{w:where,up:UN(up.name),n:name,max:m,have:n}));
+        }
+        if (up.mode === "all_half_none" && n > 0 && n !== own && n !== Math.floor(own / 2) && n !== Math.ceil(own / 2))
+          push("err", T("upAllHalf",{w:where,up:UN(up.name),n:name,have:n,of:own}));
+        if (up.mode === "all_or_none" && n > 0 && n !== own)
+          push("err", T("upAllNone",{w:where,up:UN(up.name),n:name,have:n,of:own}));
+      });
+    });
+    // limiti condivisi
+    const sharedMax = {};
+    slots.forEach(({ slot }) => (slot.upgrades || []).forEach((up) => { if (up.shared && up.max != null) sharedMax[up.shared] = { max: up.max, name: up.name }; }));
+    Object.keys(sharedMax).forEach((k) => {
+      const n = sharedCounts[k] || 0;
+      if (n > sharedMax[k].max) push("err", T("upShared",{w:where,up:UN(sharedMax[k].name),max:sharedMax[k].max,have:n}));
+    });
+    if (mode === "ally" && haveMinZeroPick && unmetOnes.length)
+      push("err", T("allyOrder",{w:where,list:unmetOnes.join(", ")}));
+
+    // regole dalle note
+    (list.rules || []).forEach((r) => {
+      const c = (id) => counts[id] || 0;
+      const sum = (ids) => (ids || []).reduce((a, id) => a + c(id), 0);
+      if (r.type === "ratio") {
+        const allowed = Math.floor(sum(r.of) / r.per) * r.max;
+        if (c(r.slot) > allowed) push("err", T("ruleRatio",{w:where,text:r.text,max:allowed,have:c(r.slot)}));
+      } else if (r.type === "max_combined") {
+        const m = mode === "ally" ? Math.floor(r.max / 2) : r.max;
+        if (sum(r.slots) > m) push("err", T("ruleHave",{w:where,text:r.text,have:sum(r.slots)}));
+      } else if (r.type === "max_items_upgrade") {
+        const n = (r.slots || []).reduce((a, id) => a + ((upByName[r.upgrade] || {})[id] || 0), 0);
+        if (n > r.max) push("err", T("ruleHave",{w:where,text:r.text,have:n}));
+      } else if (r.type === "requires") {
+        if (c(r.slot) > 0 && c(r.requires) < (r.min || 1)) push("err", T("ruleText",{w:where,text:r.text}));
+      } else if (r.type === "manual") {
+        push("info", T("ruleManual",{w:where,text:r.text}));
+      }
+    });
+    return counts;
+  }
+
+  // ---- validazione completa ----
+  function validate(army, lists) {
+    const msgs = []; const push = (level, text) => msgs.push({ level, text });
+    const main = lists[army.list];
+    if (!main) return [{ level: "err", text: T("selectList") }];
+    const pts = army.points;
+    const nCorps = corpsCount(pts);
+    if (army.corps.length !== nCorps) push("err", T("nCorps",{n:nCorps,p:pts}));
+
+    const cost = armyCost(army, lists);
+    if (cost.total > pts) push("err", T("overPoints",{t:cost.total,p:pts}));
+    else if (cost.total < pts) push("info", T("leftPoints",{n:pts - cost.total}));
+
+    // generali
+    const cmd = commandFor(main.command, pts);
+    let used = 0;
+    army.corps.forEach((c, i) => {
+      const g = c.general; const name = T("corps",{n:i + 1});
+      used += GEN_VALUE[g.quality] || 0;
+      if (g.quality === "Stratega") {
+        if (i !== 0) push("err", T("stratOnlyCiC",{w:name}));
+        if (c.ally) push("err", T("stratNoAlly",{w:name}));
+        if (!(main.strategists || []).length) push("err", T("stratNone",{w:name,l:main.name}));
+      }
+      if (i === 0 && (g.unreliable || c.ally)) push("err", T("cicReliable"));
+      if (g.included) {
+        const list = lists[c.ally ? c.ally.list : army.list];
+        const u = (c.units || [])[g.includedIn];
+        const x = u && slotById(list, u.slot);
+        if (!x) push("err", T("chooseGenUnit",{w:name}));
+        else if (!x.slot.items[u.item].general) push("err", T("genStarOnly",{w:name,t:NM(x.slot.items[u.item])}));
+      }
+      if (!(c.units || []).length) push("err", T("corpsEmpty",{w:name}));
+    });
+    if (used > cmd) push("err", T("command",{u:used,c:cmd}));
+
+    // truppe dell'esercito principale
+    const mainUnits = army.corps.filter((c) => !c.ally).flatMap((c) => c.units || []);
+    validateTroops(main, mainUnits, army.options, "main", pts, push, T("army"));
+
+    // alleati
+    const allies = army.corps.filter((c) => c.ally);
+    if (allies.length > maxAllies(pts)) push("err", T("maxAllies",{n:maxAllies(pts),p:pts}));
+    let allyPts = 0;
+    army.corps.forEach((c, i) => {
+      if (!c.ally) return;
+      allyPts += cost.perCorps[i];
+      const al = lists[c.ally.list];
+      if (!al) { push("err", T("allyMissing",{w:T("corps",{n:i+1})})); return; }
+      if (!(main.allies || []).some((a) => a.list === c.ally.list) && c.ally.list !== army.list)
+        push("warn", T("allyNotListed",{w:T("corps",{n:i+1}),l:al.name}));
+      validateTroops(al, c.units || [], c.ally.options, "ally", pts, push, T("allyW",{l:LN(al)}));
+      if (i === 0) push("err", T("cicNotAlly"));
+    });
+    if (allyPts > pts * 0.4) push("err", T("ally40",{n:allyPts,m:Math.floor(pts * 0.4)}));
+
+    const cond = allies.map((c) => (main.allies || []).find((a) => a.list === c.ally.list)).filter((a) => a && a.condition);
+    cond.forEach((a) => push("info", T("allyCond",{l:a.name,c:a.condition})));
+    return msgs;
+  }
+
+  // ---- si può aggiungere 1 unità (slot,item) senza superare i massimi? null = sì, altrimenti il motivo ----
+  function limitsOf(slot, mode, points) {
+    if (mode === "ally") { const a = scaleAlly(slot.min, slot.max); return a; }
+    const troop = slot.items[0] && slot.items[0].troop;
+    return { min: scaleMain(slot.min, points, troop), max: scaleMain(slot.max, points, troop) };
+  }
+  function slotCount(units, id) { return units.filter((u) => u.slot === id).reduce((a, u) => a + (u.qty || 1), 0); }
+  function canAdd(list, units, enabled, mode, points, slotId, itemIdx, upgradeName) {
+    const x = slotById(list, slotId); if (!x) return T("unknownUnit",{w:"",s:slotId});
+    const slot = x.slot, it = slot.items[itemIdx];
+    if (!sectionEnabled(x.section, x.si, enabled)) return T("enableOption",{o:x.section.title});
+    if (mode === "ally" && isFort(it.troop)) return T("allyNoFortGeneric");
+    const name = LB(it);
+    const replacersOf = (id) => allSlots(list).filter((y) => y.slot.replaces === id && sectionEnabled(y.section, y.si, enabled)).map((y) => y.slot);
+    if (upgradeName) {
+      const up = (slot.upgrades || []).find((p) => p.name === upgradeName); if (!up) return null;
+      const own = slotCount(units, slotId);
+      const n = units.filter((u) => u.slot === slotId && (u.upgrades || []).includes(upgradeName)).reduce((a, u) => a + (u.qty || 1), 0);
+      if (up.max != null && !up.shared) { const m = up.max === "1/2" ? Math.floor(own / 2) : up.max; if (n + 1 > m) return T("addUpMax",{up:UN(upgradeName),max:m,n:name}); }
+      if (up.shared && up.max != null) {
+        const keyN = units.reduce((a, u) => { const y = slotById(list, u.slot); return a + ((y && (y.slot.upgrades || []).some((p) => p.shared === up.shared && (u.upgrades || []).includes(p.name))) ? (u.qty || 1) : 0); }, 0);
+        if (keyN + 1 > up.max) return T("addUpShared",{up:UN(upgradeName),max:up.max});
+      }
+      return null;
+    }
+    const own = slotCount(units, slotId);
+    // alleati: le truppe con minimo 0 solo dopo aver preso quelle con minimo 1 o più
+    if (mode === "ally" && slot.min === 0 && !slot.replaces) {
+      const missing = allSlots(list).filter((y) => sectionEnabled(y.section, y.si, enabled) && !y.slot.replaces && typeof y.slot.min === "number" && y.slot.min >= 1)
+        .filter((y) => {
+          const need = y.slot.min === 1 ? 1 : Math.floor(y.slot.min / 2);
+          const have = slotCount(units, y.slot.id) + replacersOf(y.slot.id).reduce((a, r) => a + slotCount(units, r.id), 0);
+          return have < need;
+        });
+      if (missing.length) return T("addAllyOrder",{list:missing.map((y) => { const need = y.slot.min === 1 ? 1 : Math.floor(y.slot.min / 2); return `${need} ${LB(y.slot.items[0])}`; }).join(", ")});
+    }
+    // slot che sostituisce "tutti": usa il massimo dello slot sostituito
+    if (slot.max === "all") {
+      const rep = slotById(list, slot.replaces);
+      const lim = rep ? limitsOf(rep.slot, mode, points) : { max: 0 };
+      if (own + 1 > lim.max) return T("addSlotMax0",{n:name,max:lim.max});
+    } else {
+      const lim = limitsOf(slot, mode, points);
+      if (own + 1 > lim.max) return T("addSlotMax",{n:name,max:lim.max,have:own});
+      if (!slot.replaces) {
+        const tot = own + replacersOf(slotId).reduce((a, r) => a + slotCount(units, r.id), 0);
+        if (tot + 1 > lim.max) return T("addSlotRepl",{n:name,max:lim.max,have:tot});
+        if (replacersOf(slotId).some((r) => r.max === "all" && (slotById(list, r.id).section.optional || slotCount(units, r.id) > 0)))
+          return T("addAllReplaced",{n:name});
+      }
+    }
+    if (slot.replaces) {
+      const rep = slotById(list, slot.replaces);
+      if (rep && rep.slot.max !== "all") {
+        const lim = limitsOf(rep.slot, mode, points);
+        const tot = slotCount(units, rep.slot.id) + replacersOf(rep.slot.id).reduce((a, r) => a + slotCount(units, r.id), 0);
+        if (tot + 1 > lim.max) return T("addReplCount",{n:LB(rep.slot.items[0]),max:lim.max,have:tot});
+      }
+    }
+    if (it.max != null) {
+      const n = units.filter((u) => u.slot === slotId && u.item === itemIdx).reduce((a, u) => a + (u.qty || 1), 0);
+      const tot = own + 1;
+      const m = it.max === "1/2" ? Math.floor(tot / 2) : (mode === "ally" ? Math.max(1, Math.floor(it.max / 2)) : it.max);
+      if (n + 1 > m) return T(it.max === "1/2" ? "addItemHalf" : "addItemMax",{t:NM(it),max:m,n:LB(slot.items[0])});
+    }
+    return null;
+  }
+
+  function newArmy(listId, points, lists) {
+    const n = corpsCount(points);
+    return {
+      list: listId, points, options: [],
+      corps: Array.from({ length: n }, () => ({ ally: null, general: { quality: "Ordinario", unreliable: false, included: false, includedIn: null }, units: [] })),
+    };
+  }
+
+  const api = { setI18n, T, canAdd, GEN_COST, GEN_VALUE, QUALITIES, corpsCount, commandFor, scaleMain, scaleAlly, allSlots, slotById, unitCost, unitLabel, upgradesFor, generalCost, armyCost, validate, newArmy, isFort, sectionEnabled };
+  if (typeof module !== "undefined" && module.exports) module.exports = api; else root.ADLG = api;
+})(typeof window !== "undefined" ? window : globalThis);

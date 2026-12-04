@@ -1,0 +1,534 @@
+// ADLG V4 Armylist – applicazione (costruttore, account, area personale, statistiche, admin)
+(async function () {
+"use strict";
+const A = window.ADLG, I = window.I18N, CFG = window.ADLG_CONFIG;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey);
+
+// ---------- stato ----------
+let LANG = (() => { try { return localStorage.getItem("adlg-lang") || (navigator.language || "it").slice(0, 2); } catch (e) { return "it"; } })();
+if (!I.LANGS[LANG]) LANG = "it";
+let LISTS = {}, CATALOG = [], NAMES = {}, ids = [];
+let army, armyName = "", currentId = null, session = null, profile = null;
+const T = (k, p) => I.fmt((I.S[LANG] && I.S[LANG][k] != null) ? I.S[LANG][k] : (I.S.it[k] != null ? I.S.it[k] : k), p);
+
+function toast(m) { let t = $("toast"); if (!t) { t = document.createElement("div"); t.id = "toast"; document.body.appendChild(t); } t.textContent = m; t.style.display = "block"; clearTimeout(t._h); t._h = setTimeout(() => (t.style.display = "none"), 4500); }
+
+// ---------- nomi tradotti ----------
+function troopName(it) {
+  if (LANG === "it" || !it) return it ? it.troop : "";
+  const extra = (it.troop.match(/\([^)]*\)/g) || []).join(" ");
+  const n = it.type && NAMES[it.type.trim()];
+  if (n && n[LANG]) {
+    const q = it.quality === "E" ? " " + T("elite") : it.quality === "M" ? " " + T("mediocre") : "";
+    return n[LANG] + q + (extra ? " " + extra : "");
+  }
+  for (const [re, tr] of I.W.special) if (re.test(it.troop)) return tr[LANG] + (extra ? " " + extra : "");
+  return it.troop;
+}
+function labelName(it) { return it.label || troopName(it); }
+function upName(n) {
+  if (LANG === "it") return n;
+  let s = n, done = false;
+  for (const [re, tr] of I.W.verbs) if (re.test(s)) { s = s.replace(re, tr[LANG]); done = true; break; }
+  for (const [re, tr] of I.W.words) if (re.test(s)) { s = s.replace(re, tr[LANG]); done = true; }
+  return done ? s : n;
+}
+function listName(L) { return LANG === "it" ? L.name : (L.name_en || L.name); }
+function applyI18n() {
+  A.setI18n(I.M[LANG], { troop: troopName, label: labelName, up: upName, list: listName });
+  document.documentElement.lang = LANG;
+  document.querySelectorAll("[data-t]").forEach((el) => { el.textContent = T(el.dataset.t); });
+  $("appTitle").textContent = T("title"); document.title = T("title");
+  $("q").placeholder = T("searchPh"); $("armyName").placeholder = T("optional");
+  $("lang").value = LANG;
+}
+
+// ---------- dati ----------
+async function loadData() {
+  const [l, c, n] = await Promise.all(["data/lists.json", "data/catalog.json", "data/unit_names.json"].map((u) => fetch(u).then((r) => r.json())));
+  LISTS = l; CATALOG = c; ids = Object.keys(LISTS).map(Number).sort((a, b) => a - b);
+  n.forEach((r) => (NAMES[r.type_key.trim()] = r));
+}
+async function loadDbNames() { // nomi caricati dall'admin (sovrascrivono i predefiniti)
+  try {
+    const { data } = await sb.from("unit_names").select("*");
+    (data || []).forEach((r) => { const k = r.type_key.trim(); NAMES[k] = NAMES[k] || { type_key: k }; ["en", "it", "fr", "es", "de"].forEach((L) => { if (r[L]) NAMES[k][L] = r[L]; }); });
+    if (data && data.length && LANG !== "it" && !$("view-builder").hidden) render();
+  } catch (e) { /* offline: restano i nomi predefiniti */ }
+}
+
+// ---------- persistenza locale della bozza ----------
+function saveLocal() { try { localStorage.setItem("adlg-army", JSON.stringify({ army, armyName, currentId })); } catch (e) {} }
+function loadLocal() { try { const s = JSON.parse(localStorage.getItem("adlg-army")); if (s && LISTS[s.army.list]) { army = s.army; armyName = s.armyName || ""; currentId = s.currentId || null; return true; } } catch (e) {} return false; }
+
+// =====================================================================
+// COSTRUTTORE
+// =====================================================================
+function poolOf(c) { return c.ally ? (c.units || []) : army.corps.filter((x) => !x.ally).flatMap((x) => x.units || []); }
+function checkAdd(c, slot, item, upN) { return A.canAdd(listOf(c), poolOf(c), optsOf(c), c.ally ? "ally" : "main", army.points, slot, item, upN); }
+function listOf(c) { return LISTS[c.ally ? c.ally.list : army.list]; }
+function optsOf(c) { return c.ally ? c.ally.options : army.options; }
+
+function setupBuilder() {
+  $("selList").innerHTML = ids.map((i) => `<option value="${i}">${i} – ${esc(listName(LISTS[i]))} (${esc(LISTS[i].dates)})</option>`).join("");
+  $("dl").innerHTML = ids.map((i) => `<option value="${i} – ${esc(LISTS[i].name)}${LISTS[i].name_en ? " / " + esc(LISTS[i].name_en) : ""}">`).join("");
+}
+function openList(id) { army = A.newArmy(id, army ? army.points : 200, LISTS); armyName = ""; currentId = null; $("selList").value = id; $("armyName").value = ""; render(); }
+
+function render() {
+  const L = LISTS[army.list];
+  $("selList").value = army.list; $("selPts").value = army.points; $("armyName").value = armyName;
+  $("totMax").textContent = army.points;
+  $("listInfo").innerHTML = `<b>#${L.id} ${esc(L.name)}</b>${L.name_en ? ` <i>(${esc(L.name_en)})</i>` : ""} · ${esc(L.dates)} · ${esc((L.terrain || []).join(", "))} · ${T("command")} +${L.command}` +
+    (army.points !== 200 ? " " + T("cmdAt", { p: army.points, c: A.commandFor(L.command, army.points) }) : "") +
+    (L.strategists.length ? ` · ${T("strategist")}: ${esc(L.strategists.join(", "))}` : "");
+  $("optBox").innerHTML = optionBoxes(L, army.options, "main");
+  renderAllyBox(L); renderCorps(); renderRef(); validate(); saveLocal();
+}
+
+function renderAllyBox(L) {
+  const allowed = (L.allies || []).filter((a) => a.list && LISTS[a.list]);
+  const maxA = army.points === 300 ? 2 : 1;
+  const current = army.corps.map((c, ci) => ({ c, ci })).filter((x) => x.c.ally);
+  let h = `<b>${T("allies")}</b> <span class="mut">${T("alliesHelp", { n: maxA, p: army.points })}</span>`;
+  if (!allowed.length) { $("allyBox").innerHTML = h + `<div class="mut">${T("noAllies")}</div>`; return; }
+  current.forEach(({ c, ci }) => { const a = allowed.find((x) => x.list === c.ally.list);
+    h += `<div class="row"><span class="badge">${T("corps", { n: ci + 1 })}</span> #${c.ally.list} ${esc(listName(LISTS[c.ally.list]))}${a && a.condition ? ` <span class="mut">– ${esc(a.condition)}</span>` : ""} <button data-allyrm="${ci}">${T("removeAlly")}</button></div>`; });
+  const free = army.corps.map((c, ci) => ({ c, ci })).filter((x) => x.ci > 0 && !x.c.ally);
+  if (current.length < maxA && free.length) {
+    h += `<div class="row"><label>${T("addAlly")} <select id="allySel">${allowed.map((a) => `<option value="${a.list}">#${a.list} ${esc(listName(LISTS[a.list]))}${a.condition ? " – " + esc(a.condition) : ""}</option>`).join("")}</select></label>
+      <label>${T("as")} <select id="allyCorps">${free.map((x) => `<option value="${x.ci}">${T("corps", { n: x.ci + 1 })}${x.c.units.length ? " " + T("willEmpty") : ""}</option>`).join("")}</select></label>
+      <button class="pri" id="allyAdd">${T("add")}</button></div>`;
+  }
+  $("allyBox").innerHTML = h;
+}
+function optionBoxes(L, opts, key) {
+  return (L.sections || []).map((s, si) => s.optional ? `<label><input type="checkbox" data-opt="${key}" data-si="${si}" ${opts.includes(si) ? "checked" : ""}> ${esc(s.title)}</label>` : "").join(" ");
+}
+
+function renderCorps() {
+  const cost = A.armyCost(army, LISTS);
+  $("corps").innerHTML = army.corps.map((c, ci) => {
+    const CL = listOf(c); const g = c.general;
+    const genUnits = (c.units || []).map((u, ui) => { const x = A.slotById(CL, u.slot); return x && x.slot.items[u.item].general ? `<option value="${ui}" ${g.includedIn === ui ? "selected" : ""}>${esc(A.unitLabel(CL, u))}</option>` : ""; }).join("");
+    const gc = A.generalCost(g, army.points, !!c.ally);
+    return `<div class="corp ${c.ally ? "ally" : ""}">
+      <h3><span>${ci === 0 ? T("corpsCiC") : T("corps", { n: ci + 1 })}${c.ally ? ` <span class="badge">${T("allyBadge")}: ${esc(listName(CL))}</span>` : ""}</span><span>${cost.perCorps[ci]} pt</span></h3>
+      <div class="row">
+        <label>${T("general")} <select data-c="${ci}" data-f="quality">${A.QUALITIES.filter((q) => !(c.ally && q === "Stratega")).map((q) => `<option value="${q}" ${g.quality === q ? "selected" : ""}>${T(q)}</option>`).join("")}</select></label>
+        ${ci > 0 && !c.ally ? `<label><input type="checkbox" data-c="${ci}" data-f="unreliable" ${g.unreliable ? "checked" : ""}> ${T("unreliable")}</label>` : ""}
+        <label><input type="checkbox" data-c="${ci}" data-f="included" ${g.included ? "checked" : ""}> ${T("included")}</label>
+        ${g.included ? `<select data-c="${ci}" data-f="includedIn"><option value="">${T("starUnit")}</option>${genUnits}</select>` : ""}
+        <span class="mut">${gc >= 0 ? "+" : ""}${gc} pt</span>
+      </div>
+      ${(c.units || []).map((u, ui) => unitRow(CL, ci, u, ui)).join("") || `<div class="mut">${T("noUnits")}</div>`}
+    </div>`;
+  }).join("");
+}
+function unitRow(CL, ci, u, ui) {
+  const x = A.slotById(CL, u.slot); if (!x) return "";
+  const it = x.slot.items[u.item]; const ups = A.upgradesFor(x.slot, u.item);
+  return `<div class="unit">
+    <div>${esc(troopName(it))}${it.general ? " *" : ""} ${it.label ? `<span class="lbl">${esc(it.label)}</span>` : ""}</div>
+    <div class="qty"><button data-c="${ci}" data-u="${ui}" data-q="-1">−</button><b>${u.qty}</b><button data-c="${ci}" data-u="${ui}" data-q="1">+</button><span class="pts">${A.unitCost(CL, u) * u.qty}</span></div>
+    ${ups.length ? `<div class="ups">${ups.map((p) => `<label><input type="checkbox" data-c="${ci}" data-u="${ui}" data-up="${esc(p.name)}" ${u.upgrades.includes(p.name) ? "checked" : ""}> ${esc(upName(p.name))} (${p.cost > 0 ? "+" : ""}${p.cost})</label>`).join("")}</div>` : ""}
+  </div>`;
+}
+
+const CATK = () => Object.fromEntries(CATALOG.map((c) => [c.key.trim(), c]));
+let CAT = null;
+function costCheck(it) {
+  if (!it.type) return "";
+  CAT = CAT || CATK();
+  const c = CAT[it.type.trim()]; if (!c) return "";
+  const exp = c[it.quality]; const q = T({ M: "mediocre", O: "ordinary", E: "elite" }[it.quality]);
+  const nm = (NAMES[c.key.trim()] || {})[LANG] || c.key;
+  return exp === it.cost ? ` <span title="${esc(nm)} ${q}: ${exp} pt" style="color:var(--ok)">✓</span>` : ` <span title="${T("catalog")}: ${esc(nm)} ${q} = ${exp} pt" style="color:var(--warn)">⚠ ${exp}</span>`;
+}
+function upRef(p) {
+  if (!p.ref || !p.ref.length) return "";
+  return p.ref.every((r) => r === p.cost) ? `<span style="color:var(--ok)">✓</span>` : `<span style="color:var(--warn)" title="${T("catalog")}: ${p.ref.join(", ")}">⚠ ${[...new Set(p.ref)].join("/")}</span>`;
+}
+
+function renderRef() {
+  const targets = army.corps.map((c, ci) => `<option value="${ci}">${ci === 0 ? T("corps1") : T("corps", { n: ci + 1 })}${c.ally ? " – " + esc(listName(LISTS[c.ally.list])) : ""}</option>`).join("");
+  const prev = $("addTo") ? $("addTo").value : "0";
+  let html = `<div class="row noprint"><label>${T("addTo")} <select id="addTo">${targets}</select></label></div>`;
+  const shown = [{ L: LISTS[army.list], opts: army.options, ally: false }];
+  army.corps.forEach((c) => { if (c.ally && !shown.some((s) => s.ally && s.L.id === c.ally.list)) shown.push({ L: LISTS[c.ally.list], opts: c.ally.options, ally: true }); });
+  shown.forEach(({ L, opts, ally }) => {
+    if (ally) { const k = army.corps.findIndex((c) => c.ally && c.ally.list === L.id);
+      html += `<h3 id="allyTable" style="margin-top:18px">${T("allyHeader", { id: L.id, l: esc(listName(L)), k: k + 1 })} <span class="mut">${T("allyHeaderHelp")}</span></h3>`;
+      const oc = optionBoxes(L, army.corps[k].ally.options, k); if (oc.trim()) html += `<div class="row mut">${T("allyOptions")} ${oc}</div>`; }
+    const pool = ally ? army.corps.filter((c) => c.ally && c.ally.list === L.id).flatMap((c) => c.units || []) : army.corps.filter((c) => !c.ally).flatMap((c) => c.units || []);
+    const cnt = (f) => pool.filter(f).reduce((a, u) => a + (u.qty || 1), 0);
+    html += `<table class="ref"><thead><tr><th>${T("colTroop")}</th><th>${T("colPts")}</th><th>${T("colUnits")}</th><th class="noprint">${T("colTaken")}</th><th class="noprint"></th></tr></thead><tbody>`;
+    L.sections.forEach((s, si) => {
+      const on = A.sectionEnabled(s, si, opts);
+      if (s.title) html += `<tr class="sec ${on ? "" : "off"}"><td colspan="5">${esc(s.title)}${s.optional ? (on ? " ✓" : " " + T("optOff")) : ""}</td></tr>`;
+      s.slots.forEach((sl) => {
+        const mm = sl.min === "all" ? T("all") : ally ? (() => { const a = A.scaleAlly(sl.min, sl.max); return `${a.min}-${a.max}`; })() : `${A.scaleMain(sl.min, army.points, sl.items[0].troop)}-${A.scaleMain(sl.max, army.points, sl.items[0].troop)}`;
+        sl.items.forEach((it, ii) => {
+          const can = on && !(ally && A.isFort(it.troop));
+          const n = cnt((u) => u.slot === sl.id && u.item === ii), tot = cnt((u) => u.slot === sl.id);
+          html += `<tr class="${on ? "" : "off"}"><td>${it.label && (ii === 0 || sl.items[ii - 1].label !== it.label) ? `<div class="lbl">${esc(it.label)}${it.general ? " *" : ""}</div>` : ""}${esc(troopName(it))}${it.max != null ? ` (max ${esc(it.max)})` : ""}</td>
+            <td>${it.cost}${costCheck(it)}</td><td>${ii === 0 ? mm : ""}${ii === 0 && sl.replaces ? `<div class="mut">${T("replaces")}</div>` : ""}</td>
+            <td class="noprint">${n ? `<b>${n}</b>` : `<span class="mut">0</span>`}${ii === 0 && sl.items.length > 1 && tot ? `<div class="mut">${T("block", { n: tot })}</div>` : ""}</td>
+            <td class="noprint pm"><button class="add" data-rem="${L.id}|${esc(sl.id)}|${ii}|${ally ? 1 : 0}" title="${T("removeOne")}" ${n ? "" : "disabled"}>−</button><button class="add" data-add="${L.id}|${esc(sl.id)}|${ii}|${ally ? 1 : 0}" title="${T("addOne")}" ${can ? "" : "disabled"}>+</button></td></tr>`;
+        });
+        (sl.upgrades || []).forEach((p) => {
+          const n = cnt((u) => u.slot === sl.id && (u.upgrades || []).includes(p.name));
+          html += `<tr class="${on ? "" : "off"}"><td class="mut">&nbsp;&nbsp;${esc(upName(p.name))}${p.max != null ? ` (max ${esc(p.max)}${p.shared ? " " + T("inTotal") : ""})` : ""}${p.mode === "all_half_none" ? " " + T("allHalfNone") : p.mode === "all_or_none" ? " " + T("allOrNone") : ""}</td><td>${p.cost > 0 ? "+" : ""}${p.cost} ${upRef(p)}</td><td></td><td class="noprint">${n ? `<b>${n}</b>` : ""}</td><td class="noprint"></td></tr>`;
+        });
+      });
+    });
+    html += `</tbody></table>`;
+  });
+  $("refTable").innerHTML = html;
+  if ([...$("addTo").options].some((o) => o.value === prev)) $("addTo").value = prev;
+  const ML = LISTS[army.list];
+  $("refNotes").innerHTML = (ML.notes || []).map((n) => `<li>${esc(n)}</li>`).join("") +
+    ((ML.allies || []).length ? `<li><b>${T("allies")}:</b> ${ML.allies.map((a) => LISTS[a.list] ? `<a href="#" data-goto="${a.list}">#${a.list} ${esc(listName(LISTS[a.list]))}</a>` : `${a.list ? "#" + a.list : ""} ${esc(a.name)}`).join(" · ")}</li>` : "");
+}
+
+function validate() {
+  const cost = A.armyCost(army, LISTS); $("tot").textContent = cost.total;
+  const msgs = A.validate(army, LISTS);
+  const errs = msgs.filter((m) => m.level === "err").length;
+  $("msgs").innerHTML = (errs === 0 ? `<div class="msg ok">${T("valid")}</div>` : `<div class="msg err"><b>${T("problems", { n: errs })}</b></div>`) + msgs.map((m) => `<div class="msg ${m.level}">${esc(m.text)}</div>`).join("");
+  const nUnits = army.corps.reduce((a, c) => a + c.units.reduce((b, u) => b + u.qty, 0), 0);
+  $("summary").innerHTML = T("unitsN", { n: nUnits }) + "<br>" + army.corps.map((c, i) => T("corpsSummary", { i: i + 1, p: cost.perCorps[i], n: c.units.reduce((b, u) => b + u.qty, 0) })).join("<br>");
+  return { total: cost.total, valid: errs === 0 };
+}
+
+function exportText() {
+  const L = LISTS[army.list]; const cost = A.armyCost(army, LISTS);
+  let s = `${armyName ? armyName + "\n" : ""}ADLG V4 – #${L.id} ${listName(L)} (${army.points} pt)\n`;
+  const opts = army.options.map((si) => L.sections[si].title); if (opts.length) s += `${T("exportOpts")}: ${opts.join(", ")}\n`;
+  army.corps.forEach((c, ci) => {
+    const CL = listOf(c); const g = c.general;
+    s += `\n${ci === 0 ? T("exportTitle") : T("corps", { n: ci + 1 })}${c.ally ? " – " + T("exportAlly") + " " + listName(CL) : ""}: ${T("exportGen")} ${T(g.quality)}${(g.unreliable || c.ally) && ci > 0 ? " " + T("unreliable") : ""}${g.included ? " " + T("exportIncl") : ""} (${A.generalCost(g, army.points, !!c.ally)}) – ${cost.perCorps[ci]} pt\n`;
+    c.units.forEach((u, ui) => { s += `  ${u.qty} x ${A.unitLabel(CL, u)}${g.included && g.includedIn === ui ? " [" + T("exportGen") + "]" : ""} – ${A.unitCost(CL, u) * u.qty}\n`; });
+  });
+  s += `\n${T("exportTotal")}: ${cost.total}/${army.points}\n`;
+  const errs = A.validate(army, LISTS).filter((m) => m.level === "err");
+  s += errs.length ? T("exportWarn", { n: errs.length }) + "\n" + errs.map((m) => " - " + m.text).join("\n") : T("exportOk");
+  return s;
+}
+
+// riepilogo per le statistiche
+function summaryOf() {
+  const L = LISTS[army.list]; const units = {};
+  army.corps.filter((c) => !c.ally).forEach((c) => c.units.forEach((u) => {
+    const x = A.slotById(L, u.slot); if (!x) return; const it = x.slot.items[u.item]; const k = u.slot + "|" + u.item;
+    units[k] = units[k] || { key: k, type: it.type || null, troop: it.troop, qty: 0 }; units[k].qty += u.qty;
+  }));
+  return {
+    units: Object.values(units),
+    nUnits: army.corps.reduce((a, c) => a + c.units.reduce((b, u) => b + u.qty, 0), 0),
+    allies: army.corps.filter((c) => c.ally).map((c) => c.ally.list),
+    generals: army.corps.map((c) => c.general.quality),
+    options: army.options.map((si) => L.sections[si] && L.sections[si].title).filter(Boolean),
+  };
+}
+
+// ---------- eventi del costruttore ----------
+document.addEventListener("click", async (e) => {
+  const t = e.target.closest("button,a,[data-goto]"); if (!t) return;
+  if (t.dataset.goto) { e.preventDefault(); location.hash = "#builder"; openList(+t.dataset.goto); window.scrollTo(0, 0); return; }
+  if (t.dataset.q) { const c = army.corps[+t.dataset.c]; const u = c.units[+t.dataset.u];
+    if (+t.dataset.q > 0) { const why = checkAdd(c, u.slot, u.item) || u.upgrades.map((n) => checkAdd(c, u.slot, u.item, n)).find(Boolean); if (why) { toast(T("cannotAdd", { r: why })); return; } }
+    u.qty += +t.dataset.q;
+    if (u.qty <= 0) { const i = +t.dataset.u; c.units.splice(i, 1); if (c.general.includedIn === i) c.general.includedIn = null; else if (c.general.includedIn > i) c.general.includedIn--; }
+    render(); return; }
+  if (t.id === "allyAdd") { const ci = +$("allyCorps").value; const c = army.corps[ci];
+    c.ally = { list: +$("allySel").value, options: [] }; c.units = []; c.general.included = false; c.general.includedIn = null; c.general.unreliable = false; if (c.general.quality === "Stratega") c.general.quality = "Ordinario";
+    render(); const ar = $("allyTable"); if (ar) ar.scrollIntoView({ behavior: "smooth" }); toast(T("allyAdded", { n: ci + 1 })); return; }
+  if (t.dataset.allyrm !== undefined) { const c = army.corps[+t.dataset.allyrm]; c.ally = null; c.units = []; c.general.included = false; c.general.includedIn = null; render(); return; }
+  if (t.dataset.rem) {
+    const [lid, slot, item, isAlly] = t.dataset.rem.split("|");
+    const sel = +$("addTo").value;
+    const eligible = army.corps.map((c, ci) => ({ c, ci })).filter(({ c }) => +isAlly ? (c.ally && c.ally.list === +lid) : !c.ally).sort((a, b) => (b.ci === sel) - (a.ci === sel));
+    for (const { c } of eligible) {
+      const idxs = c.units.map((u, i) => i).filter((i) => c.units[i].slot === slot && c.units[i].item === +item); if (!idxs.length) continue;
+      idxs.sort((a, b) => c.units[a].upgrades.length - c.units[b].upgrades.length);
+      const i = idxs[0]; c.units[i].qty--;
+      if (c.units[i].qty <= 0) { c.units.splice(i, 1); if (c.general.includedIn === i) c.general.includedIn = null; else if (c.general.includedIn > i) c.general.includedIn--; }
+      render(); return;
+    }
+    return;
+  }
+  if (t.dataset.add) { const [lid, slot, item, isAlly] = t.dataset.add.split("|");
+    let ci = +$("addTo").value;
+    if (+isAlly) { const k = army.corps.findIndex((c) => c.ally && c.ally.list === +lid); if (k >= 0) ci = k; }
+    else if (army.corps[ci].ally) { const k = army.corps.findIndex((c) => !c.ally); ci = k; toast(T("troopsAddedTo", { n: k + 1 })); }
+    const c = army.corps[ci];
+    if (listOf(c).id !== +lid) { toast(T("wrongCorps", { l: listName(listOf(c)) })); return; }
+    const why = checkAdd(c, slot, +item); if (why) { toast(T("cannotAdd", { r: why })); return; }
+    const ex = c.units.find((u) => u.slot === slot && u.item === +item && !u.upgrades.length);
+    if (ex) ex.qty++; else c.units.push({ slot, item: +item, qty: 1, upgrades: [] });
+    render(); return; }
+});
+document.addEventListener("change", (e) => {
+  const t = e.target;
+  if (t.dataset.opt !== undefined) {
+    const arr = t.dataset.opt === "main" ? army.options : army.corps[+t.dataset.opt].ally.options;
+    const si = +t.dataset.si; const i = arr.indexOf(si);
+    if (t.checked && i < 0) arr.push(si); if (!t.checked && i >= 0) arr.splice(i, 1);
+    render(); return;
+  }
+  if (t.dataset.c === undefined) return;
+  const c = army.corps[+t.dataset.c];
+  if (t.dataset.up !== undefined) {
+    const u = c.units[+t.dataset.u]; const name = t.dataset.up;
+    if (t.checked) { const why = checkAdd(c, u.slot, u.item, name); if (why) { t.checked = false; toast(T("cannot", { r: why })); return; } }
+    const newUps = t.checked ? [...u.upgrades, name] : u.upgrades.filter((n) => n !== name);
+    const twin = c.units.find((v) => v !== u && v.slot === u.slot && v.item === u.item && v.upgrades.slice().sort().join() === newUps.slice().sort().join());
+    if (u.qty > 1 || twin) { u.qty--; if (twin) twin.qty++; else c.units.push({ slot: u.slot, item: u.item, qty: 1, upgrades: newUps }); if (u.qty === 0) c.units.splice(+t.dataset.u, 1); }
+    else u.upgrades = newUps;
+    render(); return;
+  }
+  const f = t.dataset.f;
+  if (f === "quality") c.general.quality = t.value;
+  if (f === "unreliable") c.general.unreliable = t.checked;
+  if (f === "included") { c.general.included = t.checked; if (!t.checked) c.general.includedIn = null; }
+  if (f === "includedIn") c.general.includedIn = t.value === "" ? null : +t.value;
+  render();
+});
+
+function wireBuilder() {
+  $("q").addEventListener("change", () => { const v = $("q").value.trim().toLowerCase(); if (!v) return;
+    let id = parseInt(v, 10);
+    if (!LISTS[id]) { const w = v.replace(/^\d+\s*–\s*/, "").split(" / ")[0]; id = ids.find((i) => (LISTS[i].name + " " + (LISTS[i].name_en || "")).toLowerCase().includes(w)); }
+    if (id && LISTS[id]) { $("q").value = ""; openList(id); window.scrollTo(0, 0); } else toast(T("notFound", { q: v })); });
+  $("selList").onchange = () => openList(+$("selList").value);
+  $("selPts").onchange = () => { const old = army; army = A.newArmy(old.list, +$("selPts").value, LISTS); army.options = old.options; army.corps.forEach((c, i) => { if (old.corps[i]) Object.assign(c, old.corps[i]); }); render(); };
+  $("armyName").oninput = (e) => { armyName = e.target.value; saveLocal(); };
+  $("bNew").onclick = () => { const b = $("bNew"); if (b.dataset.sure) { delete b.dataset.sure; b.textContent = T("newArmy"); army = A.newArmy(army.list, army.points, LISTS); armyName = ""; currentId = null; render(); }
+    else { b.dataset.sure = "1"; b.textContent = T("confirmNew"); setTimeout(() => { delete b.dataset.sure; b.textContent = T("newArmy"); }, 4000); } };
+  $("bExport").onclick = () => { $("dlgText").textContent = exportText(); $("dlg").showModal(); };
+  $("bClose").onclick = () => $("dlg").close();
+  $("bCopy").onclick = () => { try { navigator.clipboard.writeText($("dlgText").textContent).then(() => toast(T("copied")), () => toast(T("copyFail"))); } catch (e) { toast(T("copyFail")); } };
+  $("bSave").onclick = () => saveArmy(false);
+  $("bSaveAs").onclick = () => saveArmy(true);
+}
+
+// =====================================================================
+// ACCOUNT
+// =====================================================================
+let authMode = "login";
+function openAuth(mode) { authMode = mode || "login"; $("authMsg").textContent = ""; paintAuth(); $("authDlg").showModal(); }
+function paintAuth() {
+  $("fName").hidden = authMode !== "register"; $("fPass").hidden = authMode === "forgot";
+  $("aPass").required = authMode !== "forgot";
+  $("aSubmit").textContent = authMode === "register" ? T("register") : authMode === "forgot" ? T("forgot") : T("login");
+  $("aSwitch").textContent = authMode === "login" ? T("noAccount") + " " + T("register") : T("haveAccount") + " " + T("login");
+  $("aPass").autocomplete = authMode === "register" ? "new-password" : "current-password";
+}
+function wireAuth() {
+  $("bAuth").onclick = async () => { if (session) { await sb.auth.signOut(); toast(T("logout")); } else openAuth("login"); };
+  $("aCancel").onclick = () => $("authDlg").close();
+  $("aSwitch").onclick = (e) => { e.preventDefault(); authMode = authMode === "login" ? "register" : "login"; paintAuth(); };
+  $("aForgot").onclick = (e) => { e.preventDefault(); authMode = "forgot"; paintAuth(); };
+  $("authForm").onsubmit = async (e) => {
+    e.preventDefault(); const email = $("aEmail").value.trim(), pw = $("aPass").value; $("authMsg").textContent = T("loading");
+    let r;
+    if (authMode === "login") r = await sb.auth.signInWithPassword({ email, password: pw });
+    else if (authMode === "register") r = await sb.auth.signUp({ email, password: pw, options: { data: { display_name: $("aName").value.trim() || email.split("@")[0] }, emailRedirectTo: location.origin + location.pathname } });
+    else r = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+    if (r.error) { $("authMsg").textContent = T("error", { e: r.error.message }); return; }
+    if (authMode === "login") { $("authDlg").close(); }
+    else if (authMode === "register") { if (r.data.session) $("authDlg").close(); else $("authMsg").textContent = T("signupDone"); }
+    else $("authMsg").textContent = T("resetSent");
+  };
+  $("pwForm").onsubmit = async (e) => { e.preventDefault(); const r = await sb.auth.updateUser({ password: $("pwNew").value }); if (r.error) toast(T("error", { e: r.error.message })); else { $("pwDlg").close(); toast(T("passwordSet")); } };
+  sb.auth.onAuthStateChange((ev, s) => { session = s; if (ev === "PASSWORD_RECOVERY") $("pwDlg").showModal(); setTimeout(onSession, 0); });
+}
+async function onSession() {
+  profile = null;
+  if (session) { const { data } = await sb.from("profiles").select("*").eq("id", session.user.id).maybeSingle(); profile = data; }
+  $("who").textContent = session ? (profile && profile.display_name) || session.user.email : "";
+  $("bAuth").textContent = session ? T("logout") : T("login");
+  $("navAdmin").hidden = !(profile && profile.is_admin);
+  route();
+}
+
+async function saveArmy(asNew) {
+  if (!session) { toast(T("saveLogin")); openAuth("login"); return; }
+  const v = validate();
+  const row = { name: armyName || `#${army.list} ${LISTS[army.list].name}`, list_id: army.list, points: army.points, total: v.total, valid: v.valid, data: { army }, summary: summaryOf() };
+  let r;
+  if (currentId && !asNew) r = await sb.from("armylists").update(row).eq("id", currentId).select("id").maybeSingle();
+  if (!r || !r.data) r = await sb.from("armylists").insert(row).select("id").single();
+  if (r.error) { toast(T("error", { e: r.error.message })); return; }
+  currentId = r.data.id; if (!armyName) { armyName = row.name; $("armyName").value = armyName; }
+  saveLocal(); toast(T("savedAs", { n: row.name }));
+}
+
+// =====================================================================
+// LE MIE ARMYLIST
+// =====================================================================
+async function renderMine() {
+  const B = $("mineBody");
+  if (!session) { B.innerHTML = `<p>${T("saveLogin")}</p><button class="pri" id="mLogin">${T("login")}</button>`; $("mLogin").onclick = () => openAuth("login"); return; }
+  B.textContent = T("loading");
+  const { data, error } = await sb.from("armylists").select("id,name,list_id,points,total,valid,share_token,updated_at").order("updated_at", { ascending: false });
+  if (error) { B.textContent = T("error", { e: error.message }); return; }
+  if (!data.length) { B.innerHTML = `<p class="mut">${T("noSaved")}</p>`; return; }
+  B.innerHTML = `<table class="st"><thead><tr><th>${T("armyName")}</th><th>${T("listCol")}</th><th class="n">pt</th><th></th><th>${T("updated")}</th><th></th></tr></thead><tbody>${data.map((r) => `
+    <tr><td><b>${esc(r.name)}</b></td><td>#${r.list_id} ${esc(LISTS[r.list_id] ? listName(LISTS[r.list_id]) : "")}</td><td class="n">${r.total}/${r.points}</td>
+    <td><span class="badge ${r.valid ? "ok" : "ko"}">${r.valid ? T("validShort") : T("invalidShort")}</span></td><td class="mut">${new Date(r.updated_at).toLocaleString(LANG)}</td>
+    <td class="row"><button data-mopen="${r.id}">${T("open")}</button>
+      ${r.share_token ? `<button data-mcopy="${r.share_token}">${T("linkCopied").split(" ")[0]} 🔗</button><button data-munshare="${r.id}">${T("unshare")}</button>` : `<button data-mshare="${r.id}">${T("share")}</button>`}
+      <button data-mdel="${r.id}" data-name="${esc(r.name)}">${T("del")}</button></td></tr>`).join("")}</tbody></table>`;
+}
+const shareUrl = (tok) => location.origin + location.pathname + "?share=" + tok;
+function copyLink(u) { try { navigator.clipboard.writeText(u).then(() => toast(T("linkCopied") + ": " + u), () => toast(u)); } catch (e) { toast(u); } }
+document.addEventListener("click", async (e) => {
+  const t = e.target.closest("button"); if (!t) return;
+  if (t.dataset.mopen) { const { data, error } = await sb.from("armylists").select("*").eq("id", t.dataset.mopen).single(); if (error) return toast(T("error", { e: error.message }));
+    army = data.data.army; armyName = data.name; currentId = data.id; location.hash = "#builder"; render(); return; }
+  if (t.dataset.mshare) { const tok = crypto.randomUUID().replace(/-/g, ""); const { error } = await sb.from("armylists").update({ share_token: tok }).eq("id", t.dataset.mshare); if (error) return toast(T("error", { e: error.message })); copyLink(shareUrl(tok)); renderMine(); return; }
+  if (t.dataset.mcopy) { copyLink(shareUrl(t.dataset.mcopy)); return; }
+  if (t.dataset.munshare) { await sb.from("armylists").update({ share_token: null }).eq("id", t.dataset.munshare); renderMine(); return; }
+  if (t.dataset.mdel) { if (!t.dataset.sure) { t.dataset.sure = 1; t.textContent = "✓?"; toast(T("confirmDel", { n: t.dataset.name })); setTimeout(() => { delete t.dataset.sure; t.textContent = T("del"); }, 4000); return; }
+    const { error } = await sb.from("armylists").delete().eq("id", t.dataset.mdel); if (error) return toast(T("error", { e: error.message }));
+    if (currentId === t.dataset.mdel) currentId = null; toast(T("deleted")); renderMine(); return; }
+});
+
+async function loadShared(tok) {
+  const { data, error } = await sb.rpc("adlg_get_shared", { p_token: tok });
+  if (error || !data) { toast(T("sharedMissing")); return; }
+  army = data.data.army; armyName = data.name; currentId = null;
+  const b = $("banner"); b.hidden = false;
+  b.innerHTML = `<span>${esc(T("sharedView", { n: data.name, a: data.author || "?" }))}</span><button class="pri" id="bCopyShared">${T("saveCopy")}</button>`;
+  $("bCopyShared").onclick = () => saveArmy(true);
+  history.replaceState(null, "", location.pathname + "#builder");
+}
+
+// =====================================================================
+// STATISTICHE
+// =====================================================================
+const bar = (p) => `<div class="bar" style="width:${Math.max(0, Math.min(100, +p || 0))}%"></div>`;
+async function renderStats(listId) {
+  const B = $("statsBody");
+  if (!session) { B.innerHTML = `<p>${T("statsLogin")}</p><button class="pri" id="sLogin">${T("login")}</button>`; $("sLogin").onclick = () => openAuth("login"); return; }
+  B.textContent = T("loading");
+  if (listId) return renderArmyStats(listId);
+  const [ov, ty] = await Promise.all([sb.rpc("adlg_stats_overview"), sb.rpc("adlg_stats_types")]);
+  if (ov.error) { B.textContent = T("error", { e: ov.error.message }); return; }
+  const rows = ov.data || [];
+  const tot = rows.reduce((a, r) => a + +r.n_lists, 0);
+  let h = `<p class="mut">${T("statsIntro")}</p><div class="kpis"><div class="kpi"><b>${tot}</b>${T("nLists")}</div><div class="kpi"><b>${rows.length}</b>${T("army")}</div></div>`;
+  if (!rows.length) { B.innerHTML = h + `<p>${T("noData")}</p>`; return; }
+  h += `<div class="grid2"><div><h3>${T("armiesTitle")}</h3><table class="st"><thead><tr><th>${T("listCol")}</th><th class="n">${T("nLists")}</th><th class="n">${T("pctLists")}</th><th></th><th class="n">${T("players")}</th><th class="n">${T("avgPts")}</th><th class="n">${T("pctValid")}</th><th class="n">${T("pctAlly")}</th></tr></thead><tbody>` +
+    rows.map((r) => `<tr><td><a href="#stats-${r.list_id}">#${r.list_id} ${esc(LISTS[r.list_id] ? listName(LISTS[r.list_id]) : "")}</a></td><td class="n">${r.n_lists}</td><td class="n">${r.pct_lists}%</td><td class="barcell">${bar(r.pct_lists)}</td><td class="n">${r.n_players}</td><td class="n">${r.avg_total}</td><td class="n">${r.pct_valid}%</td><td class="n">${r.pct_with_ally}%</td></tr>`).join("") + `</tbody></table></div>`;
+  h += `<div><h3>${T("topTypes")}</h3><table class="st"><thead><tr><th>${T("colTroop")}</th><th class="n">${T("pctListsUsing")}</th><th></th><th class="n">${T("colUnits")}</th></tr></thead><tbody>` +
+    (ty.data || []).map((r) => `<tr><td>${esc((NAMES[r.type_key.trim()] || {})[LANG] || r.type_key)}</td><td class="n">${r.pct_lists}%</td><td class="barcell">${bar(r.pct_lists)}</td><td class="n">${r.units}</td></tr>`).join("") + `</tbody></table></div></div>`;
+  B.innerHTML = h;
+}
+async function renderArmyStats(id) {
+  const B = $("statsBody"); const L = LISTS[id];
+  const { data: d, error } = await sb.rpc("adlg_stats_army", { p_list: id });
+  if (error) { B.textContent = T("error", { e: error.message }); return; }
+  let h = `<p><a href="#stats">${T("back")}</a></p><h3>#${id} ${esc(L ? listName(L) : "")}</h3>`;
+  if (!d || !+d.n_lists) { B.innerHTML = h + `<p>${T("noData")}</p>`; return; }
+  h += `<div class="kpis"><div class="kpi"><b>${d.n_lists}</b>${T("nLists")}</div><div class="kpi"><b>${d.pct_of_all}%</b>${T("pctLists")}</div><div class="kpi"><b>${d.n_players}</b>${T("players")}</div><div class="kpi"><b>${d.avg_total}</b>${T("avgPts")}</div><div class="kpi"><b>${d.pct_valid}%</b>${T("pctValid")}</div><div class="kpi"><b>${d.avg_units}</b>${T("avgUnits")}</div></div>`;
+  const nameOfKey = (u) => { if (!L) return u.troop; const [slot, item] = u.key.split("|"); const x = A.slotById(L, slot); const it = x && x.slot.items[+item]; return it ? (it.label ? it.label + " – " : "") + troopName(it) : u.troop; };
+  h += `<h3>${T("unitsUsed")}</h3><table class="st"><thead><tr><th>${T("colTroop")}</th><th class="n">${T("pctListsUsing")}</th><th></th><th class="n">${T("avgQty")}</th><th class="n">${T("pctUnits")}</th></tr></thead><tbody>` +
+    d.units.map((u) => `<tr><td>${esc(nameOfKey(u))}</td><td class="n">${u.pct_lists}%</td><td class="barcell">${bar(u.pct_lists)}</td><td class="n">${u.avg_qty}</td><td class="n">${u.pct_units}%</td></tr>`).join("") + `</tbody></table>`;
+  h += `<div class="grid2">`;
+  h += `<div><h3>${T("alliesUsed")}</h3>${d.allies.length ? `<table class="st"><tbody>${d.allies.map((a) => `<tr><td>#${a.list} ${esc(LISTS[a.list] ? listName(LISTS[a.list]) : "")}</td><td class="n">${a.pct}%</td><td class="barcell">${bar(a.pct)}</td></tr>`).join("")}</tbody></table>` : `<p class="mut">–</p>`}</div>`;
+  const gTot = d.generals.reduce((a, g) => a + +g.n, 0);
+  h += `<div><h3>${T("generalsQ")}</h3><table class="st"><tbody>${d.generals.map((g) => { const p = Math.round(1000 * g.n / gTot) / 10; return `<tr><td>${T(g.quality)}</td><td class="n">${p}%</td><td class="barcell">${bar(p)}</td></tr>`; }).join("")}</tbody></table></div>`;
+  h += `<div><h3>${T("optionsUsed")}</h3>${d.options.length ? `<table class="st"><tbody>${d.options.map((o) => `<tr><td>${esc(o.option)}</td><td class="n">${o.pct}%</td><td class="barcell">${bar(o.pct)}</td></tr>`).join("")}</tbody></table>` : `<p class="mut">–</p>`}</div>`;
+  h += `<div><h3>${T("pointsDist")}</h3><table class="st"><tbody>${d.points.map((p) => `<tr><td>${p.points} pt</td><td class="n">${p.n}</td></tr>`).join("")}</tbody></table></div>`;
+  h += `</div>`;
+  B.innerHTML = h;
+}
+
+// =====================================================================
+// ADMIN
+// =====================================================================
+let pendingNames = null;
+async function renderAdmin() {
+  const B = $("adminBody");
+  if (!(profile && profile.is_admin)) { B.innerHTML = `<p>${T("onlyAdmin")}</p>`; return; }
+  const c = await sb.rpc("adlg_admin_counts");
+  const k = c.data || {};
+  B.innerHTML = `<div class="kpis"><div class="kpi"><b>${k.users ?? "–"}</b>${T("users")}</div><div class="kpi"><b>${k.lists ?? "–"}</b>${T("savedLists")}</div></div>
+    <h3>${T("namesTitle")}</h3><p class="mut">${T("namesHelp")}</p>
+    <div class="row"><a href="assets/ADLG_nomi_unita_modello.xlsx" download><button type="button">${T("template")}</button></a>
+      <button id="adCur">${T("currentNames")}</button>
+      <label class="pri"><span>${T("chooseFile")}:</span> <input type="file" id="adFile" accept=".xlsx,.xls,.csv"></label></div>
+    <div id="adPrev"></div>`;
+  $("adCur").onclick = async () => { await loadXlsx(); const rows = Object.values(NAMES).map((n) => ({ type_key: n.type_key, EN: n.en || "", IT: n.it || "", FR: n.fr || "", ES: n.es || "", DE: n.de || "" }));
+    const ws = XLSX.utils.json_to_sheet(rows); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Unit names"); XLSX.writeFile(wb, "ADLG_nomi_unita_attuali.xlsx"); };
+  $("adFile").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; await loadXlsx(); previewNames(XLSX.read(await f.arrayBuffer())); };
+}
+function loadXlsx() { return window.XLSX ? Promise.resolve() : new Promise((ok, ko) => { const s = document.createElement("script"); s.src = "js/vendor/xlsx.full.min.js"; s.onload = ok; s.onerror = ko; document.head.appendChild(s); }); }
+function previewNames(wb) {
+  const ws = wb.Sheets[wb.SheetNames[0]]; const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
+  const hi = rows.findIndex((r) => r.some((c) => /^(type_key|type|tipo)$/i.test(String(c).trim())));
+  if (hi < 0) { $("adPrev").innerHTML = `<p class="msg err">type_key?</p>`; return; }
+  const head = rows[hi].map((c) => String(c).trim().toLowerCase());
+  const col = (n) => head.indexOf(n); const kc = head.findIndex((c) => /^(type_key|type|tipo)$/.test(c));
+  const known = new Set(CATALOG.map((c) => c.key.trim())); const changes = []; const unknown = []; let n = 0;
+  rows.slice(hi + 1).forEach((r) => {
+    const k = String(r[kc] || "").trim(); if (!k) return; n++;
+    if (!known.has(k)) { unknown.push(k); return; }
+    const cur = NAMES[k] || {}; const rec = { type_key: k };
+    let ch = false;
+    ["en", "it", "fr", "es", "de"].forEach((L) => { const i = col(L); const v = i >= 0 ? String(r[i] || "").trim() : ""; rec[L] = v || cur[L] || null; if (v && v !== cur[L]) ch = true; });
+    if (ch) changes.push(rec);
+  });
+  pendingNames = changes;
+  $("adPrev").innerHTML = `<p><b>${T("preview")}:</b> ${T("rowsRead", { n, c: changes.length, u: unknown.length })}</p>` +
+    (unknown.length ? `<p class="mut">${T("unknownTypes")}: ${esc(unknown.slice(0, 20).join(", "))}${unknown.length > 20 ? "…" : ""}</p>` : "") +
+    (changes.length ? `<table class="st"><thead><tr><th>type_key</th><th>EN</th><th>IT</th><th>FR</th><th>ES</th><th>DE</th></tr></thead><tbody>${changes.slice(0, 200).map((r) => `<tr><td>${esc(r.type_key)}</td>${["en", "it", "fr", "es", "de"].map((L) => `<td${r[L] !== (NAMES[r.type_key] || {})[L] ? ' style="background:#fff4d6"' : ""}>${esc(r[L] || "")}</td>`).join("")}</tr>`).join("")}</tbody></table>
+      <div class="row"><button class="pri" id="adSave">${T("saveNames")}</button></div>` : "");
+  if (changes.length) $("adSave").onclick = async () => {
+    for (let i = 0; i < pendingNames.length; i += 100) {
+      const { error } = await sb.from("unit_names").upsert(pendingNames.slice(i, i + 100).map((r) => ({ ...r, updated_at: new Date().toISOString() })));
+      if (error) { toast(T("error", { e: error.message })); return; }
+    }
+    pendingNames.forEach((r) => { NAMES[r.type_key] = { ...(NAMES[r.type_key] || {}), ...r }; });
+    toast(T("namesSaved", { n: pendingNames.length })); $("adPrev").innerHTML = ""; pendingNames = null;
+  };
+}
+
+// =====================================================================
+// NAVIGAZIONE
+// =====================================================================
+function route() {
+  const h = (location.hash || "#builder").slice(1);
+  const [view, arg] = h.split("-");
+  const v = ["builder", "mine", "stats", "admin"].includes(view) ? view : "builder";
+  document.querySelectorAll(".view").forEach((s) => (s.hidden = s.id !== "view-" + v));
+  document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", a.dataset.nav === v));
+  if (v === "builder") render();
+  if (v === "mine") renderMine();
+  if (v === "stats") renderStats(arg ? +arg : null);
+  if (v === "admin") renderAdmin();
+}
+window.addEventListener("hashchange", route);
+
+// =====================================================================
+// AVVIO
+// =====================================================================
+$("lang").innerHTML = Object.entries(I.LANGS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
+$("lang").onchange = async () => { LANG = $("lang").value; try { localStorage.setItem("adlg-lang", LANG); } catch (e) {}
+  if (session) sb.from("profiles").update({ lang: LANG }).eq("id", session.user.id).then(() => {});
+  applyI18n(); setupBuilder(); paintAuth(); onSession(); };
+applyI18n();
+await loadData();
+setupBuilder(); wireBuilder(); wireAuth();
+if (!loadLocal()) army = A.newArmy(ids[0], 200, LISTS);
+const tok = new URLSearchParams(location.search).get("share");
+if (tok) await loadShared(tok);
+route();
+loadDbNames();
+sb.auth.getSession().then(({ data }) => { session = data.session; onSession(); });
+})();

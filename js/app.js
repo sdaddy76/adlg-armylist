@@ -400,6 +400,7 @@ async function onSession() {
   $("bAuth").textContent = session ? T("logout") : T("login");
   $("navAdmin").hidden = !(profile && profile.is_admin);
   await loadTours(); setupBuilder();
+  await loadCheckerTours(); $("navChecker").hidden = !CHECKER_TOURS.length;
   route();
 }
 
@@ -448,9 +449,11 @@ async function renderMine() {
   const { data, error } = await sb.from("armylists").select("id,name,list_id,points,total,valid,share_token,updated_at,tournament_id").order("updated_at", { ascending: false });
   if (error) { B.textContent = T("error", { e: error.message }); return; }
   if (!data.length) { B.innerHTML = `<p class="mut">${T("noSaved")}</p>`; return; }
+  const { data: subs } = await sb.from("submissions").select("armylist_id,review_status,created_at,tournament_id").eq("user_id", session.user.id).order("created_at", { ascending: false });
+  const lastSub = {}; (subs || []).forEach((x) => { if (x.armylist_id && !lastSub[x.armylist_id]) lastSub[x.armylist_id] = x; });
   B.innerHTML = `<table class="st"><thead><tr><th>${T("armyName")}</th><th>${T("listCol")}</th><th class="n">pt</th><th></th><th>${T("updated")}</th><th></th></tr></thead><tbody>${data.map((r) => `
     <tr><td><b>${esc(r.name)}</b></td><td>#${r.list_id} ${esc(LISTS[r.list_id] ? listName(LISTS[r.list_id]) : "")}</td><td class="n">${r.total}/${r.points}</td>
-    <td><span class="badge ${r.valid ? "ok" : "ko"}">${r.valid ? T("validShort") : T("invalidShort")}</span>${r.tournament_id && TOURS.find((x) => x.id === r.tournament_id) ? `<div class="mut">${T("tournament")}: ${esc(TOURS.find((x) => x.id === r.tournament_id).name)}</div>` : ""}</td><td class="mut">${new Date(r.updated_at).toLocaleString(LANG)}</td>
+    <td><span class="badge ${r.valid ? "ok" : "ko"}">${r.valid ? T("validShort") : T("invalidShort")}</span>${r.tournament_id && TOURS.find((x) => x.id === r.tournament_id) ? `<div class="mut">${T("tournament")}: ${esc(TOURS.find((x) => x.id === r.tournament_id).name)}</div>` : ""}${lastSub[r.id] ? `<div class="mut">${T("tSentOn", { t: esc((TOURS.find((x) => x.id === lastSub[r.id].tournament_id) || {}).name || ""), d: new Date(lastSub[r.id].created_at).toLocaleDateString(LANG) })} · ${T("myReview")}: <span class="badge ${lastSub[r.id].review_status === "approved" ? "ok" : lastSub[r.id].review_status === "rejected" ? "ko" : ""}">${T("rv_" + lastSub[r.id].review_status)}</span></div>` : ""}</td><td class="mut">${new Date(r.updated_at).toLocaleString(LANG)}</td>
     <td class="row"><button data-mopen="${r.id}">${T("open")}</button>
       ${r.share_token ? `<button data-mcopy="${r.share_token}">${T("linkCopied").split(" ")[0]} 🔗</button><button data-munshare="${r.id}">${T("unshare")}</button>` : `<button data-mshare="${r.id}">${T("share")}</button>`}
       <button data-mdel="${r.id}" data-name="${esc(r.name)}">${T("del")}</button></td></tr>`).join("")}</tbody></table>`;
@@ -610,8 +613,14 @@ function renderTournaments(arg) {
     <div><b>${T("tLists")}:</b> ${tourListsHtml(t)}</div>
     <div><b>${T("tAllies")}:</b> ${t.allies_allowed ? T("alliesYes") : T("alliesNo")}</div>
     ${(t.rules || []).length ? `<div><b>${T("tRules")}:</b><ul>${tourRulesHtml(t)}</ul></div>` : ""}
+    ${t.entries_public ? `<div><b>${T("entriesTitle")}:</b> <div id="ent-${t.id}" class="mut">${T("loading")}</div></div>` : ""}
     <div class="row"><button class="pri" data-tbuild="${t.id}">${T("createForT")}</button></div>
   </div>`).join("");
+  list.filter((t) => t.entries_public).forEach(async (t) => {
+    const { data } = await sb.rpc("adlg_tournament_entries", { p_tournament: t.id });
+    const el = $("ent-" + t.id); if (!el) return;
+    el.innerHTML = (data || []).length ? `<table class="st"><tbody>${data.map((x) => `<tr><td>${esc(x.player_name || "")}</td><td>#${x.list_id} ${esc(LISTS[x.list_id] ? listName(LISTS[x.list_id]) : "")}</td><td>${x.review_status === "approved" ? `<span class="badge ok">${T("rv_approved")}</span>` : ""}</td></tr>`).join("")}</tbody></table>` : T("noEntries");
+  });
 }
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-tbuild]"); if (!b) return;
@@ -696,6 +705,57 @@ async function showSubmissions(tid) {
   $("adTourForm").scrollIntoView({ behavior: "smooth" });
 }
 
+
+// =====================================================================
+// LIST CHECKER
+// =====================================================================
+let CHECKER_TOURS = [];
+async function loadCheckerTours() {
+  CHECKER_TOURS = [];
+  if (!session) return;
+  const { data } = await sb.rpc("adlg_my_checker_tournaments");
+  CHECKER_TOURS = data || [];
+}
+async function renderChecker() {
+  const B = $("checkerBody");
+  if (!session) { B.innerHTML = `<p>${T("saveLogin")}</p>`; return; }
+  await loadCheckerTours();
+  if (!CHECKER_TOURS.length) { B.innerHTML = `<p class="mut">${T("noChecker")}</p>`; return; }
+  B.textContent = T("loading");
+  const ids_ = CHECKER_TOURS.map((t) => t.id);
+  const { data, error } = await sb.from("submissions").select("id,tournament_id,user_id,player_name,list_id,total,valid,share_token,text_export,review_status,email_status,created_at").in("tournament_id", ids_).order("created_at", { ascending: false });
+  if (error) { B.textContent = T("error", { e: error.message }); return; }
+  B.innerHTML = `<p class="mut">${T("latestNote")}</p>` + CHECKER_TOURS.map((t) => {
+    const subs = data.filter((x) => x.tournament_id === t.id);
+    const seen = new Set(); subs.forEach((x) => { x.latest = !seen.has(x.user_id); seen.add(x.user_id); });
+    const latest = subs.filter((x) => x.latest);
+    const ok = latest.filter((x) => x.review_status === "approved").length;
+    return `<div class="tcard"><h3>${esc(t.name)} ${t.published ? "" : `<span class="badge">${T("draft")}</span>`}</h3>
+      <div class="row mut"><span>📅 ${t.event_date ? new Date(t.event_date).toLocaleDateString(LANG) : "?"}</span><span>📍 ${esc(t.location || "?")}</span><span><b>${T("confirmedOf", { a: ok, n: latest.length })}</b></span></div>
+      <label class="row"><input type="checkbox" data-entries="${t.id}" ${t.entries_public ? "checked" : ""}> ${T("publishEntries")}</label>
+      ${subs.length ? `<table class="st"><thead><tr><th>${T("player")}</th><th>${T("listCol")}</th><th class="n">pt</th><th></th><th>${T("tDate")}</th><th>${T("myReview")}</th><th></th></tr></thead><tbody>` +
+        subs.map((x) => `<tr style="${x.latest ? "" : "opacity:.45"}"><td>${esc(x.player_name || "")}${x.latest ? "" : ` <span class="mut">(${T("older")})</span>`}</td><td>#${x.list_id} ${esc(LISTS[x.list_id] ? listName(LISTS[x.list_id]) : "")}</td><td class="n">${x.total}</td>
+          <td><span class="badge ${x.valid ? "ok" : "ko"}">${x.valid ? T("validShort") : T("invalidShort")}</span></td><td class="mut">${new Date(x.created_at).toLocaleString(LANG)}</td>
+          <td><span class="badge ${x.review_status === "approved" ? "ok" : x.review_status === "rejected" ? "ko" : ""}">${T("rv_" + x.review_status)}</span></td>
+          <td class="row">${x.share_token ? `<a href="${shareUrl(x.share_token)}" target="_blank">${T("viewList")}</a>` : ""}
+            <button data-review="${x.id}" data-st="approved">${T("approve")}</button><button data-review="${x.id}" data-st="rejected">${T("reject")}</button>
+            <details class="sub"><summary>txt</summary><pre>${esc(x.text_export)}</pre></details></td></tr>`).join("") + `</tbody></table>` : `<p class="mut">${T("tNone")}</p>`}
+    </div>`;
+  }).join("");
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-review]"); if (!b) return;
+  const { error } = await sb.rpc("adlg_review_submission", { p_id: b.dataset.review, p_status: b.dataset.st });
+  if (error) return toast(T("error", { e: error.message }));
+  renderChecker();
+});
+document.addEventListener("change", async (e) => {
+  const c = e.target.closest("[data-entries]"); if (!c) return;
+  const { error } = await sb.rpc("adlg_set_entries_public", { p_tournament: c.dataset.entries, p_public: c.checked });
+  if (error) { c.checked = !c.checked; return toast(T("error", { e: error.message })); }
+  await loadTours();
+});
+
 // =====================================================================
 // ADMIN
 // =====================================================================
@@ -766,13 +826,14 @@ document.addEventListener("click", async (e) => {
 function route() {
   const h = (location.hash || "#builder").slice(1);
   const i = h.indexOf("-"); const view = i < 0 ? h : h.slice(0, i); const arg = i < 0 ? null : h.slice(i + 1);
-  const v = ["builder", "mine", "tournaments", "stats", "admin"].includes(view) ? view : "builder";
+  const v = ["builder", "mine", "tournaments", "stats", "checker", "admin"].includes(view) ? view : "builder";
   document.querySelectorAll(".view").forEach((s) => (s.hidden = s.id !== "view-" + v));
   document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", a.dataset.nav === v));
   if (v === "builder") render();
   if (v === "mine") renderMine();
   if (v === "stats") renderStats(arg);
   if (v === "tournaments") renderTournaments(arg);
+  if (v === "checker") renderChecker();
   if (v === "admin") renderAdmin();
 }
 window.addEventListener("hashchange", route);

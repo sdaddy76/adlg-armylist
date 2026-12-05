@@ -149,6 +149,27 @@
     return { perCorps, units, cohesion: total, breakPoint: total, sacrificable: perCorps.reduce((a, r) => a + r.sacrificable, 0), camp };
   }
 
+  // ---- iniziativa (regolamento V4, pag. 73) ----
+  // metà del valore totale dei generali (per difetto) + 1 se comanda uno Stratega
+  // + esploratori: +1 con 2 LH, +2 con 6 LH; ogni gruppo di 3 LI vale 1 LH (alleati compresi)
+  function initiative(army, lists) {
+    let gen = 0, lh = 0, li = 0;
+    const strat = !!(army.corps[0] && army.corps[0].general && army.corps[0].general.quality === "Stratega");
+    army.corps.forEach((c) => {
+      gen += GEN_VALUE[c.general && c.general.quality] || 0;
+      const list = lists[c.ally ? c.ally.list : army.list];
+      (c.units || []).forEach((u) => {
+        const x = slotById(list, u.slot); const it = x && x.slot.items[u.item]; if (!it) return;
+        const t = (it.type || "").toLowerCase(), q = u.qty || 1;
+        if (/^light cavalry|^light camel/.test(t)) lh += q;
+        else if (/^light infantry/.test(t)) li += q;
+      });
+    });
+    const half = Math.floor(gen / 2), lhEq = lh + Math.floor(li / 3);
+    const scouts = lhEq >= 6 ? 2 : lhEq >= 2 ? 1 : 0;
+    return { gen, half, strat: strat ? 1 : 0, lh, li, lhEq, scouts, total: half + (strat ? 1 : 0) + scouts };
+  }
+
   // ---- validazione di un insieme di unità contro una lista ----
   function validateTroops(list, units, enabled, mode, points, push, where) {
     // mode: "main" | "ally"
@@ -470,6 +491,6 @@
     };
   }
 
-  const api = { commandInfo, generalChoices, baseCost, tournamentAllows, tournamentCheck, tournamentCanAdd, typeCount, upFor, setI18n, T, canAdd, GEN_COST, GEN_VALUE, QUALITIES, corpsCount, commandFor, scaleMain, scaleAlly, allSlots, slotById, unitCost, unitLabel, upgradesFor, generalCost, armyCost, cohesion, cohesionKind, validate, newArmy, isFort, sectionEnabled };
+  const api = { initiative, commandInfo, generalChoices, baseCost, tournamentAllows, tournamentCheck, tournamentCanAdd, typeCount, upFor, setI18n, T, canAdd, GEN_COST, GEN_VALUE, QUALITIES, corpsCount, commandFor, scaleMain, scaleAlly, allSlots, slotById, unitCost, unitLabel, upgradesFor, generalCost, armyCost, cohesion, cohesionKind, validate, newArmy, isFort, sectionEnabled };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.ADLG = api;
 })(typeof window !== "undefined" ? window : globalThis);

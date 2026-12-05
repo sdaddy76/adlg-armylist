@@ -348,3 +348,5 @@ table.ref tr.full td.ucell{background:inherit}
 #mailDlg{max-width:520px;width:94vw}
 #mailDlg textarea{width:100%;font:inherit}
 .authform label.chk{display:flex;flex-direction:row;align-items:center;gap:8px}
+
+.cohbox{grid-template-columns:repeat(3,1fr)}

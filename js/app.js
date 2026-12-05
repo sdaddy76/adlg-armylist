@@ -176,7 +176,7 @@ function renderField() {
       <div class="ftitle"><h2>${esc(armyName || listName(L))}</h2>
         <p>#${L.id} ${esc(L.name)}${L.name_en && LANG !== "it" ? "" : ""} · ${esc(L.dates)} · ${esc((L.terrain || []).join(", "))}${tt ? ` · <span class="ftour">${esc(tt.name)}</span>` : ""}</p></div>
       <div class="fpts ${over ? "over" : ""}"><b>${cost.total}</b><small>/ ${pts} pt</small><div class="pbar">${seg}</div>
-        <div class="fcoh">${(() => { const k = A.cohesion(army, LISTS), m = A.commandInfo(army, LISTS); return `${k.units} ${T("unitsWord")} · ${T("armyBreak")}: <b>${k.breakPoint}</b> · ${T("cmdValue")}: <b>+${m.used}/+${m.max}</b>`; })()}</div></div>
+        <div class="fcoh">${(() => { const k = A.cohesion(army, LISTS), m = A.commandInfo(army, LISTS); return `${k.units} ${T("unitsWord")} · ${T("armyBreak")}: <b>${k.breakPoint}</b> · ${T("cmdValue")}: <b>+${m.used}/+${m.max}</b> · ${T("initiative")}: <b>${A.initiative(army, LISTS).total}</b>`; })()}</div></div>
     </div>`;
 }
 
@@ -393,7 +393,9 @@ function validate() {
   const errs = msgs.filter((m) => m.level === "err").length;
   $("msgs").innerHTML = (errs === 0 ? `<div class="msg ok">${T("valid")}</div>` : `<div class="msg err"><b>${T("problems", { n: errs })}</b></div>`) + msgs.map((m) => `<div class="msg ${m.level}">${esc(m.text)}</div>`).join("");
   const coh = A.cohesion(army, LISTS);
-  $("summary").innerHTML = `<div class="cohbox"><div><b>${coh.units}</b><span>${T("armyUnits")}</span></div><div><b>${coh.breakPoint}</b><span>${T("armyBreak")}</span></div></div>
+  const ini = A.initiative(army, LISTS);
+  $("summary").innerHTML = `<div class="cohbox"><div><b>${coh.units}</b><span>${T("armyUnits")}</span></div><div><b>${coh.breakPoint}</b><span>${T("armyBreak")}</span></div><div><b>${ini.total}</b><span>${T("initiative")}</span></div></div>
+    <p class="mut cohhint">${T("iniDetail", { g: ini.gen, h: ini.half, s: ini.strat, lh: ini.lh, li: ini.li, e: ini.lhEq, x: ini.scouts })}</p>
     <p class="mut cohhint">${T("breakHint", { b: coh.breakPoint, r: Math.ceil(coh.breakPoint / 2) })}</p>` +
     army.corps.map((c, i) => T("corpsSummary2", { i: i + 1, p: cost.perCorps[i], n: coh.perCorps[i].units, c: coh.perCorps[i].cohesion })).join("<br>") +
     `<p class="mut cohhint">${T("cohNote")}</p>`;
@@ -412,7 +414,7 @@ function exportText() {
   });
   s += `\n${T("exportTotal")}: ${cost.total}/${army.points}\n`;
   const errs = A.tournamentCheck(army, LISTS, tourOf(), typeName).concat(A.validate(army, LISTS)).filter((m) => m.level === "err");
-  { const k = A.cohesion(army, LISTS); s += `${T("armyUnits")}: ${k.units} · ${T("armyBreak")}: ${k.breakPoint}\n`; }
+  { const k = A.cohesion(army, LISTS); s += `${T("armyUnits")}: ${k.units} · ${T("armyBreak")}: ${k.breakPoint} · ${T("initiative")}: ${A.initiative(army, LISTS).total}\n`; }
   if (tourOf()) s = `${T("tournament")}: ${tourOf().name}\n` + s;
   s += errs.length ? T("exportWarn", { n: errs.length }) + "\n" + errs.map((m) => " - " + m.text).join("\n") : T("exportOk");
   return s;

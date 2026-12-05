@@ -344,3 +344,7 @@ table.ref tr.full td.ucell{background:inherit}
 .dfront{gap:4px}
 .dtable{overflow:hidden}
 .dline{max-width:100%}
+
+#mailDlg{max-width:520px;width:94vw}
+#mailDlg textarea{width:100%;font:inherit}
+.authform label.chk{display:flex;flex-direction:row;align-items:center;gap:8px}

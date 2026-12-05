@@ -148,7 +148,7 @@ function render() {
   const empty = !army.list || !LISTS[army.list];
   $("armyArea").hidden = $("field").hidden = empty; $("emptyHint").hidden = !empty;
   $("bReset").disabled = empty || LOCKED || !army.corps.some((c) => (c.units || []).length);
-  $("bXlsx").disabled = empty;
+  $("bXlsx").disabled = $("bMail").disabled = empty;
   ["bSave", "bSaveAs", "bExport", "bSend"].forEach((id) => { if (empty) $(id).disabled = true; else if (id !== "bSend" && id !== "bSave") $(id).disabled = false; });
   if (empty) {
     $("selList").value = ""; $("listInfo").innerHTML = ""; $("optBox").innerHTML = ""; $("allyBox").innerHTML = ""; $("tot").textContent = "0";
@@ -581,12 +581,7 @@ function wireBuilder() {
     if (!army.list) { toast(T("emptyTitle")); return; }
     const b = $("bXlsx"); b.disabled = true; const old = b.textContent; b.textContent = T("loading");
     try {
-      const load = (src) => new Promise((ok, ko) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
-      if (!window.JSZip) await load("js/vendor/jszip.min.js");
-      if (!window.ADLG_XLSX) await load("js/xlsxexport.js");
-      const { blob, warn } = await window.ADLG_XLSX.exportArmy({ army, LISTS, A, listOf, troopName, upName, listName, T, armyName, player: (profile && profile.display_name) || "" });
-      const L = LISTS[army.list];
-      const fname = `ADLG ${L.id} ${(armyName || listName(L)).replace(/[^\p{L}\p{N} _.-]+/gu, "").trim()} ${army.points}pt.xlsx`.replace(/\s+/g, " ");
+      const { blob, warn, fname } = await makeXlsx();
       const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = fname; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
       toast(warn.length ? T("xlWarn", { w: warn.join(" · ") }) : T("xlDone"));
@@ -1295,6 +1290,49 @@ const tok = new URLSearchParams(location.search).get("share");
 if (tok) await loadShared(tok);
 route();
 loadDbNames();
+// file Excel della lista corrente (usato da "Esporta Excel" e dall'invio per email)
+async function makeXlsx() {
+  const load = (src) => new Promise((ok, ko) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
+  if (!window.JSZip) await load("js/vendor/jszip.min.js");
+  if (!window.ADLG_XLSX) await load("js/xlsxexport.js");
+  const { blob, warn } = await window.ADLG_XLSX.exportArmy({ army, LISTS, A, listOf, troopName, upName, listName, T, armyName, player: (profile && profile.display_name) || "" });
+  const L = LISTS[army.list];
+  const fname = `ADLG ${L.id} ${(armyName || listName(L)).replace(/[^\p{L}\p{N} _.-]+/gu, "").trim()} ${army.points}pt.xlsx`.replace(/\s+/g, " ");
+  return { blob, warn, fname };
+}
+// invio della lista per email, con il file Excel facoltativo
+function openMail() {
+  if (!army.list) { toast(T("emptyTitle")); return; }
+  if (!session) { toast(T("mailLogin")); openAuth("login"); return; }
+  const L = LISTS[army.list];
+  $("mSubject").value = `ADLG V4 – ${armyName || "#" + L.id + " " + listName(L)} (${army.points} pt)`;
+  $("mailMsg").textContent = ""; $("mailDlg").showModal(); $("mTo").focus();
+}
+$("bMail").onclick = openMail;
+$("mCancel").onclick = () => $("mailDlg").close();
+$("mailForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const to = $("mTo").value.split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean);
+  const bad = to.filter((x) => !/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]{2,}$/.test(x));
+  if (!to.length || to.length > 3 || bad.length) { $("mailMsg").textContent = bad.length ? T("mailBad", { e: bad.join(", ") }) : T("mailToHelp"); return; }
+  const btn = $("mSend"); btn.disabled = true; $("mailMsg").textContent = T("loading");
+  try {
+    let xlsx = "", filename = "", warn = [];
+    if ($("mXlsx").checked) {
+      const r = await makeXlsx(); filename = r.fname; warn = r.warn;
+      const buf = new Uint8Array(await r.blob.arrayBuffer()); let bin = ""; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+      xlsx = btoa(bin);
+    }
+    const { data, error } = await sb.functions.invoke("send-army", { body: { to, subject: $("mSubject").value, message: $("mMsg").value, text: exportText(), copy: $("mCopy").checked, xlsx, filename } });
+    let st = data && data.status, err = data && data.error;
+    if (error) { try { const j = await error.context.json(); err = j.error; } catch (x) { err = error.message; } }
+    if (st === "sent") { $("mailDlg").close(); toast(T("mailSent", { n: to.length }) + (warn.length ? " · " + warn.join(" · ") : "")); }
+    else if (st === "not_configured") $("mailMsg").textContent = T("mailNotConf");
+    else if (err === "rate_limited") $("mailMsg").textContent = T("mailRate");
+    else $("mailMsg").textContent = T("error", { e: err || st || "?" });
+  } catch (x) { $("mailMsg").textContent = T("error", { e: x.message || x }); }
+  finally { btn.disabled = false; }
+};
 // profilo: nome e cognome
 function openProfile() {
   if (!session) return;

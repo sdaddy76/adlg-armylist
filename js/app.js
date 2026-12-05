@@ -1154,12 +1154,44 @@ document.addEventListener("click", async (e) => {
 // =====================================================================
 // NAVIGAZIONE
 // =====================================================================
+// ---------- pagina iniziale ----------
+function renderHome() {
+  const B = $("homeBody"); if (!B) return;
+  const C = G.CORPS;
+  // una linea di battaglia d'esempio: cavalleria sulle ali, leggeri, fanteria al centro, elefante
+  const line = [["Light cavalry", C[2]], ["Cavalry", C[2]], ["Light infantry", C[0]], ["Heavy swordsmen", C[0]], ["Heavy swordsmen", C[0]], ["Heavy spearmen", C[0]], ["Elephant", C[1]], ["Bowmen", C[1]], ["Light infantry", C[1]], ["Knight", C[3]], ["Light cavalry", C[3]]]
+    .map(([type, col]) => G.glyph({ type }, col, innerWidth < 600 ? 60 : 90, 0, "")).join("");
+  const today = new Date().toISOString().slice(0, 10);
+  const next = (TOURS || []).filter((t) => t.published !== false && (t.end_date || t.event_date || "9999") >= today).slice(0, 3);
+  const steps = [1, 2, 3, 4].map((i) => `<li><h3>${T("hS" + i + "t")}</h3><p>${T("hS" + i)}</p></li>`).join("");
+  const feats = [["F1", "Heavy swordsmen"], ["F2", "Knight"], ["F3", "Bowmen"], ["F4", "Light cavalry"]]
+    .map(([k, type], i) => `<div class="hfeat">${G.glyph({ type }, C[i % C.length], 56, 0, "")}<div><h3>${T("h" + k + "t")}</h3><p>${T("h" + k)}</p></div></div>`).join("");
+  B.innerHTML = `
+  <div class="hhero"><div class="wrap">
+    <h1>${T("hTitle")}</h1>
+    <p class="hlead">${T("hLead")}</p>
+    <div class="row hcta"><a class="btn pri" href="#builder">${T("hCtaBuild")}</a>${session ? "" : `<button type="button" class="btn alt" id="hSign">${T("hCtaSign")}</button>`}<a class="btn" href="#tournaments">${T("hCtaTour")}</a></div>
+  </div>
+  <div class="hline" aria-hidden="true"><div class="hlinein">${line}</div></div></div>
+  <div class="wrap hbody">
+    <section><h2>${T("hStepsTitle")}</h2><ol class="hsteps">${steps}</ol></section>
+    <section><h2>${T("hFeatTitle")}</h2><div class="hfeats">${feats}</div></section>
+    <section class="hcols">
+      <div class="horg"><h2>${T("hOrgTitle")}</h2><p>${T("hOrg")}</p><p><b>${T("hOrgCta")}</b></p></div>
+      <div class="hnext"><h2>${T("hNextTours")}</h2>${next.length ? `<ul>${next.map((t) => `<li><a href="#tournaments" data-tgo2="${t.id}"><b>${esc(t.name)}</b></a><span>${esc(tourDates(t))} · ${esc(t.location || "")} · ${t.points} pt</span></li>`).join("")}</ul>` : `<p class="mut">${T("hNoTours")}</p>`}</div>
+    </section>
+    <footer class="hfoot"><img src="img/logo-fiw.png" alt="" width="44" height="44"><div><b>Federazione Italiana Wargame</b><p class="mut">${T("hCredit")}</p></div></footer>
+  </div>`;
+  const s = $("hSign"); if (s) s.onclick = () => openAuth("register");
+}
+document.addEventListener("click", (e) => { const a = e.target.closest("[data-tgo2]"); if (!a) return; const id = a.dataset.tgo2; setTimeout(() => { const c = $("tc-" + id); if (c) { c.scrollIntoView({ behavior: "smooth" }); c.classList.add("hl"); setTimeout(() => c.classList.remove("hl"), 1600); } }, 400); });
 function route() {
-  const h = (location.hash || "#builder").slice(1);
+  const h = (location.hash || "#home").slice(1);
   const i = h.indexOf("-"); const view = i < 0 ? h : h.slice(0, i); const arg = i < 0 ? null : h.slice(i + 1);
-  const v = ["builder", "mine", "tournaments", "stats", "checker", "admin"].includes(view) ? view : "builder";
+  const v = ["home", "builder", "mine", "tournaments", "stats", "checker", "admin"].includes(view) ? view : "home";
   document.querySelectorAll(".view").forEach((s) => (s.hidden = s.id !== "view-" + v));
   document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", a.dataset.nav === v));
+  if (v === "home") renderHome();
   if (v === "builder") render();
   if (v === "mine") renderMine();
   if (v === "stats") renderStats(arg);

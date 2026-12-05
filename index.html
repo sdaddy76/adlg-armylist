@@ -13,7 +13,7 @@
 </head>
 <body>
 <header>
-  <a href="#builder" class="brand" aria-label="Home">
+  <a href="#home" class="brand" aria-label="Home">
     <img class="logo" src="img/logo-adlg.png" alt="L'Art de la Guerre" width="70" height="64">
     <span class="sub">Armylist <b>V4</b></span>
     <h1 id="appTitle" class="sr">L'Art de la Guerre V4 · Armylist</h1>
@@ -23,6 +23,7 @@
     <span>Federazione<br>Italiana Wargame</span>
   </div>
   <nav id="nav">
+    <a href="#home" data-nav="home" data-t="navHome">Home</a>
     <a href="#builder" data-nav="builder" data-t="navBuilder">Costruttore</a>
     <a href="#mine" data-nav="mine" data-t="navMine">Le mie armylist</a>
     <a href="#tournaments" data-nav="tournaments" data-t="navTour">Tornei</a>
@@ -41,7 +42,9 @@
 <div id="banner" class="banner" hidden></div>
 
 <!-- COSTRUTTORE -->
-<section id="view-builder" class="view">
+<section id="view-home" class="view home" hidden><div id="homeBody"></div></section>
+
+<section id="view-builder" class="view" hidden>
   <div class="toolbar">
     <button id="bNew" data-t="newArmy">Nuova</button>
     <button id="bSave" class="pri" data-t="save">Salva</button>

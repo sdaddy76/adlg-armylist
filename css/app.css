@@ -250,3 +250,9 @@ img.cflag{width:22px;height:16px;object-fit:cover;border-radius:2px;box-shadow:0
 .ctry{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 12px}
 .ctry span{background:var(--row);border-radius:4px;padding:2px 8px;font-size:13px}
 #who .fiw{width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px var(--parch);flex:none}
+
+.namerow{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.namerow[hidden]{display:none}
+button.whobtn{background:none;border:0;color:#f3e6cc;font:inherit;font-size:14px;padding:4px 6px;border-radius:5px;cursor:pointer;display:inline-flex;align-items:center;gap:7px}
+button.whobtn:hover{background:rgba(224,184,120,.15);text-decoration:underline}
+#profDlg{max-width:440px;width:92vw}

@@ -534,6 +534,7 @@ let authMode = "login";
 function openAuth(mode) { authMode = mode || "login"; $("authMsg").textContent = ""; paintAuth(); $("authDlg").showModal(); }
 function paintAuth() {
   $("fName").hidden = authMode !== "register"; $("fPass").hidden = authMode === "forgot";
+  $("aFirst").required = $("aLast").required = authMode === "register";
   $("aPass").required = authMode !== "forgot";
   $("aSubmit").textContent = authMode === "register" ? T("register") : authMode === "forgot" ? T("forgot") : T("login");
   $("aSwitch").textContent = authMode === "login" ? T("noAccount") + " " + T("register") : T("haveAccount") + " " + T("login");
@@ -548,7 +549,7 @@ function wireAuth() {
     e.preventDefault(); const email = $("aEmail").value.trim(), pw = $("aPass").value; $("authMsg").textContent = T("loading");
     let r;
     if (authMode === "login") r = await sb.auth.signInWithPassword({ email, password: pw });
-    else if (authMode === "register") r = await sb.auth.signUp({ email, password: pw, options: { data: { display_name: $("aName").value.trim() || email.split("@")[0] }, emailRedirectTo: location.origin + location.pathname } });
+    else if (authMode === "register") r = await sb.auth.signUp({ email, password: pw, options: { data: { first_name: $("aFirst").value.trim(), last_name: $("aLast").value.trim(), display_name: [$("aFirst").value.trim(), $("aLast").value.trim()].filter(Boolean).join(" ") || email.split("@")[0] }, emailRedirectTo: location.origin + location.pathname } });
     else r = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
     if (r.error) { $("authMsg").textContent = T("error", { e: r.error.message }); return; }
     if (authMode === "login") { $("authDlg").close(); }
@@ -565,7 +566,10 @@ async function onSession() {
     if (profile && (!profile.country || !profile.country_at || Date.now() - new Date(profile.country_at).getTime() > 30 * 864e5)) sb.functions.invoke("geo-country").then((r) => { if (r.data && r.data.country) profile.country = r.data.country; }).catch(() => {}); }
   const whoName = session ? (profile && profile.display_name) || session.user.email : "";
   // accanto al nome della Federazione Italiana Wargame compare il suo sigillo
-  $("who").innerHTML = /federazione italiana wargame/i.test(whoName) ? `<img class="fiw" src="img/logo-fiw.png" alt="" width="26" height="26">${esc(whoName)}` : esc(whoName);
+  $("who").hidden = !session; $("who").title = T("profileTitle");
+  $("who").innerHTML = (/federazione italiana wargame/i.test(whoName) ? `<img class="fiw" src="img/logo-fiw.png" alt="" width="26" height="26">` : "") + esc(whoName);
+  // chi non ha ancora nome e cognome viene invitato a completarli
+  if (session && profile && !profile.first_name && !profile.last_name && !sessionStorage.getItem("adlgAskedName")) { sessionStorage.setItem("adlgAskedName", "1"); setTimeout(openProfile, 800); }
   $("bAuth").textContent = session ? T("logout") : T("login");
   $("navAdmin").hidden = !(profile && profile.is_admin);
   await loadTours(); await loadUnlocks(); setupBuilder(); render();
@@ -1160,6 +1164,24 @@ const tok = new URLSearchParams(location.search).get("share");
 if (tok) await loadShared(tok);
 route();
 loadDbNames();
+// profilo: nome e cognome
+function openProfile() {
+  if (!session) return;
+  const dn = ((profile && profile.display_name) || "").trim().split(/\s+/);
+  $("pFirst").value = (profile && profile.first_name) || (profile && !profile.last_name ? dn[0] || "" : "");
+  $("pLast").value = (profile && profile.last_name) || (profile && !profile.first_name ? dn.slice(1).join(" ") : "");
+  $("profDlg").showModal();
+}
+$("who").onclick = openProfile;
+$("pCancel").onclick = () => $("profDlg").close();
+$("profForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const first_name = $("pFirst").value.trim(), last_name = $("pLast").value.trim();
+  const { data, error } = await sb.from("profiles").update({ first_name, last_name }).eq("id", session.user.id).select().maybeSingle();
+  if (error) { toast(T("error", { e: error.message })); return; }
+  profile = data || { ...profile, first_name, last_name, display_name: first_name + " " + last_name };
+  $("profDlg").close(); toast(T("profileSaved")); onSession();
+};
 if (AUTH_LINK) setTimeout(() => toast(T(AUTH_LINK === "confirmed" ? "emailConfirmed" : "linkInvalid")), 600);
 if (/[?&]test=1/.test(location.search)) window.ADLG_TEST = { tourForm, renderPlayers, get TOURS() { return TOURS; } }; // solo per i test automatici
 sb.auth.getSession().then(({ data }) => { session = data.session; onSession(); });

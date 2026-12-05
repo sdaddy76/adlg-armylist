@@ -32,7 +32,7 @@
   </nav>
   <div class="hright">
     <select id="lang" aria-label="Lingua"></select>
-    <span id="who"></span>
+    <button type="button" id="who" class="whobtn" hidden></button>
     <button id="bAuth" data-t="login">Accedi</button>
   </div>
 </header>
@@ -111,10 +111,25 @@
 
 <dialog id="dlg"><pre id="dlgText"></pre><div class="row"><button id="bCopy" class="pri" data-t="copy">Copia</button><button id="bClose" data-t="close">Chiudi</button></div></dialog>
 
+<dialog id="profDlg">
+  <h2 data-t="profileTitle">Il tuo profilo</h2>
+  <form id="profForm" class="authform">
+    <div class="namerow">
+      <label><span data-t="firstName">Nome</span><input type="text" id="pFirst" autocomplete="given-name" maxlength="60" required></label>
+      <label><span data-t="lastName">Cognome</span><input type="text" id="pLast" autocomplete="family-name" maxlength="60" required></label>
+    </div>
+    <p class="mut" data-t="profileHelp">Nome e cognome compaiono nelle liste inviate ai tornei e nelle statistiche.</p>
+    <div class="row"><button class="pri" type="submit" data-t="saveProfile">Salva</button><button type="button" id="pCancel" data-t="close">Chiudi</button></div>
+  </form>
+</dialog>
+
 <dialog id="authDlg">
   <h2 data-t="authTitle">Area giocatori</h2>
   <form id="authForm" class="authform">
-    <label id="fName" hidden><span data-t="displayName">Nome</span><input type="text" id="aName" autocomplete="nickname"></label>
+    <div id="fName" class="namerow" hidden>
+      <label><span data-t="firstName">Nome</span><input type="text" id="aFirst" autocomplete="given-name" maxlength="60"></label>
+      <label><span data-t="lastName">Cognome</span><input type="text" id="aLast" autocomplete="family-name" maxlength="60"></label>
+    </div>
     <label id="fEmail"><span data-t="email">Email</span><input type="email" id="aEmail" autocomplete="email" required></label>
     <label id="fPass"><span data-t="password">Password</span><input type="password" id="aPass" autocomplete="current-password" minlength="6"></label>
     <div id="authMsg" class="mut"></div>

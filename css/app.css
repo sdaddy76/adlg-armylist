@@ -330,3 +330,10 @@ table.ref tr.full td.ucell{background:inherit}
 /* un riquadro per corpo, nella stessa colonna del corpo sul tavolo */
 #corps.corps{display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));gap:14px;align-items:start}
 @media(max-width:820px){#corps.corps{grid-template-columns:1fr}}
+
+/* due zone di schieramento: leggere davanti, il resto dietro */
+.dtable{position:relative}
+.dfront{align-items:flex-end;justify-content:space-evenly;gap:10px}
+.dzone{position:absolute;left:10px;right:10px;border-top:2px dashed rgba(246,241,225,.55);pointer-events:none;z-index:1}
+.dzone span{position:absolute;left:6px;font-size:11.5px;color:#f6f1e1;background:rgba(44,60,30,.55);padding:1px 6px;border-radius:3px;white-space:nowrap}
+.dzone .z7{bottom:4px}.dzone .z5{top:4px}

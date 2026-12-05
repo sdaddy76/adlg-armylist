@@ -209,7 +209,8 @@ function renderDeploy(cost) {
       const k = f === "camp" ? "camp" : f === "fort" || f === "obst" ? "terr" : f === "lh" || f === "lcamel" ? "lh" : MOUNTED.has(f) ? "cav" : f === "li" ? "li" : "foot";
       for (let i = 0; i < u.qty; i++) g[k].push({ it, name, d: G.depthOf(f), si: si * 100 + u.item }); });
     g.foot.sort((p, q) => p.si - q.si);
-    return { ci, c, CL, col, side, g, n: g.lh.length + g.cav.length + g.li.length + g.foot.length, l2: [] };
+    // le truppe leggere stanno nella fascia avanzata (fino a 7 UD), il resto nella linea principale (entro 5 UD)
+    return { ci, c, CL, col, side, g, n: g.cav.length + g.foot.length, l2: [] };
   });
   const total = C.reduce((s, x) => s + x.n, 0);
   let bw = 72; const gapC = 16;
@@ -222,26 +223,32 @@ function renderDeploy(cost) {
         if (FIXED.has(G.family(b.it)) || x.g.foot.length - 1 <= 0) continue;
         x.l2.unshift(...x.g.foot.splice(i, 1)); move--; } });
   }
-  const frontN = C.reduce((s, x) => s + x.n - x.l2.length, 0);
+  const lightOf = (x) => x.side < 0 ? [...x.g.lh, ...x.g.li] : x.side > 0 ? [...x.g.li, ...x.g.lh] : (() => { const a = x.g.lh, h = Math.ceil(a.length / 2); return [...a.slice(0, h), ...x.g.li, ...a.slice(h)]; })();
+  const frontN = C.reduce((s, x) => s + Math.max(x.n - x.l2.length, Math.ceil(lightOf(x).length * 0.8)), 0);
   bw = Math.max(36, Math.min(72, Math.floor((avail - gapC * (N - 1)) / Math.max(1, frontN)) - 2));
   const half = (a) => [a.slice(0, Math.ceil(a.length / 2)), a.slice(Math.ceil(a.length / 2))];
-  const line = (x) => { const { lh, cav, li, foot } = x.g;
-    if (x.side < 0) return [...lh, ...cav, ...li, ...foot];
-    if (x.side > 0) return [...foot, ...li, ...cav, ...lh];
-    const [a1, a2] = half(lh), [b1, b2] = half(cav), [c1, c2] = half(li);
-    return [...a1, ...b1, ...c1, ...foot, ...c2, ...b2, ...a2]; };
+  const line = (x) => { const { cav, foot } = x.g;
+    if (x.side < 0) return [...cav, ...foot];
+    if (x.side > 0) return [...foot, ...cav];
+    const [b1, b2] = half(cav);
+    return [...b1, ...foot, ...b2]; };
   const px = (b) => Math.round(bw * b.d / 40);
   const hOf = (arr) => arr.reduce((m, b) => Math.max(m, px(b)), 0);
+  const LF = C.map(lightOf), HF = Math.max(0, ...LF.map(hOf));
+  const GAP = HF ? Math.round(bw * 1.2) : 0; // distanza tra la fascia delle leggere (7 UD) e la linea principale (5 UD), in scala
   const L1 = C.map(line), H1 = Math.max(0, ...L1.map(hOf)), H2 = Math.max(0, ...C.map((x) => hOf(x.l2))), HT = Math.max(0, ...C.map((x) => hOf(x.g.terr)));
   const base = (b, col) => G.glyph(b.it, col, bw, 0, esc(b.name));
   const cols = C.map((x, i) => `<div class="dcorps" style="--cc:${x.col}">
+      ${HF ? `<div class="dl dfront" style="height:${HF}px;margin-bottom:${GAP}px">${LF[i].map((b) => base(b, x.col)).join("")}</div>` : ""}
       ${HT ? `<div class="dl dterr" style="height:${HT}px">${x.g.terr.map((b) => base(b, x.col)).join("")}</div>` : ""}
       <div class="dl d1" style="height:${Math.max(H1, 20)}px">${L1[i].map((b) => base(b, x.col)).join("") || `<span class="fempty">${T("noUnits")}</span>`}</div>
       ${H2 ? `<div class="dl d2" style="height:${H2}px">${x.l2.map((b) => base(b, x.col)).join("")}</div>` : ""}
       <div class="dlabel"><span class="flag" style="background:${x.col}"></span><b>${x.ci === 0 ? T("corpsCiC") : T("corps", { n: x.ci + 1 })}</b>
       <span>${T(x.c.general.quality)}${x.c.ally ? " · " + esc(listName(x.CL)) : ""} · ${cost.perCorps[x.ci]} pt</span></div></div>`).join("");
   const camps = C.flatMap((x) => x.g.camp.map((b) => base(b, x.col))).join("");
-  host.innerHTML = `<div class="dtable"><div class="dline">${cols}</div>${camps ? `<div class="dcamp">${camps}</div>` : ""}</div>`;
+  // linea tratteggiata che separa le due zone di schieramento (reg. pag. 78)
+  const zones = HF ? `<div class="dzone" style="top:${26 + HF + Math.round(GAP / 2)}px"><span class="z7">↑ ${T("zoneLight")}</span><span class="z5">↓ ${T("zoneHeavy")}</span></div>` : "";
+  host.innerHTML = `<div class="dtable">${zones}<div class="dline">${cols}</div>${camps ? `<div class="dcamp">${camps}</div>` : ""}</div>`;
 }
 
 function renderAllyBox(L) {

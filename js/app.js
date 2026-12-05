@@ -531,7 +531,16 @@ function wireBuilder() {
 // ACCOUNT
 // =====================================================================
 let authMode = "login";
-function openAuth(mode) { authMode = mode || "login"; $("authMsg").textContent = ""; paintAuth(); $("authDlg").showModal(); }
+// captcha Cloudflare Turnstile (attivo solo se configurato in config.js)
+const CAP_KEY = CFG.turnstileSiteKey || ""; let capToken = "", capId = null, authOpenedAt = 0;
+function loadCaptcha() {
+  if (!CAP_KEY) return;
+  const draw = () => { if (capId !== null) { window.turnstile.reset(capId); return; }
+    capId = window.turnstile.render("#capBox", { sitekey: CAP_KEY, language: LANG, callback: (t) => (capToken = t), "expired-callback": () => (capToken = ""), "error-callback": () => (capToken = "") }); };
+  if (window.turnstile) return draw();
+  const s = document.createElement("script"); s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"; s.async = true; s.onload = draw; document.head.appendChild(s);
+}
+function openAuth(mode) { authMode = mode || "login"; $("authMsg").textContent = ""; paintAuth(); $("authDlg").showModal(); authOpenedAt = Date.now(); capToken = ""; loadCaptcha(); }
 function paintAuth() {
   $("fName").hidden = authMode !== "register"; $("fPass").hidden = authMode === "forgot";
   $("aFirst").required = $("aLast").required = authMode === "register";
@@ -539,18 +548,30 @@ function paintAuth() {
   $("aSubmit").textContent = authMode === "register" ? T("register") : authMode === "forgot" ? T("forgot") : T("login");
   $("aSwitch").textContent = authMode === "login" ? T("noAccount") + " " + T("register") : T("haveAccount") + " " + T("login");
   $("aPass").autocomplete = authMode === "register" ? "new-password" : "current-password";
+  $("fPass2").hidden = authMode !== "register"; $("aPass2").required = authMode === "register";
+  $("aPass").minLength = authMode === "register" ? 8 : 6;
 }
 function wireAuth() {
   $("bAuth").onclick = async () => { if (session) { await sb.auth.signOut(); toast(T("logout")); } else openAuth("login"); };
+  $("bSignup").onclick = () => openAuth("register");
   $("aCancel").onclick = () => $("authDlg").close();
   $("aSwitch").onclick = (e) => { e.preventDefault(); authMode = authMode === "login" ? "register" : "login"; paintAuth(); };
   $("aForgot").onclick = (e) => { e.preventDefault(); authMode = "forgot"; paintAuth(); };
   $("authForm").onsubmit = async (e) => {
-    e.preventDefault(); const email = $("aEmail").value.trim(), pw = $("aPass").value; $("authMsg").textContent = T("loading");
+    e.preventDefault(); const email = $("aEmail").value.trim(), pw = $("aPass").value;
+    if (authMode === "register") {
+      if (pw !== $("aPass2").value) { $("authMsg").textContent = T("pwMismatch"); $("aPass2").focus(); return; }
+      // trappole per i bot: campo invisibile compilato o modulo inviato in meno di 3 secondi
+      if ($("aWebsite").value || Date.now() - authOpenedAt < 3000) { $("authMsg").textContent = T("botBlocked"); return; }
+    }
+    if (CAP_KEY && !capToken) { $("authMsg").textContent = T("captchaNeeded"); return; }
+    $("authMsg").textContent = T("loading");
+    const captchaToken = capToken || undefined;
     let r;
-    if (authMode === "login") r = await sb.auth.signInWithPassword({ email, password: pw });
-    else if (authMode === "register") r = await sb.auth.signUp({ email, password: pw, options: { data: { first_name: $("aFirst").value.trim(), last_name: $("aLast").value.trim(), display_name: [$("aFirst").value.trim(), $("aLast").value.trim()].filter(Boolean).join(" ") || email.split("@")[0] }, emailRedirectTo: location.origin + location.pathname } });
-    else r = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+    if (authMode === "login") r = await sb.auth.signInWithPassword({ email, password: pw, options: { captchaToken } });
+    else if (authMode === "register") r = await sb.auth.signUp({ email, password: pw, options: { data: { first_name: $("aFirst").value.trim(), last_name: $("aLast").value.trim(), display_name: [$("aFirst").value.trim(), $("aLast").value.trim()].filter(Boolean).join(" ") || email.split("@")[0] }, emailRedirectTo: location.origin + location.pathname, captchaToken } });
+    else r = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname, captchaToken });
+    if (CAP_KEY && window.turnstile && capId !== null) { window.turnstile.reset(capId); capToken = ""; } // ogni token vale una volta sola
     if (r.error) { $("authMsg").textContent = T("error", { e: r.error.message }); return; }
     if (authMode === "login") { $("authDlg").close(); }
     else if (authMode === "register") { if (r.data.session) $("authDlg").close(); else $("authMsg").textContent = T("signupDone"); }
@@ -571,6 +592,7 @@ async function onSession() {
   // chi non ha ancora nome e cognome viene invitato a completarli
   if (session && profile && !profile.first_name && !profile.last_name && !sessionStorage.getItem("adlgAskedName")) { sessionStorage.setItem("adlgAskedName", "1"); setTimeout(openProfile, 800); }
   $("bAuth").textContent = session ? T("logout") : T("login");
+  $("bSignup").hidden = !!session;
   $("navAdmin").hidden = !(profile && profile.is_admin);
   await loadTours(); await loadUnlocks(); setupBuilder(); render();
   await loadCheckerTours(); $("navChecker").hidden = !CHECKER_TOURS.length;

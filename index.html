@@ -34,6 +34,7 @@
     <select id="lang" aria-label="Lingua"></select>
     <button type="button" id="who" class="whobtn" hidden></button>
     <button id="bAuth" data-t="login">Accedi</button>
+    <button id="bSignup" class="pri" data-t="register">Registrati</button>
   </div>
 </header>
 
@@ -131,7 +132,10 @@
       <label><span data-t="lastName">Cognome</span><input type="text" id="aLast" autocomplete="family-name" maxlength="60"></label>
     </div>
     <label id="fEmail"><span data-t="email">Email</span><input type="email" id="aEmail" autocomplete="email" required></label>
-    <label id="fPass"><span data-t="password">Password</span><input type="password" id="aPass" autocomplete="current-password" minlength="6"></label>
+    <label id="fPass"><span data-t="password">Password</span><input type="password" id="aPass" autocomplete="current-password" minlength="8"></label>
+    <label id="fPass2" hidden><span data-t="password2">Ripeti la password</span><input type="password" id="aPass2" autocomplete="new-password" minlength="8"></label>
+    <label class="hp" aria-hidden="true">Website<input type="text" id="aWebsite" tabindex="-1" autocomplete="off"></label>
+    <div id="capBox" class="capbox"></div>
     <div id="authMsg" class="mut"></div>
     <div class="row"><button class="pri" id="aSubmit" type="submit">Accedi</button><button type="button" id="aCancel" data-t="close">Chiudi</button></div>
     <div class="row mut"><a href="#" id="aSwitch"></a> · <a href="#" id="aForgot" data-t="forgot">Password dimenticata?</a></div>

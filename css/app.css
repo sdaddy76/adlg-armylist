@@ -256,3 +256,10 @@ img.cflag{width:22px;height:16px;object-fit:cover;border-radius:2px;box-shadow:0
 button.whobtn{background:none;border:0;color:#f3e6cc;font:inherit;font-size:14px;padding:4px 6px;border-radius:5px;cursor:pointer;display:inline-flex;align-items:center;gap:7px}
 button.whobtn:hover{background:rgba(224,184,120,.15);text-decoration:underline}
 #profDlg{max-width:440px;width:92vw}
+
+.hp{position:absolute!important;left:-9999px;width:1px;height:1px;overflow:hidden}
+.capbox{min-height:0;margin:4px 0}
+.capbox:not(:empty){min-height:66px}
+#bSignup{margin-left:6px}
+header #bSignup{background:var(--parch);border-color:var(--parch);color:#3a2418;font-weight:600}
+header #bSignup:hover{background:#ecd3a0}

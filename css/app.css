@@ -321,3 +321,8 @@ table.ref tr.full td.trp{box-shadow:inset 4px 0 0 #8e2a22}
 table.ref tr.full td .lbl,table.ref tr.full td .mut{color:#4a1a14}
 table.ref tr.full td.tk b{color:#5c120c}
 table.ref tr.full td.ucell{background:inherit}
+
+.emptyhint{margin-top:12px;padding:14px 16px;border:1px dashed #c9a46a;border-radius:8px;background:#fbf3e0;color:#3d2c25;line-height:1.5}
+.emptyhint b{color:var(--acc);font-size:16px}
+#allyBox:empty{display:none}
+.toolbar button:disabled{opacity:.45;cursor:not-allowed}

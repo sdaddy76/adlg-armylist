@@ -70,8 +70,12 @@ async function loadDbNames() { // nomi caricati dall'admin (sovrascrivono i pred
 }
 
 // ---------- persistenza locale della bozza ----------
+// esercito non ancora scelto: il costruttore parte vuoto
+const emptyArmy = (points, tournament) => ({ list: null, points: points || 200, corps: [], options: [], tournament: tournament || null });
 function saveLocal() { try { localStorage.setItem("adlg-army", JSON.stringify({ army, armyName, currentId })); } catch (e) {} }
-function loadLocal() { try { const s = JSON.parse(localStorage.getItem("adlg-army")); if (s && LISTS[s.army.list]) { army = s.army; armyName = s.armyName || ""; currentId = s.currentId || null; return true; } } catch (e) {} return false; }
+function loadLocal() { try { const s = JSON.parse(localStorage.getItem("adlg-army"));
+  // si riapre solo un esercito con unità già inserite (lavoro in corso), altrimenti si parte vuoti
+  if (s && s.army && LISTS[s.army.list] && (s.army.corps || []).some((c) => (c.units || []).length)) { army = s.army; armyName = s.armyName || ""; currentId = s.currentId || null; return true; } } catch (e) {} return false; }
 
 // =====================================================================
 // COSTRUTTORE
@@ -87,7 +91,7 @@ function optsOf(c) { return c.ally ? c.ally.options : army.options; }
 function allowedIds() { const t = tourOf(); return t ? ids.filter((i) => A.tournamentAllows(LISTS[i], t)) : ids; }
 function setupBuilder() {
   const ok = allowedIds();
-  $("selList").innerHTML = ok.map((i) => `<option value="${i}">${i} – ${esc(listName(LISTS[i]))} (${esc(LISTS[i].dates)})</option>`).join("");
+  $("selList").innerHTML = `<option value="">— ${T("chooseArmy")} —</option>` + ok.map((i) => `<option value="${i}">${i} – ${esc(listName(LISTS[i]))} (${esc(LISTS[i].dates)})</option>`).join("");
   $("dl").innerHTML = ok.map((i) => `<option value="${i} – ${esc(LISTS[i].name)}${LISTS[i].name_en ? " / " + esc(LISTS[i].name_en) : ""}">`).join("");
   $("selTour").innerHTML = `<option value="">${T("noTournament")}</option>` + TOURS.filter((t) => t.published || (profile && profile.is_admin) || (army && army.tournament === t.id)).map((t) => `<option value="${t.id}">${esc(t.name)}${t.published ? "" : " (" + T("draft") + ")"}${t.event_date ? " – " + tourDates(t) : ""}${t.location ? " – " + esc(t.location) : ""}</option>`).join("");
   $("selTour").value = (army && army.tournament) || "";
@@ -106,6 +110,7 @@ function setTournament(id) {
   const t = TOURS.find((x) => x.id === id) || null;
   const prev = army;
   let list = prev.list;
+  if (!list) { army = emptyArmy(t ? t.points : prev.points, t ? t.id : null); currentId = null; setupBuilder(); render(); return; }
   if (t && !A.tournamentAllows(LISTS[list], t)) { const ok = ids.filter((i) => A.tournamentAllows(LISTS[i], t)); list = ok[0] || list; }
   if (t && (t.points !== prev.points || list !== prev.list)) { army = A.newArmy(list, t.points, LISTS); currentId = null; }
   army.tournament = t ? t.id : null;
@@ -140,6 +145,15 @@ function render() {
   if (ls.s === "unlocked") $("lockBox").textContent = T("lockedUnlocked", { t: tt.name, n: ls.list });
   $("lockBox").className = "lockbox " + ls.s;
   $("totMax").textContent = army.points;
+  const empty = !army.list || !LISTS[army.list];
+  $("armyArea").hidden = $("field").hidden = empty; $("emptyHint").hidden = !empty;
+  ["bSave", "bSaveAs", "bExport", "bSend"].forEach((id) => { if (empty) $(id).disabled = true; else if (id !== "bSend" && id !== "bSave") $(id).disabled = false; });
+  if (empty) {
+    $("selList").value = ""; $("listInfo").innerHTML = ""; $("optBox").innerHTML = ""; $("allyBox").innerHTML = ""; $("tot").textContent = "0";
+    $("emptyHint").innerHTML = `<b>${T("emptyTitle")}</b><br>${T("emptyHelp")}`;
+    $("msgs").innerHTML = `<div class="msg info">${T("emptyTitle")}</div>`; $("summary").innerHTML = "";
+    saveLocal(); return;
+  }
   $("listInfo").innerHTML = `<b>#${L.id} ${esc(L.name)}</b>${L.name_en ? ` <i>(${esc(L.name_en)})</i>` : ""} · ${esc(L.dates)} · ${esc((L.terrain || []).join(", "))} · ${T("command")} +${L.command}` +
     (army.points !== 200 ? " " + T("cmdAt", { p: army.points, c: A.commandFor(L.command, army.points) }) : "") +
     (L.strategists.length ? ` · ${T("strategist")}: ${esc(L.strategists.join(", "))}` : "");
@@ -362,6 +376,7 @@ function validate() {
 }
 
 function exportText() {
+  if (!army.list) return T("emptyTitle");
   const L = LISTS[army.list]; const cost = A.armyCost(army, LISTS);
   let s = `${armyName ? armyName + "\n" : ""}ADLG V4 – #${L.id} ${listName(L)} (${army.points} pt)\n`;
   const opts = army.options.map((si) => L.sections[si].title); if (opts.length) s += `${T("exportOpts")}: ${opts.join(", ")}\n`;
@@ -523,10 +538,10 @@ function wireBuilder() {
     let id = parseInt(v, 10);
     if (!LISTS[id]) { const w = v.replace(/^\d+\s*–\s*/, "").split(" / ")[0]; id = ids.find((i) => (LISTS[i].name + " " + (LISTS[i].name_en || "")).toLowerCase().includes(w)); }
     if (id && LISTS[id]) { $("q").value = ""; openList(id); window.scrollTo(0, 0); } else toast(T("notFound", { q: v })); });
-  $("selList").onchange = () => openList(+$("selList").value);
-  $("selPts").onchange = () => { const old = army; army = A.newArmy(old.list, +$("selPts").value, LISTS); army.options = old.options; army.corps.forEach((c, i) => { if (old.corps[i]) Object.assign(c, old.corps[i]); }); render(); };
+  $("selList").onchange = () => { if ($("selList").value) openList(+$("selList").value); };
+  $("selPts").onchange = () => { if (!army.list) { army.points = +$("selPts").value; render(); return; } const old = army; army = A.newArmy(old.list, +$("selPts").value, LISTS); army.options = old.options; army.corps.forEach((c, i) => { if (old.corps[i]) Object.assign(c, old.corps[i]); }); render(); };
   $("armyName").oninput = (e) => { armyName = e.target.value; saveLocal(); };
-  $("bNew").onclick = () => { const b = $("bNew"); if (b.dataset.sure) { delete b.dataset.sure; b.textContent = T("newArmy"); army = A.newArmy(army.list, army.points, LISTS); armyName = ""; currentId = null; render(); }
+  $("bNew").onclick = () => { const b = $("bNew"); if (b.dataset.sure) { delete b.dataset.sure; b.textContent = T("newArmy"); army = emptyArmy(army.points, army.tournament); armyName = ""; currentId = null; $("q").value = ""; render(); }
     else { b.dataset.sure = "1"; b.textContent = T("confirmNew"); setTimeout(() => { delete b.dataset.sure; b.textContent = T("newArmy"); }, 4000); } };
   $("bExport").onclick = () => { $("dlgText").textContent = exportText(); $("dlg").showModal(); };
   $("bClose").onclick = () => $("dlg").close();
@@ -611,6 +626,7 @@ async function onSession() {
 
 async function saveArmy(asNew) {
   if (!session) { toast(T("saveLogin")); openAuth("login"); return; }
+  if (!army.list) { toast(T("emptyTitle")); return; }
   const v = validate();
   const row = { name: armyName || `#${army.list} ${LISTS[army.list].name}`, list_id: army.list, points: army.points, total: v.total, valid: v.valid, data: { army }, summary: summaryOf(), tournament_id: army.tournament || null };
   let r;
@@ -625,6 +641,7 @@ async function saveArmy(asNew) {
 // ---------- invio al list checker ----------
 async function sendToChecker() {
   const t = tourOf(); if (!t) { toast(T("sendNeedT")); return; }
+  if (!army.list) { toast(T("emptyTitle")); return; }
   if (!session) { toast(T("saveLogin")); openAuth("login"); return; }
   await loadUnlocks(); const ls = lockState(t);
   if (ls.s === "closed") { toast(T("errLocked")); render(); return; }
@@ -1223,7 +1240,7 @@ applyI18n();
 await loadData();
 await loadTours();
 setupBuilder(); wireBuilder(); wireAuth();
-if (!loadLocal()) army = A.newArmy(ids[0], 200, LISTS);
+if (!loadLocal()) army = emptyArmy(200);
 const tok = new URLSearchParams(location.search).get("share");
 if (tok) await loadShared(tok);
 route();

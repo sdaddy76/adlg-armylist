@@ -561,7 +561,9 @@ function wireAuth() {
 async function onSession() {
   profile = null;
   if (session) { const { data } = await sb.from("profiles").select("*").eq("id", session.user.id).maybeSingle(); profile = data; }
-  $("who").textContent = session ? (profile && profile.display_name) || session.user.email : "";
+  const whoName = session ? (profile && profile.display_name) || session.user.email : "";
+  // accanto al nome della Federazione Italiana Wargame compare il suo sigillo
+  $("who").innerHTML = /federazione italiana wargame/i.test(whoName) ? `<img class="fiw" src="img/logo-fiw.png" alt="" width="26" height="26">${esc(whoName)}` : esc(whoName);
   $("bAuth").textContent = session ? T("logout") : T("login");
   $("navAdmin").hidden = !(profile && profile.is_admin);
   await loadTours(); await loadUnlocks(); setupBuilder(); render();

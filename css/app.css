@@ -237,3 +237,6 @@ ul.sched li{margin:2px 0}
 .lockbox.unlocked{background:#e8f0dc;border-color:#b5c99a;color:#2f4a1a}
 .locked #refCard,.locked #corps,.locked #optBox,.locked #allyBox{opacity:.6}
 .locked #refCard button,.locked #corps button,.locked #corps select,.locked #corps input,.locked #optBox input,.locked #allyBox select,.locked #allyBox button{cursor:not-allowed}
+
+#who{display:inline-flex;align-items:center;gap:7px}
+#who .fiw{width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px var(--parch);flex:none}

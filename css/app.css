@@ -314,3 +314,10 @@ header #bSignup:hover{background:#ecd3a0}
 .cohhint{font-size:12.5px;line-height:1.45;margin:6px 0}
 .fcoh{margin-top:6px;font-size:13.5px;color:#5a3e2e}
 .fcoh b{color:var(--wine)}
+
+/* riga al massimo: non si possono aggiungere altre unità di quel tipo */
+table.ref tr.full td{background:#e3aaa2;color:#2b0f0c}
+table.ref tr.full td.trp{box-shadow:inset 4px 0 0 #8e2a22}
+table.ref tr.full td .lbl,table.ref tr.full td .mut{color:#4a1a14}
+table.ref tr.full td.tk b{color:#5c120c}
+table.ref tr.full td.ucell{background:inherit}

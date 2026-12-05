@@ -321,10 +321,14 @@ function renderRef() {
             const can = on && !(ally && A.isFort(it.troop));
             const n = cnt((u) => u.slot === sl.id && u.item === ii);
             const newBox = it.label && (ii === 0 || sl.items[ii - 1].label !== it.label);
-            html += `<tr class="${cls}"><td class="trp">${G.glyph(it, ally ? G.ALLY : "#b9b2a0", 30, 15)}<div>${newBox ? `<div class="lbl">${esc(it.label)}${it.general ? " *" : ""}</div>` : ""}${esc(troopName(it))}${it.max != null ? ` <b>(max ${esc(it.max)})</b>` : ""}</div></td>
+            // riga "completa": ne hai prese e non se ne possono aggiungere altre
+            const tgt = ally ? army.corps.find((c) => c.ally && c.ally.list === L.id) : army.corps.find((c) => !c.ally);
+            const why = can && tgt ? checkAdd(tgt, sl.id, ii) : null;
+            const full = n > 0 && !!why;
+            html += `<tr class="${cls}${full ? " full" : ""}"${full ? ` title="${esc(why)}"` : ""}><td class="trp">${G.glyph(it, ally ? G.ALLY : "#b9b2a0", 30, 15)}<div>${newBox ? `<div class="lbl">${esc(it.label)}${it.general ? " *" : ""}</div>` : ""}${esc(troopName(it))}${it.max != null ? ` <b>(max ${esc(it.max)})</b>` : ""}</div></td>
               <td>${it.cost}${costCheck(it)}</td>${first ? unitsCell : ""}
               <td class="noprint tk">${n ? `<b>${n}</b>` : `<span class="mut">0</span>`}</td>
-              <td class="noprint pm"><button class="add" data-rem="${L.id}|${esc(sl.id)}|${ii}|${ally ? 1 : 0}" title="${T("removeOne")}" ${n ? "" : "disabled"}>−</button><button class="add" data-add="${L.id}|${esc(sl.id)}|${ii}|${ally ? 1 : 0}" title="${T("addOne")}" ${can ? "" : "disabled"}>+</button></td></tr>`;
+              <td class="noprint pm"><button class="add" data-rem="${L.id}|${esc(sl.id)}|${ii}|${ally ? 1 : 0}" title="${T("removeOne")}" ${n ? "" : "disabled"}>−</button><button class="add" data-add="${L.id}|${esc(sl.id)}|${ii}|${ally ? 1 : 0}" title="${full ? esc(why) : T("addOne")}" ${can && !full ? "" : "disabled"}>+</button></td></tr>`;
           } else {
             const { p } = r;
             const n = cnt((u) => u.slot === sl.id && (!p.appliesTo || p.appliesTo.includes(u.item)) && (u.upgrades || []).includes(p.name));

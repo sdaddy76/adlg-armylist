@@ -85,7 +85,7 @@ function setupBuilder() {
   const ok = allowedIds();
   $("selList").innerHTML = ok.map((i) => `<option value="${i}">${i} – ${esc(listName(LISTS[i]))} (${esc(LISTS[i].dates)})</option>`).join("");
   $("dl").innerHTML = ok.map((i) => `<option value="${i} – ${esc(LISTS[i].name)}${LISTS[i].name_en ? " / " + esc(LISTS[i].name_en) : ""}">`).join("");
-  $("selTour").innerHTML = `<option value="">${T("noTournament")}</option>` + TOURS.filter((t) => t.published || (profile && profile.is_admin) || (army && army.tournament === t.id)).map((t) => `<option value="${t.id}">${esc(t.name)}${t.published ? "" : " (" + T("draft") + ")"}${t.event_date ? " – " + new Date(t.event_date).toLocaleDateString(LANG) : ""}${t.location ? " – " + esc(t.location) : ""}</option>`).join("");
+  $("selTour").innerHTML = `<option value="">${T("noTournament")}</option>` + TOURS.filter((t) => t.published || (profile && profile.is_admin) || (army && army.tournament === t.id)).map((t) => `<option value="${t.id}">${esc(t.name)}${t.published ? "" : " (" + T("draft") + ")"}${t.event_date ? " – " + tourDates(t) : ""}${t.location ? " – " + esc(t.location) : ""}</option>`).join("");
   $("selTour").value = (army && army.tournament) || "";
 }
 function setTournament(id) {
@@ -100,7 +100,7 @@ function setTournament(id) {
 function tourInfoHtml(t) {
   const n = ids.filter((i) => A.tournamentAllows(LISTS[i], t)).length;
   const rules = (t.rules || []).map((r) => r.kind === "exclude" ? T("ruleExclude", { u: typeName(r.type) }) : T(r.kind === "min" ? "ruleMin" : "ruleMax", { n: r.n, u: typeName(r.type) }));
-  return `${T("tActive", { t: esc(t.name), d: t.event_date ? new Date(t.event_date).toLocaleDateString(LANG) : "?", l: esc(t.location || "?"), n })}` +
+  return `${T("tActive", { t: esc(t.name), d: tourDates(t), l: esc(t.location || "?"), n })}` +
     `<br>${T("tPointsL")}: <b>${t.points}</b> · ${T("tAllies")}: <b>${t.allies_allowed ? T("alliesYes") : T("alliesNo")}</b>` + (rules.length ? ` · ${T("tRules")}: ${rules.map(esc).join("; ")}` : "");
 }
 function openList(id) { const t = tourOf(); army = A.newArmy(id, t ? t.points : army ? army.points : 200, LISTS); if (t) army.tournament = t.id; armyName = ""; currentId = null; $("selList").value = id; $("armyName").value = ""; render(); }
@@ -741,21 +741,65 @@ function tourRulesHtml(t) {
   const r = (t.rules || []).map((x) => x.kind === "exclude" ? T("ruleExclude", { u: typeName(x.type) }) : T(x.kind === "min" ? "ruleMin" : "ruleMax", { n: x.n, u: typeName(x.type) }));
   return r.length ? r.map((x) => `<li>${esc(x)}</li>`).join("") : "";
 }
+// ---- date, programma e mappa dei tornei ----
+const dFmt = (d, o) => new Date(d + "T12:00:00").toLocaleDateString(LANG, o);
+function tourDates(t, long) {
+  const a = t.event_date, b = t.end_date && t.end_date !== t.event_date ? t.end_date : null;
+  if (!a) return "?";
+  const o = long ? { weekday: "long", day: "numeric", month: "long", year: "numeric" } : { day: "numeric", month: "short", year: "numeric" };
+  return b ? `${dFmt(a, long ? { weekday: "long", day: "numeric", month: "long" } : { day: "numeric", month: "short" })} – ${dFmt(b, o)}` : dFmt(a, o);
+}
+function daysBetween(a, b) {
+  if (!a) return []; const out = []; const d = new Date(a + "T12:00:00"), e = new Date((b && b >= a ? b : a) + "T12:00:00");
+  for (let i = 0; d <= e && i < 14; i++) { out.push(d.toISOString().slice(0, 10)); d.setDate(d.getDate() + 1); } return out;
+}
+function schedHtml(t) {
+  const S = (t.schedule || []).filter((x) => (x.games || []).length);
+  if (!S.length) return `<span class="mut">${T("schedNone")}</span>`;
+  return `<ul class="sched">${S.map((x) => `<li><b>${esc(dFmt(x.date, { weekday: "long", day: "numeric", month: "long" }))}</b> <span class="mut">(${x.games.length === 1 ? T("dayGame1") : T("dayGames", { n: x.games.length })})</span>
+    <span class="games">${x.games.map((g, i) => `<span class="game">${T("gameN", { n: i + 1 })} <b>${esc(g.time || "–")}</b></span>`).join("")}</span></li>`).join("")}</ul>`;
+}
+const PIN = (past) => L.divIcon({ className: "tpin" + (past ? " past" : ""), iconSize: [28, 38], iconAnchor: [14, 37], popupAnchor: [0, -32],
+  html: `<svg viewBox="0 0 28 38" width="28" height="38"><path d="M14 1C6.8 1 1.5 6.4 1.5 13.3 1.5 23 14 37 14 37s12.5-14 12.5-23.7C26.5 6.4 21.2 1 14 1z" fill="currentColor" stroke="#2b1e1c" stroke-width="1.4"/><circle cx="14" cy="13.5" r="5" fill="#e0b878" stroke="#2b1e1c" stroke-width="1"/></svg>` });
+const OSM = () => L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' });
+let TMAP = null, TMARK = {};
+function renderTourMap(list) {
+  const box = $("tourMap"); if (!box || typeof L === "undefined") return;
+  if (TMAP) { TMAP.stop(); TMAP.remove(); TMAP = null; }
+  TMAP = L.map(box, { scrollWheelZoom: false }).setView([42.5, 12.5], 5); OSM().addTo(TMAP); TMARK = {};
+  const today = new Date().toISOString().slice(0, 10);
+  const pts = list.filter((t) => t.lat != null && t.lng != null);
+  pts.forEach((t) => {
+    const past = (t.end_date || t.event_date || "9999") < today;
+    TMARK[t.id] = L.marker([t.lat, t.lng], { icon: PIN(past), title: t.name }).addTo(TMAP).bindPopup(`<div class="tpop"><b>${esc(t.name)}</b><br>${esc(tourDates(t))}<br>${esc(t.location || "")}${t.address ? `<br><span class="mut">${esc(t.address)}</span>` : ""}<br>${t.points} pt
+      <div class="row"><a href="#tc-${t.id}" data-tgo="${t.id}">${T("tSchedule")}</a>${past ? "" : ` <button class="pri" data-tbuild="${t.id}">${T("createForT")}</button>`}</div></div>`);
+  });
+  if (pts.length === 1) TMAP.setView([pts[0].lat, pts[0].lng], 9, { animate: false });
+  else if (pts.length > 1) TMAP.fitBounds(L.latLngBounds(pts.map((t) => [t.lat, t.lng])), { padding: [40, 40], maxZoom: 9, animate: false });
+  $("tourMapNote").hidden = !!pts.length;
+  const me = TMAP; setTimeout(() => { if (TMAP === me) TMAP.invalidateSize({ animate: false }); }, 60);
+}
+document.addEventListener("click", (e) => {
+  const a = e.target.closest("[data-tmap]"); if (a && TMAP && TMARK[a.dataset.tmap]) { $("tourMap").scrollIntoView({ behavior: "smooth" }); TMAP.setView(TMARK[a.dataset.tmap].getLatLng(), 11); TMARK[a.dataset.tmap].openPopup(); return; }
+  const g = e.target.closest("[data-tgo]"); if (g) { e.preventDefault(); const c = $("tc-" + g.dataset.tgo); if (c) { c.scrollIntoView({ behavior: "smooth" }); c.classList.add("hl"); setTimeout(() => c.classList.remove("hl"), 1600); } }
+});
 function renderTournaments(arg) {
   const B = $("tourBody");
   let list = TOURS.filter((t) => t.published);
   if (arg) list = list.filter((t) => t.id === arg);
   if (!list.length) { B.innerHTML = `<p class="mut">${T("noTournaments")}</p>`; return; }
-  B.innerHTML = list.map((t) => `<div class="tcard">
+  B.innerHTML = `<h3 class="maph">${T("mapTitle")}</h3><div id="tourMap" class="tmap" role="region" aria-label="${esc(T("mapTitle"))}"></div><p id="tourMapNote" class="mut" hidden>${T("mapNone")}</p>` + list.map((t) => `<div class="tcard" id="tc-${t.id}">
     <h3>${esc(t.name)}</h3>
-    <div class="row mut"><span>📅 ${t.event_date ? new Date(t.event_date).toLocaleDateString(LANG, { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "?"}</span><span>📍 ${esc(t.location || "?")}</span><span>${t.points} pt</span></div>
+    <div class="row mut"><span>📅 ${esc(tourDates(t, true))}</span><span>📍 ${esc(t.location || "?")}${t.address ? ` – ${esc(t.address)}` : ""}</span><span>${t.points} pt</span>${t.lat != null ? `<button class="lnk" data-tmap="${t.id}">${T("showOnMap")}</button>` : ""}</div>
     ${t.description ? `<p>${esc(t.description)}</p>` : ""}
+    <div><b>${T("tSchedule")}:</b> ${schedHtml(t)}</div>
     <div><b>${T("tLists")}:</b> ${tourListsHtml(t)}</div>
     <div><b>${T("tAllies")}:</b> ${t.allies_allowed ? T("alliesYes") : T("alliesNo")}</div>
     ${(t.rules || []).length ? `<div><b>${T("tRules")}:</b><ul>${tourRulesHtml(t)}</ul></div>` : ""}
     ${t.entries_public ? `<div><b>${T("entriesTitle")}:</b> <div id="ent-${t.id}" class="mut">${T("loading")}</div></div>` : ""}
     <div class="row"><button class="pri" data-tbuild="${t.id}">${T("createForT")}</button></div>
   </div>`).join("");
+  renderTourMap(list);
   list.filter((t) => t.entries_public).forEach(async (t) => {
     const { data } = await sb.rpc("adlg_tournament_entries", { p_tournament: t.id });
     const el = $("ent-" + t.id); if (!el) return;
@@ -788,7 +832,7 @@ function yearFields(id, y) {
 }
 const readYear = (id) => { const v = $(id + "N").value; if (v === "") return null; return $(id + "E").value === "bc" ? -Math.abs(+v) : Math.abs(+v); };
 async function tourForm(t) {
-  t = t || { name: "", location: "", event_date: "", description: "", points: 200, list_mode: "all", allowed_lists: [], period_from: null, period_to: null, allies_allowed: true, rules: [], published: true };
+  t = t || { name: "", location: "", event_date: "", end_date: "", address: "", lat: null, lng: null, schedule: [], description: "", points: 200, list_mode: "all", allowed_lists: [], period_from: null, period_to: null, allies_allowed: true, rules: [], published: true };
   let checker = "";
   if (t.id) { const { data } = await sb.from("tournament_checkers").select("checker_email").eq("tournament_id", t.id).maybeSingle(); checker = (data && data.checker_email) || ""; }
   const types = typesInLists().map((k) => ({ k, n: typeName(k) })).sort((a, b) => a.n.localeCompare(b.n, LANG));
@@ -799,12 +843,18 @@ async function tourForm(t) {
     <div class="tform">
       <label>${T("tName")}<input type="text" id="tfName" value="${esc(t.name)}" required></label>
       <label>${T("tLocation")}<input type="text" id="tfLoc" value="${esc(t.location || "")}"></label>
-      <label>${T("tDate")}<input type="date" id="tfDate" value="${esc(t.event_date || "")}"></label>
+      <label>${T("tStart")}<input type="date" id="tfDate" value="${esc(t.event_date || "")}"></label>
+      <label>${T("tEnd")}<input type="date" id="tfEnd" value="${esc(t.end_date || t.event_date || "")}"></label>
       <label>${T("tPointsL")}<select id="tfPts">${[100, 200, 300].map((p) => `<option ${t.points === p ? "selected" : ""}>${p}</option>`).join("")}</select></label>
       <label>${T("checkerEmail")}<input type="email" id="tfMail" value="${esc(checker)}"></label>
       <label><span><input type="checkbox" id="tfAllies" ${t.allies_allowed ? "checked" : ""}> ${T("tAllies")}: ${T("alliesYes")}</span><span><input type="checkbox" id="tfPub" ${t.published ? "checked" : ""}> ${T("published")}</span></label>
     </div>
     <label style="display:grid;margin-top:8px">${T("tDesc")}<textarea id="tfDesc">${esc(t.description || "")}</textarea></label>
+    <h3>${T("tPlace")}</h3>
+    <div class="row"><input type="text" id="tfAddr" style="flex:1;min-width:240px" value="${esc(t.address || "")}" placeholder="Via Roma 1, Salerno"><button type="button" id="tfGeo">${T("findOnMap")}</button><button type="button" id="tfClr">${T("clearPos")}</button></div>
+    <div class="mut">${T("mapHelp")} <span id="tfPos"></span></div>
+    <div id="tfMap" class="tmap small"></div>
+    <h3>${T("tSchedule")}</h3><div id="tfSched"></div>
     <h3>${T("tLists")}</h3>
     <div class="row"><select id="tfMode"><option value="all" ${t.list_mode === "all" ? "selected" : ""}>${T("modeAll")}</option><option value="lists" ${t.list_mode === "lists" ? "selected" : ""}>${T("modeLists")}</option><option value="period" ${t.list_mode === "period" ? "selected" : ""}>${T("modePeriod")}</option></select></div>
     <div id="tfListsBox" ${t.list_mode === "lists" ? "" : "hidden"}><input type="text" id="tfLists" style="width:100%" value="${esc(compactNums(t.allowed_lists))}" placeholder="1-20, 53, 61"><div class="mut">${T("listsHelp")}</div></div>
@@ -812,6 +862,41 @@ async function tourForm(t) {
     <div id="tfCount" class="mut"></div>
     <h3>${T("tRules")}</h3><div id="tfRules">${(t.rules || []).map(ruleRow).join("")}</div><button type="button" id="tfAddRule">${T("addRule")}</button>
     <div class="row" style="margin-top:12px"><button class="pri" id="tfSave">${T("saveT")}</button><button id="tfCancel">${T("cancel")}</button></div></div>`;
+  // posizione sulla mappa
+  let pos = t.lat != null ? { lat: t.lat, lng: t.lng } : null, mk = null;
+  const fm = L.map($("tfMap"), { scrollWheelZoom: false }).setView(pos ? [pos.lat, pos.lng] : [42.5, 12.5], pos ? 13 : 5); OSM().addTo(fm);
+  const showPos = () => { $("tfPos").textContent = pos ? T("posSet", { a: pos.lat.toFixed(5), b: pos.lng.toFixed(5) }) : "";
+    if (!pos) { if (mk) { fm.removeLayer(mk); mk = null; } return; }
+    if (!mk) { mk = L.marker([pos.lat, pos.lng], { icon: PIN(false), draggable: true }).addTo(fm); mk.on("dragend", () => { const ll = mk.getLatLng(); pos = { lat: ll.lat, lng: ll.lng }; showPos(); }); }
+    else mk.setLatLng([pos.lat, pos.lng]); };
+  fm.on("click", (e) => { pos = { lat: e.latlng.lat, lng: e.latlng.lng }; showPos(); }); showPos(); setTimeout(() => fm.invalidateSize(), 80);
+  $("tfClr").onclick = () => { pos = null; showPos(); };
+  $("tfGeo").onclick = async () => {
+    const q = [$("tfAddr").value.trim(), $("tfLoc").value.trim()].filter(Boolean).join(", "); if (!q) return;
+    try { const r = await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=" + LANG + "&q=" + encodeURIComponent(q)); const j = await r.json();
+      if (!j.length) { toast(T("geoNotFound")); return; } pos = { lat: +j[0].lat, lng: +j[0].lon }; showPos(); fm.setView([pos.lat, pos.lng], 15);
+    } catch (e) { toast(T("geoNotFound")); } };
+  // programma: un riquadro per ogni giorno tra inizio e fine
+  const schedNow = () => [...$("tfSched").querySelectorAll(".sday")].map((d) => ({ date: d.dataset.date, games: [...d.querySelectorAll("input[type=time]")].map((i) => ({ time: i.value })) }));
+  let sched = (t.schedule || []).slice();
+  const drawSched = () => {
+    const prev = Object.fromEntries(sched.map((x) => [x.date, x.games]));
+    const days = daysBetween($("tfDate").value, $("tfEnd").value);
+    if (!days.length) { $("tfSched").innerHTML = `<p class="mut">${T("setDatesFirst")}</p>`; return; }
+    $("tfSched").innerHTML = days.map((d) => { const g = prev[d] || [];
+      return `<div class="sday" data-date="${d}"><b>${esc(dFmt(d, { weekday: "long", day: "numeric", month: "long" }))}</b>
+        <label>${T("gamesN")} <input type="number" class="sn" min="0" max="8" value="${g.length}" style="width:60px"></label>
+        <span class="stimes">${g.map((x, i) => `<label>${T("gameN", { n: i + 1 })} <input type="time" value="${esc(x.time || "")}"></label>`).join("")}</span></div>`; }).join("");
+  };
+  $("tfSched").addEventListener("change", (e) => {
+    if (!e.target.classList.contains("sn")) return; sched = schedNow();
+    const d = e.target.closest(".sday").dataset.date, n = Math.max(0, Math.min(8, +e.target.value || 0));
+    const day = sched.find((x) => x.date === d); const def = ["09:30", "14:00", "18:00", "21:00"];
+    while (day.games.length < n) day.games.push({ time: "" });
+    day.games.forEach((g, i) => { if (!g.time) g.time = def[i] || ""; }); day.games.length = n; drawSched();
+  });
+  ["tfDate", "tfEnd"].forEach((id) => ($(id).onchange = () => { if (id === "tfDate" && (!$("tfEnd").value || $("tfEnd").value < $("tfDate").value)) $("tfEnd").value = $("tfDate").value; if ($("tfSched").querySelector(".sday")) sched = schedNow(); drawSched(); }));
+  drawSched();
   const tmp = () => ({ list_mode: $("tfMode").value, allowed_lists: parseListNums($("tfLists").value), period_from: readYear("tfFrom"), period_to: readYear("tfTo") });
   const count = () => { const x = tmp(); const n = ids.filter((i) => A.tournamentAllows(LISTS[i], x)).length; $("tfCount").textContent = `${T("tLists")}: ${n}`; };
   $("tfMode").onchange = () => { $("tfListsBox").hidden = $("tfMode").value !== "lists"; $("tfPeriodBox").hidden = $("tfMode").value !== "period"; count(); };
@@ -821,10 +906,14 @@ async function tourForm(t) {
   $("tfRules").onchange = (e) => { if (e.target.classList.contains("rk")) e.target.parentElement.querySelector(".rn").hidden = e.target.value === "exclude"; };
   $("tfCancel").onclick = () => ($("adTourForm").innerHTML = "");
   $("tfSave").onclick = async () => {
-    const row = { name: $("tfName").value.trim(), location: $("tfLoc").value.trim() || null, event_date: $("tfDate").value || null, description: $("tfDesc").value.trim() || null,
+    const sd = $("tfSched").querySelector(".sday") ? schedNow() : [];
+    const row = { name: $("tfName").value.trim(), location: $("tfLoc").value.trim() || null, event_date: $("tfDate").value || null, end_date: $("tfEnd").value || $("tfDate").value || null,
+      address: $("tfAddr").value.trim() || null, lat: pos ? pos.lat : null, lng: pos ? pos.lng : null, schedule: sd.filter((x) => x.games.length),
+      description: $("tfDesc").value.trim() || null,
       points: +$("tfPts").value, allies_allowed: $("tfAllies").checked, published: $("tfPub").checked, ...tmp(),
       rules: [...$("tfRules").querySelectorAll(".rulerow")].map((r) => ({ kind: r.querySelector(".rk").value, type: r.querySelector(".rt").value, n: +r.querySelector(".rn").value || 0 })) };
     if (!row.name) { toast(T("tName") + "?"); return; }
+    if (row.end_date && row.event_date && row.end_date < row.event_date) { toast(T("tEnd") + "?"); return; }
     const q = t.id ? sb.from("tournaments").update(row).eq("id", t.id).select("id").single() : sb.from("tournaments").insert(row).select("id").single();
     const r = await q; if (r.error) { toast(T("error", { e: r.error.message })); return; }
     const mail = $("tfMail").value.trim();
@@ -871,7 +960,7 @@ async function renderChecker() {
     const latest = subs.filter((x) => x.latest);
     const ok = latest.filter((x) => x.review_status === "approved").length;
     return `<div class="tcard"><h3>${esc(t.name)} ${t.published ? "" : `<span class="badge">${T("draft")}</span>`}</h3>
-      <div class="row mut"><span>📅 ${t.event_date ? new Date(t.event_date).toLocaleDateString(LANG) : "?"}</span><span>📍 ${esc(t.location || "?")}</span><span><b>${T("confirmedOf", { a: ok, n: latest.length })}</b></span></div>
+      <div class="row mut"><span>📅 ${esc(tourDates(t))}</span><span>📍 ${esc(t.location || "?")}</span><span><b>${T("confirmedOf", { a: ok, n: latest.length })}</b></span></div>
       <label class="row"><input type="checkbox" data-entries="${t.id}" ${t.entries_public ? "checked" : ""}> ${T("publishEntries")}</label>
       ${subs.length ? `<table class="st"><thead><tr><th>${T("player")}</th><th>${T("listCol")}</th><th class="n">pt</th><th></th><th>${T("tDate")}</th><th>${T("myReview")}</th><th></th></tr></thead><tbody>` +
         subs.map((x) => `<tr style="${x.latest ? "" : "opacity:.45"}"><td>${esc(x.player_name || "")}${x.latest ? "" : ` <span class="mut">(${T("older")})</span>`}</td><td>#${x.list_id} ${esc(LISTS[x.list_id] ? listName(LISTS[x.list_id]) : "")}</td><td class="n">${x.total}</td>
@@ -907,7 +996,7 @@ async function renderAdmin() {
   const k = c.data || {};
   B.innerHTML = `<div class="kpis"><div class="kpi"><b>${k.users ?? "–"}</b>${T("users")}</div><div class="kpi"><b>${k.lists ?? "–"}</b>${T("savedLists")}</div></div>
     <h3>${T("adminTour")}</h3>
-    <table class="st"><tbody>${TOURS.map((t) => `<tr><td><b>${esc(t.name)}</b> ${t.published ? "" : `<span class="badge">${T("draft")}</span>`}</td><td class="mut">${t.event_date ? new Date(t.event_date).toLocaleDateString(LANG) : ""} ${esc(t.location || "")}</td><td class="row"><button data-tedit="${t.id}">${T("edit")}</button><button data-tsubs="${t.id}">${T("submissionsT")}</button><button data-tdel="${t.id}">${T("del")}</button></td></tr>`).join("")}</tbody></table>
+    <table class="st"><tbody>${TOURS.map((t) => `<tr><td><b>${esc(t.name)}</b> ${t.published ? "" : `<span class="badge">${T("draft")}</span>`}</td><td class="mut">${t.event_date ? esc(tourDates(t)) : ""} ${esc(t.location || "")}</td><td class="row"><button data-tedit="${t.id}">${T("edit")}</button><button data-tsubs="${t.id}">${T("submissionsT")}</button><button data-tdel="${t.id}">${T("del")}</button></td></tr>`).join("")}</tbody></table>
     <div class="row"><button class="pri" id="adNewTour">${T("newTour")}</button></div>
     <div id="adTourForm"></div>
     <h3>${T("namesTitle")}</h3><p class="mut">${T("namesHelp")}</p>
@@ -995,5 +1084,6 @@ const tok = new URLSearchParams(location.search).get("share");
 if (tok) await loadShared(tok);
 route();
 loadDbNames();
+if (/[?&]test=1/.test(location.search)) window.ADLG_TEST = { tourForm, get TOURS() { return TOURS; } }; // solo per i test automatici
 sb.auth.getSession().then(({ data }) => { session = data.session; onSession(); });
 })();

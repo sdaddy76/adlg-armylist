@@ -340,3 +340,7 @@ table.ref tr.full td.ucell{background:inherit}
 
 .cmdbar{margin:0 0 10px;padding:8px 12px;border-radius:6px;background:var(--row);font-size:14px}
 .cmdbar b{color:var(--acc)}.cmdbar b.bad{color:#b3261e}
+
+.dfront{gap:4px}
+.dtable{overflow:hidden}
+.dline{max-width:100%}

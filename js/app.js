@@ -184,6 +184,8 @@ function renderField() {
 const MOUNTED = new Set(["lh", "cav", "knight", "camel", "lcamel", "chariot", "lchariot"]);
 // ordine dei corpi sul tavolo (da sinistra a destra): il corpo con più fanteria al centro,
 // quelli con più cavalleria verso le ali. Lo usano sia lo schieramento sia i riquadri dei corpi.
+// il tavolo si ridisegna quando cambia la larghezza della finestra
+let _rsz = null; window.addEventListener("resize", () => { clearTimeout(_rsz); _rsz = setTimeout(() => { if (army && army.list && !$("view-builder").hidden) renderDeploy(A.armyCost(army, LISTS)); }, 150); });
 function deployOrder() {
   const N = army.corps.length;
   const footShare = (c) => { const CL = listOf(c); let f = 0, n = 0;
@@ -194,9 +196,11 @@ function deployOrder() {
   const order = N ? [ranked[0]] : []; ranked.slice(1).forEach((ci, i) => (i % 2 ? order.push(ci) : order.unshift(ci)));
   return { order, mid: N ? order.indexOf(ranked[0]) : 0 };
 }
-function renderDeploy(cost) {
+function renderDeploy(cost, shrink = 1, pass = 0) {
   const host = $("deploy"); if (!host) return;
-  const avail = Math.max(560, (host.clientWidth || 990) - 60);
+  // larghezza utile del tavolo (se la sezione è nascosta si usa quella della colonna principale)
+  const hostW = host.clientWidth || ($("armyArea") && $("armyArea").clientWidth) || (document.querySelector("#view-builder main section") || {}).clientWidth || 990;
+  const avail = Math.max(300, hostW - 56) * shrink;
   const N = army.corps.length;
   const { order, mid } = deployOrder();
   const C = order.map((ci, pos) => {
@@ -224,8 +228,9 @@ function renderDeploy(cost) {
         x.l2.unshift(...x.g.foot.splice(i, 1)); move--; } });
   }
   const lightOf = (x) => x.side < 0 ? [...x.g.lh, ...x.g.li] : x.side > 0 ? [...x.g.li, ...x.g.lh] : (() => { const a = x.g.lh, h = Math.ceil(a.length / 2); return [...a.slice(0, h), ...x.g.li, ...a.slice(h)]; })();
-  const frontN = C.reduce((s, x) => s + Math.max(x.n - x.l2.length, Math.ceil(lightOf(x).length * 0.8)), 0);
-  bw = Math.max(36, Math.min(72, Math.floor((avail - gapC * (N - 1)) / Math.max(1, frontN)) - 2));
+  // ogni corpo occupa la larghezza della sua fila più lunga (linea principale, seconda linea o fascia delle leggere)
+  const need = C.reduce((s, x) => s + Math.max(x.n - x.l2.length, x.l2.length, lightOf(x).length, x.g.terr.length, 1), 0);
+  bw = Math.max(24, Math.min(72, Math.floor((avail - gapC * (N - 1)) / need) - 3));
   const half = (a) => [a.slice(0, Math.ceil(a.length / 2)), a.slice(Math.ceil(a.length / 2))];
   const line = (x) => { const { cav, foot } = x.g;
     if (x.side < 0) return [...cav, ...foot];
@@ -249,6 +254,10 @@ function renderDeploy(cost) {
   // linea tratteggiata che separa le due zone di schieramento (reg. pag. 78)
   const zones = HF ? `<div class="dzone" style="top:${26 + HF + Math.round(GAP / 2)}px"><span class="z7">↑ ${T("zoneLight")}</span><span class="z5">↓ ${T("zoneHeavy")}</span></div>` : "";
   host.innerHTML = `<div class="dtable">${zones}<div class="dline">${cols}</div>${camps ? `<div class="dcamp">${camps}</div>` : ""}</div>`;
+  // controllo finale: se qualcosa esce dal tavolo, si rimpiccioliscono le basette
+  const tb = host.querySelector(".dtable"), dl = host.querySelector(".dline");
+  if (tb && dl && tb.clientWidth && pass < 4) { const over = dl.scrollWidth - (tb.clientWidth - 36);
+    if (over > 2) renderDeploy(cost, shrink * Math.max(0.6, (tb.clientWidth - 36) / dl.scrollWidth) * 0.98, pass + 1); }
 }
 
 function renderAllyBox(L) {

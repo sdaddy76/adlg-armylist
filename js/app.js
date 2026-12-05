@@ -176,7 +176,7 @@ function renderField() {
       <div class="ftitle"><h2>${esc(armyName || listName(L))}</h2>
         <p>#${L.id} ${esc(L.name)}${L.name_en && LANG !== "it" ? "" : ""} · ${esc(L.dates)} · ${esc((L.terrain || []).join(", "))}${tt ? ` · <span class="ftour">${esc(tt.name)}</span>` : ""}</p></div>
       <div class="fpts ${over ? "over" : ""}"><b>${cost.total}</b><small>/ ${pts} pt</small><div class="pbar">${seg}</div>
-        <div class="fcoh">${(() => { const k = A.cohesion(army, LISTS); return `${k.units} ${T("unitsWord")} · ${T("armyBreak")}: <b>${k.breakPoint}</b>`; })()}</div></div>
+        <div class="fcoh">${(() => { const k = A.cohesion(army, LISTS), m = A.commandInfo(army, LISTS); return `${k.units} ${T("unitsWord")} · ${T("armyBreak")}: <b>${k.breakPoint}</b> · ${T("cmdValue")}: <b>+${m.used}/+${m.max}</b>`; })()}</div></div>
     </div>`;
 }
 
@@ -273,6 +273,7 @@ function optionBoxes(L, opts, key) {
 
 function renderCorps() {
   const cost = A.armyCost(army, LISTS); const coh = A.cohesion(army, LISTS);
+  { const k = A.commandInfo(army, LISTS); $("cmdBar").innerHTML = `${T("cmdValue")}: <b>+${k.max}</b> · ${T("cmdUsed")}: <b class="${k.used > k.max ? "bad" : ""}">+${k.used}</b> · ${T("cmdLeft")}: <b>+${Math.max(0, k.left)}</b> <span class="mut">(${T("cmdScale")})</span>`; }
   $("corps").style.setProperty("--n", army.corps.length);
   $("corps").innerHTML = deployOrder().order.map((ci) => { const c = army.corps[ci];
     const CL = listOf(c); const g = c.general;
@@ -282,7 +283,7 @@ function renderCorps() {
       <h3><span>${ci === 0 ? T("corpsCiC") : T("corps", { n: ci + 1 })}${c.ally ? ` <span class="badge">${T("allyBadge")}: ${esc(listName(CL))}</span>` : ""}</span><span>${cost.perCorps[ci]} pt</span></h3>
       <div class="cohrow"><span><b>${coh.perCorps[ci].units}</b> ${T("unitsWord")}</span><span title="${esc(T("cohCorpsTip"))}">${T("cohCorps")}: <b>${coh.perCorps[ci].cohesion}</b>${coh.perCorps[ci].camp ? ` <span class="mut">(${T("cohCamp")})</span>` : ""}${coh.perCorps[ci].sacrificable ? ` <span class="mut">(${T("cohSacr", { n: coh.perCorps[ci].sacrificable })})</span>` : ""}</span></div>
       <div class="row">
-        <label>${T("general")} <select data-c="${ci}" data-f="quality">${A.QUALITIES.filter((q) => !(c.ally && q === "Stratega")).map((q) => `<option value="${q}" ${g.quality === q ? "selected" : ""}>${T(q)}</option>`).join("")}</select></label>
+        <label>${T("general")} <select data-c="${ci}" data-f="quality">${A.generalChoices(army, LISTS, ci).filter((o) => o.why !== "strat" || g.quality === o.q).map((o) => `<option value="${o.q}" ${g.quality === o.q ? "selected" : ""} ${o.ok || g.quality === o.q ? "" : "disabled"}>${T(o.q)} (+${A.GEN_VALUE[o.q]})${o.why === "cmd" ? " – " + T("cmdNoRoom") : ""}</option>`).join("")}</select></label>
         ${ci > 0 && !c.ally ? `<label><input type="checkbox" data-c="${ci}" data-f="unreliable" ${g.unreliable ? "checked" : ""}> ${T("unreliable")}</label>` : ""}
         <label><input type="checkbox" data-c="${ci}" data-f="included" ${g.included ? "checked" : ""}> ${T("included")}</label>
         ${g.included ? `<select data-c="${ci}" data-f="includedIn"><option value="">${T("starUnit")}</option>${genUnits}</select>` : ""}
@@ -541,7 +542,9 @@ document.addEventListener("change", (e) => {
     render(); return;
   }
   const f = t.dataset.f;
-  if (f === "quality") c.general.quality = t.value;
+  if (f === "quality") { const ch = A.generalChoices(army, LISTS, +t.dataset.c).find((o) => o.q === t.value);
+    if (ch && !ch.ok) { toast(ch.why === "cmd" ? T("cmdExceeded", { m: A.commandInfo(army, LISTS).max }) : T("Stratega")); render(); return; }
+    c.general.quality = t.value; }
   if (f === "unreliable") c.general.unreliable = t.checked;
   if (f === "included") { c.general.included = t.checked; if (!t.checked) c.general.includedIn = null; }
   if (f === "includedIn") c.general.includedIn = t.value === "" ? null : +t.value;

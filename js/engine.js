@@ -8,7 +8,7 @@
     200: { Stratega: 10, Brillante: 6, Competente: 3, Ordinario: 0, malus: 3, camp: 6 },
     300: { Stratega: 16, Brillante: 10, Competente: 5, Ordinario: 0, malus: 5, camp: 9 },
   };
-  const GEN_VALUE = { Ordinario: 0, Competente: 1, Brillante: 2, Stratega: 2 }; // lo stratega conta 2
+  const GEN_VALUE = { Ordinario: 0, Competente: 1, Brillante: 2, Stratega: 3 }; // reg. pag. 24: Ordinario 0, Competente +1, Brillante +2, Stratega +3
   const QUALITIES = ["Ordinario", "Competente", "Brillante", "Stratega"];
 
   // ---- hook di traduzione (impostati dall'app) ----
@@ -23,6 +23,23 @@
     if (points === 100) return cmd <= 3 ? 2 : cmd <= 5 ? 3 : 4;
     if (points === 300) return cmd + 1;
     return cmd;
+  }
+  // valore di comando dell'esercito: massimo dalla lista (scalato ai punti) e somma dei valori dei generali
+  function commandInfo(army, lists) {
+    const L = lists[army.list]; const max = L ? commandFor(L.command, army.points) : 0;
+    const used = (army.corps || []).reduce((a, c) => a + (GEN_VALUE[c.general && c.general.quality] || 0), 0);
+    return { max, used, left: max - used };
+  }
+  // qualità che un generale può avere senza superare il valore di comando (e senza Stratega dove non ammesso)
+  function generalChoices(army, lists, ci) {
+    const L = lists[army.list]; const c = army.corps[ci]; const { left } = commandInfo(army, lists);
+    const cur = GEN_VALUE[c.general.quality] || 0;
+    return QUALITIES.map((q) => {
+      let why = null;
+      if (q === "Stratega" && (ci !== 0 || c.ally || !(L.strategists || []).length)) why = "strat";
+      else if ((GEN_VALUE[q] || 0) - cur > left) why = "cmd";
+      return { q, ok: !why, why };
+    });
   }
   const isFort = (t) => /^(fortificazion|ostacol|campo fortificato|accampamento)/i.test(t || "");
   const isCamp = (t) => /^(campo fortificato|accampamento)/i.test(t || "");
@@ -453,6 +470,6 @@
     };
   }
 
-  const api = { baseCost, tournamentAllows, tournamentCheck, tournamentCanAdd, typeCount, upFor, setI18n, T, canAdd, GEN_COST, GEN_VALUE, QUALITIES, corpsCount, commandFor, scaleMain, scaleAlly, allSlots, slotById, unitCost, unitLabel, upgradesFor, generalCost, armyCost, cohesion, cohesionKind, validate, newArmy, isFort, sectionEnabled };
+  const api = { commandInfo, generalChoices, baseCost, tournamentAllows, tournamentCheck, tournamentCanAdd, typeCount, upFor, setI18n, T, canAdd, GEN_COST, GEN_VALUE, QUALITIES, corpsCount, commandFor, scaleMain, scaleAlly, allSlots, slotById, unitCost, unitLabel, upgradesFor, generalCost, armyCost, cohesion, cohesionKind, validate, newArmy, isFort, sectionEnabled };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.ADLG = api;
 })(typeof window !== "undefined" ? window : globalThis);

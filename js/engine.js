@@ -97,6 +97,34 @@
     return { total, perCorps };
   }
 
+  // ---- coesione dell'esercito (regolamento V4, pag. 69) ----
+  // Coesione = numero di unità; campo fortificato o sacro +1; le unità Sacrificabili (carri falcati,
+  // leve sacrificabili, pag. 20) non contano; fortificazioni e ostacoli non sono unità.
+  // L'esercito va in rotta quando le perdite raggiungono la coesione. Non esiste rottura del singolo corpo.
+  function cohesionKind(it) {
+    const tr = (it && it.troop) || "", ty = (it && it.type) || "";
+    if (/^(campo fortificato|accampamento fortificato|campo sacro)/i.test(tr)) return "camp";
+    if (/^(fortificazion|fortificationi|ostacol)/i.test(tr)) return "terrain";
+    if (/scythed chariot|expendable/i.test(ty) || /sacrificabil/i.test(tr)) return "sacrificable";
+    return "unit";
+  }
+  function cohesion(army, lists) {
+    let camp = false;
+    const perCorps = army.corps.map((c) => {
+      const list = lists[c.ally ? c.ally.list : army.list]; const r = { units: 0, cohesion: 0, sacrificable: 0, camp: 0 };
+      (c.units || []).forEach((u) => {
+        const x = slotById(list, u.slot); const it = x && x.slot.items[u.item]; if (!it) return; const q = u.qty || 1;
+        const k = cohesionKind(it);
+        if (k === "unit") { r.units += q; r.cohesion += q; }
+        else if (k === "sacrificable") { r.units += q; r.sacrificable += q; }
+        else if (k === "camp" && !camp) { camp = true; r.camp = 1; r.cohesion += 1; }
+      });
+      return r;
+    });
+    const units = perCorps.reduce((a, r) => a + r.units, 0), total = perCorps.reduce((a, r) => a + r.cohesion, 0);
+    return { perCorps, units, cohesion: total, breakPoint: total, sacrificable: perCorps.reduce((a, r) => a + r.sacrificable, 0), camp };
+  }
+
   // ---- validazione di un insieme di unità contro una lista ----
   function validateTroops(list, units, enabled, mode, points, push, where) {
     // mode: "main" | "ally"
@@ -418,6 +446,6 @@
     };
   }
 
-  const api = { tournamentAllows, tournamentCheck, tournamentCanAdd, typeCount, upFor, setI18n, T, canAdd, GEN_COST, GEN_VALUE, QUALITIES, corpsCount, commandFor, scaleMain, scaleAlly, allSlots, slotById, unitCost, unitLabel, upgradesFor, generalCost, armyCost, validate, newArmy, isFort, sectionEnabled };
+  const api = { tournamentAllows, tournamentCheck, tournamentCanAdd, typeCount, upFor, setI18n, T, canAdd, GEN_COST, GEN_VALUE, QUALITIES, corpsCount, commandFor, scaleMain, scaleAlly, allSlots, slotById, unitCost, unitLabel, upgradesFor, generalCost, armyCost, cohesion, cohesionKind, validate, newArmy, isFort, sectionEnabled };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.ADLG = api;
 })(typeof window !== "undefined" ? window : globalThis);

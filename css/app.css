@@ -304,3 +304,13 @@ header #bSignup:hover{background:#ecd3a0}
 @media(max-width:900px){.hsteps{grid-template-columns:1fr 1fr}.hsteps li::after{display:none}.hcols,.hfeats{grid-template-columns:1fr}}
 @media(max-width:560px){.hsteps{grid-template-columns:1fr}.hlinein{justify-content:flex-start}}
 @media (prefers-reduced-motion:reduce){.hlinein{animation:none}}
+
+/* coesione e punto di rottura */
+.cohrow{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;margin:-2px 0 8px;color:var(--ink)}
+.cohbox{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px}
+.cohbox div{background:var(--row);border-radius:6px;padding:8px 10px;display:flex;flex-direction:column}
+.cohbox b{font:400 26px/1 Marcellus,Georgia,serif;color:var(--acc)}
+.cohbox span{font-size:12.5px;color:var(--mut);margin-top:3px}
+.cohhint{font-size:12.5px;line-height:1.45;margin:6px 0}
+.fcoh{margin-top:6px;font-size:13.5px;color:#5a3e2e}
+.fcoh b{color:var(--wine)}

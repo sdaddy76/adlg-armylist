@@ -159,7 +159,8 @@ function renderField() {
   $("field").innerHTML = `<div class="fhead">
       <div class="ftitle"><h2>${esc(armyName || listName(L))}</h2>
         <p>#${L.id} ${esc(L.name)}${L.name_en && LANG !== "it" ? "" : ""} · ${esc(L.dates)} · ${esc((L.terrain || []).join(", "))}${tt ? ` · <span class="ftour">${esc(tt.name)}</span>` : ""}</p></div>
-      <div class="fpts ${over ? "over" : ""}"><b>${cost.total}</b><small>/ ${pts} pt</small><div class="pbar">${seg}</div></div>
+      <div class="fpts ${over ? "over" : ""}"><b>${cost.total}</b><small>/ ${pts} pt</small><div class="pbar">${seg}</div>
+        <div class="fcoh">${(() => { const k = A.cohesion(army, LISTS); return `${k.units} ${T("unitsWord")} · ${T("armyBreak")}: <b>${k.breakPoint}</b>`; })()}</div></div>
     </div>`;
 }
 
@@ -243,13 +244,14 @@ function optionBoxes(L, opts, key) {
 }
 
 function renderCorps() {
-  const cost = A.armyCost(army, LISTS);
+  const cost = A.armyCost(army, LISTS); const coh = A.cohesion(army, LISTS);
   $("corps").innerHTML = army.corps.map((c, ci) => {
     const CL = listOf(c); const g = c.general;
     const genUnits = (c.units || []).map((u, ui) => { const x = A.slotById(CL, u.slot); return x && x.slot.items[u.item].general ? `<option value="${ui}" ${g.includedIn === ui ? "selected" : ""}>${esc(A.unitLabel(CL, u))}</option>` : ""; }).join("");
     const gc = A.generalCost(g, army.points, !!c.ally);
     return `<div class="corp ${c.ally ? "ally" : ""}" style="--cc:${corpsColor(c, ci)}">
       <h3><span>${ci === 0 ? T("corpsCiC") : T("corps", { n: ci + 1 })}${c.ally ? ` <span class="badge">${T("allyBadge")}: ${esc(listName(CL))}</span>` : ""}</span><span>${cost.perCorps[ci]} pt</span></h3>
+      <div class="cohrow"><span><b>${coh.perCorps[ci].units}</b> ${T("unitsWord")}</span><span title="${esc(T("cohCorpsTip"))}">${T("cohCorps")}: <b>${coh.perCorps[ci].cohesion}</b>${coh.perCorps[ci].camp ? ` <span class="mut">(${T("cohCamp")})</span>` : ""}${coh.perCorps[ci].sacrificable ? ` <span class="mut">(${T("cohSacr", { n: coh.perCorps[ci].sacrificable })})</span>` : ""}</span></div>
       <div class="row">
         <label>${T("general")} <select data-c="${ci}" data-f="quality">${A.QUALITIES.filter((q) => !(c.ally && q === "Stratega")).map((q) => `<option value="${q}" ${g.quality === q ? "selected" : ""}>${T(q)}</option>`).join("")}</select></label>
         ${ci > 0 && !c.ally ? `<label><input type="checkbox" data-c="${ci}" data-f="unreliable" ${g.unreliable ? "checked" : ""}> ${T("unreliable")}</label>` : ""}
@@ -347,8 +349,11 @@ function validate() {
   const msgs = A.tournamentCheck(army, LISTS, tourOf(), typeName).concat(A.validate(army, LISTS));
   const errs = msgs.filter((m) => m.level === "err").length;
   $("msgs").innerHTML = (errs === 0 ? `<div class="msg ok">${T("valid")}</div>` : `<div class="msg err"><b>${T("problems", { n: errs })}</b></div>`) + msgs.map((m) => `<div class="msg ${m.level}">${esc(m.text)}</div>`).join("");
-  const nUnits = army.corps.reduce((a, c) => a + c.units.reduce((b, u) => b + u.qty, 0), 0);
-  $("summary").innerHTML = T("unitsN", { n: nUnits }) + "<br>" + army.corps.map((c, i) => T("corpsSummary", { i: i + 1, p: cost.perCorps[i], n: c.units.reduce((b, u) => b + u.qty, 0) })).join("<br>");
+  const coh = A.cohesion(army, LISTS);
+  $("summary").innerHTML = `<div class="cohbox"><div><b>${coh.units}</b><span>${T("armyUnits")}</span></div><div><b>${coh.breakPoint}</b><span>${T("armyBreak")}</span></div></div>
+    <p class="mut cohhint">${T("breakHint", { b: coh.breakPoint, r: Math.ceil(coh.breakPoint / 2) })}</p>` +
+    army.corps.map((c, i) => T("corpsSummary2", { i: i + 1, p: cost.perCorps[i], n: coh.perCorps[i].units, c: coh.perCorps[i].cohesion })).join("<br>") +
+    `<p class="mut cohhint">${T("cohNote")}</p>`;
   return { total: cost.total, valid: errs === 0 };
 }
 
@@ -363,6 +368,7 @@ function exportText() {
   });
   s += `\n${T("exportTotal")}: ${cost.total}/${army.points}\n`;
   const errs = A.tournamentCheck(army, LISTS, tourOf(), typeName).concat(A.validate(army, LISTS)).filter((m) => m.level === "err");
+  { const k = A.cohesion(army, LISTS); s += `${T("armyUnits")}: ${k.units} · ${T("armyBreak")}: ${k.breakPoint}\n`; }
   if (tourOf()) s = `${T("tournament")}: ${tourOf().name}\n` + s;
   s += errs.length ? T("exportWarn", { n: errs.length }) + "\n" + errs.map((m) => " - " + m.text).join("\n") : T("exportOk");
   return s;

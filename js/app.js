@@ -560,7 +560,9 @@ function wireAuth() {
 }
 async function onSession() {
   profile = null;
-  if (session) { const { data } = await sb.from("profiles").select("*").eq("id", session.user.id).maybeSingle(); profile = data; }
+  if (session) { const { data } = await sb.from("profiles").select("*").eq("id", session.user.id).maybeSingle(); profile = data;
+    // nazione dall'indirizzo IP (lato server), aggiornata al più una volta al mese
+    if (profile && (!profile.country || !profile.country_at || Date.now() - new Date(profile.country_at).getTime() > 30 * 864e5)) sb.functions.invoke("geo-country").then((r) => { if (r.data && r.data.country) profile.country = r.data.country; }).catch(() => {}); }
   const whoName = session ? (profile && profile.display_name) || session.user.email : "";
   // accanto al nome della Federazione Italiana Wargame compare il suo sigillo
   $("who").innerHTML = /federazione italiana wargame/i.test(whoName) ? `<img class="fiw" src="img/logo-fiw.png" alt="" width="26" height="26">${esc(whoName)}` : esc(whoName);
@@ -697,13 +699,30 @@ async function renderStats(arg) {
   const rows = ov.data || [];
   const tot = rows.reduce((a, r) => a + +r.n_lists, 0);
   let h = `<p class="mut">${T("statsIntro")}</p><div class="kpis"><div class="kpi"><b>${tot}</b>${T("nLists")}</div><div class="kpi"><b>${rows.length}</b>${T("army")}</div></div>`;
-  if (!rows.length) { O.innerHTML = h + `<p>${T("noData")}</p>`; return; }
+  if (!rows.length) { O.innerHTML = h + `<p>${T("noData")}</p><div id="stPlayers"></div>`; renderPlayers($("stPlayers")); return; }
   h += `<div class="grid2"><div><h3>${T("armiesTitle")}</h3><table class="st"><thead><tr><th>${T("listCol")}</th><th class="n">${T("nLists")}</th><th class="n">${T("pctLists")}</th><th></th><th class="n">${T("players")}</th><th class="n">${T("avgPts")}</th><th class="n">${T("pctValid")}</th><th class="n">${T("pctAlly")}</th></tr></thead><tbody>` +
     rows.map((r) => `<tr><td><a href="#stats-${r.list_id}">#${r.list_id} ${esc(LISTS[r.list_id] ? listName(LISTS[r.list_id]) : "")}</a></td><td class="n">${r.n_lists}</td><td class="n">${r.pct_lists}%</td><td class="barcell">${bar(r.pct_lists)}</td><td class="n">${r.n_players}</td><td class="n">${r.avg_total}</td><td class="n">${r.pct_valid}%</td><td class="n">${r.pct_with_ally}%</td></tr>`).join("") + `</tbody></table></div>`;
   const tIdx = typesInLists();
   h += `<div><h3>${T("topTypes")}</h3><table class="st"><thead><tr><th>${T("colTroop")}</th><th class="n">${T("pctListsUsing")}</th><th></th><th class="n">${T("colUnits")}</th></tr></thead><tbody>` +
     (ty.data || []).map((r) => { const i = tIdx.indexOf(r.type_key.trim()); return `<tr><td>${i >= 0 ? `<a href="#stats-t${i}">${esc(typeName(r.type_key.trim()))}</a>` : esc(typeName(r.type_key.trim()))}</td><td class="n">${r.pct_lists}%</td><td class="barcell">${bar(r.pct_lists)}</td><td class="n">${r.units}</td></tr>`; }).join("") + `</tbody></table></div></div>`;
-  O.innerHTML = h;
+  O.innerHTML = h + `<div id="stPlayers"></div>`;
+  renderPlayers($("stPlayers"));
+}
+
+// Iscritti: nome, bandiera della nazione, liste salvate
+const regionName = (cc) => { try { return new Intl.DisplayNames([LANG], { type: "region" }).of(cc); } catch (e) { return cc; } };
+const flagImg = (cc) => cc ? `<img class="cflag" src="img/flags/${cc.toLowerCase()}.svg" alt="" loading="lazy">` : `<span class="noflag"></span>`;
+async function renderPlayers(box) {
+  const { data, error } = await sb.rpc("adlg_stats_players"); if (error || !box) return;
+  const P = data || []; const byC = {};
+  P.forEach((p) => { if (p.country) byC[p.country] = (byC[p.country] || 0) + 1; });
+  const cs = Object.entries(byC).sort((a, b) => b[1] - a[1]);
+  box.innerHTML = `<h3>${T("playersTitle")}</h3>
+    <div class="kpis"><div class="kpi"><b>${P.length}</b>${T("nPlayersK")}</div><div class="kpi"><b>${cs.length}</b>${T("nCountriesK")}</div><div class="kpi"><b>${P.reduce((a, p) => a + p.n_lists, 0)}</b>${T("nLists")}</div></div>
+    ${cs.length ? `<div class="ctry">${cs.map(([c, n]) => `<span>${flagImg(c)}${esc(regionName(c))} <b>${n}</b></span>`).join("")}</div>` : ""}
+    <div class="players"><table class="st"><thead><tr><th>${T("colPlayer")}</th><th>${T("colCountry")}</th><th class="n">${T("colSavedLists")}</th><th class="n">${T("colJoined")}</th></tr></thead><tbody>` +
+    P.map((p) => `<tr><td>${esc(p.player)}</td><td>${flagImg(p.country)}${p.country ? esc(regionName(p.country)) : `<span class="mut">${T("countryUnknown")}</span>`}</td><td class="n">${p.n_lists}</td><td class="n">${p.joined ? new Date(p.joined + "T12:00:00").toLocaleDateString(LANG) : ""}</td></tr>`).join("") +
+    `</tbody></table></div><p class="mut">${T("countryNote")}</p>`;
 }
 
 // Utilizzo di tutte le unità di un esercito (anche quelle mai scelte)
@@ -1142,6 +1161,6 @@ if (tok) await loadShared(tok);
 route();
 loadDbNames();
 if (AUTH_LINK) setTimeout(() => toast(T(AUTH_LINK === "confirmed" ? "emailConfirmed" : "linkInvalid")), 600);
-if (/[?&]test=1/.test(location.search)) window.ADLG_TEST = { tourForm, get TOURS() { return TOURS; } }; // solo per i test automatici
+if (/[?&]test=1/.test(location.search)) window.ADLG_TEST = { tourForm, renderPlayers, get TOURS() { return TOURS; } }; // solo per i test automatici
 sb.auth.getSession().then(({ data }) => { session = data.session; onSession(); });
 })();

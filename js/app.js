@@ -4,6 +4,10 @@
 const A = window.ADLG, I = window.I18N, CFG = window.ADLG_CONFIG;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// esito del link ricevuto via email (letto prima che il client pulisca l'indirizzo)
+const AUTH_HASH = new URLSearchParams(location.hash.slice(1));
+const AUTH_LINK = AUTH_HASH.get("error_code") ? "error" : AUTH_HASH.get("type") === "signup" && AUTH_HASH.get("access_token") ? "confirmed" : null;
+if (AUTH_HASH.get("error_code") || AUTH_HASH.get("access_token")) history.replaceState(null, "", location.pathname + location.search);
 const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey);
 
 // ---------- stato ----------
@@ -1135,6 +1139,7 @@ const tok = new URLSearchParams(location.search).get("share");
 if (tok) await loadShared(tok);
 route();
 loadDbNames();
+if (AUTH_LINK) setTimeout(() => toast(T(AUTH_LINK === "confirmed" ? "emailConfirmed" : "linkInvalid")), 600);
 if (/[?&]test=1/.test(location.search)) window.ADLG_TEST = { tourForm, get TOURS() { return TOURS; } }; // solo per i test automatici
 sb.auth.getSession().then(({ data }) => { session = data.session; onSession(); });
 })();

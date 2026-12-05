@@ -141,8 +141,14 @@ function renderDeploy(cost) {
   const host = $("deploy"); if (!host) return;
   const avail = Math.max(560, (host.clientWidth || 990) - 60);
   const N = army.corps.length;
-  const order = N === 1 ? [0] : N === 2 ? [1, 0] : N === 3 ? [1, 0, 2] : [3, 1, 0, 2].filter((i) => i < N).concat([...Array(N).keys()].filter((i) => i > 3));
-  const mid = order.indexOf(0);
+  // il corpo con più fanteria va al centro; quelli con più cavalleria verso le ali
+  const footShare = (c) => { const CL = listOf(c); let f = 0, n = 0;
+    (c.units || []).forEach((u) => { const x = A.slotById(CL, u.slot); const it = x && x.slot.items[u.item]; if (!it) return;
+      const k = G.family(it); if (k === "camp" || k === "fort" || k === "obst") return; n += u.qty; if (!MOUNTED.has(k) && k !== "lh" && k !== "lcamel") f += u.qty; });
+    return n ? f / n + n / 1000 : -1; };
+  const ranked = [...Array(N).keys()].sort((a, b) => footShare(army.corps[b]) - footShare(army.corps[a]) || a - b);
+  const order = [ranked[0]]; ranked.slice(1).forEach((ci, i) => (i % 2 ? order.push(ci) : order.unshift(ci)));
+  const mid = order.indexOf(ranked[0]);
   const C = order.map((ci, pos) => {
     const c = army.corps[ci]; const CL = listOf(c); const col = corpsColor(c, ci);
     const side = pos < mid ? -1 : pos > mid ? 1 : 0;

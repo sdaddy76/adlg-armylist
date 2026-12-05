@@ -230,3 +230,10 @@ ul.sched li{margin:2px 0}
 .sday{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:8px 0;border-bottom:1px dashed var(--line)}
 .sday>b{min-width:190px}
 .stimes{display:flex;flex-wrap:wrap;gap:10px}
+
+/* liste bloccate dopo la scadenza */
+.lockbox{margin:8px 0;padding:9px 12px;border-radius:6px;font-size:14px;border:1px solid}
+.lockbox.closed{background:#f6e3e1;border-color:#d9a7a2;color:#6d1f1a}
+.lockbox.unlocked{background:#e8f0dc;border-color:#b5c99a;color:#2f4a1a}
+.locked #refCard,.locked #corps,.locked #optBox,.locked #allyBox{opacity:.6}
+.locked #refCard button,.locked #corps button,.locked #corps select,.locked #corps input,.locked #optBox input,.locked #allyBox select,.locked #allyBox button{cursor:not-allowed}

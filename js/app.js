@@ -88,6 +88,16 @@ function setupBuilder() {
   $("selTour").innerHTML = `<option value="">${T("noTournament")}</option>` + TOURS.filter((t) => t.published || (profile && profile.is_admin) || (army && army.tournament === t.id)).map((t) => `<option value="${t.id}">${esc(t.name)}${t.published ? "" : " (" + T("draft") + ")"}${t.event_date ? " – " + tourDates(t) : ""}${t.location ? " – " + esc(t.location) : ""}</option>`).join("");
   $("selTour").value = (army && army.tournament) || "";
 }
+// ---- scadenza invio liste e sblocchi del list checker ----
+let UNLOCKS = [];
+async function loadUnlocks() { UNLOCKS = []; if (!session) return; const { data } = await sb.from("tournament_unlocks").select("*").eq("user_id", session.user.id).is("used_at", null); UNLOCKS = data || []; }
+const dtFmt = (x) => new Date(x).toLocaleString(LANG, { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
+const deadlinePassed = (t) => !!(t && t.lists_deadline && Date.now() > new Date(t.lists_deadline).getTime());
+function lockState(t) {
+  if (!deadlinePassed(t)) return { s: "open" };
+  const u = UNLOCKS.find((x) => x.tournament_id === t.id);
+  return u ? { s: "unlocked", list: u.list_id } : { s: "closed" };
+}
 function setTournament(id) {
   const t = TOURS.find((x) => x.id === id) || null;
   const prev = army;
@@ -101,9 +111,12 @@ function tourInfoHtml(t) {
   const n = ids.filter((i) => A.tournamentAllows(LISTS[i], t)).length;
   const rules = (t.rules || []).map((r) => r.kind === "exclude" ? T("ruleExclude", { u: typeName(r.type) }) : T(r.kind === "min" ? "ruleMin" : "ruleMax", { n: r.n, u: typeName(r.type) }));
   return `${T("tActive", { t: esc(t.name), d: tourDates(t), l: esc(t.location || "?"), n })}` +
+    (t.lists_deadline ? `<br>${T(deadlinePassed(t) ? "deadlineClosed" : "deadlineInfo", { d: dtFmt(t.lists_deadline) })}` : "") +
     `<br>${T("tPointsL")}: <b>${t.points}</b> · ${T("tAllies")}: <b>${t.allies_allowed ? T("alliesYes") : T("alliesNo")}</b>` + (rules.length ? ` · ${T("tRules")}: ${rules.map(esc).join("; ")}` : "");
 }
-function openList(id) { const t = tourOf(); army = A.newArmy(id, t ? t.points : army ? army.points : 200, LISTS); if (t) army.tournament = t.id; armyName = ""; currentId = null; $("selList").value = id; $("armyName").value = ""; render(); }
+function openList(id) { const tl = tourOf(); if (tl && lockState(tl).s !== "open") { toast(T(lockState(tl).s === "closed" ? "errLocked" : "errArmyLocked", { n: lockState(tl).list })); return; }
+  openList0(id); }
+function openList0(id) { const t = tourOf(); army = A.newArmy(id, t ? t.points : army ? army.points : 200, LISTS); if (t) army.tournament = t.id; armyName = ""; currentId = null; $("selList").value = id; $("armyName").value = ""; render(); }
 
 function render() {
   const L = LISTS[army.list];
@@ -111,6 +124,17 @@ function render() {
   const tt = tourOf(); $("selTour").value = tt ? tt.id : ""; $("selPts").disabled = !!tt;
   $("tourInfo").hidden = !tt; if (tt) $("tourInfo").innerHTML = tourInfoHtml(tt);
   $("bSend").hidden = !tt;
+  const ls = tt ? lockState(tt) : { s: "open" };
+  LOCKED = ls.s === "closed";
+  if (ls.s === "unlocked" && army.list !== ls.list && LISTS[ls.list]) { const keep = army.tournament; army = A.newArmy(ls.list, tt.points, LISTS); army.tournament = keep; currentId = null; }
+  $("view-builder").classList.toggle("locked", LOCKED);
+  $("selList").disabled = $("q").disabled = ls.s !== "open";
+  if (ls.s !== "open") $("selPts").disabled = true;
+  $("bSend").disabled = LOCKED; $("bSave").disabled = LOCKED;
+  $("lockBox").hidden = ls.s === "open";
+  if (ls.s === "closed") $("lockBox").textContent = T("lockedClosed", { t: tt.name, d: dtFmt(tt.lists_deadline) });
+  if (ls.s === "unlocked") $("lockBox").textContent = T("lockedUnlocked", { t: tt.name, n: ls.list });
+  $("lockBox").className = "lockbox " + ls.s;
   $("totMax").textContent = army.points;
   $("listInfo").innerHTML = `<b>#${L.id} ${esc(L.name)}</b>${L.name_en ? ` <i>(${esc(L.name_en)})</i>` : ""} · ${esc(L.dates)} · ${esc((L.terrain || []).join(", "))} · ${T("command")} +${L.command}` +
     (army.points !== 200 ? " " + T("cmdAt", { p: army.points, c: A.commandFor(L.command, army.points) }) : "") +
@@ -412,11 +436,14 @@ function pickMenu(opts) {
 }
 
 // ---------- eventi del costruttore ----------
+let LOCKED = false;
+document.addEventListener("change", (e) => { if (LOCKED && e.target.closest("#corps,#optBox,#allyBox")) { e.stopImmediatePropagation(); render(); } }, true);
 document.addEventListener("click", async (e) => {
   const sec = e.target.closest("[data-togsec]");
   if (sec) { const [k, si] = sec.dataset.togsec.split("|"); const arr = k === "main" ? army.options : army.corps[+k].ally.options; const i = arr.indexOf(+si); if (i < 0) arr.push(+si); else arr.splice(i, 1); render(); return; }
   const t = e.target.closest("button,a,[data-goto]"); if (!t) return;
   if (t.dataset.goto) { e.preventDefault(); location.hash = "#builder"; openList(+t.dataset.goto); window.scrollTo(0, 0); return; }
+  if (LOCKED && t.closest("#refCard,#corps,#optBox,#allyBox")) { toast($("lockBox").textContent); return; }
   if (t.dataset.upadd) { sheetUpgrade(t.dataset.upadd, true); return; }
   if (t.dataset.uprem) { sheetUpgrade(t.dataset.uprem, false); return; }
   if (t.dataset.q) { const c = army.corps[+t.dataset.c]; const u = c.units[+t.dataset.u];
@@ -533,7 +560,7 @@ async function onSession() {
   $("who").textContent = session ? (profile && profile.display_name) || session.user.email : "";
   $("bAuth").textContent = session ? T("logout") : T("login");
   $("navAdmin").hidden = !(profile && profile.is_admin);
-  await loadTours(); setupBuilder();
+  await loadTours(); await loadUnlocks(); setupBuilder(); render();
   await loadCheckerTours(); $("navChecker").hidden = !CHECKER_TOURS.length;
   route();
 }
@@ -555,6 +582,9 @@ async function saveArmy(asNew) {
 async function sendToChecker() {
   const t = tourOf(); if (!t) { toast(T("sendNeedT")); return; }
   if (!session) { toast(T("saveLogin")); openAuth("login"); return; }
+  await loadUnlocks(); const ls = lockState(t);
+  if (ls.s === "closed") { toast(T("errLocked")); render(); return; }
+  if (ls.s === "unlocked" && army.list !== ls.list) { toast(T("errArmyLocked", { n: ls.list })); return; }
   const v = validate();
   if (!v.valid) {
     const first = A.tournamentCheck(army, LISTS, t, typeName).concat(A.validate(army, LISTS)).find((m) => m.level === "err");
@@ -570,7 +600,8 @@ async function sendToChecker() {
     if (!tok) { tok = crypto.randomUUID().replace(/-/g, ""); await sb.from("armylists").update({ share_token: tok }).eq("id", id); }
     const sub = { tournament_id: t.id, armylist_id: id, player_name: (profile && profile.display_name) || session.user.email, list_id: army.list, total: v.total, valid: v.valid, text_export: exportText(), data: { army }, share_token: tok };
     const ins = await sb.from("submissions").insert(sub).select("id").single();
-    if (ins.error) { toast(T("error", { e: ins.error.message })); return; }
+    if (ins.error) { const m = ins.error.message || ""; toast(/adlg_army_locked/.test(m) ? T("errArmyLocked", { n: ls.list }) : /adlg_locked/.test(m) ? T("errLocked") : T("error", { e: m })); await loadUnlocks(); render(); return; }
+    if (ls.s === "unlocked") { await loadUnlocks(); render(); }
     const r = await sb.functions.invoke("send-list", { body: { submission_id: ins.data.id, share_url: shareUrl(tok) } });
     const st = r.data && r.data.status;
     if (st === "sent") toast(T("sent", { t: t.name }));
@@ -772,7 +803,7 @@ function renderTourMap(list) {
   pts.forEach((t) => {
     const past = (t.end_date || t.event_date || "9999") < today;
     TMARK[t.id] = L.marker([t.lat, t.lng], { icon: PIN(past), title: t.name }).addTo(TMAP).bindPopup(`<div class="tpop"><b>${esc(t.name)}</b><br>${esc(tourDates(t))}<br>${esc(t.location || "")}${t.address ? `<br><span class="mut">${esc(t.address)}</span>` : ""}<br>${t.points} pt
-      <div class="row"><a href="#tc-${t.id}" data-tgo="${t.id}">${T("tSchedule")}</a>${past ? "" : ` <button class="pri" data-tbuild="${t.id}">${T("createForT")}</button>`}</div></div>`);
+      <div class="row"><a href="#tc-${t.id}" data-tgo="${t.id}">${T("tSchedule")}</a>${past || deadlinePassed(t) ? "" : ` <button class="pri" data-tbuild="${t.id}">${T("createForT")}</button>`}</div></div>`);
   });
   if (pts.length === 1) TMAP.setView([pts[0].lat, pts[0].lng], 9, { animate: false });
   else if (pts.length > 1) TMAP.fitBounds(L.latLngBounds(pts.map((t) => [t.lat, t.lng])), { padding: [40, 40], maxZoom: 9, animate: false });
@@ -792,12 +823,13 @@ function renderTournaments(arg) {
     <h3>${esc(t.name)}</h3>
     <div class="row mut"><span>📅 ${esc(tourDates(t, true))}</span><span>📍 ${esc(t.location || "?")}${t.address ? ` – ${esc(t.address)}` : ""}</span><span>${t.points} pt</span>${t.lat != null ? `<button class="lnk" data-tmap="${t.id}">${T("showOnMap")}</button>` : ""}</div>
     ${t.description ? `<p>${esc(t.description)}</p>` : ""}
+    ${t.lists_deadline ? `<div><b>${T("tDeadline")}:</b> ${esc(dtFmt(t.lists_deadline))}${deadlinePassed(t) ? ` <span class="badge ko">${T("closedB")}</span>` : ""}</div>` : ""}
     <div><b>${T("tSchedule")}:</b> ${schedHtml(t)}</div>
     <div><b>${T("tLists")}:</b> ${tourListsHtml(t)}</div>
     <div><b>${T("tAllies")}:</b> ${t.allies_allowed ? T("alliesYes") : T("alliesNo")}</div>
     ${(t.rules || []).length ? `<div><b>${T("tRules")}:</b><ul>${tourRulesHtml(t)}</ul></div>` : ""}
     ${t.entries_public ? `<div><b>${T("entriesTitle")}:</b> <div id="ent-${t.id}" class="mut">${T("loading")}</div></div>` : ""}
-    <div class="row"><button class="pri" data-tbuild="${t.id}">${T("createForT")}</button></div>
+    ${deadlinePassed(t) ? "" : `<div class="row"><button class="pri" data-tbuild="${t.id}">${T("createForT")}</button></div>`}
   </div>`).join("");
   renderTourMap(list);
   list.filter((t) => t.entries_public).forEach(async (t) => {
@@ -845,6 +877,7 @@ async function tourForm(t) {
       <label>${T("tLocation")}<input type="text" id="tfLoc" value="${esc(t.location || "")}"></label>
       <label>${T("tStart")}<input type="date" id="tfDate" value="${esc(t.event_date || "")}"></label>
       <label>${T("tEnd")}<input type="date" id="tfEnd" value="${esc(t.end_date || t.event_date || "")}"></label>
+      <label>${T("tDeadline")}<input type="datetime-local" id="tfDead" value="${t.lists_deadline ? (() => { const d = new Date(t.lists_deadline); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); })() : ""}"></label>
       <label>${T("tPointsL")}<select id="tfPts">${[100, 200, 300].map((p) => `<option ${t.points === p ? "selected" : ""}>${p}</option>`).join("")}</select></label>
       <label>${T("checkerEmail")}<input type="email" id="tfMail" value="${esc(checker)}"></label>
       <label><span><input type="checkbox" id="tfAllies" ${t.allies_allowed ? "checked" : ""}> ${T("tAllies")}: ${T("alliesYes")}</span><span><input type="checkbox" id="tfPub" ${t.published ? "checked" : ""}> ${T("published")}</span></label>
@@ -908,6 +941,7 @@ async function tourForm(t) {
   $("tfSave").onclick = async () => {
     const sd = $("tfSched").querySelector(".sday") ? schedNow() : [];
     const row = { name: $("tfName").value.trim(), location: $("tfLoc").value.trim() || null, event_date: $("tfDate").value || null, end_date: $("tfEnd").value || $("tfDate").value || null,
+      lists_deadline: $("tfDead").value ? new Date($("tfDead").value).toISOString() : null,
       address: $("tfAddr").value.trim() || null, lat: pos ? pos.lat : null, lng: pos ? pos.lng : null, schedule: sd.filter((x) => x.games.length),
       description: $("tfDesc").value.trim() || null,
       points: +$("tfPts").value, allies_allowed: $("tfAllies").checked, published: $("tfPub").checked, ...tmp(),
@@ -953,6 +987,8 @@ async function renderChecker() {
   B.textContent = T("loading");
   const ids_ = CHECKER_TOURS.map((t) => t.id);
   const { data, error } = await sb.from("submissions").select("id,tournament_id,user_id,player_name,list_id,total,valid,share_token,text_export,review_status,email_status,created_at").in("tournament_id", ids_).order("created_at", { ascending: false });
+  const { data: unl } = await sb.from("tournament_unlocks").select("tournament_id,user_id").in("tournament_id", ids_).is("used_at", null);
+  const isUnl = (x) => (unl || []).some((u) => u.tournament_id === x.tournament_id && u.user_id === x.user_id);
   if (error) { B.textContent = T("error", { e: error.message }); return; }
   B.innerHTML = `<p class="mut">${T("latestNote")}</p>` + CHECKER_TOURS.map((t) => {
     const subs = data.filter((x) => x.tournament_id === t.id);
@@ -960,7 +996,7 @@ async function renderChecker() {
     const latest = subs.filter((x) => x.latest);
     const ok = latest.filter((x) => x.review_status === "approved").length;
     return `<div class="tcard"><h3>${esc(t.name)} ${t.published ? "" : `<span class="badge">${T("draft")}</span>`}</h3>
-      <div class="row mut"><span>📅 ${esc(tourDates(t))}</span><span>📍 ${esc(t.location || "?")}</span><span><b>${T("confirmedOf", { a: ok, n: latest.length })}</b></span></div>
+      <div class="row mut"><span>📅 ${esc(tourDates(t))}</span><span>📍 ${esc(t.location || "?")}</span><span><b>${T("confirmedOf", { a: ok, n: latest.length })}</b></span>${t.lists_deadline ? `<span>${T(deadlinePassed(t) ? "deadlineClosed" : "deadlineInfo", { d: dtFmt(t.lists_deadline) })}</span>` : ""}</div>
       <label class="row"><input type="checkbox" data-entries="${t.id}" ${t.entries_public ? "checked" : ""}> ${T("publishEntries")}</label>
       ${subs.length ? `<table class="st"><thead><tr><th>${T("player")}</th><th>${T("listCol")}</th><th class="n">pt</th><th></th><th>${T("tDate")}</th><th>${T("myReview")}</th><th></th></tr></thead><tbody>` +
         subs.map((x) => `<tr style="${x.latest ? "" : "opacity:.45"}"><td>${esc(x.player_name || "")}${x.latest ? "" : ` <span class="mut">(${T("older")})</span>`}</td><td>#${x.list_id} ${esc(LISTS[x.list_id] ? listName(LISTS[x.list_id]) : "")}</td><td class="n">${x.total}</td>
@@ -968,10 +1004,18 @@ async function renderChecker() {
           <td><span class="badge ${x.review_status === "approved" ? "ok" : x.review_status === "rejected" ? "ko" : ""}">${T("rv_" + x.review_status)}</span></td>
           <td class="row">${x.share_token ? `<a href="${shareUrl(x.share_token)}" target="_blank">${T("viewList")}</a>` : ""}
             <button data-review="${x.id}" data-st="approved">${T("approve")}</button><button data-review="${x.id}" data-st="rejected">${T("reject")}</button>
+            ${x.latest && deadlinePassed(t) ? (isUnl(x) ? `<span class="badge ok">${T("unlockedB")}</span>` : `<button data-unlock="${t.id}|${x.user_id}">🔓 ${T("unlock")}</button>`) : ""}
             <details class="sub"><summary>txt</summary><pre>${esc(x.text_export)}</pre></details></td></tr>`).join("") + `</tbody></table>` : `<p class="mut">${T("tNone")}</p>`}
     </div>`;
   }).join("");
 }
+document.addEventListener("click", async (e) => {
+  const u = e.target.closest("[data-unlock]"); if (!u) return;
+  const [tid, uid] = u.dataset.unlock.split("|"); u.disabled = true;
+  const { error } = await sb.rpc("adlg_unlock_submission", { p_tournament: tid, p_user: uid });
+  if (error) { u.disabled = false; return toast(T("error", { e: error.message })); }
+  toast(T("unlockDone")); renderChecker();
+});
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-review]"); if (!b) return;
   const { error } = await sb.rpc("adlg_review_submission", { p_id: b.dataset.review, p_status: b.dataset.st });

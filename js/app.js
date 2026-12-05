@@ -147,6 +147,7 @@ function render() {
   $("totMax").textContent = army.points;
   const empty = !army.list || !LISTS[army.list];
   $("armyArea").hidden = $("field").hidden = empty; $("emptyHint").hidden = !empty;
+  $("bReset").disabled = empty || LOCKED || !army.corps.some((c) => (c.units || []).length);
   ["bSave", "bSaveAs", "bExport", "bSend"].forEach((id) => { if (empty) $(id).disabled = true; else if (id !== "bSend" && id !== "bSave") $(id).disabled = false; });
   if (empty) {
     $("selList").value = ""; $("listInfo").innerHTML = ""; $("optBox").innerHTML = ""; $("allyBox").innerHTML = ""; $("tot").textContent = "0";
@@ -549,6 +550,12 @@ function wireBuilder() {
   $("armyName").oninput = (e) => { armyName = e.target.value; saveLocal(); };
   $("bNew").onclick = () => { const b = $("bNew"); if (b.dataset.sure) { delete b.dataset.sure; b.textContent = T("newArmy"); army = emptyArmy(army.points, army.tournament); armyName = ""; currentId = null; $("q").value = ""; render(); }
     else { b.dataset.sure = "1"; b.textContent = T("confirmNew"); setTimeout(() => { delete b.dataset.sure; b.textContent = T("newArmy"); }, 4000); } };
+  // azzera tutte le unità prese (resta l'esercito con opzioni, generali e alleati); serve un secondo clic
+  $("bReset").onclick = () => { const b = $("bReset");
+    if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = T("confirmReset"); setTimeout(() => { delete b.dataset.sure; b.textContent = T("resetUnits"); }, 4000); return; }
+    delete b.dataset.sure; b.textContent = T("resetUnits");
+    army.corps.forEach((c) => { c.units = []; if (c.general) { c.general.included = false; delete c.general.includedIn; } });
+    render(); toast(T("unitsReset")); };
   $("bExport").onclick = () => { $("dlgText").textContent = exportText(); $("dlg").showModal(); };
   $("bClose").onclick = () => $("dlg").close();
   $("bCopy").onclick = () => { try { navigator.clipboard.writeText($("dlgText").textContent).then(() => toast(T("copied")), () => toast(T("copyFail"))); } catch (e) { toast(T("copyFail")); } };

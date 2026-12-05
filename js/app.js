@@ -180,18 +180,23 @@ function renderField() {
 
 // Schieramento plausibile: corpi affiancati su una linea, eventuale seconda linea di sostegno
 const MOUNTED = new Set(["lh", "cav", "knight", "camel", "lcamel", "chariot", "lchariot"]);
-function renderDeploy(cost) {
-  const host = $("deploy"); if (!host) return;
-  const avail = Math.max(560, (host.clientWidth || 990) - 60);
+// ordine dei corpi sul tavolo (da sinistra a destra): il corpo con più fanteria al centro,
+// quelli con più cavalleria verso le ali. Lo usano sia lo schieramento sia i riquadri dei corpi.
+function deployOrder() {
   const N = army.corps.length;
-  // il corpo con più fanteria va al centro; quelli con più cavalleria verso le ali
   const footShare = (c) => { const CL = listOf(c); let f = 0, n = 0;
     (c.units || []).forEach((u) => { const x = A.slotById(CL, u.slot); const it = x && x.slot.items[u.item]; if (!it) return;
       const k = G.family(it); if (k === "camp" || k === "fort" || k === "obst") return; n += u.qty; if (!MOUNTED.has(k) && k !== "lh" && k !== "lcamel") f += u.qty; });
     return n ? f / n + n / 1000 : -1; };
   const ranked = [...Array(N).keys()].sort((a, b) => footShare(army.corps[b]) - footShare(army.corps[a]) || a - b);
-  const order = [ranked[0]]; ranked.slice(1).forEach((ci, i) => (i % 2 ? order.push(ci) : order.unshift(ci)));
-  const mid = order.indexOf(ranked[0]);
+  const order = N ? [ranked[0]] : []; ranked.slice(1).forEach((ci, i) => (i % 2 ? order.push(ci) : order.unshift(ci)));
+  return { order, mid: N ? order.indexOf(ranked[0]) : 0 };
+}
+function renderDeploy(cost) {
+  const host = $("deploy"); if (!host) return;
+  const avail = Math.max(560, (host.clientWidth || 990) - 60);
+  const N = army.corps.length;
+  const { order, mid } = deployOrder();
   const C = order.map((ci, pos) => {
     const c = army.corps[ci]; const CL = listOf(c); const col = corpsColor(c, ci);
     const side = pos < mid ? -1 : pos > mid ? 1 : 0;
@@ -259,7 +264,8 @@ function optionBoxes(L, opts, key) {
 
 function renderCorps() {
   const cost = A.armyCost(army, LISTS); const coh = A.cohesion(army, LISTS);
-  $("corps").innerHTML = army.corps.map((c, ci) => {
+  $("corps").style.setProperty("--n", army.corps.length);
+  $("corps").innerHTML = deployOrder().order.map((ci) => { const c = army.corps[ci];
     const CL = listOf(c); const g = c.general;
     const genUnits = (c.units || []).map((u, ui) => { const x = A.slotById(CL, u.slot); return x && x.slot.items[u.item].general ? `<option value="${ui}" ${g.includedIn === ui ? "selected" : ""}>${esc(A.unitLabel(CL, u))}</option>` : ""; }).join("");
     const gc = A.generalCost(g, army.points, !!c.ally);

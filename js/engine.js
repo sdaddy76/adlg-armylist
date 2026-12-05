@@ -57,10 +57,17 @@
   }
   const appliesTo = (up, itemIdx) => !up.appliesTo || up.appliesTo.includes(itemIdx);
 
-  function unitCost(list, u) {
+  // costo base di una voce; il campo fortificato dipende dal punteggio (reg. pag. 81: 3/6/9), quello sacro vale 2
+  function baseCost(it, points) {
+    const tr = (it && it.troop) || "";
+    if (points && /^(campo fortificato|accampamento fortificato)/i.test(tr)) return Math.round(3 * points / 100);
+    if (/^campo sacro/i.test(tr)) return 2;
+    return Number(it && it.cost) || 0;
+  }
+  function unitCost(list, u, points) {
     const x = slotById(list, u.slot); if (!x) return 0;
     const it = x.slot.items[u.item]; if (!it) return 0;
-    let c = Number(it.cost) || 0;
+    let c = baseCost(it, points);
     (u.upgrades || []).forEach((name) => {
       const up = upFor(x.slot, u.item, name);
       if (up) c += Number(up.cost) || 0;
@@ -91,7 +98,7 @@
     army.corps.forEach((c, i) => {
       const list = lists[c.ally ? c.ally.list : army.list];
       let pts = generalCost(c.general, army.points, !!c.ally);
-      (c.units || []).forEach((u) => { pts += unitCost(list, u) * (u.qty || 1); });
+      (c.units || []).forEach((u) => { pts += unitCost(list, u, army.points) * (u.qty || 1); });
       perCorps.push(pts); total += pts;
     });
     return { total, perCorps };
@@ -446,6 +453,6 @@
     };
   }
 
-  const api = { tournamentAllows, tournamentCheck, tournamentCanAdd, typeCount, upFor, setI18n, T, canAdd, GEN_COST, GEN_VALUE, QUALITIES, corpsCount, commandFor, scaleMain, scaleAlly, allSlots, slotById, unitCost, unitLabel, upgradesFor, generalCost, armyCost, cohesion, cohesionKind, validate, newArmy, isFort, sectionEnabled };
+  const api = { baseCost, tournamentAllows, tournamentCheck, tournamentCanAdd, typeCount, upFor, setI18n, T, canAdd, GEN_COST, GEN_VALUE, QUALITIES, corpsCount, commandFor, scaleMain, scaleAlly, allSlots, slotById, unitCost, unitLabel, upgradesFor, generalCost, armyCost, cohesion, cohesionKind, validate, newArmy, isFort, sectionEnabled };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.ADLG = api;
 })(typeof window !== "undefined" ? window : globalThis);

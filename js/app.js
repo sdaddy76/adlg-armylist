@@ -148,6 +148,7 @@ function render() {
   const empty = !army.list || !LISTS[army.list];
   $("armyArea").hidden = $("field").hidden = empty; $("emptyHint").hidden = !empty;
   $("bReset").disabled = empty || LOCKED || !army.corps.some((c) => (c.units || []).length);
+  $("bXlsx").disabled = empty;
   ["bSave", "bSaveAs", "bExport", "bSend"].forEach((id) => { if (empty) $(id).disabled = true; else if (id !== "bSend" && id !== "bSave") $(id).disabled = false; });
   if (empty) {
     $("selList").value = ""; $("listInfo").innerHTML = ""; $("optBox").innerHTML = ""; $("allyBox").innerHTML = ""; $("tot").textContent = "0";
@@ -289,7 +290,7 @@ function unitRow(CL, ci, u, ui) {
   const it = x.slot.items[u.item]; const ups = A.upgradesFor(x.slot, u.item);
   return `<div class="unit">
     <div class="trp">${G.glyph(it, corpsColor(army.corps[ci], ci), 30, 15)}<div>${esc(troopName(it))}${it.general ? " *" : ""} ${it.label ? `<span class="lbl">${esc(it.label)}</span>` : ""}</div></div>
-    <div class="qty"><button data-c="${ci}" data-u="${ui}" data-q="-1">−</button><b>${u.qty}</b><button data-c="${ci}" data-u="${ui}" data-q="1">+</button><span class="pts">${A.unitCost(CL, u) * u.qty}</span></div>
+    <div class="qty"><button data-c="${ci}" data-u="${ui}" data-q="-1">−</button><b>${u.qty}</b><button data-c="${ci}" data-u="${ui}" data-q="1">+</button><span class="pts">${A.unitCost(CL, u, army.points) * u.qty}</span></div>
     ${ups.length ? `<div class="ups">${ups.map((p) => `<label><input type="checkbox" data-c="${ci}" data-u="${ui}" data-up="${esc(p.name)}" ${u.upgrades.includes(p.name) ? "checked" : ""}> ${esc(upName(p.name))} (${p.cost > 0 ? "+" : ""}${p.cost})</label>`).join("")}</div>` : ""}
   </div>`;
 }
@@ -347,7 +348,7 @@ function renderRef() {
             const why = can && tgt ? checkAdd(tgt, sl.id, ii) : null;
             const full = n > 0 && !!why;
             html += `<tr class="${cls}${full ? " full" : ""}"${full ? ` title="${esc(why)}"` : ""}><td class="trp">${G.glyph(it, ally ? G.ALLY : "#b9b2a0", 30, 15)}<div>${newBox ? `<div class="lbl">${esc(it.label)}${it.general ? " *" : ""}</div>` : ""}${esc(troopName(it))}${it.max != null ? ` <b>(max ${esc(it.max)})</b>` : ""}</div></td>
-              <td>${it.cost}${costCheck(it)}</td>${first ? unitsCell : ""}
+              <td>${A.baseCost(it, army.points)}${costCheck(it)}</td>${first ? unitsCell : ""}
               <td class="noprint tk">${n ? `<b>${n}</b>` : `<span class="mut">0</span>`}</td>
               <td class="noprint pm"><button class="add" data-rem="${L.id}|${esc(sl.id)}|${ii}|${ally ? 1 : 0}" title="${T("removeOne")}" ${n ? "" : "disabled"}>−</button><button class="add" data-add="${L.id}|${esc(sl.id)}|${ii}|${ally ? 1 : 0}" title="${full ? esc(why) : T("addOne")}" ${can && !full ? "" : "disabled"}>+</button></td></tr>`;
           } else {
@@ -390,7 +391,7 @@ function exportText() {
   army.corps.forEach((c, ci) => {
     const CL = listOf(c); const g = c.general;
     s += `\n${ci === 0 ? T("exportTitle") : T("corps", { n: ci + 1 })}${c.ally ? " – " + T("exportAlly") + " " + listName(CL) : ""}: ${T("exportGen")} ${T(g.quality)}${(g.unreliable || c.ally) && ci > 0 ? " " + T("unreliable") : ""}${g.included ? " " + T("exportIncl") : ""} (${A.generalCost(g, army.points, !!c.ally)}) – ${cost.perCorps[ci]} pt\n`;
-    c.units.forEach((u, ui) => { s += `  ${u.qty} x ${A.unitLabel(CL, u)}${g.included && g.includedIn === ui ? " [" + T("exportGen") + "]" : ""} – ${A.unitCost(CL, u) * u.qty}\n`; });
+    c.units.forEach((u, ui) => { s += `  ${u.qty} x ${A.unitLabel(CL, u)}${g.included && g.includedIn === ui ? " [" + T("exportGen") + "]" : ""} – ${A.unitCost(CL, u, army.points) * u.qty}\n`; });
   });
   s += `\n${T("exportTotal")}: ${cost.total}/${army.points}\n`;
   const errs = A.tournamentCheck(army, LISTS, tourOf(), typeName).concat(A.validate(army, LISTS)).filter((m) => m.level === "err");
@@ -556,6 +557,23 @@ function wireBuilder() {
     delete b.dataset.sure; b.textContent = T("resetUnits");
     army.corps.forEach((c) => { c.units = []; if (c.general) { c.general.included = false; delete c.general.includedIn; } });
     render(); toast(T("unitsReset")); };
+  // esportazione nel foglio Excel delle liste (librerie caricate solo al primo uso)
+  $("bXlsx").onclick = async () => {
+    if (!army.list) { toast(T("emptyTitle")); return; }
+    const b = $("bXlsx"); b.disabled = true; const old = b.textContent; b.textContent = T("loading");
+    try {
+      const load = (src) => new Promise((ok, ko) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
+      if (!window.JSZip) await load("js/vendor/jszip.min.js");
+      if (!window.ADLG_XLSX) await load("js/xlsxexport.js");
+      const { blob, warn } = await window.ADLG_XLSX.exportArmy({ army, LISTS, A, listOf, troopName, upName, listName, T, armyName, player: (profile && profile.display_name) || "" });
+      const L = LISTS[army.list];
+      const fname = `ADLG ${L.id} ${(armyName || listName(L)).replace(/[^\p{L}\p{N} _.-]+/gu, "").trim()} ${army.points}pt.xlsx`.replace(/\s+/g, " ");
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = fname; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      toast(warn.length ? T("xlWarn", { w: warn.join(" · ") }) : T("xlDone"));
+    } catch (e) { toast(T("error", { e: e.message || e })); }
+    finally { b.disabled = false; b.textContent = old; }
+  };
   $("bExport").onclick = () => { $("dlgText").textContent = exportText(); $("dlg").showModal(); };
   $("bClose").onclick = () => $("dlg").close();
   $("bCopy").onclick = () => { try { navigator.clipboard.writeText($("dlgText").textContent).then(() => toast(T("copied")), () => toast(T("copyFail"))); } catch (e) { toast(T("copyFail")); } };

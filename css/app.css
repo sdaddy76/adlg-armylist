@@ -173,3 +173,38 @@ table.ref td.ucell{border-bottom-color:#b9bfb2}table.ref tr.blk td{border-bottom
 .dterr{margin-bottom:4px}
 .dcamp{display:flex;justify-content:center;gap:6px;margin-top:14px;padding-top:10px;border-top:1px dashed rgba(255,255,255,.18)}
 .dcamp .glyph{filter:drop-shadow(0 2px 1px rgba(0,0,0,.35))}
+
+/* ===== Colori del regolamento: bordeaux dei titoli, pergamena del logo, grigio-oliva delle tabelle ===== */
+:root{--bg:#f2eee3;--card:#fffdf7;--ink:#2b1e1c;--mut:#6d5d57;--line:#ddd2bb;--acc:#702830;--wine:#583030;--parch:#e0b878;--olive:#585848;--row:#ebe9cc;--felt:#5d7a3a;--bronze:#c99a52;--gold:#ebe9cc}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+header{background:linear-gradient(180deg,#7a2c34,#583030);border-bottom:3px solid var(--parch);padding:6px 20px;min-height:64px}
+.brand{gap:12px;color:var(--parch)}
+.brand .logo{height:64px;width:auto;margin:-4px 0 -14px;filter:drop-shadow(0 3px 3px rgba(0,0,0,.35));position:relative;z-index:2}
+.brand .sub{font-family:Marcellus,Georgia,serif;font-size:20px;color:#f6e7c4;letter-spacing:.04em}
+.brand .sub b{color:var(--parch);font-weight:400}
+header nav a{color:#f3e6cc}
+header nav a.on{background:rgba(224,184,120,.18);box-shadow:inset 0 -2px 0 var(--parch)}
+header select{border-color:rgba(224,184,120,.6)}
+h2,.ftitle h2,.tcard h3{color:var(--acc)}
+button.pri{background:var(--acc);border-color:var(--acc)}
+button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{outline-color:var(--acc)}
+table.ref th,table.st th{background:var(--olive)}
+table.ref tr.sec td{background:var(--row)}
+.lbl{color:#7a4a2c}
+.badge{background:var(--parch);color:#3a2418}
+.tcard{border-left-color:var(--acc)}
+.kpi b{color:var(--acc)}
+.bar{background:var(--acc)}
+/* intestazione dell'armata: pergamena */
+.field>*{color:var(--ink)}
+.fhead{background:linear-gradient(180deg,#ecd3a0,#e0b878);border:1px solid #c49a5c;box-shadow:inset 0 0 30px rgba(120,70,20,.25)}
+.ftitle h2{color:var(--acc)}
+.ftitle p{color:#5a3e2e}
+.ftour{color:var(--acc);font-weight:600}
+.fpts b{color:var(--wine)}.fpts small{color:#5a3e2e}
+.fpts.over b{color:#b3261e}
+.pbar{background:rgba(88,48,48,.18)}
+/* campo di battaglia come negli schemi del regolamento */
+.dtable{background:radial-gradient(ellipse at 30% 20%,rgba(255,255,240,.12),transparent 55%),radial-gradient(ellipse at 75% 80%,rgba(0,0,0,.12),transparent 50%),repeating-radial-gradient(circle at 40% 60%,rgba(0,0,0,.03) 0 3px,transparent 3px 9px),#5d7a3a;
+  box-shadow:inset 0 0 0 6px #4a3424,inset 0 0 0 8px #2e2016,inset 0 0 40px rgba(0,0,0,.25)}
+@media(max-width:700px){.brand .logo{height:48px}.brand .sub{font-size:16px}}

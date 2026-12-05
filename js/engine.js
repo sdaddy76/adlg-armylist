@@ -365,12 +365,15 @@
   // t: { points, list_mode: 'all'|'lists'|'period', allowed_lists:[], period_from, period_to, allies_allowed, rules:[{kind:'min'|'max'|'exclude', type, n}] }
   function tournamentAllows(L, t) {
     if (!t || !L) return true;
-    if (t.list_mode === "lists") return (t.allowed_lists || []).includes(L.id);
-    if (t.list_mode === "period") {
-      const y = L.years; if (!y) return false;
+    // alleati obbligatori: servono liste che possono avere un alleato
+    if (t.allies_required && !(L.allies || []).length) return false;
+    const inList = () => (t.allowed_lists || []).includes(L.id);
+    const inPeriod = () => { const y = L.years; if (!y) return false;
       const from = t.period_from == null ? -99999 : t.period_from, to = t.period_to == null ? 99999 : t.period_to;
-      return y[0] <= to && y[1] >= from; // il periodo della lista si sovrappone a quello del torneo
-    }
+      return y[0] <= to && y[1] >= from; }; // il periodo della lista si sovrappone a quello del torneo
+    if (t.list_mode === "lists") return inList();
+    if (t.list_mode === "period") return inPeriod();
+    if (t.list_mode === "mixed") return inPeriod() || inList(); // liste del periodo più quelle indicate
     return true;
   }
   function typeCount(army, lists, key) {
@@ -386,6 +389,7 @@
     if (!tournamentAllows(L, t)) out.push({ level: "err", text: T("tNotAllowed", { l: LN(L), t: t.name }) });
     if (t.points && army.points !== t.points) out.push({ level: "err", text: T("tPoints", { p: t.points }) });
     if (t.allies_allowed === false && army.corps.some((c) => c.ally)) out.push({ level: "err", text: T("tNoAllies") });
+    if (t.allies_required && !army.corps.some((c) => c.ally)) out.push({ level: "err", text: T("tAlliesReq") });
     (t.rules || []).forEach((r) => {
       const n = typeCount(army, lists, r.type);
       if (r.kind === "exclude" && n > 0) out.push({ level: "err", text: T("tExcluded", { u: TN(r.type) }) });

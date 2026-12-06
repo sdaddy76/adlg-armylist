@@ -776,7 +776,12 @@ function typesInLists() {
 }
 const typeName = (k) => (NAMES[k] || {})[LANG] || (NAMES[k] || {}).en || k;
 // Filtri della ricerca eserciti (restano attivi passando da una vista all'altra)
-const STF = { q: "", types: [], yf: "", yt: "", df: "", dt: "" };
+const STF = { q: "", types: [], yf: "", yt: "", ym: "overlap", df: "", dt: "" };
+// periodi rapidi (anni con segno: negativi = a.C.)
+const PERIODS = [["perAnt", -3000, -500], ["perClass", -500, 0], ["perRome", 0, 476], ["perEarly", 476, 1000], ["perMed", 1000, 1300], ["perLate", 1300, 1500], ["perRen", 1500, 1700]];
+const yearIn = (id, v) => { const n = v === "" ? "" : Math.abs(+v); const bc = v !== "" && +v < 0;
+  return `<span class="yin"><input id="${id}" type="number" min="0" step="1" value="${n}"><select id="${id}E"><option value="bc" ${bc ? "selected" : ""}>${T("bc")}</option><option value="ad" ${v !== "" && !bc ? "selected" : ""}>${T("ad")}</option></select></span>`; };
+const yearOut = (id) => { const v = $(id).value; if (v === "") return ""; return String($(id + "E").value === "bc" ? -Math.abs(+v) : Math.abs(+v)); };
 const dateArgs = () => ({ p_from: STF.df || null, p_to: STF.dt || null });
 function statsPickers(sel) {
   const types = typesInLists().map((k, i) => ({ k, i, n: typeName(k) })).sort((a, b) => a.n.localeCompare(b.n, LANG));
@@ -787,7 +792,9 @@ function statsPickers(sel) {
   <div class="card srch" id="srch"><h3>${T("srchTitle")}</h3><p class="mut">${T("srchHint")}</p>
     <div class="srow">
       <label>${T("srchText")}<input id="sQ" type="search" value="${esc(STF.q)}"></label>
-      <fieldset><legend>${T("srchYears")}</legend><label>${T("srchYFrom")}<input id="sYF" type="number" step="1" value="${esc(STF.yf)}" placeholder="-3000"></label><label>${T("srchYTo")}<input id="sYT" type="number" step="1" value="${esc(STF.yt)}" placeholder="1500"></label><small class="mut">${T("srchYHint")}</small></fieldset>
+      <fieldset class="per"><legend>${T("srchYears")}</legend><label>${T("srchYFrom")}${yearIn("sYF", STF.yf)}</label><label>${T("srchYTo")}${yearIn("sYT", STF.yt)}</label>
+        <label>${T("perMode")}<select id="sYM"><option value="overlap" ${STF.ym === "overlap" ? "selected" : ""}>${T("perOverlap")}</option><option value="within" ${STF.ym === "within" ? "selected" : ""}>${T("perWithin")}</option></select></label>
+        <div class="chips perq">${PERIODS.map(([k, a, b]) => `<button type="button" class="chip${String(a) === STF.yf && String(b) === STF.yt ? " on" : ""}" data-pa="${a}" data-pb="${b}" title="${yearTxt(a)} – ${yearTxt(b)}">${T(k)}</button>`).join("")}</div></fieldset>
       <fieldset><legend>${T("savedRange")}</legend><label>${T("srchSaved")}<input id="sDF" type="date" value="${esc(STF.df)}"></label><label>${T("srchSavedTo")}<input id="sDT" type="date" value="${esc(STF.dt)}"></label></fieldset>
     </div>
     <div class="tysel"><div class="tyhead"><b>${T("srchTypes")}</b> <span class="mut" id="sTN"></span><input id="sTF" type="search" placeholder="${T("srchTypeFilter")}"></div>
@@ -800,17 +807,23 @@ function wirePickers() {
   $("stArmy").onchange = (e) => { if (e.target.value) location.hash = "#stats-" + e.target.value; };
   $("stType").onchange = (e) => { if (e.target.value) location.hash = "#stats-t" + e.target.value; };
   const upd = () => {
-    STF.q = $("sQ").value.trim(); STF.yf = $("sYF").value; STF.yt = $("sYT").value;
+    STF.q = $("sQ").value.trim(); STF.yf = yearOut("sYF"); STF.yt = yearOut("sYT"); STF.ym = $("sYM").value;
+    document.querySelectorAll(".perq .chip").forEach((c) => c.classList.toggle("on", c.dataset.pa === STF.yf && c.dataset.pb === STF.yt));
     STF.types = [...document.querySelectorAll("#sTB input:checked")].map((c) => c.value);
     runSearch();
   };
   ["sQ", "sYF", "sYT"].forEach((id) => ($(id).oninput = upd));
+  ["sYFE", "sYTE", "sYM"].forEach((id) => ($(id).onchange = upd));
+  document.querySelector(".perq").onclick = (e) => { const c = e.target.closest("[data-pa]"); if (!c) return;
+    const set = (id, v) => { $(id).value = Math.abs(+v); $(id + "E").value = +v < 0 ? "bc" : "ad"; };
+    if (c.classList.contains("on")) { $("sYF").value = ""; $("sYT").value = ""; } else { set("sYF", c.dataset.pa); set("sYT", c.dataset.pb); }
+    upd(); };
   $("sTB").onchange = upd;
   const updDates = () => { STF.df = $("sDF").value; STF.dt = $("sDT").value; runSearch(); if ($("stOverview")) loadOverview($("stOverview")); };
   $("sDF").onchange = updDates; $("sDT").onchange = updDates;
   $("sTF").oninput = (e) => { const q = e.target.value.trim().toLowerCase(); document.querySelectorAll("#sTB label").forEach((l) => (l.hidden = q && !l.dataset.n.includes(q))); };
   $("sTC").onclick = (e) => { const k = e.target.closest("[data-k]"); if (!k) return; const c = [...document.querySelectorAll("#sTB input")].find((x) => x.value === k.dataset.k); if (c) { c.checked = false; upd(); } };
-  $("sClr").onclick = () => { Object.assign(STF, { q: "", types: [], yf: "", yt: "", df: "", dt: "" }); ["sQ", "sYF", "sYT", "sDF", "sDT", "sTF"].forEach((id) => ($(id).value = "")); document.querySelectorAll("#sTB input").forEach((c) => (c.checked = false)); document.querySelectorAll("#sTB label").forEach((l) => (l.hidden = false)); updDates(); };
+  $("sClr").onclick = () => { Object.assign(STF, { q: "", types: [], yf: "", yt: "", ym: "overlap", df: "", dt: "" }); $("sYM").value = "overlap"; document.querySelectorAll(".perq .chip").forEach((c) => c.classList.remove("on")); ["sQ", "sYF", "sYT", "sDF", "sDT", "sTF"].forEach((id) => ($(id).value = "")); document.querySelectorAll("#sTB input").forEach((c) => (c.checked = false)); document.querySelectorAll("#sTB label").forEach((l) => (l.hidden = false)); updDates(); };
   runSearch();
 }
 // tipi di truppa presenti in una lista
@@ -825,7 +838,8 @@ async function runSearch() {
   const hit = ids.filter((i) => {
     const L = LISTS[i];
     if (q && !(String(i) === q.replace(/^#/, "") || listName(L).toLowerCase().includes(q) || (L.name || "").toLowerCase().includes(q))) return false;
-    if (yf != null || yt != null) { const y = L.years; if (!y) return false; if (yf != null && y[1] < yf) return false; if (yt != null && y[0] > yt) return false; }
+    if (yf != null || yt != null) { const y = L.years; if (!y) return false; if (STF.ym === "within") { if (yf != null && y[0] < yf) return false; if (yt != null && y[1] > yt) return false; }
+      else { if (yf != null && y[1] < yf) return false; if (yt != null && y[0] > yt) return false; } }
     const ts = listTypes(L); return STF.types.every((k) => ts.has(k));
   });
   const seq = ++searchSeq; let used = null;

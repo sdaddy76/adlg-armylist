@@ -377,3 +377,8 @@ table.sortable th[data-dir=asc]::after{content:" ▲";opacity:1}
 table.sortable th[data-dir=desc]::after{content:" ▼";opacity:1}
 table.sortable th[data-s]:focus-visible{outline:2px solid #fff;outline-offset:-3px}
 table.st tr.cont td{border-top:0}
+.srch fieldset.per .yin{display:flex;gap:4px}
+.srch fieldset.per .yin input{width:80px}
+.perq{flex-basis:100%;margin-top:4px}
+.perq .chip{border:1px solid var(--line);cursor:pointer;font:inherit;font-size:12px}
+.perq .chip.on{background:var(--olive,#5b5a2e);color:#fff}

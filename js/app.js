@@ -156,7 +156,7 @@ function render() {
     $("msgs").innerHTML = `<div class="msg info">${T("emptyTitle")}</div>`; $("summary").innerHTML = "";
     saveLocal(); return;
   }
-  $("listInfo").innerHTML = `<b>#${L.id} ${esc(L.name)}</b>${L.name_en ? ` <i>(${esc(L.name_en)})</i>` : ""} · ${esc(L.dates)} · ${esc((L.terrain || []).join(", "))} · ${T("command")} +${L.command}` +
+  $("listInfo").innerHTML = `<b>#${L.id} ${esc(L.name)}</b>${L.name_en ? ` <i>(${esc(L.name_en)})</i>` : ""} · ${esc(L.dates)}${subPeriod(L.id) ? ` · ${T(subPeriod(L.id)[0])}` : ""} · ${T("colTerr")}: ${esc(listTerr(L))} · ${T("command")} +${L.command}` +
     (army.points !== 200 ? " " + T("cmdAt", { p: army.points, c: A.commandFor(L.command, army.points) }) : "") +
     (L.strategists.length ? ` · ${T("strategist")}: ${esc(L.strategists.join(", "))}` : "");
   $("optBox").innerHTML = optionBoxes(L, army.options, "main");
@@ -174,7 +174,7 @@ function renderField() {
   renderDeploy(cost);
   $("field").innerHTML = `<div class="fhead">
       <div class="ftitle"><h2>${esc(armyName || listName(L))}</h2>
-        <p>#${L.id} ${esc(L.name)}${L.name_en && LANG !== "it" ? "" : ""} · ${esc(L.dates)} · ${esc((L.terrain || []).join(", "))}${tt ? ` · <span class="ftour">${esc(tt.name)}</span>` : ""}</p></div>
+        <p>#${L.id} ${esc(L.name)}${L.name_en && LANG !== "it" ? "" : ""} · ${esc(L.dates)} · ${esc(listTerr(L))}${tt ? ` · <span class="ftour">${esc(tt.name)}</span>` : ""}</p></div>
       <div class="fpts ${over ? "over" : ""}"><b>${cost.total}</b><small>/ ${pts} pt</small><div class="pbar">${seg}</div>
         <div class="fcoh">${(() => { const k = A.cohesion(army, LISTS), m = A.commandInfo(army, LISTS); return `${k.units} ${T("unitsWord")} · ${T("armyBreak")}: <b>${k.breakPoint}</b> · ${T("cmdValue")}: <b>+${m.used}/+${m.max}</b> · ${T("initiative")}: <b>${A.initiative(army, LISTS).total}</b>`; })()}</div></div>
     </div>`;
@@ -776,9 +776,15 @@ function typesInLists() {
 }
 const typeName = (k) => (NAMES[k] || {})[LANG] || (NAMES[k] || {}).en || k;
 // Filtri della ricerca eserciti (restano attivi passando da una vista all'altra)
-const STF = { q: "", types: [], yf: "", yt: "", ym: "overlap", df: "", dt: "" };
-// periodi rapidi (anni con segno: negativi = a.C.)
-const PERIODS = [["perAnt", -3000, -500], ["perClass", -500, 0], ["perRome", 0, 476], ["perEarly", 476, 1000], ["perMed", 1000, 1300], ["perLate", 1300, 1500], ["perRen", 1500, 1700]];
+const STF = { q: "", types: [], yf: "", yt: "", ym: "overlap", df: "", dt: "", terr: [], sp: [] };
+// Classificazione ufficiale delle liste (Army List V4, "Classificazione delle liste")
+const SUBPER = [["spAnt", 1, 37, "Ant"], ["spClass", 38, 82, "Ant"], ["spRome", 83, 123, "Ant"], ["spDark", 124, 178, "Med"], ["spFeud", 179, 229, "Med"], ["spLate", 230, 282, "Med"], ["spAmer", 283, 300, ""]];
+const subPeriod = (id) => SUBPER.find(([, a, b]) => id >= a && id <= b);
+const TERRAINS = ["Pianura", "Foresta", "Montagna", "Steppa", "Deserto"];
+const terrBase = (t) => TERRAINS.find((x) => t.startsWith(x));
+const terrTxt = (t) => { const b = terrBase(t); return b ? T("ter" + b) + t.slice(b.length) : t; };
+const listTerr = (L) => (L.terrain || []).map(terrTxt).join(", ");
+const listTerrSet = (L) => new Set((L.terrain || []).map(terrBase).filter(Boolean));
 const yearIn = (id, v) => { const n = v === "" ? "" : Math.abs(+v); const bc = v !== "" && +v < 0;
   return `<span class="yin"><input id="${id}" type="number" min="0" step="1" value="${n}"><select id="${id}E"><option value="bc" ${bc ? "selected" : ""}>${T("bc")}</option><option value="ad" ${v !== "" && !bc ? "selected" : ""}>${T("ad")}</option></select></span>`; };
 const yearOut = (id) => { const v = $(id).value; if (v === "") return ""; return String($(id + "E").value === "bc" ? -Math.abs(+v) : Math.abs(+v)); };
@@ -794,7 +800,10 @@ function statsPickers(sel) {
       <label>${T("srchText")}<input id="sQ" type="search" value="${esc(STF.q)}"></label>
       <fieldset class="per"><legend>${T("srchYears")}</legend><label>${T("srchYFrom")}${yearIn("sYF", STF.yf)}</label><label>${T("srchYTo")}${yearIn("sYT", STF.yt)}</label>
         <label>${T("perMode")}<select id="sYM"><option value="overlap" ${STF.ym === "overlap" ? "selected" : ""}>${T("perOverlap")}</option><option value="within" ${STF.ym === "within" ? "selected" : ""}>${T("perWithin")}</option></select></label>
-        <div class="chips perq">${PERIODS.map(([k, a, b]) => `<button type="button" class="chip${String(a) === STF.yf && String(b) === STF.yt ? " on" : ""}" data-pa="${a}" data-pb="${b}" title="${yearTxt(a)} – ${yearTxt(b)}">${T(k)}</button>`).join("")}</div></fieldset>
+</fieldset>
+      <fieldset class="spf"><legend>${T("perType")}</legend>
+        ${[["Ant", T("macroAnt")], ["Med", T("macroMed")], ["", ""]].map(([m, lbl]) => `<div class="spg">${lbl ? `<label class="mac"><input type="checkbox" data-mac="${m}"> <b>${lbl}</b></label>` : ""}${SUBPER.filter((x) => x[3] === m).map(([k, f, t]) => `<label title="${f}–${t}"><input type="checkbox" class="spc" value="${k}" data-m="${m}" ${STF.sp.includes(k) ? "checked" : ""}> ${T(k)}</label>`).join("")}</div>`).join("")}</fieldset>
+      <fieldset class="trf"><legend>${T("terrAny")}</legend>${TERRAINS.map((t) => `<label><input type="checkbox" class="trc" value="${t}" ${STF.terr.includes(t) ? "checked" : ""}> ${T("ter" + t)}</label>`).join("")}</fieldset>
       <fieldset><legend>${T("savedRange")}</legend><label>${T("srchSaved")}<input id="sDF" type="date" value="${esc(STF.df)}"></label><label>${T("srchSavedTo")}<input id="sDT" type="date" value="${esc(STF.dt)}"></label></fieldset>
     </div>
     <div class="tysel"><div class="tyhead"><b>${T("srchTypes")}</b> <span class="mut" id="sTN"></span><input id="sTF" type="search" placeholder="${T("srchTypeFilter")}"></div>
@@ -808,22 +817,23 @@ function wirePickers() {
   $("stType").onchange = (e) => { if (e.target.value) location.hash = "#stats-t" + e.target.value; };
   const upd = () => {
     STF.q = $("sQ").value.trim(); STF.yf = yearOut("sYF"); STF.yt = yearOut("sYT"); STF.ym = $("sYM").value;
-    document.querySelectorAll(".perq .chip").forEach((c) => c.classList.toggle("on", c.dataset.pa === STF.yf && c.dataset.pb === STF.yt));
+    STF.sp = [...document.querySelectorAll(".spc:checked")].map((c) => c.value);
+    STF.terr = [...document.querySelectorAll(".trc:checked")].map((c) => c.value);
+    document.querySelectorAll("[data-mac]").forEach((m) => { const ch = [...document.querySelectorAll(`.spc[data-m="${m.dataset.mac}"]`)]; const n = ch.filter((c) => c.checked).length; m.checked = n === ch.length; m.indeterminate = n > 0 && n < ch.length; });
     STF.types = [...document.querySelectorAll("#sTB input:checked")].map((c) => c.value);
     runSearch();
   };
   ["sQ", "sYF", "sYT"].forEach((id) => ($(id).oninput = upd));
   ["sYFE", "sYTE", "sYM"].forEach((id) => ($(id).onchange = upd));
-  document.querySelector(".perq").onclick = (e) => { const c = e.target.closest("[data-pa]"); if (!c) return;
-    const set = (id, v) => { $(id).value = Math.abs(+v); $(id + "E").value = +v < 0 ? "bc" : "ad"; };
-    if (c.classList.contains("on")) { $("sYF").value = ""; $("sYT").value = ""; } else { set("sYF", c.dataset.pa); set("sYT", c.dataset.pb); }
-    upd(); };
+  document.querySelectorAll(".spc,.trc").forEach((c) => (c.onchange = upd));
+  document.querySelectorAll("[data-mac]").forEach((m) => (m.onchange = () => { document.querySelectorAll(`.spc[data-m="${m.dataset.mac}"]`).forEach((c) => (c.checked = m.checked)); upd(); }));
+
   $("sTB").onchange = upd;
   const updDates = () => { STF.df = $("sDF").value; STF.dt = $("sDT").value; runSearch(); if ($("stOverview")) loadOverview($("stOverview")); };
   $("sDF").onchange = updDates; $("sDT").onchange = updDates;
   $("sTF").oninput = (e) => { const q = e.target.value.trim().toLowerCase(); document.querySelectorAll("#sTB label").forEach((l) => (l.hidden = q && !l.dataset.n.includes(q))); };
   $("sTC").onclick = (e) => { const k = e.target.closest("[data-k]"); if (!k) return; const c = [...document.querySelectorAll("#sTB input")].find((x) => x.value === k.dataset.k); if (c) { c.checked = false; upd(); } };
-  $("sClr").onclick = () => { Object.assign(STF, { q: "", types: [], yf: "", yt: "", ym: "overlap", df: "", dt: "" }); $("sYM").value = "overlap"; document.querySelectorAll(".perq .chip").forEach((c) => c.classList.remove("on")); ["sQ", "sYF", "sYT", "sDF", "sDT", "sTF"].forEach((id) => ($(id).value = "")); document.querySelectorAll("#sTB input").forEach((c) => (c.checked = false)); document.querySelectorAll("#sTB label").forEach((l) => (l.hidden = false)); updDates(); };
+  $("sClr").onclick = () => { Object.assign(STF, { q: "", types: [], yf: "", yt: "", ym: "overlap", df: "", dt: "", terr: [], sp: [] }); $("sYM").value = "overlap"; document.querySelectorAll(".spc,.trc,[data-mac]").forEach((c) => { c.checked = false; c.indeterminate = false; }); ["sQ", "sYF", "sYT", "sDF", "sDT", "sTF"].forEach((id) => ($(id).value = "")); document.querySelectorAll("#sTB input").forEach((c) => (c.checked = false)); document.querySelectorAll("#sTB label").forEach((l) => (l.hidden = false)); updDates(); };
   runSearch();
 }
 // tipi di truppa presenti in una lista
@@ -840,6 +850,8 @@ async function runSearch() {
     if (q && !(String(i) === q.replace(/^#/, "") || listName(L).toLowerCase().includes(q) || (L.name || "").toLowerCase().includes(q))) return false;
     if (yf != null || yt != null) { const y = L.years; if (!y) return false; if (STF.ym === "within") { if (yf != null && y[0] < yf) return false; if (yt != null && y[1] > yt) return false; }
       else { if (yf != null && y[1] < yf) return false; if (yt != null && y[0] > yt) return false; } }
+    if (STF.sp.length) { const sp = subPeriod(i); if (!sp || !STF.sp.includes(sp[0])) return false; }
+    if (STF.terr.length) { const tr = listTerrSet(L); if (!STF.terr.some((t) => tr.has(t))) return false; }
     const ts = listTypes(L); return STF.types.every((k) => ts.has(k));
   });
   const seq = ++searchSeq; let used = null;
@@ -851,10 +863,10 @@ async function runSearch() {
   }
   const dash = `<span class="mut">–</span>`;
   box.innerHTML = `<p><b>${T("srchRes", { n: hit.length })}</b></p>` + (hit.length ? `<div class="scrollbox"><table class="st sortable"><thead><tr>
-    <th class="n" data-s="n">${T("colCode")}</th><th data-s="t">${T("colName")}</th><th class="n" data-s="n">${T("colDates")}</th>
+    <th class="n" data-s="n">${T("colCode")}</th><th data-s="t">${T("colName")}</th><th class="n" data-s="n">${T("colDates")}</th><th data-s="n">${T("perType")}</th><th data-s="t">${T("colTerr")}</th>
     ${session ? `<th class="n" data-s="n">${T("colSaved")}</th><th class="n" data-s="n">${T("players")}</th><th class="n" data-s="n">${T("avgPts")}</th><th class="n" data-s="n">${T("pctValid")}</th>${used && Object.values(used).some((x) => x.last_saved) ? `<th class="n" data-s="t">${T("colLast")}</th>` : ""}` : ""}</tr></thead><tbody>` +
     hit.map((i) => { const L = LISTS[i], u = used && used[i], hasLast = used && Object.values(used).some((x) => x.last_saved);
-      return `<tr><td class="n">${i}</td><td data-v="${esc(listName(L))}"><a href="#stats-${i}">${esc(listName(L))}</a> <a href="#" data-goto="${i}" class="mut" title="${T("openInBuilder")}">→</a></td><td class="n" data-v="${L.years ? L.years[0] : ""}">${esc(L.dates || "")}</td>` +
+      return `<tr><td class="n">${i}</td><td data-v="${esc(listName(L))}"><a href="#stats-${i}">${esc(listName(L))}</a> <a href="#" data-goto="${i}" class="mut" title="${T("openInBuilder")}">→</a></td><td class="n" data-v="${L.years ? L.years[0] : ""}">${esc(L.dates || "")}</td><td data-v="${i}">${subPeriod(i) ? T(subPeriod(i)[0]) : ""}</td><td class="terr">${esc(listTerr(L))}</td>` +
         (session ? `<td class="n">${u ? u.n_lists : 0}</td><td class="n">${u ? u.n_players : dash}</td><td class="n">${u ? u.avg_total : dash}</td><td class="n" data-v="${u ? u.pct_valid : ""}">${u ? u.pct_valid + "%" : dash}</td>${hasLast ? `<td class="n" data-v="${u && u.last_saved || ""}">${u && u.last_saved ? new Date(u.last_saved + "T12:00:00").toLocaleDateString(LANG) : dash}</td>` : ""}` : "") + `</tr>`; }).join("") +
     `</tbody></table></div>` : `<p class="mut">${T("srchNone")}</p>`);
 }
@@ -930,7 +942,7 @@ async function renderArmyStats(O, id) {
   if (session) { const r = await sb.rpc("adlg_stats_army", { p_list: id }); if (r.error) { O.textContent = T("error", { e: r.error.message }); return; } d = r.data; }
   const use = {}; ((d && d.units) || []).forEach((u) => (use[u.key] = u));
   const n = d ? +d.n_lists : 0;
-  let h = `<h3>#${id} ${esc(listName(L))} <span class="mut">${esc(L.dates)}</span> <a href="#" data-goto="${id}" class="mut">→ ${T("openInBuilder")}</a></h3>`;
+  let h = `<h3>#${id} ${esc(listName(L))} <span class="mut">${esc(L.dates)}</span> <a href="#" data-goto="${id}" class="mut">→ ${T("openInBuilder")}</a></h3>` + `<p class="mut">${subPeriod(id) ? T(subPeriod(id)[0]) + " · " : ""}${T("colTerr")}: ${esc(listTerr(L))}</p>`;
   if (!session) h += `<p class="msg info">${T("statsLoginShort")}</p>`;
   else if (!n) h += `<p class="mut">${T("noData")}</p>`;
   else h += `<div class="kpis"><div class="kpi"><b>${d.n_lists}</b>${T("nLists")}</div><div class="kpi"><b>${d.pct_of_all}%</b>${T("pctLists")}</div><div class="kpi"><b>${d.n_players}</b>${T("players")}</div><div class="kpi"><b>${d.avg_total}</b>${T("avgPts")}</div><div class="kpi"><b>${d.pct_valid}%</b>${T("pctValid")}</div><div class="kpi"><b>${d.avg_units}</b>${T("avgUnits")}</div></div>`;

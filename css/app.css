@@ -382,3 +382,12 @@ table.st tr.cont td{border-top:0}
 .perq{flex-basis:100%;margin-top:4px}
 .perq .chip{border:1px solid var(--line);cursor:pointer;font:inherit;font-size:12px}
 .perq .chip.on{background:var(--olive,#5b5a2e);color:#fff}
+.srch fieldset.spf{align-items:flex-start;gap:4px 18px}
+.srch .spg{display:flex;flex-direction:column;gap:2px}
+.srch .spg label,.srch fieldset.trf label{flex-direction:row;align-items:center;gap:4px;font-size:13px}
+.srch .spg .mac{margin-bottom:2px}
+.srch .spg label:not(.mac){padding-left:14px}
+.srch .spg:last-child{justify-content:flex-end}
+.srch .spg:last-child label{padding-left:0}
+.srch fieldset.trf{gap:4px 12px}
+td.terr{font-size:12px;max-width:220px}

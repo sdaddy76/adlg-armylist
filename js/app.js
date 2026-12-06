@@ -775,17 +775,95 @@ function typesInLists() {
   return TYPES;
 }
 const typeName = (k) => (NAMES[k] || {})[LANG] || (NAMES[k] || {}).en || k;
+// Filtri della ricerca eserciti (restano attivi passando da una vista all'altra)
+const STF = { q: "", types: [], yf: "", yt: "", df: "", dt: "" };
+const dateArgs = () => ({ p_from: STF.df || null, p_to: STF.dt || null });
 function statsPickers(sel) {
   const types = typesInLists().map((k, i) => ({ k, i, n: typeName(k) })).sort((a, b) => a.n.localeCompare(b.n, LANG));
   return `<div class="grid2 pickers">
     <div class="card"><h3>${T("byArmy")}</h3><select id="stArmy" style="width:100%"><option value="">— ${T("chooseArmy")} —</option>${ids.map((i) => `<option value="${i}" ${sel.army === i ? "selected" : ""}>${i} – ${esc(listName(LISTS[i]))}</option>`).join("")}</select></div>
     <div class="card"><h3>${T("byType")}</h3><select id="stType" style="width:100%"><option value="">— ${T("chooseType")} —</option>${types.map((t) => `<option value="${t.i}" ${sel.type === t.i ? "selected" : ""}>${esc(t.n)}</option>`).join("")}</select></div>
-  </div>`;
+  </div>
+  <div class="card srch" id="srch"><h3>${T("srchTitle")}</h3><p class="mut">${T("srchHint")}</p>
+    <div class="srow">
+      <label>${T("srchText")}<input id="sQ" type="search" value="${esc(STF.q)}"></label>
+      <fieldset><legend>${T("srchYears")}</legend><label>${T("srchYFrom")}<input id="sYF" type="number" step="1" value="${esc(STF.yf)}" placeholder="-3000"></label><label>${T("srchYTo")}<input id="sYT" type="number" step="1" value="${esc(STF.yt)}" placeholder="1500"></label><small class="mut">${T("srchYHint")}</small></fieldset>
+      <fieldset><legend>${T("savedRange")}</legend><label>${T("srchSaved")}<input id="sDF" type="date" value="${esc(STF.df)}"></label><label>${T("srchSavedTo")}<input id="sDT" type="date" value="${esc(STF.dt)}"></label></fieldset>
+    </div>
+    <div class="tysel"><div class="tyhead"><b>${T("srchTypes")}</b> <span class="mut" id="sTN"></span><input id="sTF" type="search" placeholder="${T("srchTypeFilter")}"></div>
+      <div class="chips" id="sTC"></div>
+      <div class="tybox" id="sTB">${types.map((t) => `<label data-n="${esc(t.n.toLowerCase())}"><input type="checkbox" value="${esc(t.k)}" ${STF.types.includes(t.k) ? "checked" : ""}> ${esc(t.n)}</label>`).join("")}</div></div>
+    <p><button id="sClr">${T("srchClear")}</button> <span class="mut">${T("sortHint")}</span></p>
+    <div id="sRes"></div></div>`;
 }
 function wirePickers() {
   $("stArmy").onchange = (e) => { if (e.target.value) location.hash = "#stats-" + e.target.value; };
   $("stType").onchange = (e) => { if (e.target.value) location.hash = "#stats-t" + e.target.value; };
+  const upd = () => {
+    STF.q = $("sQ").value.trim(); STF.yf = $("sYF").value; STF.yt = $("sYT").value;
+    STF.types = [...document.querySelectorAll("#sTB input:checked")].map((c) => c.value);
+    runSearch();
+  };
+  ["sQ", "sYF", "sYT"].forEach((id) => ($(id).oninput = upd));
+  $("sTB").onchange = upd;
+  const updDates = () => { STF.df = $("sDF").value; STF.dt = $("sDT").value; runSearch(); if ($("stOverview")) loadOverview($("stOverview")); };
+  $("sDF").onchange = updDates; $("sDT").onchange = updDates;
+  $("sTF").oninput = (e) => { const q = e.target.value.trim().toLowerCase(); document.querySelectorAll("#sTB label").forEach((l) => (l.hidden = q && !l.dataset.n.includes(q))); };
+  $("sTC").onclick = (e) => { const k = e.target.closest("[data-k]"); if (!k) return; const c = [...document.querySelectorAll("#sTB input")].find((x) => x.value === k.dataset.k); if (c) { c.checked = false; upd(); } };
+  $("sClr").onclick = () => { Object.assign(STF, { q: "", types: [], yf: "", yt: "", df: "", dt: "" }); ["sQ", "sYF", "sYT", "sDF", "sDT", "sTF"].forEach((id) => ($(id).value = "")); document.querySelectorAll("#sTB input").forEach((c) => (c.checked = false)); document.querySelectorAll("#sTB label").forEach((l) => (l.hidden = false)); updDates(); };
+  runSearch();
 }
+// tipi di truppa presenti in una lista
+const LTYPES = {};
+const listTypes = (L) => LTYPES[L.id] || (LTYPES[L.id] = new Set(L.sections.flatMap((s) => s.slots.flatMap((sl) => sl.items.filter((it) => it.type).map((it) => it.type.trim())))));
+let searchSeq = 0;
+async function runSearch() {
+  const box = $("sRes"); if (!box) return;
+  $("sTN").textContent = STF.types.length ? T("srchSel", { n: STF.types.length }) : "";
+  $("sTC").innerHTML = STF.types.map((k) => `<span class="chip on" data-k="${esc(k)}" title="✕">${esc(typeName(k))} ✕</span>`).join("");
+  const q = STF.q.toLowerCase(), yf = STF.yf === "" ? null : +STF.yf, yt = STF.yt === "" ? null : +STF.yt;
+  const hit = ids.filter((i) => {
+    const L = LISTS[i];
+    if (q && !(String(i) === q.replace(/^#/, "") || listName(L).toLowerCase().includes(q) || (L.name || "").toLowerCase().includes(q))) return false;
+    if (yf != null || yt != null) { const y = L.years; if (!y) return false; if (yf != null && y[1] < yf) return false; if (yt != null && y[0] > yt) return false; }
+    const ts = listTypes(L); return STF.types.every((k) => ts.has(k));
+  });
+  const seq = ++searchSeq; let used = null;
+  if (session) {
+    let r = await sb.rpc("adlg_stats_search", { p_types: STF.types.length ? STF.types : null, ...dateArgs() });
+    if (r.error && !STF.types.length && !STF.df && !STF.dt) r = await sb.rpc("adlg_stats_overview");
+    if (seq !== searchSeq) return;
+    if (!r.error) { used = {}; (r.data || []).forEach((x) => (used[x.list_id] = x)); }
+  }
+  const dash = `<span class="mut">–</span>`;
+  box.innerHTML = `<p><b>${T("srchRes", { n: hit.length })}</b></p>` + (hit.length ? `<div class="scrollbox"><table class="st sortable"><thead><tr>
+    <th class="n" data-s="n">${T("colCode")}</th><th data-s="t">${T("colName")}</th><th class="n" data-s="n">${T("colDates")}</th>
+    ${session ? `<th class="n" data-s="n">${T("colSaved")}</th><th class="n" data-s="n">${T("players")}</th><th class="n" data-s="n">${T("avgPts")}</th><th class="n" data-s="n">${T("pctValid")}</th>${used && Object.values(used).some((x) => x.last_saved) ? `<th class="n" data-s="t">${T("colLast")}</th>` : ""}` : ""}</tr></thead><tbody>` +
+    hit.map((i) => { const L = LISTS[i], u = used && used[i], hasLast = used && Object.values(used).some((x) => x.last_saved);
+      return `<tr><td class="n">${i}</td><td data-v="${esc(listName(L))}"><a href="#stats-${i}">${esc(listName(L))}</a> <a href="#" data-goto="${i}" class="mut" title="${T("openInBuilder")}">→</a></td><td class="n" data-v="${L.years ? L.years[0] : ""}">${esc(L.dates || "")}</td>` +
+        (session ? `<td class="n">${u ? u.n_lists : 0}</td><td class="n">${u ? u.n_players : dash}</td><td class="n">${u ? u.avg_total : dash}</td><td class="n" data-v="${u ? u.pct_valid : ""}">${u ? u.pct_valid + "%" : dash}</td>${hasLast ? `<td class="n" data-v="${u && u.last_saved || ""}">${u && u.last_saved ? new Date(u.last_saved + "T12:00:00").toLocaleDateString(LANG) : dash}</td>` : ""}` : "") + `</tr>`; }).join("") +
+    `</tbody></table></div>` : `<p class="mut">${T("srchNone")}</p>`);
+}
+// Ordinamento di qualsiasi tabella .sortable cliccando l'intestazione
+document.addEventListener("click", (e) => {
+  const th = e.target.closest("table.sortable th[data-s]"); if (!th) return;
+  const tr = th.parentNode, idx = [...tr.children].indexOf(th), tb = th.closest("table").tBodies[0];
+  const dir = th.dataset.dir === "asc" ? "desc" : "asc";
+  tr.querySelectorAll("th").forEach((x) => { delete x.dataset.dir; });
+  th.dataset.dir = dir;
+  const col = new Intl.Collator(LANG, { numeric: true, sensitivity: "base" });
+  const val = (r) => { const c = r.children[idx]; return c ? (c.dataset.v != null ? c.dataset.v : c.textContent.trim()) : ""; };
+  const num = (v) => { const n = parseFloat(String(v).replace("%", "").replace(",", ".")); return isNaN(n) ? null : n; };
+  const rows = [...tb.rows];
+  rows.sort((a, b) => {
+    const va = val(a), vb = val(b); let c;
+    if (th.dataset.s === "n") { const na = num(va), nb = num(vb); c = na == null && nb == null ? 0 : na == null ? 1 : nb == null ? -1 : na - nb; if (na == null || nb == null) return c; }
+    else c = col.compare(va, vb);
+    return dir === "asc" ? c : -c;
+  });
+  rows.forEach((r) => tb.appendChild(r));
+});
+
 async function renderStats(arg) {
   const B = $("statsBody");
   const sel = { army: arg && /^\d+$/.test(arg) ? +arg : null, type: arg && /^t\d+$/.test(arg) ? +arg.slice(1) : null };
@@ -794,19 +872,25 @@ async function renderStats(arg) {
   if (sel.type != null) return renderTypeStats(O, typesInLists()[sel.type]);
   if (sel.army) return renderArmyStats(O, sel.army);
   if (!session) { O.innerHTML = `<p>${T("statsLogin")}</p><button class="pri" id="sLogin">${T("login")}</button>`; $("sLogin").onclick = () => openAuth("login"); return; }
-  const [ov, ty] = await Promise.all([sb.rpc("adlg_stats_overview"), sb.rpc("adlg_stats_types")]);
+  O.innerHTML = `<div id="stOverview">${T("loading")}</div><div id="stPlayers"></div>`;
+  loadOverview($("stOverview"));
+  renderPlayers($("stPlayers"));
+}
+async function loadOverview(O) {
+  const args = dateArgs(), dated = args.p_from || args.p_to;
+  let [ov, ty] = await Promise.all([sb.rpc("adlg_stats_overview", args), sb.rpc("adlg_stats_types", args)]);
+  if (ov.error && dated) [ov, ty] = await Promise.all([sb.rpc("adlg_stats_overview"), sb.rpc("adlg_stats_types")]);
   if (ov.error) { O.textContent = T("error", { e: ov.error.message }); return; }
   const rows = ov.data || [];
   const tot = rows.reduce((a, r) => a + +r.n_lists, 0);
-  let h = `<p class="mut">${T("statsIntro")}</p><div class="kpis"><div class="kpi"><b>${tot}</b>${T("nLists")}</div><div class="kpi"><b>${rows.length}</b>${T("army")}</div></div>`;
-  if (!rows.length) { O.innerHTML = h + `<p>${T("noData")}</p><div id="stPlayers"></div>`; renderPlayers($("stPlayers")); return; }
-  h += `<div class="grid2"><div><h3>${T("armiesTitle")}</h3><table class="st"><thead><tr><th>${T("listCol")}</th><th class="n">${T("nLists")}</th><th class="n">${T("pctLists")}</th><th></th><th class="n">${T("players")}</th><th class="n">${T("avgPts")}</th><th class="n">${T("pctValid")}</th><th class="n">${T("pctAlly")}</th></tr></thead><tbody>` +
-    rows.map((r) => `<tr><td><a href="#stats-${r.list_id}">#${r.list_id} ${esc(LISTS[r.list_id] ? listName(LISTS[r.list_id]) : "")}</a></td><td class="n">${r.n_lists}</td><td class="n">${r.pct_lists}%</td><td class="barcell">${bar(r.pct_lists)}</td><td class="n">${r.n_players}</td><td class="n">${r.avg_total}</td><td class="n">${r.pct_valid}%</td><td class="n">${r.pct_with_ally}%</td></tr>`).join("") + `</tbody></table></div>`;
+  let h = `<p class="mut">${T("statsIntro")}${dated ? ` — ${T("savedRange")}: ${args.p_from ? new Date(args.p_from + "T12:00:00").toLocaleDateString(LANG) : "…"} – ${args.p_to ? new Date(args.p_to + "T12:00:00").toLocaleDateString(LANG) : "…"}` : ""}</p><div class="kpis"><div class="kpi"><b>${tot}</b>${T("nLists")}</div><div class="kpi"><b>${rows.length}</b>${T("army")}</div></div>`;
+  if (!rows.length) { O.innerHTML = h + `<p>${T("noData")}</p>`; return; }
+  h += `<div class="grid2"><div><h3>${T("armiesTitle")}</h3><table class="st sortable"><thead><tr><th class="n" data-s="n">${T("colCode")}</th><th data-s="t">${T("colName")}</th><th class="n" data-s="n">${T("nLists")}</th><th class="n" data-s="n">${T("pctLists")}</th><th></th><th class="n" data-s="n">${T("players")}</th><th class="n" data-s="n">${T("avgPts")}</th><th class="n" data-s="n">${T("pctValid")}</th><th class="n" data-s="n">${T("pctAlly")}</th></tr></thead><tbody>` +
+    rows.map((r) => { const nm = LISTS[r.list_id] ? listName(LISTS[r.list_id]) : ""; return `<tr><td class="n">${r.list_id}</td><td data-v="${esc(nm)}"><a href="#stats-${r.list_id}">${esc(nm)}</a></td><td class="n">${r.n_lists}</td><td class="n">${r.pct_lists}%</td><td class="barcell">${bar(r.pct_lists)}</td><td class="n">${r.n_players}</td><td class="n">${r.avg_total}</td><td class="n">${r.pct_valid}%</td><td class="n">${r.pct_with_ally}%</td></tr>`; }).join("") + `</tbody></table></div>`;
   const tIdx = typesInLists();
-  h += `<div><h3>${T("topTypes")}</h3><table class="st"><thead><tr><th>${T("colTroop")}</th><th class="n">${T("pctListsUsing")}</th><th></th><th class="n">${T("colUnits")}</th></tr></thead><tbody>` +
-    (ty.data || []).map((r) => { const i = tIdx.indexOf(r.type_key.trim()); return `<tr><td>${i >= 0 ? `<a href="#stats-t${i}">${esc(typeName(r.type_key.trim()))}</a>` : esc(typeName(r.type_key.trim()))}</td><td class="n">${r.pct_lists}%</td><td class="barcell">${bar(r.pct_lists)}</td><td class="n">${r.units}</td></tr>`; }).join("") + `</tbody></table></div></div>`;
-  O.innerHTML = h + `<div id="stPlayers"></div>`;
-  renderPlayers($("stPlayers"));
+  h += `<div><h3>${T("topTypes")}</h3><table class="st sortable"><thead><tr><th data-s="t">${T("colTroop")}</th><th class="n" data-s="n">${T("pctListsUsing")}</th><th></th><th class="n" data-s="n">${T("colUnits")}</th></tr></thead><tbody>` +
+    (ty.data || []).map((r) => { const k = r.type_key.trim(), i = tIdx.indexOf(k); return `<tr><td data-v="${esc(typeName(k))}">${i >= 0 ? `<a href="#stats-t${i}">${esc(typeName(k))}</a>` : esc(typeName(k))}</td><td class="n">${r.pct_lists}%</td><td class="barcell">${bar(r.pct_lists)}</td><td class="n">${r.units}</td></tr>`; }).join("") + `</tbody></table></div></div>`;
+  O.innerHTML = h;
 }
 
 // Iscritti: nome, bandiera della nazione, liste salvate
@@ -820,8 +904,8 @@ async function renderPlayers(box) {
   box.innerHTML = `<h3>${T("playersTitle")}</h3>
     <div class="kpis"><div class="kpi"><b>${P.length}</b>${T("nPlayersK")}</div><div class="kpi"><b>${cs.length}</b>${T("nCountriesK")}</div><div class="kpi"><b>${P.reduce((a, p) => a + p.n_lists, 0)}</b>${T("nLists")}</div></div>
     ${cs.length ? `<div class="ctry">${cs.map(([c, n]) => `<span>${flagImg(c)}${esc(regionName(c))} <b>${n}</b></span>`).join("")}</div>` : ""}
-    <div class="players"><table class="st"><thead><tr><th>${T("colPlayer")}</th><th>${T("colCountry")}</th><th class="n">${T("colSavedLists")}</th><th class="n">${T("colJoined")}</th></tr></thead><tbody>` +
-    P.map((p) => `<tr><td>${esc(p.player)}</td><td>${flagImg(p.country)}${p.country ? esc(regionName(p.country)) : `<span class="mut">${T("countryUnknown")}</span>`}</td><td class="n">${p.n_lists}</td><td class="n">${p.joined ? new Date(p.joined + "T12:00:00").toLocaleDateString(LANG) : ""}</td></tr>`).join("") +
+    <div class="players"><table class="st sortable"><thead><tr><th data-s="t">${T("colPlayer")}</th><th data-s="t">${T("colCountry")}</th><th class="n" data-s="n">${T("colSavedLists")}</th><th class="n" data-s="t">${T("colJoined")}</th></tr></thead><tbody>` +
+    P.map((p) => `<tr><td>${esc(p.player)}</td><td>${flagImg(p.country)}${p.country ? esc(regionName(p.country)) : `<span class="mut">${T("countryUnknown")}</span>`}</td><td class="n">${p.n_lists}</td><td class="n" data-v="${p.joined || ""}">${p.joined ? new Date(p.joined + "T12:00:00").toLocaleDateString(LANG) : ""}</td></tr>`).join("") +
     `</tbody></table></div><p class="mut">${T("countryNote")}</p>`;
 }
 
@@ -871,14 +955,14 @@ async function renderTypeStats(O, key) {
   const q = { M: T("mediocre"), O: T("ordinary"), E: T("elite") };
   let h = `<h3>${esc(typeName(key))}</h3><p>${T("listsWithType", { n: byList.size })}</p>`;
   if (!session) h += `<p class="msg info">${T("statsLoginShort")}</p>`;
-  h += `<table class="st"><thead><tr><th>${T("listCol")}</th><th>${T("colSection")}</th><th>${T("colBox")}</th><th>${T("colQuality")}</th><th class="n">${T("colPts")}</th><th class="n">${T("colUnits")}</th>${session ? `<th class="n">${T("pctArmyLists")}</th><th></th>` : ""}</tr></thead><tbody>`;
+  h += `<table class="st sortable"><thead><tr><th class="n" data-s="n">${T("colCode")}</th><th data-s="t">${T("colName")}</th><th data-s="t">${T("colSection")}</th><th data-s="t">${T("colBox")}</th><th data-s="t">${T("colQuality")}</th><th class="n" data-s="n">${T("colPts")}</th><th class="n" data-s="t">${T("colUnits")}</th>${session ? `<th class="n" data-s="n">${T("pctArmyLists")}</th><th></th>` : ""}</tr></thead><tbody>`;
   let last = null;
   rows.forEach((r) => {
     const first = last !== r.L.id; last = r.L.id; const u = use[r.L.id];
-    h += `<tr><td>${first ? `<a href="#stats-${r.L.id}">#${r.L.id} ${esc(listName(r.L))}</a> <a href="#" data-goto="${r.L.id}" class="mut" title="${T("openInBuilder")}">→</a>` : ""}</td>
+    h += `<tr class="${first ? "" : "cont"}"><td class="n">${r.L.id}</td><td data-v="${esc(listName(r.L))}"><a href="#stats-${r.L.id}">${esc(listName(r.L))}</a> <a href="#" data-goto="${r.L.id}" class="mut" title="${T("openInBuilder")}">→</a></td>
       <td class="mut">${esc(r.s.title || T("baseSection"))}</td><td>${esc(r.it.label || "")}</td><td>${q[r.it.quality] || ""}${r.it.max != null ? ` (max ${esc(r.it.max)})` : ""}</td>
       <td class="n">${r.it.cost}</td><td class="n">${r.sl.min === "all" ? T("all") : r.sl.min + "-" + r.sl.max}</td>
-      ${session ? `<td class="n">${first && u ? u.pct_lists + "%" : first ? "0%" : ""}</td><td class="barcell">${first && u ? bar(u.pct_lists) : ""}</td>` : ""}</tr>`;
+      ${session ? `<td class="n">${u ? u.pct_lists + "%" : "0%"}</td><td class="barcell">${u ? bar(u.pct_lists) : ""}</td>` : ""}</tr>`;
   });
   h += `</tbody></table>`;
   O.innerHTML = h;

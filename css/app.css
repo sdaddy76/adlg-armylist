@@ -350,3 +350,30 @@ table.ref tr.full td.ucell{background:inherit}
 .authform label.chk{display:flex;flex-direction:row;align-items:center;gap:8px}
 
 .cohbox{grid-template-columns:repeat(3,1fr)}
+
+/* Ricerca eserciti e tabelle ordinabili */
+.srch{margin:12px 0}
+.srch .srow{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start}
+.srch .srow>label{padding-top:14px}
+.srch .srow>label{display:flex;flex-direction:column;gap:3px;flex:1 1 200px}
+.srch fieldset{border:1px solid var(--line);border-radius:6px;padding:4px 8px 6px;display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin:0}
+.srch fieldset label{display:flex;flex-direction:column;gap:2px;font-size:12px}
+.srch fieldset input[type=number]{width:90px}
+.srch fieldset small{flex-basis:100%}
+.srch legend{font-size:12px;font-weight:bold;padding:0 4px}
+.tysel{margin-top:10px}
+.tyhead{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.tyhead input{margin-left:auto;min-width:180px}
+.tybox{columns:3 200px;column-gap:16px;max-height:190px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:6px 8px;margin-top:6px;font-size:13px;background:rgba(255,255,255,.5)}
+.tybox label{display:block;break-inside:avoid;padding:1px 0;cursor:pointer}
+.tybox label[hidden]{display:none}
+#sTC .chip{cursor:pointer}
+#sTC .chip.on{background:var(--olive,#5b5a2e);color:#fff}
+.scrollbox{max-height:520px;overflow:auto;border:1px solid var(--line);border-radius:6px}
+.scrollbox thead th{position:sticky;top:0;z-index:1}
+table.sortable th[data-s]{cursor:pointer;user-select:none}
+table.sortable th[data-s]::after{content:" ↕";opacity:.45;font-size:11px}
+table.sortable th[data-dir=asc]::after{content:" ▲";opacity:1}
+table.sortable th[data-dir=desc]::after{content:" ▼";opacity:1}
+table.sortable th[data-s]:focus-visible{outline:2px solid #fff;outline-offset:-3px}
+table.st tr.cont td{border-top:0}

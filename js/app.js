@@ -1412,6 +1412,8 @@ function tgAvoidClub(t, round) { const o = tgOpts(t); return o.club === "always"
 const pName = (id) => { const p = TG.players.find((x) => x.id === id); return p ? p.name : "—"; };
 const pById = (id) => TG.players.find((x) => x.id === id);
 async function tgLoad(id) {
+  // chi non organizza vede solo esiti e punti: unità e perdite restano riservate
+  if (!TG.org) { const { data, error } = await sb.rpc("adlg_tournament_public", { p_tournament: id }); TG.players = (data && data.players) || []; TG.games = (data && data.games) || []; return error && !/non pubblicato/.test(error.message) ? error : null; }
   const [p, g] = await Promise.all([sb.from("tournament_players").select("*").eq("tournament_id", id).order("name"), sb.from("tournament_games").select("*").eq("tournament_id", id).order("round").order("table_no")]);
   TG.players = p.data || []; TG.games = g.data || [];
   return p.error || g.error;
@@ -1454,7 +1456,7 @@ function tgSettings(P) {
     <label>${T("tgMode")}<select name="mode"><option value="fixed" ${o.mode === "fixed" ? "selected" : ""}>${T("tgFixed")}</option><option value="variable" ${o.mode === "variable" ? "selected" : ""}>${T("tgVariable")}</option></select></label>
     <label>${T("tgRounds")}<input type="number" name="rounds" min="1" max="12" value="${o.rounds}"></label>
     <label>${T("tgClub")}<select name="club"><option value="never" ${o.club === "never" ? "selected" : ""}>${T("tgClubNever")}</option><option value="day1" ${o.club === "day1" ? "selected" : ""}>${T("tgClubDay1", { n: tgDay1(t) })}</option><option value="always" ${o.club === "always" ? "selected" : ""}>${T("tgClubAlways")}</option></select></label>
-    <label>${T("tgBye")}<input type="number" name="bye" min="0" max="100" value="${o.byePts}"></label>
+    <label>${T("tgBye")}<input type="number" name="bye" min="0" max="200" value="${o.byePts}"><small class="mut">${T("tgByeHelp")}</small></label>
     <label class="chk"><input type="checkbox" name="public" ${o.public ? "checked" : ""}> ${T("tgPublic")}</label>
     <p class="mut">${T("tgSetHelp")}</p>
     <div class="row"><button class="pri" type="submit">${T("saveProfile")}</button></div></form>`;
@@ -1531,30 +1533,33 @@ function tgRounds(P) {
   // risultati
   const S = {}; TG.players.forEach((p) => (S[p.id] = p));
   const opts = { mode: o.mode, byePts: o.byePts };
-  const pts = (g, sd) => { if (!g.p2) return o.byePts; if (!g.r1) return ""; const v = TY().view(g, sd, S, opts); return TY().points(v.res, v.ownU, v.ownL, v.oppU, v.oppL); };
+  const pts = (g, sd) => { if (!g.p2) return g.bye_pts != null ? g.bye_pts : o.byePts; if (!g.r1) return ""; const pre = sd === 1 ? g.pts1 : g.pts2; if (pre != null) return pre; const v = TY().view(g, sd, S, opts); return TY().points(v.res, v.ownU, v.ownL, v.oppU, v.oppL); };
+  const org = TG.org, nCols = (o.mode === "variable" && org ? 2 : 0) + (org ? 2 : 0) + 4;
   const chk = TY().checkPairs(rg, TG.players, TG.games, R);
   const num = (g, k, dis) => `<input type="number" class="num" min="0" max="99" data-gk="${k}" value="${g[k] ?? ""}" ${dis ? "disabled" : ""}>`;
-  h += `<div class="row">${TG.org ? `<button id="tgPrint">${T("tgPrint")}</button>${rg.every((g) => !g.r1) ? `<button id="tgUnpair">${T("tgUnpair")}</button>` : ""}` : ""}<span class="mut">${T("tgResHelp")}</span></div>
+  h += `<div class="row">${TG.org ? `<button id="tgPrint">${T("tgPrint")}</button>${rg.every((g) => !g.r1) ? `<button id="tgUnpair">${T("tgUnpair")}</button>` : ""}` : ""}<span class="mut">${org ? T("tgResHelp") : ""}</span></div>
     <div class="scrollbox"><table class="st tgr"><thead><tr><th class="n">${T("tgTable")}</th><th>${T("player")} 1</th><th>${T("tgResult")}</th><th>${T("player")} 2</th>
-      ${o.mode === "variable" ? `<th class="n">${T("tgUnits")} 1</th><th class="n">${T("tgUnits")} 2</th>` : ""}<th class="n">${T("tgLoss")} 1</th><th class="n">${T("tgLoss")} 2</th>
+      ${o.mode === "variable" && org ? `<th class="n">${T("tgUnits")} 1</th><th class="n">${T("tgUnits")} 2</th>` : ""}${org ? `<th class="n">${T("tgLoss")} 1</th><th class="n">${T("tgLoss")} 2</th>` : ""}
       <th class="n">${T("tgGenLost")} 1</th><th class="n">${T("tgGenLost")} 2</th><th>${T("tgCampLost")} 1</th><th>${T("tgCampLost")} 2</th><th class="n">${T("tgPts")} 1</th><th class="n">${T("tgPts")} 2</th></tr></thead><tbody>` +
     rg.map((g, i) => { const dis = !TG.org; const c = chk[i]; const iss = TY().issues(g, S, opts);
-      const warn = [c.rematch ? T("tgRematch") : "", c.sameClub ? T("tgSameClub") : "", c.dup ? T("tgDup") : ""].filter(Boolean).join(" · ");
-      if (!g.p2) return `<tr data-gid="${g.id}"><td class="n">–</td><td>${esc(pName(g.p1))}</td><td colspan="${o.mode === "variable" ? 10 : 8}" class="mut">${T("tgByeRow")}</td><td class="n"><b>${o.byePts}</b></td><td></td></tr>`;
-      return `<tr data-gid="${g.id}" class="${iss.length && g.r1 ? "warnrow" : ""}"><td class="n">${g.table_no ?? ""}</td><td>${esc(pName(g.p1))}${pById(g.p1) && pById(g.p1).club ? `<br><small class="mut">${esc(pById(g.p1).club)}</small>` : ""}</td>
+      const warn = org ? [c.rematch ? T("tgRematch") : "", c.sameClub ? T("tgSameClub") : "", c.dup ? T("tgDup") : ""].filter(Boolean).join(" · ") : "";
+      if (!g.p2) return `<tr data-gid="${g.id}"><td class="n">–</td><td>${esc(pName(g.p1))}</td><td colspan="${nCols + 2}" class="mut">${T("tgByeRow")}</td>
+        <td class="n">${org ? `<input type="number" class="num" min="0" max="200" data-gk="bye_pts" value="${g.bye_pts ?? o.byePts}" aria-label="${T("tgByePts")}" title="${T("tgByePts")}">` : `<b>${pts(g, 1)}</b>`}</td><td></td></tr>`;
+      return `<tr data-gid="${g.id}" class="${org && iss.length && g.r1 ? "warnrow" : ""}"><td class="n">${g.table_no ?? ""}</td><td>${esc(pName(g.p1))}${pById(g.p1) && pById(g.p1).club ? `<br><small class="mut">${esc(pById(g.p1).club)}</small>` : ""}</td>
         <td><select data-gk="r1" ${dis ? "disabled" : ""}><option value="">—</option><option value="W" ${g.r1 === "W" ? "selected" : ""}>${T("tgWin1")}</option><option value="D" ${g.r1 === "D" ? "selected" : ""}>${T("oddsDraw")}</option><option value="L" ${g.r1 === "L" ? "selected" : ""}>${T("tgWin2")}</option></select>${warn ? `<br><small class="bad">${warn}</small>` : ""}</td>
         <td>${esc(pName(g.p2))}${pById(g.p2) && pById(g.p2).club ? `<br><small class="mut">${esc(pById(g.p2).club)}</small>` : ""}</td>
-        ${o.mode === "variable" ? `<td class="n">${num(g, "units1", dis)}</td><td class="n">${num(g, "units2", dis)}</td>` : ""}
-        <td class="n">${num(g, "loss1", dis)}</td><td class="n">${num(g, "loss2", dis)}</td><td class="n">${num(g, "gen1", dis)}</td><td class="n">${num(g, "gen2", dis)}</td>
+        ${o.mode === "variable" && org ? `<td class="n">${num(g, "units1", dis)}</td><td class="n">${num(g, "units2", dis)}</td>` : ""}
+        ${org ? `<td class="n">${num(g, "loss1", dis)}</td><td class="n">${num(g, "loss2", dis)}</td>` : ""}<td class="n">${num(g, "gen1", dis)}</td><td class="n">${num(g, "gen2", dis)}</td>
         <td><input type="checkbox" data-gk="camp1" ${g.camp1 ? "checked" : ""} ${dis ? "disabled" : ""} aria-label="${T("tgCampLost")} 1"></td><td><input type="checkbox" data-gk="camp2" ${g.camp2 ? "checked" : ""} ${dis ? "disabled" : ""} aria-label="${T("tgCampLost")} 2"></td>
         <td class="n"><b>${pts(g, 1)}</b></td><td class="n"><b>${pts(g, 2)}</b></td></tr>
-        ${iss.length && g.r1 ? `<tr class="warnrow"><td></td><td colspan="20"><small class="bad">${iss.map((k) => T("tgIss_" + k)).join(" · ")}</small></td></tr>` : ""}`; }).join("") + `</tbody></table></div>`;
+        ${org && iss.length && g.r1 ? `<tr class="warnrow"><td></td><td colspan="20"><small class="bad">${iss.map((k) => T("tgIss_" + k)).join(" · ")}</small></td></tr>` : ""}`; }).join("") + `</tbody></table></div>`;
   P.innerHTML = h;
   if (!TG.org) return;
   P.querySelectorAll("tr[data-gid] [data-gk]").forEach((el) => (el.onchange = async () => {
     const id = el.closest("tr").dataset.gid, k = el.dataset.gk;
     let v = el.type === "checkbox" ? el.checked : el.value;
     if (k !== "r1" && el.type !== "checkbox") v = v === "" ? (k.startsWith("gen") ? 0 : null) : Math.max(0, +v);
+    if (k === "bye_pts" && v != null) v = Math.min(200, v);
     if (k === "r1" && v === "") v = null;
     const { error } = await sb.from("tournament_games").update({ [k]: v, updated_at: new Date().toISOString() }).eq("id", id);
     if (error) return toast(T("error", { e: error.message }));

@@ -51,11 +51,14 @@
     const P = {}; players.forEach((p) => (P[p.id] = p));
     const S = {}; players.forEach((p) => (S[p.id] = { id: p.id, p, pts: 0, games: 0, W: 0, D: 0, L: 0, byes: 0, opps: [], rounds: {}, genKilled: 0, genLost: 0, campsTaken: 0, campsLost: 0, lossInflicted: 0 }));
     games.forEach((g) => {
-      if (!g.p2) { const s = S[g.p1]; if (s) { s.pts += byePts; s.byes++; s.rounds[g.round] = { bye: true, pts: byePts }; } return; }
+      // turno di riposo: punti scelti dall'organizzatore per quella partita, altrimenti quelli del torneo
+      if (!g.p2) { const s = S[g.p1]; const bp = g.bye_pts != null ? +g.bye_pts : g.pts1 != null ? +g.pts1 : byePts; if (s) { s.pts += bp; s.byes++; s.rounds[g.round] = { bye: true, pts: bp }; } return; }
       if (!g.r1) { [1, 2].forEach((sd) => { const v = view(g, sd, P, opts); if (S[v.me]) { S[v.me].opps.push(v.op); S[v.me].rounds[g.round] = { op: v.op, pending: true, table: g.table_no }; } }); return; }
       [1, 2].forEach((sd) => {
         const v = view(g, sd, P, opts); const s = S[v.me]; if (!s) return;
-        const pt = points(v.res, v.ownU, v.ownL, v.oppU, v.oppL);
+        // vista pubblica: punti già calcolati dal server (le unità non sono visibili)
+        const pre = sd === 1 ? g.pts1 : g.pts2;
+        const pt = pre != null ? +pre : points(v.res, v.ownU, v.ownL, v.oppU, v.oppL);
         s.pts += pt; s.games++; s[v.res]++; s.opps.push(v.op);
         s.genKilled += v.genKilled; s.genLost += v.genLost; s.campsTaken += v.campTaken ? 1 : 0; s.campsLost += v.campLost ? 1 : 0; s.lossInflicted += v.oppL;
         s.rounds[g.round] = { op: v.op, res: v.res, pts: pt, table: g.table_no, ownL: v.ownL, oppL: v.oppL, genKilled: v.genKilled, campTaken: v.campTaken };

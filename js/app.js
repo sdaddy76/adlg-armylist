@@ -1095,7 +1095,7 @@ function renderTournaments(arg) {
     <div><b>${T("tAllies")}:</b> ${alliesTxt(t)}</div>
     ${(t.rules || []).length ? `<div><b>${T("tRules")}:</b><ul>${tourRulesHtml(t)}</ul></div>` : ""}
     ${t.entries_public ? `<div><b>${T("entriesTitle")}:</b> <div id="ent-${t.id}" class="mut">${T("loading")}</div></div>` : ""}
-    ${(t.pairing || {}).public ? `<div class="row"><a class="btnlink" href="#tgame-${t.id}">🏆 ${T("tgOpen")}</a></div>` : ""}
+    <div class="row"><a class="btnlink" href="#tgame-${t.id}">🏆 ${T("tgOpen")}</a></div>
     ${deadlinePassed(t) ? "" : `<div class="row"><button class="pri" data-tbuild="${t.id}">${T("createForT")}</button></div>`}
   </div>`).join("");
   renderTourMap(list); wireMyTours();
@@ -1448,7 +1448,7 @@ document.addEventListener("click", (e) => { const a = e.target.closest("[data-tg
 // =====================================================================
 // TORNEO: GIOCATORI, ABBINAMENTI, RISULTATI E CLASSIFICA
 // =====================================================================
-var TG = { t: null, org: false, players: [], games: [], tab: "rounds", round: 1, draft: null };
+var TG = { t: null, org: false, players: [], games: [], reports: [], tab: "rounds", round: 1, draft: null };
 const TY = () => window.ADLG_TOURNEY;
 function tgOpts(t) { const p = (t && t.pairing) || {}; return { mode: p.mode || "fixed", byePts: p.bye == null ? 60 : +p.bye, rounds: +p.rounds || tgDefaultRounds(t), club: p.club || "day1", public: !!p.public }; }
 function tgDefaultRounds(t) { const n = (t.schedule || []).reduce((a, d) => a + (d.games || []).length, 0); return n || 5; }
@@ -1459,8 +1459,9 @@ const pById = (id) => TG.players.find((x) => x.id === id);
 async function tgLoad(id) {
   // chi non organizza vede solo esiti e punti: unità e perdite restano riservate
   if (!TG.org) { const { data, error } = await sb.rpc("adlg_tournament_public", { p_tournament: id }); TG.players = (data && data.players) || []; TG.games = (data && data.games) || []; return error && !/non pubblicato/.test(error.message) ? error : null; }
-  const [p, g] = await Promise.all([sb.from("tournament_players").select("*").eq("tournament_id", id).order("name"), sb.from("tournament_games").select("*").eq("tournament_id", id).order("round").order("table_no")]);
-  TG.players = p.data || []; TG.games = g.data || [];
+  const [p, g, r] = await Promise.all([sb.from("tournament_players").select("*").eq("tournament_id", id).order("name"), sb.from("tournament_games").select("*").eq("tournament_id", id).order("round").order("table_no"),
+    sb.from("tournament_reports").select("*").eq("tournament_id", id).eq("status", "pending").order("created_at")]);
+  TG.players = p.data || []; TG.games = g.data || []; TG.reports = r.data || [];
   return p.error || g.error;
 }
 async function renderTGame(arg) {
@@ -1474,7 +1475,7 @@ async function renderTGame(arg) {
   if (session) { const r = await sb.rpc("adlg_is_organizer", { p_tournament: t.id }); TG.org = !!r.data; }
   const err = await tgLoad(t.id);
   if (err) { B.textContent = T("error", { e: err.message }); return; }
-  if (!TG.org && !tgOpts(t).public) { B.innerHTML = `<p class="mut">${T("tgNotPublic")}</p>`; return; }
+  if (!TG.org && !t.published) { B.innerHTML = `<p class="mut">${T("tgNotPublic")}</p>`; return; }
   const maxR = Math.max(0, ...TG.games.map((g) => g.round));
   if (TG.round == null) TG.round = Math.max(1, maxR);
   tgDraw();
@@ -1502,12 +1503,12 @@ function tgSettings(P) {
     <label>${T("tgRounds")}<input type="number" name="rounds" min="1" max="12" value="${o.rounds}"></label>
     <label>${T("tgClub")}<select name="club"><option value="never" ${o.club === "never" ? "selected" : ""}>${T("tgClubNever")}</option><option value="day1" ${o.club === "day1" ? "selected" : ""}>${T("tgClubDay1", { n: tgDay1(t) })}</option><option value="always" ${o.club === "always" ? "selected" : ""}>${T("tgClubAlways")}</option></select></label>
     <label>${T("tgBye")}<input type="number" name="bye" min="0" max="200" value="${o.byePts}"><small class="mut">${T("tgByeHelp")}</small></label>
-    <label class="chk"><input type="checkbox" name="public" ${o.public ? "checked" : ""}> ${T("tgPublic")}</label>
+    <p class="mut">${T("tgPublicNote")}</p>
     <p class="mut">${T("tgSetHelp")}</p>
     <div class="row"><button class="pri" type="submit">${T("saveProfile")}</button></div></form>`;
   $("tgSet").onsubmit = async (e) => {
     e.preventDefault(); const f = e.target;
-    const pairing = { mode: f.mode.value, rounds: +f.rounds.value || 5, club: f.club.value, bye: +f.bye.value, public: f.public.checked };
+    const pairing = { mode: f.mode.value, rounds: +f.rounds.value || 5, club: f.club.value, bye: +f.bye.value };
     const { error } = await sb.rpc("adlg_set_pairing", { p_tournament: t.id, p_pairing: pairing });
     if (error) return toast(T("error", { e: error.message }));
     t.pairing = pairing; toast(T("tgSaved")); tgDraw();
@@ -1582,7 +1583,8 @@ function tgRounds(P) {
   const org = TG.org, nCols = (o.mode === "variable" && org ? 2 : 0) + (org ? 2 : 0) + 4;
   const chk = TY().checkPairs(rg, TG.players, TG.games, R);
   const num = (g, k, dis) => `<input type="number" class="num" min="0" max="99" data-gk="${k}" value="${g[k] ?? ""}" ${dis ? "disabled" : ""}>`;
-  h += `<div class="row">${TG.org ? `<button id="tgPrint">${T("tgPrint")}</button>${rg.every((g) => !g.r1) ? `<button id="tgUnpair">${T("tgUnpair")}</button>` : ""}` : ""}<span class="mut">${org ? T("tgResHelp") : ""}</span></div>
+  const pend = TG.org ? TG.reports.filter((x) => rg.some((g) => g.id === x.game_id)) : [];
+  h += `<div class="row">${TG.org ? `<button id="tgQr">▦ ${T("tbQrBtn")}</button>${pend.length ? `<span class="badge warn">📩 ${T("tbPending", { n: pend.length })}</span>` : ""}<button id="tgPrint">${T("tgPrint")}</button>${rg.every((g) => !g.r1) ? `<button id="tgUnpair">${T("tgUnpair")}</button>` : ""}` : ""}<span class="mut">${org ? T("tgResHelp") : ""}</span></div>
     <div class="scrollbox"><table class="st tgr"><thead><tr><th class="n">${T("tgTable")}</th><th>${T("player")} 1</th><th>${T("tgResult")}</th><th>${T("player")} 2</th>
       ${o.mode === "variable" && org ? `<th class="n">${T("tgUnits")} 1</th><th class="n">${T("tgUnits")} 2</th>` : ""}${org ? `<th class="n">${T("tgLoss")} 1</th><th class="n">${T("tgLoss")} 2</th>` : ""}
       <th class="n">${T("tgGenLost")} 1</th><th class="n">${T("tgGenLost")} 2</th><th>${T("tgCampLost")} 1</th><th>${T("tgCampLost")} 2</th><th class="n">${T("tgPts")} 1</th><th class="n">${T("tgPts")} 2</th></tr></thead><tbody>` +
@@ -1597,6 +1599,7 @@ function tgRounds(P) {
         ${org ? `<td class="n">${num(g, "loss1", dis)}</td><td class="n">${num(g, "loss2", dis)}</td>` : ""}<td class="n">${num(g, "gen1", dis)}</td><td class="n">${num(g, "gen2", dis)}</td>
         <td><input type="checkbox" data-gk="camp1" ${g.camp1 ? "checked" : ""} ${dis ? "disabled" : ""} aria-label="${T("tgCampLost")} 1"></td><td><input type="checkbox" data-gk="camp2" ${g.camp2 ? "checked" : ""} ${dis ? "disabled" : ""} aria-label="${T("tgCampLost")} 2"></td>
         <td class="n"><b>${pts(g, 1)}</b></td><td class="n"><b>${pts(g, 2)}</b></td></tr>
+        ${org ? tgReportRows(g, nCols) : ""}
         ${org && iss.length && g.r1 ? `<tr class="warnrow"><td></td><td colspan="20"><small class="bad">${iss.map((k) => T("tgIss_" + k)).join(" · ")}</small></td></tr>` : ""}`; }).join("") + `</tbody></table></div>`;
   P.innerHTML = h;
   if (!TG.org) return;
@@ -1616,6 +1619,7 @@ function tgRounds(P) {
     if (error) return toast(T("error", { e: error.message })); await tgLoad(TG.t.id); tgDraw();
   };
   if ($("tgPrint")) $("tgPrint").onclick = () => tgPrint(R);
+  if ($("tgQr")) $("tgQr").onclick = tgQrSheet;
 }
 document.addEventListener("click", (e) => { const b = e.target.closest("[data-tground]"); if (!b) return; TG.round = +b.dataset.tground; TG.draft = null; tgDraw(); });
 
@@ -1649,6 +1653,17 @@ function tgDraftDraw() {
     TG.draft = null; toast(T("tgPairSaved")); await tgLoad(TG.t.id); tgDraw();
   };
 }
+// segnalazioni dei giocatori per una partita, con convalida
+function tgReportRows(g, nCols) {
+  const reps = TG.reports.filter((x) => x.game_id === g.id); if (!reps.length) return "";
+  const resTxt = (r) => (r.r1 === "W" ? T("tbWins", { n: esc(pName(g.p1)) }) : r.r1 === "L" ? T("tbWins", { n: esc(pName(g.p2)) }) : T("oddsDraw"));
+  const key = (r) => [r.r1, r.loss1, r.loss2, r.gen1, r.gen2, r.camp1, r.camp2].join("|");
+  const agree = reps.length > 1 && reps.every((r) => key(r) === key(reps[0]));
+  return reps.map((r) => `<tr class="reprow"><td></td><td colspan="${nCols + 3}">📩 <b>${esc(r.reporter_name || "—")}</b> <small class="mut">${new Date(r.created_at).toLocaleTimeString(LANG, { hour: "2-digit", minute: "2-digit" })}</small>: ${resTxt(r)}
+      · ${T("tgLoss")} ${r.loss1 ?? "–"}/${r.loss2 ?? "–"}${r.units1 || r.units2 ? ` · ${T("tgUnits")} ${r.units1 ?? "–"}/${r.units2 ?? "–"}` : ""} · ${T("tgGenLost")} ${r.gen1}/${r.gen2} · ${T("tgCampLost")} ${r.camp1 ? "✓" : "–"}/${r.camp2 ? "✓" : "–"}${r.note ? ` · <i>${esc(r.note)}</i>` : ""}
+      ${agree ? ` <span class="badge ok">${T("tbAgree")}</span>` : reps.length > 1 ? ` <span class="badge ko">${T("tbDisagree")}</span>` : ""}</td>
+      <td colspan="2" class="row"><button class="pri" data-repok="${r.id}">${T("tbValidate")}</button><button data-repko="${r.id}">${T("tbReject")}</button></td></tr>`).join("");
+}
 function tgPrint(R) {
   const rg = TG.games.filter((g) => g.round === R);
   const w = window.open("", "_blank"); if (!w) return;
@@ -1678,10 +1693,93 @@ function tgStandings(P) {
   };
 }
 
+// ---------- pagina del tavolo (QR code): i giocatori inviano il risultato della propria partita ----------
+async function renderTable(token) {
+  const B = $("tableBody"); B.textContent = T("loading");
+  const { data, error } = await sb.rpc("adlg_table_info", { p_token: token || "" });
+  if (error) { B.innerHTML = `<p class="msg err">${esc(/non valido/.test(error.message) ? T("tbBadCode") : error.message)}</p>`; return; }
+  const g = data.game;
+  let h = `<p class="mut">${esc(data.tournament)}</p><h3>${T("tgTable")} ${data.table_no}${g ? " · " + T("tgRoundN", { n: g.round }) : ""}</h3>`;
+  if (!g) { B.innerHTML = h + `<p>${T("tbNoGame")}</p>`; return; }
+  const pl = (p) => `<b>${esc(p.name)}</b>${p.club ? ` <span class="mut">(${esc(p.club)})</span>` : ""}${p.list_id ? `<br><small class="mut">#${p.list_id} ${esc(listName(LISTS[p.list_id]))}</small>` : ""}`;
+  h += `<div class="tbvs"><div>${pl(g.p1)}</div><div class="mut">${T("vs")}</div><div>${pl(g.p2)}</div></div>`;
+  if (g.validated) {
+    const res = g.r1 === "W" ? T("tbWins", { n: esc(g.p1.name) }) : g.r1 === "L" ? T("tbWins", { n: esc(g.p2.name) }) : T("oddsDraw");
+    B.innerHTML = h + `<p class="msg ok">${T("tbValidated")}: <b>${res}</b></p>`; return;
+  }
+  const accounts = g.p1.account || g.p2.account, isMe = g.p1.me || g.p2.me;
+  if (accounts && !isMe) {
+    B.innerHTML = h + `<p class="msg warn">${session ? T("tbNotYours") : T("tbLogin")}</p>${session ? "" : `<button class="pri" id="tbLogin">${T("login")}</button>`}`;
+    if ($("tbLogin")) $("tbLogin").onclick = () => openAuth("login");
+    return;
+  }
+  const side = (k, p) => `<fieldset><legend>${esc(p.name)}</legend>
+      ${data.mode === "variable" ? `<label>${T("tgUnits")}<input type="number" min="1" max="99" name="units${k}" inputmode="numeric"></label>` : ""}
+      <label>${T("tbLosses")}<input type="number" min="0" max="99" name="loss${k}" inputmode="numeric"></label>
+      <label>${T("tgGenLost")}<input type="number" min="0" max="9" value="0" name="gen${k}" inputmode="numeric"></label>
+      <label class="chk"><input type="checkbox" name="camp${k}"> ${T("tbCampLost")}</label></fieldset>`;
+  h += `${data.reports ? `<p class="mut">${T("tbAlready", { n: data.reports })}</p>` : ""}
+    <form id="tbForm" class="tbform">
+      <fieldset><legend>${T("tgResult")}</legend>
+        <label class="chk"><input type="radio" name="r1" value="W" required> ${T("tbWins", { n: esc(g.p1.name) })}</label>
+        <label class="chk"><input type="radio" name="r1" value="D"> ${T("oddsDraw")}</label>
+        <label class="chk"><input type="radio" name="r1" value="L"> ${T("tbWins", { n: esc(g.p2.name) })}</label></fieldset>
+      ${side(1, g.p1)}${side(2, g.p2)}
+      ${!accounts ? `<label>${T("tbYourName")}<input type="text" name="reporter_name" maxlength="120" required></label>` : ""}
+      <label>${T("recNote")}<input type="text" name="note" maxlength="300"></label>
+      <p class="mut">${T("tbHelp")}</p>
+      <button class="pri" type="submit">${T("tbSend")}</button></form>`;
+  B.innerHTML = h;
+  $("tbForm").onsubmit = async (e) => {
+    e.preventDefault(); const f = e.target; const fd = new FormData(f); const rep = {};
+    for (const [k, v] of fd.entries()) rep[k] = v;
+    ["camp1", "camp2"].forEach((k) => (rep[k] = !!f[k].checked));
+    if (rep.r1 === "W" && rep.loss1 === "") return toast(T("tbNeedWinnerLoss"));
+    if (rep.r1 === "L" && rep.loss2 === "") return toast(T("tbNeedWinnerLoss"));
+    if (rep.r1 === "D" && (rep.loss1 === "" || rep.loss2 === "")) return toast(T("tbNeedDrawLoss"));
+    const { error } = await sb.rpc("adlg_table_report", { p_token: token, p_report: rep });
+    if (error) return toast(T("error", { e: error.message }));
+    B.innerHTML = h.split('<form id="tbForm"')[0] + `<p class="msg ok">${T("tbSent")}</p>`;
+  };
+}
+
+// QR code dei tavoli da stampare (uno per tavolo, valido per tutti i turni)
+async function tgQrSheet() {
+  const nT = Math.max(Math.ceil(TG.players.filter((p) => !p.dropped).length / 2), ...TG.games.map((g) => g.table_no || 0));
+  if (!nT) return toast(T("tgFewPlayers"));
+  let { data, error } = await sb.from("tournament_tables").select("table_no,token").eq("tournament_id", TG.t.id);
+  if (error) return toast(T("error", { e: error.message }));
+  const have = new Set((data || []).map((x) => x.table_no));
+  const add = []; for (let i = 1; i <= nT; i++) if (!have.has(i)) add.push({ tournament_id: TG.t.id, table_no: i });
+  if (add.length) { const r = await sb.from("tournament_tables").insert(add).select("table_no,token"); if (r.error) return toast(T("error", { e: r.error.message })); data = (data || []).concat(r.data || []); }
+  data.sort((a, b) => a.table_no - b.table_no);
+  const base = location.origin + location.pathname;
+  const w = window.open("", "_blank"); if (!w) return;
+  w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(TG.t.name)} – QR</title><style>body{font-family:sans-serif;margin:0}.q{width:48%;display:inline-block;box-sizing:border-box;padding:18px;text-align:center;page-break-inside:avoid;border:1px dashed #bbb;margin:1%}.q h2{margin:4px 0;font-size:28px}.q svg{width:62%;height:auto}.q p{font-size:12px;word-break:break-all;margin:4px 0}@media print{.q{border:1px dashed #999}}</style>` +
+    data.filter((x) => x.table_no <= nT).map((x) => { const url = `${base}#table-${x.token}`; const q = qrcode(0, "M"); q.addData(url); q.make();
+      return `<div class="q"><p>${esc(TG.t.name)}</p><h2>${T("tgTable")} ${x.table_no}</h2>${q.createSvgTag({ cellSize: 6, margin: 2, scalable: true })}<p><b>${T("tbScan")}</b></p><p>${esc(url)}</p></div>`; }).join(""));
+  w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
+}
+// convalida di un risultato segnalato da un giocatore
+async function tgValidate(repId) {
+  const r = TG.reports.find((x) => x.id === repId); if (!r) return;
+  const upd = { r1: r.r1, loss1: r.loss1, loss2: r.loss2, gen1: r.gen1, gen2: r.gen2, camp1: r.camp1, camp2: r.camp2, updated_at: new Date().toISOString() };
+  if (tgOpts(TG.t).mode === "variable") { if (r.units1) upd.units1 = r.units1; if (r.units2) upd.units2 = r.units2; }
+  const e1 = await sb.from("tournament_games").update(upd).eq("id", r.game_id); if (e1.error) return toast(T("error", { e: e1.error.message }));
+  await sb.from("tournament_reports").update({ status: "rejected" }).eq("game_id", r.game_id).eq("status", "pending").neq("id", r.id);
+  const e2 = await sb.from("tournament_reports").update({ status: "validated" }).eq("id", r.id); if (e2.error) return toast(T("error", { e: e2.error.message }));
+  toast(T("tbValidatedToast")); await tgLoad(TG.t.id); tgDraw();
+}
+async function tgReject(repId) {
+  const { error } = await sb.from("tournament_reports").update({ status: "rejected" }).eq("id", repId); if (error) return toast(T("error", { e: error.message }));
+  await tgLoad(TG.t.id); tgDraw();
+}
+document.addEventListener("click", (e) => { const v = e.target.closest("[data-repok]"); if (v) return tgValidate(v.dataset.repok); const x = e.target.closest("[data-repko]"); if (x) return tgReject(x.dataset.repko); });
+
 function route() {
   const h = (location.hash || "#home").slice(1);
   const i = h.indexOf("-"); const view = i < 0 ? h : h.slice(0, i); const arg = i < 0 ? null : h.slice(i + 1);
-  const v = ["home", "builder", "mine", "tournaments", "stats", "checker", "admin", "tgame"].includes(view) ? view : "home";
+  const v = ["home", "builder", "mine", "tournaments", "stats", "checker", "admin", "tgame", "table"].includes(view) ? view : "home";
   document.querySelectorAll(".view").forEach((s) => (s.hidden = s.id !== "view-" + v));
   document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", a.dataset.nav === v));
   if (v === "home") renderHome();
@@ -1692,6 +1790,7 @@ function route() {
   if (v === "checker") renderChecker();
   if (v === "admin") renderAdmin();
   if (v === "tgame") renderTGame(arg);
+  if (v === "table") renderTable(arg);
 }
 window.addEventListener("hashchange", route);
 

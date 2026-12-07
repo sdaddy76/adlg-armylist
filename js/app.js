@@ -1347,6 +1347,10 @@ async function renderAdmin() {
     <table class="st"><tbody>${TOURS.map((t) => `<tr><td><b>${esc(t.name)}</b> ${t.published ? "" : `<span class="badge">${T("draft")}</span>`}</td><td class="mut">${t.event_date ? esc(tourDates(t)) : ""} ${esc(t.location || "")}</td><td class="acts"><div class="row"><button data-tedit="${t.id}">${T("edit")}</button><button data-tsubs="${t.id}">${T("submissionsT")}</button><a class="btnlink" href="#tgame-${t.id}">🏆 ${T("tgManage")}</a><button data-tdel="${t.id}">${T("del")}</button></div></td></tr>`).join("")}</tbody></table>
     <div class="row"><button class="pri" id="adNewTour">${T("newTour")}</button></div>
     <div id="adTourForm"></div>
+    <h3>${T("xiTitle")}</h3><p class="mut">${T("xiHelp")}</p>
+    <div class="row"><label class="pri"><span>📄 ${T("xiFiles")}:</span> <input type="file" id="xiFiles" accept=".xlsx,.xlsm,.xls" multiple></label>
+      <label class="pri"><span>📁 ${T("xiFolder")}:</span> <input type="file" id="xiDir" webkitdirectory directory multiple></label></div>
+    <div id="xiPrev"></div>
     <h3>${T("namesTitle")}</h3><p class="mut">${T("namesHelp")}</p>
     <div class="row"><a href="assets/ADLG_nomi_unita_modello.xlsx" download><button type="button">${T("template")}</button></a>
       <button id="adCur">${T("currentNames")}</button>
@@ -1356,7 +1360,70 @@ async function renderAdmin() {
   renderAdminUsers($("adUsers"));
   $("adCur").onclick = async () => { await loadXlsx(); const rows = Object.values(NAMES).map((n) => ({ type_key: n.type_key, EN: n.en || "", IT: n.it || "", FR: n.fr || "", ES: n.es || "", DE: n.de || "" }));
     const ws = XLSX.utils.json_to_sheet(rows); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Unit names"); XLSX.writeFile(wb, "ADLG_nomi_unita_attuali.xlsx"); };
+  $("xiFiles").onchange = (e) => xiPreview([...e.target.files]);
+  $("xiDir").onchange = (e) => xiPreview([...e.target.files]);
   $("adFile").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; await loadXlsx(); previewNames(XLSX.read(await f.arrayBuffer())); };
+}
+// ---------- import di liste già fatte dai fogli Excel ufficiali (solo admin) ----------
+let XI = [];
+async function xiPreview(files) {
+  const box = $("xiPrev");
+  files = files.filter((f) => /\.(xlsx|xlsm|xls)$/i.test(f.name) && !/^~\$/.test(f.name));
+  if (!files.length) { box.innerHTML = `<p class="mut">${T("xiNone")}</p>`; return; }
+  box.innerHTML = `<p class="mut">${T("xiReading", { n: files.length })}</p>`;
+  const load = (src) => new Promise((ok, ko) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
+  await loadXlsx(); if (!window.ADLG_XLSX_IMPORT) await load("js/xlsximport.js");
+  XI = [];
+  for (const f of files) {
+    const name = f.name.replace(/\.(xlsx|xlsm|xls)$/i, "").replace(/_/g, " ").trim();
+    const path = f.webkitRelativePath || f.name;
+    try {
+      const wb = XLSX.read(await f.arrayBuffer());
+      const r = window.ADLG_XLSX_IMPORT.parseWorkbook(wb, { LISTS, A });
+      if (r.error) { XI.push({ path, name, error: r.error === "noList" ? T("xiNoList", { n: r.id }) : T("xiNoSheet") }); continue; }
+      const cost = A.armyCost(r.army, LISTS);
+      const errs = A.validate(r.army, LISTS).filter((m) => m.level === "err");
+      XI.push({ path, name, ...r, total: cost.total, valid: !errs.length, errs, on: r.imported > 0 });
+    } catch (e) { XI.push({ path, name, error: T("xiBad", { e: e.message || e }) }); }
+  }
+  xiDraw();
+}
+function xiNote(n) { return T(n.k, n.p); }
+function xiDraw() {
+  const box = $("xiPrev"); const ok = XI.filter((x) => !x.error);
+  box.innerHTML = `<p><b>${T("xiFound", { n: XI.length, k: ok.length })}</b></p>
+    <div class="tscroll"><table class="st"><thead><tr><th><input type="checkbox" id="xiAll" ${ok.length && ok.every((x) => x.on) ? "checked" : ""}></th><th>${T("xiFile")}</th><th>${T("xiName")}</th><th>${T("listCol")}</th><th class="n">${T("points")}</th><th class="n">${T("unitsWord")}</th><th>${T("xiCheck")}</th></tr></thead><tbody>
+    ${XI.map((x, i) => x.error ? `<tr><td></td><td class="mut">${esc(x.path)}</td><td colspan="5" class="err">⚠ ${esc(x.error)}</td></tr>` :
+      `<tr><td><input type="checkbox" data-xi="${i}" ${x.on ? "checked" : ""}></td><td class="mut">${esc(x.path)}</td>
+      <td><input type="text" data-xin="${i}" value="${esc(x.name)}" style="min-width:12em"></td>
+      <td>#${x.list.id} ${esc(listName(x.list))}${x.army.corps.some((c) => c.ally) ? `<div class="mut">${T("allies")}: ${x.army.corps.filter((c) => c.ally).map((c) => "#" + c.ally.list + " " + esc(listName(LISTS[c.ally.list]))).join(", ")}</div>` : ""}</td>
+      <td class="n">${x.total}/${x.points}</td><td class="n">${x.imported}${x.skipped ? ` <span class="err">(−${x.skipped})</span>` : ""}</td>
+      <td>${x.valid ? `<span class="ok">${T("valid")}</span>` : `<span class="err">${T("problems", { n: x.errs.length })}</span>`}
+        ${x.notes.length || x.errs.length ? `<details><summary class="mut">${T("xiDetails")}</summary><ul>${x.notes.map((n) => `<li>${esc(xiNote(n))}</li>`).join("")}${x.errs.map((m) => `<li class="err">${esc(m.text)}</li>`).join("")}</ul></details>` : ""}</td></tr>`).join("")}
+    </tbody></table></div>
+    <p class="mut">${T("xiSaveHelp")}</p>
+    <div class="row"><button class="pri" id="xiGo" ${ok.some((x) => x.on) ? "" : "disabled"}>${T("xiImport", { n: ok.filter((x) => x.on).length })}</button></div><div id="xiRes"></div>`;
+  box.querySelectorAll("[data-xi]").forEach((c) => (c.onchange = () => { XI[+c.dataset.xi].on = c.checked; xiDraw(); }));
+  box.querySelectorAll("[data-xin]").forEach((c) => (c.onchange = () => { XI[+c.dataset.xin].name = c.value.trim() || XI[+c.dataset.xin].name; }));
+  const all = $("xiAll"); if (all) all.onchange = () => { ok.forEach((x) => (x.on = all.checked)); xiDraw(); };
+  $("xiGo").onclick = xiSave;
+}
+async function xiSave() {
+  const todo = XI.filter((x) => !x.error && x.on); if (!todo.length) return;
+  $("xiGo").disabled = true; const res = $("xiRes"); let ins = 0, upd = 0; const fails = [];
+  const { data: mine } = await sb.from("armylists").select("id,name").eq("owner", session.user.id);
+  const byName = new Map((mine || []).map((r) => [r.name, r.id]));
+  const keep = army;
+  for (const x of todo) {
+    let summary = null; try { army = x.army; summary = summaryOf(); } finally { army = keep; }
+    const row = { name: x.name, list_id: x.list.id, points: x.points, total: x.total, valid: x.valid, data: { army: x.army }, summary, tournament_id: null };
+    const id = byName.get(x.name);
+    const r = id ? await sb.from("armylists").update(row).eq("id", id).select("id").single() : await sb.from("armylists").insert(row).select("id").single();
+    if (r.error) fails.push(`${x.name}: ${r.error.message}`); else { if (id) upd++; else ins++; byName.set(x.name, r.data.id); x.on = false; }
+    res.innerHTML = `<p class="mut">${T("xiSaving", { n: ins + upd + fails.length, m: todo.length })}</p>`;
+  }
+  xiDraw();
+  $("xiRes").innerHTML = `<div class="msg ${fails.length ? "warn" : "ok"}">${T("xiDone", { i: ins, u: upd })} <a href="#mine">${T("xiOpenMine")}</a>${fails.map((f) => `<div class="err">${esc(f)}</div>`).join("")}</div>`;
 }
 // Iscritti con ultimo accesso (solo admin)
 async function renderAdminUsers(box) {

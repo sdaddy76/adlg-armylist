@@ -148,7 +148,7 @@ function render() {
   const empty = !army.list || !LISTS[army.list];
   $("armyArea").hidden = $("field").hidden = empty; $("emptyHint").hidden = !empty;
   $("bReset").disabled = empty || LOCKED || !army.corps.some((c) => (c.units || []).length);
-  $("bXlsx").disabled = $("bMail").disabled = empty;
+  $("bXlsx").disabled = $("bMail").disabled = $("bOdds").disabled = empty;
   ["bSave", "bSaveAs", "bExport", "bSend"].forEach((id) => { if (empty) $(id).disabled = true; else if (id !== "bSend" && id !== "bSave") $(id).disabled = false; });
   if (empty) {
     $("selList").value = ""; $("listInfo").innerHTML = ""; $("optBox").innerHTML = ""; $("allyBox").innerHTML = ""; $("tot").textContent = "0";
@@ -795,6 +795,9 @@ function statsPickers(sel) {
     <div class="card"><h3>${T("byArmy")}</h3><select id="stArmy" style="width:100%"><option value="">— ${T("chooseArmy")} —</option>${ids.map((i) => `<option value="${i}" ${sel.army === i ? "selected" : ""}>${i} – ${esc(listName(LISTS[i]))}</option>`).join("")}</select></div>
     <div class="card"><h3>${T("byType")}</h3><select id="stType" style="width:100%"><option value="">— ${T("chooseType")} —</option>${types.map((t) => `<option value="${t.i}" ${sel.type === t.i ? "selected" : ""}>${esc(t.n)}</option>`).join("")}</select></div>
   </div>
+  <div class="card" id="cmpCard"><h3>${T("cmpTitle")}</h3><p class="mut">${T("cmpHelp")}</p>
+    <div class="oddsPick"><select id="cA">${listOpts(sel.army || 53)}</select><span class="mut">${T("vs")}</span><select id="cB">${listOpts(89)}</select><button class="pri" id="cRun">${T("oddsRun")}</button></div>
+    <div id="cOut"></div></div>
   <div class="card srch" id="srch"><h3>${T("srchTitle")}</h3><p class="mut">${T("srchHint")}</p>
     <div class="srow">
       <label>${T("srchText")}<input id="sQ" type="search" value="${esc(STF.q)}"></label>
@@ -814,6 +817,9 @@ function statsPickers(sel) {
 }
 function wirePickers() {
   $("stArmy").onchange = (e) => { if (e.target.value) location.hash = "#stats-" + e.target.value; };
+  $("cRun").onclick = async () => { const a = +$("cA").value, b = +$("cB").value; const [ta, tb] = await Promise.all([typicalOf(a, 200), typicalOf(b, 200)]);
+    const note = [ta, tb].some((t) => t.fromSaved) ? T("oddsTypSaved2", { a: ta.fromSaved, b: tb.fromSaved }) : T("oddsTypAuto");
+    runOdds($("cOut"), ta.army, tb.army, { a: listName(LISTS[a]), b: listName(LISTS[b]), note }); };
   $("stType").onchange = (e) => { if (e.target.value) location.hash = "#stats-t" + e.target.value; };
   const upd = () => {
     STF.q = $("sQ").value.trim(); STF.yf = yearOut("sYF"); STF.yt = yearOut("sYT"); STF.ym = $("sYM").value;
@@ -1413,6 +1419,103 @@ async function makeXlsx() {
   return { blob, warn, fname };
 }
 // invio della lista per email, con il file Excel facoltativo
+// ---------- Probabilità di vittoria / pareggio / sconfitta ----------
+var SIM = window.ADLG_SIM;
+function pct(x) { return Math.round(x * 100) + "%"; }
+function listOpts(sel) { return ids.map((i) => `<option value="${i}" ${+sel === i ? "selected" : ""}>${i} – ${esc(listName(LISTS[i]))}</option>`).join(""); }
+async function typicalOf(id, points) {
+  let avg = null, n = 0;
+  if (session) { const { data } = await sb.rpc("adlg_stats_typical", { p_list: id }); if (data && data.length) { avg = {}; data.forEach((r) => (avg[r.unit_key] = +r.avg_qty)); n = +data[0].n_lists; } }
+  return { army: SIM.typicalArmy(id, points, LISTS, A, avg), fromSaved: n };
+}
+async function realRecord(a, b) {
+  if (!session) return null;
+  const { data, error } = await sb.rpc("adlg_match_record", { p_a: a, p_b: b });
+  if (error || !data || !data[0]) return null;
+  return { W: +data[0].w, D: +data[0].d, L: +data[0].l };
+}
+// armyA/armyB: eserciti nel formato del costruttore; desc: etichette e provenienza
+async function runOdds(box, armyA, armyB, desc) {
+  box.innerHTML = `<p class="mut">${T("oddsRunning")}</p>`;
+  await new Promise((r) => setTimeout(r, 30));
+  const SA = SIM.armyUnits(armyA, LISTS, A), SB = SIM.armyUnits(armyB, LISTS, A);
+  if (!SA.units.length || !SB.units.length) { box.innerHTML = `<p class="msg warn">${T("oddsEmpty")}</p>`; return; }
+  const sim = SIM.estimate(SA, SB, LISTS[armyA.list], LISTS[armyB.list], { n: 2000, seed: 7 + armyA.list * 1000 + armyB.list });
+  const real = await realRecord(armyA.list, armyB.list);
+  const fin = real ? SIM.blend(sim, real, 10) : { ...sim, real: 0 };
+  const F = sim.factors, fa = F.A, fb = F.B;
+  const terr = (r) => T("ter" + r);
+  const row = (k, a, b, better) => `<tr><td>${T(k)}</td><td class="n${better === 1 ? " good" : better === -1 ? " bad" : ""}">${a}</td><td class="n${better === -1 ? " good" : better === 1 ? " bad" : ""}">${b}</td></tr>`;
+  const cmp = (a, b) => (a > b ? 1 : a < b ? -1 : 0);
+  // frasi sui fattori principali
+  const notes = [];
+  if (F.lineEdge > 0.25) notes.push(T("oddsNoteLine+", { v: F.lineEdge.toFixed(1) })); else if (F.lineEdge < -0.25) notes.push(T("oddsNoteLine-", { v: (-F.lineEdge).toFixed(1) }));
+  if (fa.cohesion - fb.cohesion >= 3) notes.push(T("oddsNoteCoh+", { a: fa.cohesion, b: fb.cohesion })); else if (fb.cohesion - fa.cohesion >= 3) notes.push(T("oddsNoteCoh-", { a: fa.cohesion, b: fb.cohesion }));
+  if (sim.pAinit >= 0.6) notes.push(T("oddsNoteIni+", { p: pct(sim.pAinit), t: terr(sim.terrainB) })); else if (sim.pAinit <= 0.4) notes.push(T("oddsNoteIni-", { p: pct(1 - sim.pAinit), t: terr(sim.terrainA) }));
+  if (fa.shooters - fb.shooters >= 4) notes.push(T("oddsNoteShoot+")); else if (fb.shooters - fa.shooters >= 4) notes.push(T("oddsNoteShoot-"));
+  if (fa.mounted - fb.mounted >= 4) notes.push(T("oddsNoteMount+")); else if (fb.mounted - fa.mounted >= 4) notes.push(T("oddsNoteMount-"));
+  if (fa.elite + fb.mediocre - fb.elite - fa.mediocre >= 3) notes.push(T("oddsNoteQual+")); else if (fb.elite + fa.mediocre - fa.elite - fb.mediocre >= 3) notes.push(T("oddsNoteQual-"));
+  box.innerHTML = `<div class="odds">
+    <div class="oddsHead"><b>${esc(desc.a)}</b> <span class="mut">${T("vs")}</span> <b>${esc(desc.b)}</b></div>
+    <div class="oddsBar" role="img" aria-label="${T("oddsWin")} ${pct(fin.W)}, ${T("oddsDraw")} ${pct(fin.D)}, ${T("oddsLoss")} ${pct(fin.L)}">
+      <span class="w" style="flex:${fin.W}"></span><span class="d" style="flex:${fin.D}"></span><span class="l" style="flex:${fin.L}"></span></div>
+    <div class="oddsNums"><div class="w"><b>${pct(fin.W)}</b>${T("oddsWin")}</div><div class="d"><b>${pct(fin.D)}</b>${T("oddsDraw")}</div><div class="l"><b>${pct(fin.L)}</b>${T("oddsLoss")}</div></div>
+    <p class="mut">${fin.real ? T("oddsBlended", { n: fin.real, w: real.W, d: real.D, l: real.L, sw: pct(sim.W), sd: pct(sim.D), sl: pct(sim.L) }) : T("oddsSimOnly", { n: sim.n })}${desc.note ? " " + desc.note : ""}</p>
+    ${notes.length ? `<ul class="oddsNotes">${notes.map((n) => `<li>${n}</li>`).join("")}</ul>` : ""}
+    <details class="oddsDet"><summary>${T("oddsDetails")}</summary>
+    <table class="st"><thead><tr><th></th><th class="n">${esc(desc.a)}</th><th class="n">${esc(desc.b)}</th></tr></thead><tbody>
+      ${row("oddsUnits", fa.units, fb.units, 0)}${row("armyBreak", fa.cohesion, fb.cohesion, cmp(fa.cohesion, fb.cohesion))}
+      ${row("initiative", fa.initiative, fb.initiative, cmp(fa.initiative, fb.initiative))}${row("oddsGens", fa.gens, fb.gens, cmp(fa.gens, fb.gens))}
+      ${row("oddsMounted", fa.mounted, fb.mounted, 0)}${row("oddsHeavyFoot", fa.heavyFoot, fb.heavyFoot, 0)}${row("oddsMedFoot", fa.mediumFoot, fb.mediumFoot, 0)}${row("oddsLight", fa.light, fb.light, 0)}
+      ${row("oddsShooters", fa.shooters, fb.shooters, cmp(fa.shooters, fb.shooters))}${row("oddsArmoured", fa.armoured, fb.armoured, cmp(fa.armoured, fb.armoured))}
+      ${row("oddsElite", fa.elite, fb.elite, cmp(fa.elite, fb.elite))}${row("oddsMediocre", fa.mediocre, fb.mediocre, -cmp(fa.mediocre, fb.mediocre))}
+      ${row("oddsTerrain", terr(sim.terrainA), terr(sim.terrainB), 0)}${row("oddsIniP", pct(sim.pAinit), pct(1 - sim.pAinit), cmp(sim.pAinit, 0.5))}
+      ${row("oddsLossAvg", pct(sim.lossA), pct(sim.lossB), -cmp(sim.lossA, sim.lossB))}
+    </tbody></table>
+    <p class="mut">${T("oddsTurns", { t: sim.turns.toFixed(1) })} ${T("oddsHow")}</p></details>
+    ${session ? `<details class="oddsRec"><summary>${T("recTitle")}</summary><form class="recForm">
+      <p class="mut">${T("recHelp", { a: esc(listName(LISTS[armyA.list])), b: esc(listName(LISTS[armyB.list])) })}</p>
+      <label>${T("recResult")}<select name="r"><option value="W">${T("oddsWin")}</option><option value="D">${T("oddsDraw")}</option><option value="L">${T("oddsLoss")}</option></select></label>
+      <label>${T("recDate")}<input type="date" name="d" value="${new Date().toISOString().slice(0, 10)}" max="${new Date().toISOString().slice(0, 10)}"></label>
+      <label>${T("recNote")}<input type="text" name="n" maxlength="300"></label>
+      <button class="pri" type="submit">${T("recSave")}</button></form></details>` : `<p class="mut">${T("recLogin")}</p>`}
+  </div>`;
+  const f = box.querySelector(".recForm");
+  if (f) f.onsubmit = async (e) => {
+    e.preventDefault();
+    const row = { list_a: armyA.list, list_b: armyB.list, result: f.r.value, played_on: f.d.value || null, points: armyA.points || 200, tournament_id: armyA.tournament || null, note: f.n.value.trim() || null };
+    const { error } = await sb.from("match_results").insert(row);
+    if (error) return toast(T("error", { e: error.message }));
+    toast(T("recSaved")); runOdds(box, armyA, armyB, desc);
+  };
+}
+// finestra dal costruttore: la lista corrente contro un avversario
+async function openOdds() {
+  const L = LISTS[army.list]; if (!L) return;
+  let mine = [];
+  if (session) { const { data } = await sb.from("armylists").select("id,name,list_id,points,data").order("updated_at", { ascending: false }); mine = (data || []).filter((x) => x.data && x.data.army && x.id !== currentId); }
+  $("oddsBody").innerHTML = `<p>${T("oddsIntro", { a: esc(armyName || listName(L)) })}</p>
+    <div class="oddsPick">
+      <label class="chk"><input type="radio" name="oSrc" value="gen" checked> ${T("oddsGeneric")}</label>
+      <select id="oList">${listOpts(army.list)}</select>
+      <label class="chk"><input type="radio" name="oSrc" value="mine" ${mine.length ? "" : "disabled"}> ${T("oddsMine")}</label>
+      <select id="oMine" ${mine.length ? "" : "disabled"}>${mine.length ? mine.map((x) => `<option value="${x.id}">${esc(x.name)} (#${x.list_id}, ${x.points} pt)</option>`).join("") : `<option>${session ? T("oddsNoMine") : T("recLogin")}</option>`}</select>
+      <button class="pri" id="oRun">${T("oddsRun")}</button></div>
+    <div id="oddsOut"></div>`;
+  $("oList").onchange = () => (document.querySelector('[name=oSrc][value=gen]').checked = true);
+  $("oMine").onchange = () => (document.querySelector('[name=oSrc][value=mine]').checked = true);
+  $("oRun").onclick = async () => {
+    const src = document.querySelector("[name=oSrc]:checked").value; let B, desc;
+    if (src === "mine") { const x = mine.find((m) => m.id === $("oMine").value); if (!x) return; B = x.data.army; desc = { a: armyName || listName(L), b: x.name }; }
+    else { const id = +$("oList").value; const t = await typicalOf(id, army.points); B = t.army; desc = { a: armyName || listName(L), b: listName(LISTS[id]) + " (" + T("oddsTypical") + ")", note: t.fromSaved ? T("oddsTypSaved", { n: t.fromSaved }) : T("oddsTypAuto") }; }
+    const tot = A.armyCost(army, LISTS).total; if (tot < army.points * 0.9) desc.note = (desc.note ? desc.note + " " : "") + T("oddsIncomplete", { t: tot, p: army.points });
+    runOdds($("oddsOut"), army, B, desc);
+  };
+  $("oddsDlg").showModal();
+}
+$("bOdds").onclick = openOdds;
+$("oddsClose").onclick = () => $("oddsDlg").close();
+
 function openMail() {
   if (!army.list) { toast(T("emptyTitle")); return; }
   if (!session) { toast(T("mailLogin")); openAuth("login"); return; }

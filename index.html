@@ -53,6 +53,7 @@
     <button id="bExport" data-t="export">Esporta testo</button>
     <button id="bXlsx" data-t="exportXlsx" title="">Esporta Excel</button>
     <button id="bMail" data-t="sendMail" title="">Invia per email</button>
+    <button id="bOdds" data-t="oddsBtn" title="">Probabilità di vittoria</button>
     <button id="bSend" class="pri" data-t="sendChecker" hidden>Invia al list checker</button>
     <div class="tot"><span id="tot">0</span> <small>/ <span id="totMax">200</span> pt</small></div>
   </div>
@@ -122,6 +123,11 @@
 
 <dialog id="dlg"><pre id="dlgText"></pre><div class="row"><button id="bCopy" class="pri" data-t="copy">Copia</button><button id="bClose" data-t="close">Chiudi</button></div></dialog>
 
+<dialog id="oddsDlg" class="wide">
+  <h2 data-t="oddsTitle">Probabilità di vittoria</h2>
+  <div id="oddsBody"></div>
+  <div class="row"><button type="button" id="oddsClose" data-t="close">Chiudi</button></div>
+</dialog>
 <dialog id="mailDlg">
   <h2 data-t="sendMail">Invia per email</h2>
   <form id="mailForm" class="authform">
@@ -177,6 +183,7 @@
 <script src="js/i18n.js"></script>
 <script src="js/glyphs.js"></script>
 <script src="js/engine.js"></script>
+<script src="js/sim.js"></script>
 <script src="js/config.js"></script>
 <script src="js/app.js"></script>
 </body>

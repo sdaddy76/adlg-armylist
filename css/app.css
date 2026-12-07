@@ -391,3 +391,29 @@ table.st tr.cont td{border-top:0}
 .srch .spg:last-child label{padding-left:0}
 .srch fieldset.trf{gap:4px 12px}
 td.terr{font-size:12px;max-width:220px}
+
+/* Probabilità di vittoria */
+dialog.wide{max-width:860px}
+.oddsPick{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:8px 0 12px}
+.oddsPick select{max-width:340px}
+.odds{border-top:1px solid var(--line);padding-top:10px}
+.oddsHead{font-size:15px;margin-bottom:8px}
+.oddsBar{display:flex;height:16px;border-radius:8px;overflow:hidden;border:1px solid var(--line)}
+.oddsBar span{min-width:2px}
+.oddsBar .w,.oddsNums .w b{background:var(--ok)}
+.oddsBar .d,.oddsNums .d b{background:var(--parch,#c9b27a)}
+.oddsBar .l,.oddsNums .l b{background:var(--acc)}
+.oddsNums{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0 4px;text-align:center;font-size:13px}
+.oddsNums b{display:block;font-size:26px;color:#fff;border-radius:6px;padding:4px 0;margin-bottom:3px;font-variant-numeric:tabular-nums}
+.oddsNums .d b{color:var(--ink)}
+.oddsNotes{margin:8px 0;padding-left:20px}
+.oddsNotes li{margin:2px 0}
+.oddsDet,.oddsRec{margin-top:10px}
+.oddsDet summary,.oddsRec summary{cursor:pointer;font-weight:bold}
+.oddsDet table{margin-top:6px}
+td.good{color:var(--ok);font-weight:bold}
+td.bad{color:var(--err)}
+.recForm{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-end;margin-top:6px}
+.recForm p{flex-basis:100%;margin:0}
+.recForm label{display:flex;flex-direction:column;gap:2px;font-size:12px}
+@media (max-width:560px){.oddsNums b{font-size:20px}}

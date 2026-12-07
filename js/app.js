@@ -1062,15 +1062,20 @@ document.addEventListener("click", (e) => {
   const a = e.target.closest("[data-tmap]"); if (a && TMAP && TMARK[a.dataset.tmap]) { $("tourMap").scrollIntoView({ behavior: "smooth" }); TMAP.setView(TMARK[a.dataset.tmap].getLatLng(), 11); TMARK[a.dataset.tmap].openPopup(); return; }
   const g = e.target.closest("[data-tgo]"); if (g) { e.preventDefault(); const c = $("tc-" + g.dataset.tgo); if (c) { c.scrollIntoView({ behavior: "smooth" }); c.classList.add("hl"); setTimeout(() => c.classList.remove("hl"), 1600); } }
 });
+function renderGuide() {
+  $("guideBody").innerHTML = window.ADLG_GUIDE.html({ lang: LANG, itOnly: T("guideItOnly") });
+  $("gStart").onclick = (e) => { e.preventDefault(); if (!session) return openAuth("login"); location.hash = "#tournaments"; setTimeout(() => { const b = $("myNewTour"); if (b) b.click(); }, 200); };
+  window.scrollTo(0, 0);
+}
 function myToursHtml() {
-  if (!session) return `<div class="card mytours"><p class="mut">${T("orgLogin")}</p></div>`;
+  if (!session) return `<div class="card mytours"><p class="mut">${T("orgLogin")} <a href="#guida">${T("guideLink")}</a></p></div>`;
   const me = session.user.id;
   const mine = TOURS.filter((t) => t.created_by === me);
   const staff = (CHECKER_TOURS || []).filter((t) => t.created_by !== me && !mine.some((m) => m.id === t.id) && !(profile && profile.is_admin));
   const row = (t, own) => `<tr><td><b>${esc(t.name)}</b>${t.published ? "" : ` <span class="badge">${T("draft")}</span>`}<br><small class="mut">${esc(tourDates(t))}${t.location ? " · " + esc(t.location) : ""}</small></td>
     <td class="acts"><div class="row">${own ? `<button data-myedit="${t.id}">${T("edit")}</button><button data-mysubs="${t.id}">${T("submissionsT")}</button>` : ""}<a class="btnlink" href="#tgame-${t.id}">🏆 ${T("tgManage")}</a>${own ? `<button data-mydel="${t.id}">${T("del")}</button>` : ""}</div></td></tr>`;
   return `<div class="card mytours"><div class="row"><h3 style="margin:0">${T("myTours")}</h3><button class="pri" id="myNewTour">${T("orgNew")}</button></div>
-    <p class="mut">${T("orgHelp")}</p>
+    <p class="mut">${T("orgHelp")} <a href="#guida">${T("guideLink")}</a></p>
     ${mine.length || staff.length ? `<table class="st"><tbody>${mine.map((t) => row(t, true)).join("")}${staff.map((t) => row(t, false)).join("")}</tbody></table>` : ""}
     <div id="myTourForm"></div></div>`;
 }
@@ -1437,7 +1442,7 @@ function renderHome() {
     <section><h2>${T("hStepsTitle")}</h2><ol class="hsteps">${steps}</ol></section>
     <section><h2>${T("hFeatTitle")}</h2><div class="hfeats">${feats}</div></section>
     <section class="hcols">
-      <div class="horg"><h2>${T("hOrgTitle")}</h2><p>${T("hOrg")}</p><p><b>${T("hOrgCta")}</b></p></div>
+      <div class="horg"><h2>${T("hOrgTitle")}</h2><p>${T("hOrg")}</p><p><a class="btn pri" href="#guida">${T("hOrgCta")}</a></p></div>
       <div class="hnext"><h2>${T("hNextTours")}</h2>${next.length ? `<ul>${next.map((t) => `<li><a href="#tournaments" data-tgo2="${t.id}"><b>${esc(t.name)}</b></a><span>${esc(tourDates(t))} · ${esc(t.location || "")} · ${t.points} pt</span></li>`).join("")}</ul>` : `<p class="mut">${T("hNoTours")}</p>`}</div>
     </section>
     <footer class="hfoot"><img src="img/logo-fiw.png" alt="" width="44" height="44"><div><b>Federazione Italiana Wargame</b><p class="mut">${T("hCredit")}</p></div></footer>
@@ -1635,7 +1640,7 @@ function tgDraftDraw() {
     <p class="mut">${T("tgDraftHelp")}</p>
     <table class="st"><thead><tr><th class="n">${T("tgTable")}</th><th>${T("player")} 1</th><th>${T("player")} 2</th><th></th></tr></thead><tbody>` +
     TG.draft.map((g, i) => { const c = chk[i]; const w = [c.rematch ? T("tgRematch") : "", c.sameClub ? T("tgSameClub") : "", c.dup ? T("tgDup") : "", c.self ? T("tgDup") : ""].filter(Boolean).join(" · ");
-      return `<tr><td class="n">${g.p2 ? g.table_no : "–"}</td><td><select data-dr="${i}" data-side="p1">${active.map((p) => `<option value="${p.id}" ${p.id === g.p1 ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>${ptsOf(g.p1)}</td>
+      return `<tr><td class="n">${g.p2 ? g.table_no : "–"}</td><td><select data-dr="${i}" data-side="p1">${active.map((p) => `<option value="${p.id}" ${p.id === g.p1 ? "selected" : ""}>${esc(p.name)}${p.club ? " (" + esc(p.club) + ")" : ""}</option>`).join("")}</select>${ptsOf(g.p1)}</td>
         <td><select data-dr="${i}" data-side="p2">${opt(g.p2)}</select>${g.p2 ? ptsOf(g.p2) : ""}</td><td>${w ? `<small class="bad">${w}</small>` : `<small class="good">OK</small>`}</td></tr>`; }).join("") +
     `</tbody></table><div class="row"><button class="pri" id="tgSavePair">${T("tgSavePair")}</button><button id="tgRedo">${T("tgRedo")}</button></div>`;
   TG.draft.round = R;
@@ -1779,7 +1784,7 @@ document.addEventListener("click", (e) => { const v = e.target.closest("[data-re
 function route() {
   const h = (location.hash || "#home").slice(1);
   const i = h.indexOf("-"); const view = i < 0 ? h : h.slice(0, i); const arg = i < 0 ? null : h.slice(i + 1);
-  const v = ["home", "builder", "mine", "tournaments", "stats", "checker", "admin", "tgame", "table"].includes(view) ? view : "home";
+  const v = ["home", "builder", "mine", "tournaments", "stats", "checker", "admin", "tgame", "table", "guida"].includes(view) ? view : "home";
   document.querySelectorAll(".view").forEach((s) => (s.hidden = s.id !== "view-" + v));
   document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", a.dataset.nav === v));
   if (v === "home") renderHome();
@@ -1791,6 +1796,7 @@ function route() {
   if (v === "admin") renderAdmin();
   if (v === "tgame") renderTGame(arg);
   if (v === "table") renderTable(arg);
+  if (v === "guida") renderGuide();
 }
 window.addEventListener("hashchange", route);
 

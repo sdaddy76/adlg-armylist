@@ -444,3 +444,6 @@ small.good{color:var(--ok)}
 .tgform{display:grid;gap:10px;max-width:560px}
 .tgform label{display:flex;flex-direction:column;gap:3px}
 .tgform label.chk{flex-direction:row;align-items:center;gap:6px}
+.mytours{margin-bottom:16px}
+.mytours .row h3{margin-right:auto}
+.staff{gap:6px 18px;margin:4px 0}

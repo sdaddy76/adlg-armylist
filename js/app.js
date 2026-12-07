@@ -1063,7 +1063,7 @@ document.addEventListener("click", (e) => {
   const g = e.target.closest("[data-tgo]"); if (g) { e.preventDefault(); const c = $("tc-" + g.dataset.tgo); if (c) { c.scrollIntoView({ behavior: "smooth" }); c.classList.add("hl"); setTimeout(() => c.classList.remove("hl"), 1600); } }
 });
 function renderGuide() {
-  $("guideBody").innerHTML = window.ADLG_GUIDE.html({ lang: LANG, itOnly: T("guideItOnly") });
+  $("guideBody").innerHTML = window.ADLG_GUIDE.html({ lang: LANG, T });
   $("gStart").onclick = (e) => { e.preventDefault(); if (!session) return openAuth("login"); location.hash = "#tournaments"; setTimeout(() => { const b = $("myNewTour"); if (b) b.click(); }, 200); };
   window.scrollTo(0, 0);
 }

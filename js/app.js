@@ -818,7 +818,7 @@ function statsPickers(sel) {
 function wirePickers() {
   $("stArmy").onchange = (e) => { if (e.target.value) location.hash = "#stats-" + e.target.value; };
   $("cRun").onclick = async () => { const a = +$("cA").value, b = +$("cB").value; const [ta, tb] = await Promise.all([typicalOf(a, 200), typicalOf(b, 200)]);
-    const note = [ta, tb].some((t) => t.fromSaved) ? T("oddsTypSaved2", { a: ta.fromSaved, b: tb.fromSaved }) : T("oddsTypAuto");
+    const note = [[a, ta], [b, tb]].map(([id, t]) => srcNote(id, t)).join(" · ");
     runOdds($("cOut"), ta.army, tb.army, { a: listName(LISTS[a]), b: listName(LISTS[b]), note }); };
   $("stType").onchange = (e) => { if (e.target.value) location.hash = "#stats-t" + e.target.value; };
   const upd = () => {
@@ -1428,6 +1428,8 @@ async function typicalOf(id, points) {
   if (session) { const { data } = await sb.rpc("adlg_stats_typical", { p_list: id }); if (data && data.length) { avg = {}; data.forEach((r) => (avg[r.unit_key] = +r.avg_qty)); n = +data[0].n_lists; } }
   return { army: SIM.typicalArmy(id, points, LISTS, A, avg), fromSaved: n };
 }
+// provenienza della composizione usata per un esercito generico
+function srcNote(id, t) { return t.fromSaved ? T("oddsSrcSaved", { a: listName(LISTS[id]), n: t.fromSaved }) : session ? T("oddsSrcAuto", { a: listName(LISTS[id]) }) : T("oddsSrcLogin", { a: listName(LISTS[id]) }); }
 async function realRecord(a, b) {
   if (!session) return null;
   const { data, error } = await sb.rpc("adlg_match_record", { p_a: a, p_b: b });
@@ -1515,7 +1517,7 @@ async function openOdds() {
   $("oRun").onclick = async () => {
     const src = document.querySelector("[name=oSrc]:checked").value; let B, desc;
     if (src === "mine") { const x = mine.find((m) => m.id === $("oMine").value); if (!x) return; B = x.data.army; desc = { a: armyName || listName(L), b: x.name }; }
-    else { const id = +$("oList").value; const t = await typicalOf(id, army.points); B = t.army; desc = { a: armyName || listName(L), b: listName(LISTS[id]) + " (" + T("oddsTypical") + ")", note: t.fromSaved ? T("oddsTypSaved", { n: t.fromSaved }) : T("oddsTypAuto") }; }
+    else { const id = +$("oList").value; const t = await typicalOf(id, army.points); B = t.army; desc = { a: armyName || listName(L), b: listName(LISTS[id]) + " (" + T("oddsTypical") + ")", note: srcNote(id, t) }; }
     const tot = A.armyCost(army, LISTS).total; if (tot < army.points * 0.9) desc.note = (desc.note ? desc.note + " " : "") + T("oddsIncomplete", { t: tot, p: army.points });
     runOdds($("oddsOut"), army, B, desc);
   };

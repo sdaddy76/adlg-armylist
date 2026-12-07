@@ -242,15 +242,15 @@ function renderDeploy(cost, shrink = 1, pass = 0) {
   const LF = C.map(lightOf), HF = Math.max(0, ...LF.map(hOf));
   const GAP = HF ? Math.round(bw * 1.2) : 0; // distanza tra la fascia delle leggere (7 UD) e la linea principale (5 UD), in scala
   const L1 = C.map(line), H1 = Math.max(0, ...L1.map(hOf)), H2 = Math.max(0, ...C.map((x) => hOf(x.l2))), HT = Math.max(0, ...C.map((x) => hOf(x.g.terr)));
-  const base = (b, col) => G.glyph(b.it, col, bw, 0, esc(b.name));
+  const base = (b, col, CL) => G.glyph(b.it, col, bw, 0, esc(b.name), CL);
   const cols = C.map((x, i) => `<div class="dcorps" style="--cc:${x.col}">
-      ${HF ? `<div class="dl dfront" style="height:${HF}px;margin-bottom:${GAP}px">${LF[i].map((b) => base(b, x.col)).join("")}</div>` : ""}
-      ${HT ? `<div class="dl dterr" style="height:${HT}px">${x.g.terr.map((b) => base(b, x.col)).join("")}</div>` : ""}
-      <div class="dl d1" style="height:${Math.max(H1, 20)}px">${L1[i].map((b) => base(b, x.col)).join("") || `<span class="fempty">${T("noUnits")}</span>`}</div>
-      ${H2 ? `<div class="dl d2" style="height:${H2}px">${x.l2.map((b) => base(b, x.col)).join("")}</div>` : ""}
+      ${HF ? `<div class="dl dfront" style="height:${HF}px;margin-bottom:${GAP}px">${LF[i].map((b) => base(b, x.col, x.CL)).join("")}</div>` : ""}
+      ${HT ? `<div class="dl dterr" style="height:${HT}px">${x.g.terr.map((b) => base(b, x.col, x.CL)).join("")}</div>` : ""}
+      <div class="dl d1" style="height:${Math.max(H1, 20)}px">${L1[i].map((b) => base(b, x.col, x.CL)).join("") || `<span class="fempty">${T("noUnits")}</span>`}</div>
+      ${H2 ? `<div class="dl d2" style="height:${H2}px">${x.l2.map((b) => base(b, x.col, x.CL)).join("")}</div>` : ""}
       <div class="dlabel"><span class="flag" style="background:${x.col}"></span><b>${x.ci === 0 ? T("corpsCiC") : T("corps", { n: x.ci + 1 })}</b>
       <span>${T(x.c.general.quality)}${x.c.ally ? " · " + esc(listName(x.CL)) : ""} · ${cost.perCorps[x.ci]} pt</span></div></div>`).join("");
-  const camps = C.flatMap((x) => x.g.camp.map((b) => base(b, x.col))).join("");
+  const camps = C.flatMap((x) => x.g.camp.map((b) => base(b, x.col, x.CL))).join("");
   // linea tratteggiata che separa le due zone di schieramento (reg. pag. 78)
   const zones = HF ? `<div class="dzone" style="top:${26 + HF + Math.round(GAP / 2)}px"><span class="z7">↑ ${T("zoneLight")}</span><span class="z5">↓ ${T("zoneHeavy")}</span></div>` : "";
   host.innerHTML = `<div class="dtable">${zones}<div class="dline">${cols}</div>${camps ? `<div class="dcamp">${camps}</div>` : ""}</div>`;
@@ -306,7 +306,7 @@ function unitRow(CL, ci, u, ui) {
   const x = A.slotById(CL, u.slot); if (!x) return "";
   const it = x.slot.items[u.item]; const ups = A.upgradesFor(x.slot, u.item);
   return `<div class="unit">
-    <div class="trp">${G.glyph(it, corpsColor(army.corps[ci], ci), 30, 15)}<div>${esc(troopName(it))}${it.general ? " *" : ""} ${it.label ? `<span class="lbl">${esc(it.label)}</span>` : ""}</div></div>
+    <div class="trp">${G.glyph(it, corpsColor(army.corps[ci], ci), 30, 15, "", listOf(army.corps[ci]))}<div>${esc(troopName(it))}${it.general ? " *" : ""} ${it.label ? `<span class="lbl">${esc(it.label)}</span>` : ""}</div></div>
     <div class="qty"><button data-c="${ci}" data-u="${ui}" data-q="-1">−</button><b>${u.qty}</b><button data-c="${ci}" data-u="${ui}" data-q="1">+</button><span class="pts">${A.unitCost(CL, u, army.points) * u.qty}</span></div>
     ${ups.length ? `<div class="ups">${ups.map((p) => `<label><input type="checkbox" data-c="${ci}" data-u="${ui}" data-up="${esc(p.name)}" ${u.upgrades.includes(p.name) ? "checked" : ""}> ${esc(upName(p.name))} (${p.cost > 0 ? "+" : ""}${p.cost})</label>`).join("")}</div>` : ""}
   </div>`;
@@ -364,7 +364,7 @@ function renderRef() {
             const tgt = ally ? army.corps.find((c) => c.ally && c.ally.list === L.id) : army.corps.find((c) => !c.ally);
             const why = can && tgt ? checkAdd(tgt, sl.id, ii) : null;
             const full = n > 0 && !!why;
-            html += `<tr class="${cls}${full ? " full" : ""}"${full ? ` title="${esc(why)}"` : ""}><td class="trp">${G.glyph(it, ally ? G.ALLY : "#b9b2a0", 30, 15)}<div>${newBox ? `<div class="lbl">${esc(it.label)}${it.general ? " *" : ""}</div>` : ""}${esc(troopName(it))}${it.max != null ? ` <b>(max ${esc(it.max)})</b>` : ""}</div></td>
+            html += `<tr class="${cls}${full ? " full" : ""}"${full ? ` title="${esc(why)}"` : ""}><td class="trp">${G.glyph(it, ally ? G.ALLY : "#b9b2a0", 30, 15, "", L)}<div>${newBox ? `<div class="lbl">${esc(it.label)}${it.general ? " *" : ""}</div>` : ""}${esc(troopName(it))}${it.max != null ? ` <b>(max ${esc(it.max)})</b>` : ""}</div></td>
               <td>${A.baseCost(it, army.points)}${costCheck(it)}</td>${first ? unitsCell : ""}
               <td class="noprint tk">${n ? `<b>${n}</b>` : `<span class="mut">0</span>`}</td>
               <td class="noprint pm"><button class="add" data-rem="${L.id}|${esc(sl.id)}|${ii}|${ally ? 1 : 0}" title="${T("removeOne")}" ${n ? "" : "disabled"}>−</button><button class="add" data-add="${L.id}|${esc(sl.id)}|${ii}|${ally ? 1 : 0}" title="${full ? esc(why) : T("addOne")}" ${can && !full ? "" : "disabled"}>+</button></td></tr>`;

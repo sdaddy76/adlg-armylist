@@ -45,12 +45,91 @@
 
   function rng(seed) { let s = seed >>> 0 || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 
+
+  // ---------- aspetto per esercito: ogni cultura ha colori, scudi ed elmi propri ----------
+  // tunic/alt = vesti, shield = scudo, pat = decorazione, big = forma dello scudo grande,
+  // helm = copricapo delle truppe con armatura, head = copricapo dei leggeri, skin/hair = incarnato e capelli
+  const STYLES = {
+    meso:   { tunic: "#a8432f", alt: "#2f4f7a", shield: "#b89a5e", pat: "rim", big: "round", helm: "cone", metal: "#9c7a3c", head: "hair", hair: "#2a1d14" },
+    egypt:  { tunic: "#ece3cc", alt: "#c2a24a", shield: "#7a4a2a", pat: "hide", big: "tall", helm: "cloth", metal: "#3b5a9a", head: "cloth", skin: ["#b98760", "#a8774f"], hair: "#1d1410" },
+    africa: { tunic: "#d7b98a", alt: "#7a2f22", shield: "#8a5a2e", pat: "hide", big: "oval", helm: "hair", head: "hair", skin: ["#6b4a32", "#5a3d28", "#7a5638"], hair: "#151010" },
+    levant: { tunic: "#7a3b5e", alt: "#c9a14a", shield: "#a37a42", pat: "rim", big: "round", helm: "bronze", metal: "#a37a3a", head: "hair", hair: "#2a1d14" },
+    greek:  { tunic: "#a8302a", alt: "#e6dcc4", shield: "#b5852e", pat: "blazon", big: "round", helm: "bronze", metal: "#a9803a", crest: "#a8302a", head: "hair", hair: "#3b2a1d" },
+    maced:  { tunic: "#8e2f3a", alt: "#e8d9a8", shield: "#c09a3e", pat: "sun", big: "round", helm: "bronze", metal: "#b08a3a", crest: "#f2ead2", head: "hair", hair: "#3b2a1d" },
+    italic: { tunic: "#a54b2a", alt: "#e6dcc4", shield: "#b88a3a", pat: "rim", big: "oval", helm: "bronze", metal: "#a9803a", crest: "#2a2a2a", head: "hair", hair: "#2a1d14" },
+    carth:  { tunic: "#6b2f6e", alt: "#e8dcc0", shield: "#c0a060", pat: "sun", big: "round", helm: "bronze", metal: "#b08a3a", head: "hair", skin: ["#b98760", "#c89a72"], hair: "#1d1410" },
+    roman:  { tunic: "#a3262c", alt: "#e2c25a", shield: "#a8202a", pat: "wings", big: "rect", helm: "metal", metal: "#8f918d", crest: "#a3262c", head: "hair", hair: "#2a1d14" },
+    lroman: { tunic: "#e4ddc8", alt: "#5b2f6e", shield: "#6b2f6e", pat: "ring", big: "oval", helm: "metal", metal: "#8f918d", head: "hair", hair: "#2a1d14" },
+    celt:   { tunic: "#5a7a3a", alt: "#a8642a", shield: "#3f6a8a", pat: "spine", big: "oval", helm: "hair", head: "hair", hair: "#b8742e" },
+    german: { tunic: "#5a6a7a", alt: "#8a6a42", shield: "#a8302a", pat: "quarters", big: "round", helm: "metal", metal: "#7f817e", head: "hair", hair: "#c9a25a" },
+    iberia: { tunic: "#ece4d0", alt: "#6b2f5e", shield: "#8a5a2e", pat: "rim", big: "oval", helm: "metal", metal: "#8a7a5a", head: "hair", hair: "#1d1410" },
+    thrace: { tunic: "#7a5a3a", alt: "#b8862e", shield: "#7a3a2a", pat: "rim", big: "crescent", helm: "cap", metal: "#a37a3a", head: "cap", hair: "#3b2a1d" },
+    persia: { tunic: "#5c3a7a", alt: "#d0a03a", shield: "#c0a060", pat: "wicker", big: "crescent", helm: "tiara", metal: "#c9b48a", head: "tiara", hair: "#1d1410" },
+    steppe: { tunic: "#8a6a3e", alt: "#3f5a6a", shield: "#6b3a2a", pat: "rim", big: "round", helm: "cap", metal: "#5a4030", head: "cap", hair: "#1d1410" },
+    arab:   { tunic: "#ece6d4", alt: "#2f6a4a", shield: "#9a5a2e", pat: "boss", big: "round", helm: "turban", metal: "#f2ecdc", head: "turban", skin: ["#b98760", "#c89a72"], hair: "#1d1410" },
+    ottoman:{ tunic: "#8a1f2a", alt: "#e8d9a8", shield: "#c9a040", pat: "sun", big: "round", helm: "turban", metal: "#f4efe2", head: "turban", hair: "#1d1410" },
+    india:  { tunic: "#efe6d0", alt: "#d9822b", shield: "#8a5a2e", pat: "boss", big: "round", helm: "turban", metal: "#d9822b", head: "turban", skin: ["#a8774f", "#946640"], hair: "#151010" },
+    china:  { tunic: "#7a1e1e", alt: "#2a2a2a", shield: "#3a2a24", pat: "tiger", big: "rect", helm: "metal", metal: "#3a2a24", head: "hair", skin: ["#d8b08a", "#caa078"], hair: "#151010" },
+    japan:  { tunic: "#2f3f6a", alt: "#a8302a", shield: "#6b5a3a", pat: "rim", big: "rect", helm: "metal", metal: "#2a2a2a", head: "hair", skin: ["#d8b08a", "#caa078"], hair: "#151010" },
+    seasia: { tunic: "#d9a03a", alt: "#7a2f22", shield: "#6b4a2e", pat: "boss", big: "round", helm: "hair", head: "hair", skin: ["#a8774f", "#946640"], hair: "#151010" },
+    feudal: { tunic: null, alt: null, shield: null, pat: "heraldry", big: "kite", helm: "metal", metal: "#8f918d", head: "hair", hair: "#5a4030" },
+    late:   { tunic: null, alt: null, shield: null, pat: "heraldry", big: "heater", helm: "metal", metal: "#9a9c98", head: "hair", hair: "#5a4030" },
+    byz:    { tunic: "#7a2030", alt: "#d9b13a", shield: "#1f4f9a", pat: "ring", big: "kite", helm: "metal", metal: "#8f918d", head: "hair", hair: "#2a1d14" },
+    americas:{ tunic: "#efe4cc", alt: "#2a8a8a", shield: "#d9a03a", pat: "feather", big: "round", helm: "feather", metal: "#2a8a8a", head: "feather", skin: ["#a8774f", "#946640"], hair: "#151010" },
+  };
+  // cultura di ogni lista dal suo nome (inglese) e dal numero
+  const CULT = [
+    [/olmec|maya|zapotec|toltec|chinantec|tarascan|aztec|texcala|inca|chanca|mochica|tupi|mapuche|chichimec|pueblo|north american|mound|polynesian/i, "americas"],
+    [/ottoman/i, "ottoman"],
+    [/^feudal|frankish cyprus|medieval cyprus|astur|navarr|catalan company/i, "feudal"],
+    [/medieval german/i, "late"],
+    [/graeco-bactrian/i, "maced"],
+    [/byzantine|patrician roman|britto-roman|late imperial roman|besieged/i, "lroman"],
+    [/roman|slave revolt/i, "roman"],
+    [/egyptian(?!.*(arab|fatimid|ayyubid|tulunid))|hyksos/i, "egypt"],
+    [/tulunid|fatimid|ayyubid|mamluk|arab|bedouin|moors|berber|tuareg|granadine|taifa kingdoms|^syrian$|kurdish|andalusian|dailami/i, "arab"],
+    [/nubian|kushite|meroitic|axum|blemmyes|beja|sahelian|african kingdom|libyan/i, "africa"],
+    [/sumer|akkad|amorite|elamite|assyrian|babylonian|kassite|oman and gulf|assyrian/i, "meso"],
+    [/hittite|hurri|syria|canaan|hebrew|sea peoples|philistine|aramaean|urartu|phrygian|lydian|lycian|cyprus|judaean|palmyran|phoenician/i, "levant"],
+    [/medes|achaemenid|parthian|sassanid|armenian|cappadocian|commagene|islamic persian|khurasan|ghaznavid|ghurid|khwarazm|jalayirid|timurid|sogdian|kushan|bactrian|pontic|mithridatic|georgian/i, "persia"],
+    [/alexander|macedonian|successor|seleucid|ptolemaic|pyrrhic|pergamon|bithynian|bosporan|hellenistic|graeco/i, "maced"],
+    [/greek|mycenaean|syracusan/i, "greek"],
+    [/carthagin|numidian/i, "carth"],
+    [/italic|etruscan|campanian/i, "italic"],
+    [/spanish(?=$)|ancient spanish/i, "iberia"],
+    [/thracian|illyrian|dacian/i, "thrace"],
+    [/celts|gallic|galatian|british|caledonian|scots-irish|pictish|irish|welsh|breton|scots$|scots isles/i, "celt"],
+    [/scythian|sarmatian|\balan|huns|hephthalite|xiongnu|xianbei|\bavar|bulgar$|khazar|magyar|pecheneg|cuman|mongol|turkish|turkoman|seljuk|golden horde|khitan|jurchen|qara|shatuo|qiang|tibetan/i, "steppe"],
+    [/german|visigoth|vandal|ostrogoth|gepid|franks|saxon|lombard|merovingian|carolingian|later franks|viking|slav|rus$|serbo|anglo-saxon|astur|prussian/i, "german"],
+    [/indus|vedic|indian|delhi|vijayanagar/i, "india"],
+    [/japanese|samurai|korean|goryeo|emishi/i, "japan"],
+    [/chinese|shang|zhou|warring|han |nanzhao|xi xia|song|ming|yuan|sui|tang/i, "china"],
+    [/vietnam|burmese|khmer|siam|indonesian/i, "seasia"],
+    [/swiss|condottieri|hundred years|burgund|low countries|ordonnance|wars of the roses|free company|hussite|catalan|order of st john|medieval|muscovite|lithuanian|navarre|albanian|vlach|serbian empire|second bulgarian/i, "late"],
+  ];
+  const cultOf = (L) => { const n = (L && (L.name_en || L.name)) || ""; for (const [re, k] of CULT) if (re.test(n)) return k; return "feudal"; };
+  const HER = ["#b3261e", "#1f4f9a", "#2f6b3a", "#d9b13a", "#f2eee2", "#2a2a2a", "#6b2f6e"];
+  const STY = {};
+  // aspetto di una lista: cultura + piccola variazione propria dell'esercito (così due liste vicine non sono identiche)
+  function styleFor(L) {
+    if (!L) return null; if (STY[L.id]) return STY[L.id];
+    const base = STYLES[cultOf(L)] || STYLES.feudal; const R = rng(L.id * 7919 + 13); const st = { ...base, key: cultOf(L) };
+    if (base.pat === "heraldry") { // colori araldici propri di ogni esercito
+      const a = HER[Math.floor(R() * HER.length)]; let b = HER[Math.floor(R() * HER.length)]; if (b === a) b = HER[(HER.indexOf(a) + 3) % HER.length];
+      st.tunic = a === "#f2eee2" ? b : a; st.alt = b; st.shield = a; st.her = ["cross", "pale", "chevron", "fess", "quarters", "bend"][Math.floor(R() * 6)];
+    } else {
+      const sh = (R() - .5) * .3; st.tunic = mix(base.tunic, sh); st.shield = mix(base.shield, (R() - .5) * .25);
+      if (R() > .65) st.pat = ["rim", "boss", base.pat, "stripe"][Math.floor(R() * 4)];
+    }
+    return (STY[L.id] = st);
+  }
+
   // --- pezzi ---
   const shadow = (x, y, rx, ry) => `<ellipse cx="${x + .35}" cy="${y + .45}" rx="${rx}" ry="${ry}" fill="rgba(0,0,0,.28)"/>`;
   // fante: spalle in tunica, testa (elmo o pelle), scudo davanti, arma
   const man = (x, y, P, o = {}) => `<g transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${o.k || 1.5})">${man0(0, 0, P, o)}</g>`;
   function man0(x, y, P, o = {}) {
-    const R = P.r; const tunic = o.tunic || P.tunic; const dk = mix(tunic, -.3);
+    const R = P.r; const tunic = o.tunic || (P.alt && P.her == null && R() > .78 ? P.alt : P.tunic); const dk = mix(tunic, -.3);
     let s = `<ellipse cx=".5" cy=".7" rx="1.9" ry="1.7" fill="rgba(0,0,0,.22)"/>`;
     const w = o.weapon;
     if (w === "spear" || w === "pike") s += `<line x1=".95" y1="2.2" x2=".95" y2="${w === "pike" ? -(o.len || 6) : -3.8}" stroke="${SHAFT}" stroke-width=".28"/><path d="M.75 ${w === "pike" ? -(o.len || 6) : -3.8} l.2 -.7 l.2 .7z" fill="${METAL}"/>`;
@@ -58,15 +137,69 @@
     s += `<ellipse cx="-.55" cy="1.45" rx=".45" ry=".55" fill="${dk}"/><ellipse cx=".55" cy="1.55" rx=".45" ry=".55" fill="${dk}"/>`; // piedi
     s += `<ellipse cx="-1.35" cy=".2" rx=".42" ry=".85" fill="${tunic}" stroke="${OUT}" stroke-width=".12"/><ellipse cx="1.35" cy=".1" rx=".42" ry=".85" fill="${tunic}" stroke="${OUT}" stroke-width=".12"/>`; // braccia
     s += `<ellipse cx="0" cy=".3" rx="1.25" ry="1.05" fill="${tunic}" stroke="${OUT}" stroke-width=".14"/><path d="M-1 .1 q1 .5 2 0" stroke="${dk}" stroke-width=".18" fill="none"/>`; // busto
-    const helm = o.helm === false ? null : (o.helm || "#77797a");
-    s += `<circle cx="0" cy="-.25" r=".72" fill="${helm || ["#3b2a1d", "#5a4030", "#2a2018"][Math.floor(R() * 3)]}" stroke="${OUT}" stroke-width=".12"/>`;
-    if (helm) s += `<path d="M-.15 -.95 L-.15 .45" stroke="${P.shield}" stroke-width=".3"/><circle cx="-.25" cy="-.45" r=".2" fill="#fff" opacity=".35"/>`;
-    if (o.shield === "rect") s += `<rect x="-1.85" y="-1.75" width="3.3" height="1.15" rx=".35" fill="${P.shield}" stroke="${OUT}" stroke-width=".15"/><circle cx="-.2" cy="-1.18" r=".26" fill="#c9c6b8"/>`;
-    if (o.shield === "round") s += `<circle cx="-1.25" cy="-.7" r="1.15" fill="${P.shield}" stroke="${OUT}" stroke-width=".15"/><circle cx="-1.25" cy="-.7" r=".7" fill="none" stroke="${mix(P.shield, .3)}" stroke-width=".15"/><circle cx="-1.25" cy="-.7" r=".25" fill="#c9c6b8"/>`;
-    if (o.shield === "small") s += `<circle cx="-1.4" cy="-.3" r=".7" fill="${P.shield}" stroke="${OUT}" stroke-width=".12"/>`;
+    s += headOf(o.helm === false ? (P.head || "hair") : (o.helm && o.helm !== true ? "color:" + o.helm : (P.helm || "metal")), P, R);
+    if (o.shield) s += shieldOf(o.shield === "small" ? "small" : (P.big && o.shield !== "small" ? P.big : o.shield), P);
     if (w === "bow") s += `<path d="M-1.9 -.6 Q0 -2.7 1.9 -.6" fill="none" stroke="#5a3e22" stroke-width=".38"/><line x1="-1.85" y1="-.65" x2="1.85" y2="-.65" stroke="#efe6cc" stroke-width=".1"/>`;
     return s;
   }
+
+  // scudo: forma + decorazione dell'esercito
+  function shieldOf(shape, P) {
+    const c = P.shield, a = P.alt || mix(c, .45), o = `stroke="${OUT}" stroke-width=".15"`;
+    const deco = (cx, cy, r) => {
+      switch (P.pat) {
+        case "rim": return `<circle cx="${cx}" cy="${cy}" r="${r * .78}" fill="none" stroke="${mix(c, .35)}" stroke-width=".18"/>`;
+        case "boss": return `<circle cx="${cx}" cy="${cy}" r="${r * .3}" fill="#c9c6b8"/>`;
+        case "blazon": return `<path d="M${cx - r * .45} ${cy + r * .35} L${cx} ${cy - r * .45} L${cx + r * .45} ${cy + r * .35}" fill="none" stroke="${a}" stroke-width=".28"/>`;
+        case "sun": return `<circle cx="${cx}" cy="${cy}" r="${r * .32}" fill="${a}"/>` + [0, 1, 2, 3, 4, 5, 6, 7].map((k) => `<line x1="${cx}" y1="${cy}" x2="${(cx + Math.cos(k * .785) * r * .7).toFixed(2)}" y2="${(cy + Math.sin(k * .785) * r * .7).toFixed(2)}" stroke="${a}" stroke-width=".12"/>`).join("");
+        case "wings": return `<path d="M${cx - r * .7} ${cy} q${r * .35} ${-r * .5} ${r * .7} 0 q${r * .35} ${-r * .5} ${r * .7} 0" fill="none" stroke="${a}" stroke-width=".24"/><circle cx="${cx}" cy="${cy}" r=".22" fill="${a}"/>`;
+        case "ring": return `<circle cx="${cx}" cy="${cy}" r="${r * .55}" fill="none" stroke="${a}" stroke-width=".22"/><circle cx="${cx}" cy="${cy}" r=".22" fill="${a}"/>`;
+        case "spine": return `<line x1="${cx}" y1="${cy - r}" x2="${cx}" y2="${cy + r}" stroke="${a}" stroke-width=".3"/><ellipse cx="${cx}" cy="${cy}" rx=".3" ry=".42" fill="#c9c6b8"/>`;
+        case "quarters": return `<path d="M${cx} ${cy - r} V${cy + r} M${cx - r} ${cy} H${cx + r}" stroke="${a}" stroke-width=".3"/>`;
+        case "hide": return `<circle cx="${cx - r * .3}" cy="${cy - r * .3}" r="${r * .28}" fill="#f2ead8"/><circle cx="${cx + r * .25}" cy="${cy + r * .35}" r="${r * .2}" fill="#f2ead8"/>`;
+        case "wicker": return `<path d="M${cx - r * .7} ${cy - r * .3} h${r * 1.4} M${cx - r * .7} ${cy + r * .2} h${r * 1.4}" stroke="${mix(c, -.25)}" stroke-width=".14"/>`;
+        case "tiger": return `<circle cx="${cx}" cy="${cy}" r="${r * .4}" fill="#b3261e"/><circle cx="${cx}" cy="${cy}" r="${r * .15}" fill="#e2c25a"/>`;
+        case "feather": return `<circle cx="${cx}" cy="${cy}" r="${r * .72}" fill="none" stroke="${a}" stroke-width=".3"/><circle cx="${cx}" cy="${cy}" r="${r * .4}" fill="none" stroke="#b3261e" stroke-width=".25"/>`;
+        case "stripe": return `<rect x="${cx - r * .8}" y="${cy - r * .16}" width="${r * 1.6}" height="${r * .32}" fill="${a}"/>`;
+        case "heraldry": {
+          const h = P.her; const st = `stroke="${a}" stroke-width="${r * .34}"`;
+          if (h === "cross") return `<path d="M${cx} ${cy - r * .8} V${cy + r * .8} M${cx - r * .7} ${cy - r * .1} H${cx + r * .7}" ${st}/>`;
+          if (h === "pale") return `<path d="M${cx} ${cy - r * .85} V${cy + r * .85}" ${st}/>`;
+          if (h === "fess") return `<path d="M${cx - r * .75} ${cy - r * .15} H${cx + r * .75}" ${st}/>`;
+          if (h === "bend") return `<path d="M${cx - r * .6} ${cy - r * .7} L${cx + r * .6} ${cy + r * .6}" ${st}/>`;
+          if (h === "quarters") return `<rect x="${cx}" y="${cy - r * .8}" width="${r * .7}" height="${r * .75}" fill="${a}"/><rect x="${cx - r * .7}" y="${cy - r * .05}" width="${r * .7}" height="${r * .75}" fill="${a}"/>`;
+          return `<path d="M${cx - r * .7} ${cy + r * .3} L${cx} ${cy - r * .35} L${cx + r * .7} ${cy + r * .3}" fill="none" ${st}/>`;
+        }
+      }
+      return `<circle cx="${cx}" cy="${cy}" r="${r * .25}" fill="#c9c6b8"/>`;
+    };
+    switch (shape) {
+      case "rect": return `<rect x="-1.85" y="-1.75" width="3.3" height="1.15" rx=".35" fill="${c}" ${o}/>` + (P.pat === "wings" ? `<path d="M-1.4 -1.18 q.6 -.45 1.2 0 q.6 -.45 1.2 0" fill="none" stroke="${a}" stroke-width=".2"/>` : P.pat === "tiger" ? `<circle cx="-.2" cy="-1.18" r=".4" fill="#b3261e"/>` : `<circle cx="-.2" cy="-1.18" r=".26" fill="#c9c6b8"/>`);
+      case "tall": return `<path d="M-2.05 -.1 v-1.3 q0 -.6 .6 -.6 h1 q.6 0 .6 .6 v1.3z" transform="rotate(-70 -1.45 -.7)" fill="${c}" ${o}/>` + deco(-1.45, -.75, .6);
+      case "oval": return `<ellipse cx="-1.25" cy="-.7" rx="1.45" ry=".85" fill="${c}" ${o}/>` + deco(-1.25, -.7, .8);
+      case "kite": return `<path d="M-2.6 -.95 q1.2 -.9 2.6 0 q-1.3 .9 -2.6 0z" fill="${c}" ${o}/>` + deco(-1.3, -.95, .55);
+      case "heater": return `<path d="M-2.2 -1.55 h1.9 v.9 q-.95 1 -1.9 0z" fill="${c}" ${o}/>` + deco(-1.25, -1.05, .6);
+      case "crescent": return `<path d="M-2.35 -1.3 q1.1 .9 2.3 0 q-.2 1.3 -1.15 1.3 q-.95 0 -1.15 -1.3z" fill="${c}" ${o}/>` + (P.pat === "wicker" ? deco(-1.2, -.75, .6) : "");
+      case "small": return `<circle cx="-1.4" cy="-.3" r=".7" fill="${c}" ${o}/>` + (P.pat && P.pat !== "rim" ? `<circle cx="-1.4" cy="-.3" r=".22" fill="${P.alt || "#c9c6b8"}"/>` : "");
+      default: return `<circle cx="-1.25" cy="-.7" r="1.15" fill="${c}" ${o}/>` + deco(-1.25, -.7, 1.15);
+    }
+  }
+  // copricapo: elmo, turbante, berretto, capelli...
+  function headOf(kind, P, R) {
+    const m = P.metal || "#77797a";
+    if (kind.startsWith("color:")) { const c = kind.slice(6); return `<circle cx="0" cy="-.25" r=".72" fill="${c}" stroke="${OUT}" stroke-width=".12"/><path d="M-.15 -.95 L-.15 .45" stroke="${P.shield}" stroke-width=".3"/><circle cx="-.25" cy="-.45" r=".2" fill="#fff" opacity=".35"/>`; }
+    switch (kind) {
+      case "metal": case "bronze": case "cone":
+        return `<circle cx="0" cy="-.25" r=".72" fill="${m}" stroke="${OUT}" stroke-width=".12"/>` + (kind === "cone" ? `<circle cx="0" cy="-.25" r=".22" fill="${mix(m, .35)}"/>` : `<path d="M-.15 -.95 L-.15 .45" stroke="${P.crest || P.shield}" stroke-width="${kind === "bronze" ? .42 : .3}"/>`) + `<circle cx="-.25" cy="-.45" r=".2" fill="#fff" opacity=".35"/>`;
+      case "turban": return `<circle cx="0" cy="-.25" r=".78" fill="${m}" stroke="${OUT}" stroke-width=".12"/><path d="M-.6 -.5 q.6 .4 1.2 0 M-.55 -.1 q.55 .35 1.1 0" stroke="${mix(m, -.2)}" stroke-width=".12" fill="none"/>`;
+      case "tiara": return `<circle cx="0" cy="-.25" r=".76" fill="${m}" stroke="${OUT}" stroke-width=".12"/><circle cx="0" cy="-.35" r=".32" fill="${mix(m, -.18)}"/>`;
+      case "cap": return `<circle cx="0" cy="-.25" r=".76" fill="${m}" stroke="${OUT}" stroke-width=".12"/><circle cx="0" cy="-.25" r=".45" fill="${mix(m, .25)}"/>`;
+      case "cloth": return `<circle cx="0" cy="-.25" r=".74" fill="${m}" stroke="${OUT}" stroke-width=".12"/><path d="M-.55 -.55 h1.1 M-.6 -.25 h1.2 M-.55 .05 h1.1" stroke="#e8d9a8" stroke-width=".14"/>`;
+      case "feather": return `<circle cx="0" cy="-.25" r=".7" fill="${P.hair || "#1d1410"}" stroke="${OUT}" stroke-width=".12"/><path d="M-.5 -.9 l.5 -.6 l.5 .6" fill="none" stroke="${m}" stroke-width=".3"/><path d="M-.2 -.95 l.2 -.8 l.2 .8" fill="none" stroke="#b3261e" stroke-width=".22"/>`;
+      default: return `<circle cx="0" cy="-.25" r=".72" fill="${P.hair || ["#3b2a1d", "#5a4030", "#2a2018"][Math.floor(R() * 3)]}" stroke="${OUT}" stroke-width=".12"/>`;
+    }
+  }
+
   // cavallo (o cammello) visto dall'alto, con cavaliere
   const horse = (x, y, P, o = {}) => `<g transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${o.k || 1.35})">${horse0(0, 0, P, o)}</g>`;
   function horse0(x, y, P, o = {}) {
@@ -103,7 +236,7 @@
       case "jav": grid([11, 22], 3, { shield: "round", weapon: "jav", helm: false, k: 2.4 }, 9, 31, 1.2); break;
       case "mix": grid([10.5], 4, { shield: "rect", k: 2.3 }, 6.5, 33.5); grid([21.5], 4, { weapon: "bow", helm: false, k: 2.3 }, 6.5, 33.5, .5); break;
       case "li": s += man(jit(12, 2), jit(11, 2), P, { shield: "small", weapon: R() > .5 ? "jav" : "bow", helm: false, k: 2.6 }) + man(jit(28, 2), jit(11, 2), P, { shield: "small", weapon: R() > .5 ? "jav" : "bow", helm: false, k: 2.6 }); break;
-      case "levy": [[7, 10], [16, 13], [25, 9], [33, 14], [11, 22], [21, 23], [30, 22]].forEach(([x, y]) => (s += man(jit(x, 2), jit(y, 2), P, { helm: false, tunic: R() > .5 ? P.tunic : "#b8a585", weapon: R() > .5 ? "spear" : null, k: 2.1 }))); break;
+      case "levy": [[7, 10], [16, 13], [25, 9], [33, 14], [11, 22], [21, 23], [30, 22]].forEach(([x, y]) => (s += man(jit(x, 2), jit(y, 2), P, { helm: false, tunic: R() > .5 ? P.tunic : (P.alt && R() > .5 ? P.alt : "#b8a585"), weapon: R() > .5 ? "spear" : null, k: 2.1 }))); break;
       case "cav": [8, 20, 32].forEach((x) => (s += horse(x, 13, P, { shield: true, k: 1.75 }))); break;
       case "lh": [12, 28].forEach((x) => (s += horse(jit(x, 1.5), 13, P, { helm: false, bow: R() > .4, k: 1.75 }))); break;
       case "knight": [8, 20, 32].forEach((x) => (s += horse(x, 13, P, { bard: true, armour: true, lance: true, shield: true, k: 1.75 }))); break;
@@ -150,16 +283,21 @@
   }
 
   // basetta color sabbia come nel regolamento, triangolo nero sul fronte; l'altezza segue la profondità reale
-  function glyph(it, color, w = 34, h, title) {
+  // L (facoltativo) = la lista dell'esercito: le figure prendono i colori e gli scudi della sua cultura,
+  // il colore del corpo resta sulla fascia posteriore della basetta
+  function glyph(it, color, w = 34, h, title, L) {
     const f = family(it), D = depthOf(f);
     const c = color || "#8a8f84";
-    const seedStr = f + "|" + ((it && it.troop) || "") + "|" + ((it && it.label) || "");
+    const seedStr = f + "|" + ((it && it.troop) || "") + "|" + ((it && it.label) || "") + "|" + (L ? L.id : "");
     let seed = 7; for (const ch of seedStr) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
-    const P = { r: rng(seed), tunic: c, shield: mix(c, -.35), medium: /^medium/i.test((it && it.type) || "") };
+    const S = styleFor(L);
+    const P = S ? { r: rng(seed), tunic: S.tunic, alt: S.alt, shield: S.shield, pat: S.pat, big: S.big, helm: S.helm, head: S.head, metal: S.metal, crest: S.crest, hair: S.hair, her: S.her, skin: S.skin, medium: /^medium/i.test((it && it.type) || "") }
+      : { r: rng(seed), tunic: c, shield: mix(c, -.35), medium: /^medium/i.test((it && it.type) || "") };
     const small = w <= 34; const H = small ? (h || w / 2) : Math.round(w * D / 40);
     return `<svg class="glyph${small ? " sm" : ""}" width="${small ? Math.round(Math.min(w, H * 40 / D)) : w}" height="${H}" viewBox="0 0 40 ${D}" role="img" aria-label="${title || f}">${title ? `<title>${title}</title>` : ""}` +
       `<rect x=".35" y=".35" width="39.3" height="${D - .7}" fill="url(#gl-sand)" stroke="#3a3020" stroke-width=".7"/>` +
       figures(f, P, D) +
+      (S && color ? `<rect x=".35" y="${D - 2.6}" width="39.3" height="2.25" fill="${c}" stroke="#3a3020" stroke-width=".35"/>` : "") +
       `<path d="M18 3.6 L20 .9 L22 3.6 Z" fill="#111"/>` +
       `<rect x=".35" y=".35" width="39.3" height="${D - .7}" fill="url(#gl-sheen)"/></svg>`;
   }
@@ -172,5 +310,5 @@
       <pattern id="gl-sand" width="12" height="12" patternUnits="userSpaceOnUse"><rect width="12" height="12" fill="#dcc157"/>${speck(["#e6cd6a", "#cdb04a", "#e9d47c", "#c9ab44"], 18, 11)}</pattern>
     </defs></svg>`;
   }
-  root.GLYPHS = { glyph, family, depthOf, defs, CORPS, ALLY };
+  root.GLYPHS = { glyph, family, depthOf, defs, CORPS, ALLY, styleFor, cultOf };
 })(typeof window !== "undefined" ? window : globalThis);

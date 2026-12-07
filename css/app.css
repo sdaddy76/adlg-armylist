@@ -423,3 +423,24 @@ td.bad{color:var(--err)}
 .oddsNotes li.pro>span[aria-hidden]{color:var(--ok)}
 .oddsNotes li.con>span[aria-hidden]{color:var(--err)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* Torneo: abbinamenti, risultati, classifica */
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 12px;border-bottom:1px solid var(--line);padding-bottom:8px}
+.tabs button{border-radius:6px 6px 0 0}
+.tabs button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.tabs.sub{border-bottom:0;padding-bottom:0}
+.tabs.sub button{border-radius:6px}
+a.btnlink{display:inline-block;padding:6px 12px;border:1px solid var(--line);border-radius:6px;text-decoration:none;color:inherit;background:#fff}
+a.btnlink.pri{background:var(--acc);color:#fff;border-color:var(--acc)}
+input.num{width:58px;text-align:right}
+table.tgp input:not([type=checkbox]){width:100%;min-width:90px}
+table.tgp select{max-width:220px}
+table.tgr td,table.tgs td{vertical-align:middle}
+tr.warnrow td{background:#fff4e0}
+tr.dropped td{opacity:.55}
+small.bad,.bad{color:var(--err)}
+small.good{color:var(--ok)}
+.saved{outline:2px solid var(--ok);outline-offset:1px}
+.tgform{display:grid;gap:10px;max-width:560px}
+.tgform label{display:flex;flex-direction:column;gap:3px}
+.tgform label.chk{flex-direction:row;align-items:center;gap:6px}

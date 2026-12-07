@@ -107,6 +107,10 @@
 </section>
 
 <!-- LIST CHECKER -->
+<section id="view-tgame" class="view wrap" hidden>
+  <div class="card"><h2 data-t="tgTitle">Abbinamenti e classifica</h2><div id="tgameBody"></div></div>
+</section>
+
 <section id="view-checker" class="view wrap" hidden>
   <div class="card"><h2 data-t="checkerTitle">Area list checker</h2><div id="checkerBody"></div></div>
 </section>
@@ -149,6 +153,7 @@
       <label><span data-t="firstName">Nome</span><input type="text" id="pFirst" autocomplete="given-name" maxlength="60" required></label>
       <label><span data-t="lastName">Cognome</span><input type="text" id="pLast" autocomplete="family-name" maxlength="60" required></label>
     </div>
+    <label><span data-t="clubCity">Club o città di provenienza</span><input type="text" id="pClub" autocomplete="address-level2" maxlength="80"></label>
     <p class="mut" data-t="profileHelp">Nome e cognome compaiono nelle liste inviate ai tornei e nelle statistiche.</p>
     <div class="row"><button class="pri" type="submit" data-t="saveProfile">Salva</button><button type="button" id="pCancel" data-t="close">Chiudi</button></div>
   </form>
@@ -184,6 +189,7 @@
 <script src="js/glyphs.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/sim.js"></script>
+<script src="js/tourney.js"></script>
 <script src="js/config.js"></script>
 <script src="js/app.js"></script>
 </body>

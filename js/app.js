@@ -736,9 +736,9 @@ async function renderMine() {
   B.innerHTML = `<table class="st"><thead><tr><th>${T("armyName")}</th><th>${T("listCol")}</th><th class="n">pt</th><th></th><th>${T("updated")}</th><th></th></tr></thead><tbody>${data.map((r) => `
     <tr><td><b>${esc(r.name)}</b></td><td>#${r.list_id} ${esc(LISTS[r.list_id] ? listName(LISTS[r.list_id]) : "")}</td><td class="n">${r.total}/${r.points}</td>
     <td><span class="badge ${r.valid ? "ok" : "ko"}">${r.valid ? T("validShort") : T("invalidShort")}</span>${r.tournament_id && TOURS.find((x) => x.id === r.tournament_id) ? `<div class="mut">${T("tournament")}: ${esc(TOURS.find((x) => x.id === r.tournament_id).name)}</div>` : ""}${lastSub[r.id] ? `<div class="mut">${T("tSentOn", { t: esc((TOURS.find((x) => x.id === lastSub[r.id].tournament_id) || {}).name || ""), d: new Date(lastSub[r.id].created_at).toLocaleDateString(LANG) })} · ${T("myReview")}: <span class="badge ${lastSub[r.id].review_status === "approved" ? "ok" : lastSub[r.id].review_status === "rejected" ? "ko" : ""}">${T("rv_" + lastSub[r.id].review_status)}</span></div>` : ""}</td><td class="mut">${new Date(r.updated_at).toLocaleString(LANG)}</td>
-    <td class="row"><button data-mopen="${r.id}">${T("open")}</button>
+    <td class="acts"><div class="row"><button data-mopen="${r.id}">${T("open")}</button>
       ${r.share_token ? `<button data-mcopy="${r.share_token}">${T("linkCopied").split(" ")[0]} 🔗</button><button data-munshare="${r.id}">${T("unshare")}</button>` : `<button data-mshare="${r.id}">${T("share")}</button>`}
-      <button data-mdel="${r.id}" data-name="${esc(r.name)}">${T("del")}</button></td></tr>`).join("")}</tbody></table>`;
+      <button data-mdel="${r.id}" data-name="${esc(r.name)}">${T("del")}</button></div></td></tr>`).join("")}</tbody></table>`;
 }
 const shareUrl = (tok) => location.origin + location.pathname + "?share=" + tok;
 function copyLink(u) { try { navigator.clipboard.writeText(u).then(() => toast(T("linkCopied") + ": " + u), () => toast(u)); } catch (e) { toast(u); } }
@@ -1068,7 +1068,7 @@ function myToursHtml() {
   const mine = TOURS.filter((t) => t.created_by === me);
   const staff = (CHECKER_TOURS || []).filter((t) => t.created_by !== me && !mine.some((m) => m.id === t.id) && !(profile && profile.is_admin));
   const row = (t, own) => `<tr><td><b>${esc(t.name)}</b>${t.published ? "" : ` <span class="badge">${T("draft")}</span>`}<br><small class="mut">${esc(tourDates(t))}${t.location ? " · " + esc(t.location) : ""}</small></td>
-    <td class="row">${own ? `<button data-myedit="${t.id}">${T("edit")}</button><button data-mysubs="${t.id}">${T("submissionsT")}</button>` : ""}<a class="btnlink" href="#tgame-${t.id}">🏆 ${T("tgManage")}</a>${own ? `<button data-mydel="${t.id}">${T("del")}</button>` : ""}</td></tr>`;
+    <td class="acts"><div class="row">${own ? `<button data-myedit="${t.id}">${T("edit")}</button><button data-mysubs="${t.id}">${T("submissionsT")}</button>` : ""}<a class="btnlink" href="#tgame-${t.id}">🏆 ${T("tgManage")}</a>${own ? `<button data-mydel="${t.id}">${T("del")}</button>` : ""}</div></td></tr>`;
   return `<div class="card mytours"><div class="row"><h3 style="margin:0">${T("myTours")}</h3><button class="pri" id="myNewTour">${T("orgNew")}</button></div>
     <p class="mut">${T("orgHelp")}</p>
     ${mine.length || staff.length ? `<table class="st"><tbody>${mine.map((t) => row(t, true)).join("")}${staff.map((t) => row(t, false)).join("")}</tbody></table>` : ""}
@@ -1300,10 +1300,10 @@ async function renderChecker() {
         subs.map((x) => `<tr style="${x.latest ? "" : "opacity:.45"}"><td>${esc(x.player_name || "")}${x.latest ? "" : ` <span class="mut">(${T("older")})</span>`}</td><td>#${x.list_id} ${esc(LISTS[x.list_id] ? listName(LISTS[x.list_id]) : "")}</td><td class="n">${x.total}</td>
           <td><span class="badge ${x.valid ? "ok" : "ko"}">${x.valid ? T("validShort") : T("invalidShort")}</span></td><td class="mut">${new Date(x.created_at).toLocaleString(LANG)}</td>
           <td><span class="badge ${x.review_status === "approved" ? "ok" : x.review_status === "rejected" ? "ko" : ""}">${T("rv_" + x.review_status)}</span></td>
-          <td class="row">${x.share_token ? `<a href="${shareUrl(x.share_token)}" target="_blank">${T("viewList")}</a>` : ""}
+          <td class="acts"><div class="row">${x.share_token ? `<a href="${shareUrl(x.share_token)}" target="_blank">${T("viewList")}</a>` : ""}
             <button data-review="${x.id}" data-st="approved">${T("approve")}</button><button data-review="${x.id}" data-st="rejected">${T("reject")}</button>
             ${x.latest && deadlinePassed(t) ? (isUnl(x) ? `<span class="badge ok">${T("unlockedB")}</span>` : `<button data-unlock="${t.id}|${x.user_id}">🔓 ${T("unlock")}</button>`) : ""}
-            <details class="sub"><summary>txt</summary><pre>${esc(x.text_export)}</pre></details></td></tr>`).join("") + `</tbody></table>` : `<p class="mut">${T("tNone")}</p>`}
+            <details class="sub"><summary>txt</summary><pre>${esc(x.text_export)}</pre></details></div></td></tr>`).join("") + `</tbody></table>` : `<p class="mut">${T("tNone")}</p>`}
     </div>`;
   }).join("");
 }
@@ -1339,7 +1339,7 @@ async function renderAdmin() {
   B.innerHTML = `<div class="kpis"><div class="kpi"><b>${k.users ?? "–"}</b>${T("users")}</div><div class="kpi"><b>${k.lists ?? "–"}</b>${T("savedLists")}</div></div>
     <h3>${T("adUsersTitle")}</h3><div id="adUsers">${T("loading")}</div>
     <h3>${T("adminTour")}</h3>
-    <table class="st"><tbody>${TOURS.map((t) => `<tr><td><b>${esc(t.name)}</b> ${t.published ? "" : `<span class="badge">${T("draft")}</span>`}</td><td class="mut">${t.event_date ? esc(tourDates(t)) : ""} ${esc(t.location || "")}</td><td class="row"><button data-tedit="${t.id}">${T("edit")}</button><button data-tsubs="${t.id}">${T("submissionsT")}</button><a class="btnlink" href="#tgame-${t.id}">🏆 ${T("tgManage")}</a><button data-tdel="${t.id}">${T("del")}</button></td></tr>`).join("")}</tbody></table>
+    <table class="st"><tbody>${TOURS.map((t) => `<tr><td><b>${esc(t.name)}</b> ${t.published ? "" : `<span class="badge">${T("draft")}</span>`}</td><td class="mut">${t.event_date ? esc(tourDates(t)) : ""} ${esc(t.location || "")}</td><td class="acts"><div class="row"><button data-tedit="${t.id}">${T("edit")}</button><button data-tsubs="${t.id}">${T("submissionsT")}</button><a class="btnlink" href="#tgame-${t.id}">🏆 ${T("tgManage")}</a><button data-tdel="${t.id}">${T("del")}</button></div></td></tr>`).join("")}</tbody></table>
     <div class="row"><button class="pri" id="adNewTour">${T("newTour")}</button></div>
     <div id="adTourForm"></div>
     <h3>${T("namesTitle")}</h3><p class="mut">${T("namesHelp")}</p>
@@ -1662,7 +1662,7 @@ function tgReportRows(g, nCols) {
   return reps.map((r) => `<tr class="reprow"><td></td><td colspan="${nCols + 3}">📩 <b>${esc(r.reporter_name || "—")}</b> <small class="mut">${new Date(r.created_at).toLocaleTimeString(LANG, { hour: "2-digit", minute: "2-digit" })}</small>: ${resTxt(r)}
       · ${T("tgLoss")} ${r.loss1 ?? "–"}/${r.loss2 ?? "–"}${r.units1 || r.units2 ? ` · ${T("tgUnits")} ${r.units1 ?? "–"}/${r.units2 ?? "–"}` : ""} · ${T("tgGenLost")} ${r.gen1}/${r.gen2} · ${T("tgCampLost")} ${r.camp1 ? "✓" : "–"}/${r.camp2 ? "✓" : "–"}${r.note ? ` · <i>${esc(r.note)}</i>` : ""}
       ${agree ? ` <span class="badge ok">${T("tbAgree")}</span>` : reps.length > 1 ? ` <span class="badge ko">${T("tbDisagree")}</span>` : ""}</td>
-      <td colspan="2" class="row"><button class="pri" data-repok="${r.id}">${T("tbValidate")}</button><button data-repko="${r.id}">${T("tbReject")}</button></td></tr>`).join("");
+      <td colspan="2"><div class="row"><button class="pri" data-repok="${r.id}">${T("tbValidate")}</button><button data-repko="${r.id}">${T("tbReject")}</button></div></td></tr>`).join("");
 }
 function tgPrint(R) {
   const rg = TG.games.filter((g) => g.round === R);

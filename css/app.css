@@ -430,7 +430,8 @@ td.bad{color:var(--err)}
 .tabs button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
 .tabs.sub{border-bottom:0;padding-bottom:0}
 .tabs.sub button{border-radius:6px}
-a.btnlink{display:inline-block;padding:6px 12px;border:1px solid var(--line);border-radius:6px;text-decoration:none;color:inherit;background:#fff}
+a.btnlink{display:inline-block;padding:3px 9px;border:1px solid var(--line);border-radius:4px;text-decoration:none;color:var(--ink);background:#fff;line-height:normal}
+a.btnlink:hover{border-color:var(--acc)}
 a.btnlink.pri{background:var(--acc);color:#fff;border-color:var(--acc)}
 input.num{width:58px;text-align:right}
 table.tgp input:not([type=checkbox]){width:100%;min-width:90px}
@@ -458,3 +459,5 @@ small.good{color:var(--ok)}
 .tbform button{font-size:17px;padding:10px}
 tr.reprow td{background:#eef4ff;font-size:13px}
 .badge.warn{background:#ffe3b0;color:#6b4200}
+td.acts{vertical-align:middle}
+td.acts .row{justify-content:flex-end;margin:0}

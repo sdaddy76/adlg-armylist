@@ -652,9 +652,11 @@ function wireAuth() {
   $("pwForm").onsubmit = async (e) => { e.preventDefault(); const r = await sb.auth.updateUser({ password: $("pwNew").value }); if (r.error) toast(T("error", { e: r.error.message })); else { $("pwDlg").close(); toast(T("passwordSet")); } };
   sb.auth.onAuthStateChange((ev, s) => { session = s; if (ev === "PASSWORD_RECOVERY") $("pwDlg").showModal(); setTimeout(onSession, 0); });
 }
+document.addEventListener("visibilitychange", () => { if (!document.hidden && session) sb.rpc("adlg_seen").then(() => {}); });
 async function onSession() {
   profile = null;
   if (session) { const { data } = await sb.from("profiles").select("*").eq("id", session.user.id).maybeSingle(); profile = data;
+    sb.rpc("adlg_seen").then(() => {}); // ultimo accesso (registrato al più ogni 5 minuti)
     // nazione dall'indirizzo IP (lato server), aggiornata al più una volta al mese
     if (profile && (!profile.country || !profile.country_at || Date.now() - new Date(profile.country_at).getTime() > 30 * 864e5)) sb.functions.invoke("geo-country").then((r) => { if (r.data && r.data.country) profile.country = r.data.country; }).catch(() => {}); }
   const whoName = session ? (profile && profile.display_name) || session.user.email : "";
@@ -1287,6 +1289,7 @@ async function renderAdmin() {
   const c = await sb.rpc("adlg_admin_counts");
   const k = c.data || {};
   B.innerHTML = `<div class="kpis"><div class="kpi"><b>${k.users ?? "–"}</b>${T("users")}</div><div class="kpi"><b>${k.lists ?? "–"}</b>${T("savedLists")}</div></div>
+    <h3>${T("adUsersTitle")}</h3><div id="adUsers">${T("loading")}</div>
     <h3>${T("adminTour")}</h3>
     <table class="st"><tbody>${TOURS.map((t) => `<tr><td><b>${esc(t.name)}</b> ${t.published ? "" : `<span class="badge">${T("draft")}</span>`}</td><td class="mut">${t.event_date ? esc(tourDates(t)) : ""} ${esc(t.location || "")}</td><td class="row"><button data-tedit="${t.id}">${T("edit")}</button><button data-tsubs="${t.id}">${T("submissionsT")}</button><button data-tdel="${t.id}">${T("del")}</button></td></tr>`).join("")}</tbody></table>
     <div class="row"><button class="pri" id="adNewTour">${T("newTour")}</button></div>
@@ -1297,9 +1300,28 @@ async function renderAdmin() {
       <label class="pri"><span>${T("chooseFile")}:</span> <input type="file" id="adFile" accept=".xlsx,.xls,.csv"></label></div>
     <div id="adPrev"></div>`;
   $("adNewTour").onclick = () => tourForm(null);
+  renderAdminUsers($("adUsers"));
   $("adCur").onclick = async () => { await loadXlsx(); const rows = Object.values(NAMES).map((n) => ({ type_key: n.type_key, EN: n.en || "", IT: n.it || "", FR: n.fr || "", ES: n.es || "", DE: n.de || "" }));
     const ws = XLSX.utils.json_to_sheet(rows); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Unit names"); XLSX.writeFile(wb, "ADLG_nomi_unita_attuali.xlsx"); };
   $("adFile").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; await loadXlsx(); previewNames(XLSX.read(await f.arrayBuffer())); };
+}
+// Iscritti con ultimo accesso (solo admin)
+async function renderAdminUsers(box) {
+  const { data, error } = await sb.rpc("adlg_admin_users");
+  if (error) { box.innerHTML = `<p class="msg err">${T("error", { e: error.message })}</p>`; return; }
+  const U = data || [], now = Date.now();
+  const last = (u) => Math.max(u.last_seen ? Date.parse(u.last_seen) : 0, u.last_sign_in ? Date.parse(u.last_sign_in) : 0);
+  const within = (d) => U.filter((u) => last(u) && now - last(u) <= d * 864e5).length;
+  const fmt = (t) => (t ? new Date(t).toLocaleString(LANG, { dateStyle: "short", timeStyle: "short" }) : "");
+  const ago = (t) => { if (!t) return `<span class="mut">${T("adNever")}</span>`; const m = Math.round((now - t) / 6e4);
+    const rel = m < 60 ? T("adAgoMin", { n: Math.max(1, m) }) : m < 1440 ? T("adAgoH", { n: Math.round(m / 60) }) : T("adAgoD", { n: Math.round(m / 1440) });
+    return `${fmt(t)} <span class="mut">(${rel})</span>`; };
+  box.innerHTML = `<div class="kpis"><div class="kpi"><b>${within(1)}</b>${T("adActive1")}</div><div class="kpi"><b>${within(7)}</b>${T("adActive7")}</div><div class="kpi"><b>${within(30)}</b>${T("adActive30")}</div></div>
+    <div class="scrollbox"><table class="st sortable"><thead><tr><th data-s="t">${T("colPlayer")}</th><th data-s="t">Email</th><th data-s="t">${T("colCountry")}</th><th class="n" data-s="n">${T("colSavedLists")}</th><th class="n" data-s="n">${T("colJoined")}</th><th class="n" data-s="n" data-dir="desc">${T("adLastSeen")}</th><th class="n" data-s="n">${T("adLastLogin")}</th></tr></thead><tbody>` +
+    U.map((u) => `<tr><td>${esc(u.player)}${u.is_admin ? ` <span class="badge">admin</span>` : ""}</td><td>${esc(u.email || "")}</td><td>${flagImg(u.country)}${u.country ? esc(regionName(u.country)) : ""}</td><td class="n">${u.n_lists}</td>
+      <td class="n" data-v="${u.joined ? Date.parse(u.joined) : 0}">${u.joined ? new Date(u.joined).toLocaleDateString(LANG) : ""}</td>
+      <td class="n" data-v="${last(u)}">${ago(last(u))}</td><td class="n" data-v="${u.last_sign_in ? Date.parse(u.last_sign_in) : 0}">${fmt(u.last_sign_in)}</td></tr>`).join("") +
+    `</tbody></table></div><p class="mut">${T("adSeenHelp")}</p>`;
 }
 function loadXlsx() { return window.XLSX ? Promise.resolve() : new Promise((ok, ko) => { const s = document.createElement("script"); s.src = "js/vendor/xlsx.full.min.js"; s.onload = ok; s.onerror = ko; document.head.appendChild(s); }); }
 function previewNames(wb) {

@@ -1447,21 +1447,29 @@ async function runOdds(box, armyA, armyB, desc) {
   const terr = (r) => T("ter" + r);
   const row = (k, a, b, better) => `<tr><td>${T(k)}</td><td class="n${better === 1 ? " good" : better === -1 ? " bad" : ""}">${a}</td><td class="n${better === -1 ? " good" : better === 1 ? " bad" : ""}">${b}</td></tr>`;
   const cmp = (a, b) => (a > b ? 1 : a < b ? -1 : 0);
-  // frasi sui fattori principali
-  const notes = [];
-  if (F.lineEdge > 0.25) notes.push(T("oddsNoteLine+", { v: F.lineEdge.toFixed(1) })); else if (F.lineEdge < -0.25) notes.push(T("oddsNoteLine-", { v: (-F.lineEdge).toFixed(1) }));
-  if (fa.cohesion - fb.cohesion >= 3) notes.push(T("oddsNoteCoh+", { a: fa.cohesion, b: fb.cohesion })); else if (fb.cohesion - fa.cohesion >= 3) notes.push(T("oddsNoteCoh-", { a: fa.cohesion, b: fb.cohesion }));
-  if (sim.pAinit >= 0.6) notes.push(T("oddsNoteIni+", { p: pct(sim.pAinit), t: terr(sim.terrainB) })); else if (sim.pAinit <= 0.4) notes.push(T("oddsNoteIni-", { p: pct(1 - sim.pAinit), t: terr(sim.terrainA) }));
-  if (fa.shooters - fb.shooters >= 4) notes.push(T("oddsNoteShoot+")); else if (fb.shooters - fa.shooters >= 4) notes.push(T("oddsNoteShoot-"));
-  if (fa.mounted - fb.mounted >= 4) notes.push(T("oddsNoteMount+")); else if (fb.mounted - fa.mounted >= 4) notes.push(T("oddsNoteMount-"));
-  if (fa.elite + fb.mediocre - fb.elite - fa.mediocre >= 3) notes.push(T("oddsNoteQual+")); else if (fb.elite + fa.mediocre - fa.elite - fb.mediocre >= 3) notes.push(T("oddsNoteQual-"));
+  // frasi sui fattori, con segno (a favore / contro) e peso; le più importanti per prime
+  const notes = []; const add = (sign, w, txt) => notes.push({ sign, w, txt });
+  const tq = (t, q) => typeName(t) + (q === "E" ? " " + T("elite") : q === "M" ? " " + T("mediocre") : "");
+  const mus = sim.matchups || [];
+  mus.filter((m) => m.net <= -0.6).slice(0, 3).forEach((m) => add(-1, -m.net, T("oddsNoteMu-", { a: tq(m.a, m.qa), b: tq(m.b, m.qb), la: m.lossA.toFixed(1), lb: m.lossB.toFixed(1), n: m.perBattle.toFixed(0) })));
+  mus.filter((m) => m.net >= 0.6).slice(0, 3).forEach((m) => add(1, m.net, T("oddsNoteMu+", { a: tq(m.a, m.qa), b: tq(m.b, m.qb), la: m.lossA.toFixed(1), lb: m.lossB.toFixed(1), n: m.perBattle.toFixed(0) })));
+  if (F.lineEdge > 0.25) add(1, F.lineEdge * 3, T("oddsNoteLine+", { v: F.lineEdge.toFixed(1) })); else if (F.lineEdge < -0.25) add(-1, -F.lineEdge * 3, T("oddsNoteLine-", { v: (-F.lineEdge).toFixed(1) }));
+  const dc = fa.cohesion - fb.cohesion; if (dc >= 3) add(1, dc / 2, T("oddsNoteCoh+", { a: fa.cohesion, b: fb.cohesion })); else if (dc <= -3) add(-1, -dc / 2, T("oddsNoteCoh-", { a: fa.cohesion, b: fb.cohesion }));
+  if (sim.pAinit >= 0.6) add(1, (sim.pAinit - 0.5) * 4, T("oddsNoteIni+", { p: pct(sim.pAinit), t: terr(sim.terrainB) })); else if (sim.pAinit <= 0.4) add(-1, (0.5 - sim.pAinit) * 4, T("oddsNoteIni-", { p: pct(1 - sim.pAinit), t: terr(sim.terrainA) }));
+  const ds = fa.shooters - fb.shooters; if (ds >= 4) add(1, ds / 3, T("oddsNoteShoot+")); else if (ds <= -4) add(-1, -ds / 3, T("oddsNoteShoot-"));
+  const dm = fa.mounted - fb.mounted; if (dm >= 4) add(1, dm / 3, T("oddsNoteMount+")); else if (dm <= -4) add(-1, -dm / 3, T("oddsNoteMount-"));
+  const dq = fa.elite + fb.mediocre - fb.elite - fa.mediocre; if (dq >= 3) add(1, dq / 2, T("oddsNoteQual+")); else if (dq <= -3) add(-1, -dq / 2, T("oddsNoteQual-"));
+  notes.sort((x, y) => y.w - x.w);
+  const verdict = fin.W - fin.L > 0.25 ? "oddsVerdictW" : fin.L - fin.W > 0.25 ? "oddsVerdictL" : "oddsVerdictE";
+  const main = notes.find((n) => (verdict === "oddsVerdictW" ? n.sign > 0 : verdict === "oddsVerdictL" ? n.sign < 0 : true));
   box.innerHTML = `<div class="odds">
     <div class="oddsHead"><b>${esc(desc.a)}</b> <span class="mut">${T("vs")}</span> <b>${esc(desc.b)}</b></div>
     <div class="oddsBar" role="img" aria-label="${T("oddsWin")} ${pct(fin.W)}, ${T("oddsDraw")} ${pct(fin.D)}, ${T("oddsLoss")} ${pct(fin.L)}">
       <span class="w" style="flex:${fin.W}"></span><span class="d" style="flex:${fin.D}"></span><span class="l" style="flex:${fin.L}"></span></div>
     <div class="oddsNums"><div class="w"><b>${pct(fin.W)}</b>${T("oddsWin")}</div><div class="d"><b>${pct(fin.D)}</b>${T("oddsDraw")}</div><div class="l"><b>${pct(fin.L)}</b>${T("oddsLoss")}</div></div>
     <p class="mut">${fin.real ? T("oddsBlended", { n: fin.real, w: real.W, d: real.D, l: real.L, sw: pct(sim.W), sd: pct(sim.D), sl: pct(sim.L) }) : T("oddsSimOnly", { n: sim.n })}${desc.note ? " " + desc.note : ""}</p>
-    ${notes.length ? `<ul class="oddsNotes">${notes.map((n) => `<li>${n}</li>`).join("")}</ul>` : ""}
+    <p class="oddsVerdict"><b>${T(verdict)}</b>${main ? " " + T("oddsMain") + " " + main.txt : ""}</p>
+    ${notes.length ? `<ul class="oddsNotes">${notes.map((n) => `<li class="${n.sign > 0 ? "pro" : "con"}"><span aria-hidden="true">${n.sign > 0 ? "▲" : "▼"}</span> <span class="sr">${n.sign > 0 ? T("oddsPro") : T("oddsCon")}:</span> ${n.txt}</li>`).join("")}</ul>` : ""}
     <details class="oddsDet"><summary>${T("oddsDetails")}</summary>
     <table class="st"><thead><tr><th></th><th class="n">${esc(desc.a)}</th><th class="n">${esc(desc.b)}</th></tr></thead><tbody>
       ${row("oddsUnits", fa.units, fb.units, 0)}${row("armyBreak", fa.cohesion, fb.cohesion, cmp(fa.cohesion, fb.cohesion))}

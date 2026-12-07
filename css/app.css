@@ -417,3 +417,9 @@ td.bad{color:var(--err)}
 .recForm p{flex-basis:100%;margin:0}
 .recForm label{display:flex;flex-direction:column;gap:2px;font-size:12px}
 @media (max-width:560px){.oddsNums b{font-size:20px}}
+.oddsVerdict{margin:8px 0 4px}
+.oddsNotes{list-style:none;padding-left:0}
+.oddsNotes li{padding-left:22px;text-indent:-22px}
+.oddsNotes li.pro>span[aria-hidden]{color:var(--ok)}
+.oddsNotes li.con>span[aria-hidden]{color:var(--err)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}

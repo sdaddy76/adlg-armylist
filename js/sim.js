@@ -266,7 +266,10 @@
     const cohA = cohOf(A, SA), cohB = cohOf(B, SB);
     const lossOf = (arr, G) => arr.reduce((a, u) => a + (u.p.expendable ? 0 : u.gone ? 2 : u.coh < u.p.coh ? 1 : 0), 0) + G.reduce((a, g) => a + (g.lost ? 1 + g.value : 0), 0);
     const [pr, pd] = REGION[region] || REGION.Pianura;
-    const terrFor = (x, y) => { const lightFoot = x.p.cat === "LI" || y.p.cat === "LI" ? 2.5 : 1; const r = rnd(); return r < pd * lightFoot ? 2 : r < (pd * lightFoot + pr) ? 1 : 0; };
+    // un buon giocatore schiera fanteria leggera e media nei terreni, dove la fanteria pesante e i montati sono penalizzati
+    const terrFor = (x, y) => {
+      const k = (u, o) => (u.p.cat === "LI" ? 2.5 : (u.p.cat === "MI" || u.p.cat === "LMI") && (o.p.cat === "HI" || o.p.cat === "WWg" || (o.p.mounted && !o.p.light)) ? 2 : 1);
+      const m = Math.max(k(x, y), k(y, x)); const r = rnd(); return r < pd * m ? 2 : r < pd * m + pr * m ? 1 : 0; };
     const alive = (arr) => arr.filter((u) => !u.gone);
     const lineOf = (arr) => alive(arr).filter((u) => !u.p.light);
     // accoppiamenti della linea: casuali, poi ogni giocatore migliora alcuni confronti (abilità dei generali)
@@ -339,11 +342,13 @@
         // unità libere: appoggiano o attaccano sul fianco un combattimento vicino
         const help = { A: new Map(), B: new Map() };
         for (const [mine, key] of [[A, "A"], [B, "B"]]) {
+          // le unità che sopravanzano la linea nemica sono poche (le ali): al massimo 3 per turno appoggiano o aggirano
+          let helpers = 0;
           alive(mine).filter((u) => !u.opp && !u.p.expendable && u.p.cat !== "Art" && u.p.cat !== "WWg").forEach((u) => {
-            if (!fights.length || rnd() < (u.p.light ? 0.7 : 0.55)) return;
+            if (!fights.length || helpers >= 3 || rnd() < (u.p.light ? 0.7 : 0.55)) return; helpers++;
             const f = fights[Math.floor(rnd() * fights.length)]; const h = help[key].get(f) || { sup: 0, flank: false }; u.helping = true;
             // un attacco sul fianco richiede manovra: possibile solo dopo il primo urto e non da truppe leggere
-            if (!u.p.light && !f[0].first && rnd() < 0.2) h.flank = true; else h.sup = Math.min(3, h.sup + 1);
+            if (!u.p.light && !f[0].first && rnd() < 0.12) h.flank = true; else h.sup = Math.min(3, h.sup + 1);
             help[key].set(f, h);
           });
         }
@@ -351,7 +356,9 @@
         fights.forEach((f) => {
           const [a, b] = f; const ha = help.A.get(f) || { sup: 0, flank: false }, hb = help.B.get(f) || { sup: 0, flank: false };
           const r = melee(a, b, { first: a.first, terr: a.terr || 0, supA: ha.sup, supB: hb.sup, flankA: hb.flank, flankB: ha.flank }, rnd);
-          losses.push([a, r.lossA], [b, r.lossB]); a.first = b.first = false;
+          losses.push([a, r.lossA], [b, r.lossB]);
+          if (opt.pairs && !a.p.light && !b.p.light) { const k = a.p.type + "|" + a.p.q + "§" + b.p.type + "|" + b.p.q; const o = opt.pairs[k] = opt.pairs[k] || [0, 0, 0]; o[0]++; o[1] += Math.min(r.lossA, 4); o[2] += Math.min(r.lossB, 4); }
+          a.first = b.first = false;
           if (!a.p.light && !b.p.light) { stats.lineA += r.lossB > 0 ? 1 : 0; stats.lineB += r.lossA > 0 ? 1 : 0; }
         });
         losses.forEach(([u, l]) => { u.coh -= l; if (opt.trace && l) { const k = 'mel' + u.side + (u.p.light ? 'L' : ''); opt.trace[k] = (opt.trace[k] || 0) + Math.min(l, u.coh + l); } });
@@ -380,12 +387,13 @@
     let pAinit = 0, tot = 0; for (let x = 1; x <= 6; x++) for (let y = 1; y <= 6; y++) { const a = x + SA.initiative, b = y + SB.initiative; if (a !== b) { tot++; if (a > b) pAinit++; } }
     pAinit = tot ? pAinit / tot : 0.5;
     const nB = Math.round(N * pAinit), nA = N - nB; // se A ha l'iniziativa, B difende e sceglie il terreno
-    opt.initA = false; const rA = run(choiceA, Math.max(1, nA)); opt.initA = true; const rB = run(choiceB, Math.max(1, nB)); delete opt.initA;
+    opt.pairs = {}; opt.initA = false; const rA = run(choiceA, Math.max(1, nA)); opt.initA = true; const rB = run(choiceB, Math.max(1, nB)); delete opt.initA;
+    const N2 = nA + nB; const matchups = Object.entries(opt.pairs).map(([k, o]) => { const [x, y] = k.split("§"); const [ta, qa] = x.split("|"), [tb, qb] = y.split("|"); return { a: ta, qa, b: tb, qb, perBattle: o[0] / N2, lossA: o[1] / o[0], lossB: o[2] / o[0], net: (o[2] - o[1]) / N2 }; }).sort((p, q) => Math.abs(q.net) - Math.abs(p.net)); delete opt.pairs;
     const W = (rA.W / Math.max(1, nA)) * (1 - pAinit) + (rB.W / Math.max(1, nB)) * pAinit;
     const D = (rA.D / Math.max(1, nA)) * (1 - pAinit) + (rB.D / Math.max(1, nB)) * pAinit;
     const L = 1 - W - D;
     const all = { turns: (rA.turns + rB.turns) / (nA + nB), lossA: (rA.lossA + rB.lossA) / (nA + nB), lossB: (rA.lossB + rB.lossB) / (nA + nB) };
-    return { W, D, L, pAinit, terrainA: choiceA, terrainB: choiceB, n: nA + nB, ...all, factors: factors(SA, SB) };
+    return { W, D, L, pAinit, terrainA: choiceA, terrainB: choiceB, n: nA + nB, ...all, factors: factors(SA, SB), matchups };
   }
 
   // fattori sintetici da mostrare

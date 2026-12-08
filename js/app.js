@@ -1434,6 +1434,7 @@ async function renderAdmin() {
   const c = await sb.rpc("adlg_admin_counts");
   const k = c.data || {};
   B.innerHTML = `<div class="kpis"><div class="kpi"><b>${k.users ?? "–"}</b>${T("users")}</div><div class="kpi"><b>${k.lists ?? "–"}</b>${T("savedLists")}</div></div>
+    <h3>${T("vwTitle")}</h3><div id="adViews">${T("loading")}</div>
     <h3>${T("adUsersTitle")}</h3><div id="adUsers">${T("loading")}</div>
     <h3>${T("adminTour")}</h3>
     <table class="st"><tbody>${TOURS.map((t) => `<tr><td><b>${esc(t.name)}</b> ${t.published ? "" : `<span class="badge">${T("draft")}</span>`}</td><td class="mut">${t.event_date ? esc(tourDates(t)) : ""} ${esc(t.location || "")}</td><td class="acts"><div class="row"><button data-tedit="${t.id}">${T("edit")}</button><button data-tsubs="${t.id}">${T("submissionsT")}</button><a class="btnlink" href="#tgame-${t.id}">🏆 ${T("tgManage")}</a><button data-tdel="${t.id}">${T("del")}</button></div></td></tr>`).join("")}</tbody></table>
@@ -1449,6 +1450,7 @@ async function renderAdmin() {
       <label class="pri"><span>${T("chooseFile")}:</span> <input type="file" id="adFile" accept=".xlsx,.xls,.csv"></label></div>
     <div id="adPrev"></div>`;
   $("adNewTour").onclick = () => tourForm(null);
+  renderAdminViews($("adViews"));
   renderAdminUsers($("adUsers"));
   $("adCur").onclick = async () => { await loadXlsx(); const rows = Object.values(NAMES).map((n) => ({ type_key: n.type_key, EN: n.en || "", IT: n.it || "", FR: n.fr || "", ES: n.es || "", DE: n.de || "" }));
     const ws = XLSX.utils.json_to_sheet(rows); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Unit names"); XLSX.writeFile(wb, "ADLG_nomi_unita_attuali.xlsx"); };
@@ -1518,6 +1520,57 @@ async function xiSave() {
   $("xiRes").innerHTML = `<div class="msg ${fails.length ? "warn" : "ok"}">${T("xiDone", { i: ins, u: upd })} <a href="#mine">${T("xiOpenMine")}</a>${fails.map((f) => `<div class="err">${esc(f)}</div>`).join("")}</div>`;
 }
 // Iscritti con ultimo accesso (solo admin)
+// Statistiche di visita (solo admin): pagine viste, visitatori, utenti, provenienza
+const VW_ROUTES = { home: "navHome", builder: "navBuilder", mine: "navMine", tournaments: "navTour", stats: "navStats", checker: "navChecker", admin: "navAdmin", tgame: "tgManage", table: "vwTable", guida: "guideBtn" };
+let VW_DAYS = 30;
+async function renderAdminViews(box) {
+  box.innerHTML = T("loading");
+  const { data: V, error } = await sb.rpc("adlg_admin_views", { p_days: VW_DAYS });
+  if (error) { box.innerHTML = `<p class="err">${esc(T("error", { e: error.message }))}</p>`; return; }
+  const n = (x) => (x || 0).toLocaleString(LANG);
+  const rName = (r) => VW_ROUTES[r] ? T(VW_ROUTES[r]).replace(/^[^\p{L}]+/u, "") : r;
+  const D = V.daily || [], max = Math.max(1, ...D.map((d) => d.views));
+  const W = 720, H = 150, bw = W / Math.max(1, D.length);
+  const bars = D.map((d, i) => { const h = Math.round((d.views / max) * (H - 20)), hv = Math.round((d.visitors / max) * (H - 20));
+    return `<g><title>${new Date(d.day).toLocaleDateString(LANG, { weekday: "short", day: "numeric", month: "short" })}: ${T("vwViewsN", { n: d.views })}, ${T("vwVisitorsN", { n: d.visitors })}, ${T("vwUsersN", { n: d.users })}</title>
+      <rect x="${(i * bw + 1).toFixed(1)}" y="${H - 16 - h}" width="${Math.max(1, bw - 2).toFixed(1)}" height="${h}" fill="var(--acc)" opacity=".35"/>
+      <rect x="${(i * bw + bw * .25).toFixed(1)}" y="${H - 16 - hv}" width="${Math.max(1, bw * .5).toFixed(1)}" height="${hv}" fill="var(--acc)"/></g>`; }).join("");
+  const step = Math.ceil(D.length / 8);
+  const labels = D.map((d, i) => i % step ? "" : `<text x="${(i * bw + bw / 2).toFixed(1)}" y="${H - 3}" font-size="10" text-anchor="middle" fill="currentColor" opacity=".6">${new Date(d.day).toLocaleDateString(LANG, { day: "numeric", month: "numeric" })}</text>`).join("");
+  const hmax = Math.max(1, ...(V.hours || []).map((h) => h.views)); const hrs = Array.from({ length: 24 }, (_, h) => ((V.hours || []).find((x) => x.h === h) || {}).views || 0);
+  const tbl = (head, rows) => rows.length ? `<table class="st"><thead><tr>${head.map((h, i) => `<th${i ? ' class="n"' : ""}>${h}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c, i) => `<td${i ? ' class="n"' : ""}>${c}</td>`).join("")}</tr>`).join("")}</tbody></table>` : `<p class="mut">${T("vwNone")}</p>`;
+  box.innerHTML = `<div class="row vwbar">${[7, 30, 90, 365].map((d) => `<button data-vwd="${d}" class="${d === VW_DAYS ? "on" : ""}">${T("vwDays", { n: d })}</button>`).join("")}
+      <span class="mut">${V.first ? T("vwSince", { d: new Date(V.first).toLocaleDateString(LANG) }) : ""}</span></div>
+    <div class="vwkpi">
+      <div><b>${n(V.views)}</b><span>${T("vwViews")}</span></div>
+      <div><b>${n(V.visitors)}</b><span>${T("vwVisitors")}</span></div>
+      <div><b>${n(V.users)}</b><span>${T("vwUsers")}</span></div>
+      <div><b>${n(V.guestVisitors)}</b><span>${T("vwGuests")}</span></div>
+      <div><b>${V.mobileShare ?? 0}%</b><span>${T("vwMobile")}</span></div></div>
+    <figure class="vwchart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(T("vwDaily"))}">${bars}${labels}</svg>
+      <figcaption class="mut"><span class="sw" style="opacity:.35"></span> ${T("vwViews")} &nbsp; <span class="sw"></span> ${T("vwVisitors")}</figcaption></figure>
+    <div class="vwgrid">
+      <div><h4>${T("vwPages")}</h4>${tbl([T("vwPage"), T("vwViews"), T("vwVisitors")], (V.routes || []).map((r) => [esc(rName(r.route)), n(r.views), n(r.visitors)]))}</div>
+      <div><h4>${T("vwTopUsers")}</h4>${tbl([T("player"), T("vwViews"), T("vwDaysActive"), T("vwLast")], (V.topUsers || []).map((u) => [`<b>${esc(u.name || "")}</b>${u.club ? `<div class="mut">${esc(u.club)}</div>` : ""}`, n(u.views), n(u.days), `<span class="mut">${new Date(u.last).toLocaleString(LANG, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>`]))}</div>
+      <div><h4>${T("vwTours")}</h4>${tbl([T("tournament"), T("vwViews"), T("vwVisitors")], (V.tournaments || []).map((t) => [esc(t.name), n(t.views), n(t.visitors)]))}</div>
+      <div><h4>${T("vwArmies")}</h4>${tbl([T("listCol"), T("vwViews")], (V.armies || []).map((a) => [`#${a.list} ${esc(LISTS[a.list] ? listName(LISTS[a.list]) : "")}`, n(a.views)]))}</div>
+      <div><h4>${T("vwRefs")}</h4>${tbl([T("vwRef"), T("vwViews"), T("vwVisitors")], (V.referrers || []).map((r) => [esc(r.site), n(r.views), n(r.visitors)]))}</div>
+      <div><h4>${T("vwLangs")}</h4>${tbl([T("vwLang"), T("vwViews")], (V.langs || []).map((l) => [esc(I.LANGS[l.lang] || l.lang), n(l.views)]))}
+        <h4>${T("vwHours")}</h4><div class="vwhours">${hrs.map((v, h) => `<span title="${h}:00 – ${n(v)}" style="height:${Math.round((v / hmax) * 40) + 2}px"></span>`).join("")}</div><div class="vwhl mut"><span>0</span><span>6</span><span>12</span><span>18</span><span>23</span></div></div>
+    </div>
+    <p class="mut">${T("vwPrivacy")}</p>`;
+  box.querySelectorAll("[data-vwd]").forEach((b) => (b.onclick = () => { VW_DAYS = +b.dataset.vwd; renderAdminViews(box); }));
+}
+// Registra la pagina vista (id visitatore casuale nel browser, nessun IP)
+function trackView(view, arg) {
+  try {
+    let vid = localStorage.getItem("adlg-vid"); if (!vid) { vid = crypto.randomUUID(); localStorage.setItem("adlg-vid", vid); }
+    const ref = ["tournaments", "tgame", "stats"].includes(view) && arg ? String(arg).slice(0, 40) : null; // i token dei tavoli non si registrano
+    const extRef = document.referrer && !document.referrer.startsWith(location.origin) ? document.referrer : null;
+    sb.rpc("adlg_track", { p_route: view, p_ref: ref, p_visitor: vid, p_lang: LANG, p_mobile: matchMedia("(max-width: 760px)").matches, p_referrer: trackView.done ? null : extRef }).then(() => {}, () => {});
+    trackView.done = true;
+  } catch (e) {}
+}
 async function renderAdminUsers(box) {
   const { data, error } = await sb.rpc("adlg_admin_users");
   if (error) { box.innerHTML = `<p class="msg err">${T("error", { e: error.message })}</p>`; return; }
@@ -1949,6 +2002,7 @@ function route() {
   const v = ["home", "builder", "mine", "tournaments", "stats", "checker", "admin", "tgame", "table", "guida"].includes(view) ? view : "home";
   document.querySelectorAll(".view").forEach((s) => (s.hidden = s.id !== "view-" + v));
   document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", a.dataset.nav === v));
+  if (!/[?&]test=1/.test(location.search)) trackView(v, arg);
   if (v === "home") renderHome();
   if (v === "builder") render();
   if (v === "mine") renderMine();

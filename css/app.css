@@ -510,3 +510,17 @@ tr[data-mrow][hidden]{display:none}
 .staffpick details summary{cursor:pointer}
 .guidebar{align-items:center;gap:10px;margin-bottom:10px}
 td.contact{font-size:.85em;min-width:12em}
+/* admin: visite del sito */
+.vwbar{gap:6px;align-items:center;margin-bottom:8px}
+.vwbar button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.vwkpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:6px 0 10px}
+.vwkpi div{border:1px solid var(--line);border-radius:6px;padding:8px 10px;background:#fff}
+.vwkpi b{display:block;font-size:22px;color:var(--acc)}
+.vwkpi span{font-size:12px;opacity:.75}
+.vwchart{margin:0 0 10px}.vwchart svg{width:100%;height:auto;max-height:190px}
+.vwchart .sw{display:inline-block;width:10px;height:10px;background:var(--acc);vertical-align:middle}
+.vwgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}
+.vwgrid h4{margin:6px 0 4px;font-size:13px}
+.vwhours{display:flex;align-items:flex-end;gap:2px;height:44px}
+.vwhours span{flex:1;background:var(--acc);opacity:.7;border-radius:2px 2px 0 0}
+.vwhl{display:flex;justify-content:space-between;font-size:10px}

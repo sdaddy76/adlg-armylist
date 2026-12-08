@@ -524,3 +524,4 @@ td.contact{font-size:.85em;min-width:12em}
 .vwhours{display:flex;align-items:flex-end;gap:2px;height:44px}
 .vwhours span{flex:1;background:var(--acc);opacity:.7;border-radius:2px 2px 0 0}
 .vwhl{display:flex;justify-content:space-between;font-size:10px}
+.vwrecent td{white-space:nowrap}.vwrecent a{color:inherit}

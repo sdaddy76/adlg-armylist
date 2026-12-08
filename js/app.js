@@ -1525,7 +1525,11 @@ const VW_ROUTES = { home: "navHome", builder: "navBuilder", mine: "navMine", tou
 let VW_DAYS = 30;
 async function renderAdminViews(box) {
   box.innerHTML = T("loading");
-  const { data: V, error } = await sb.rpc("adlg_admin_views", { p_days: VW_DAYS });
+  const [{ data: V, error }, { data: X }] = await Promise.all([sb.rpc("adlg_admin_views", { p_days: VW_DAYS }), sb.rpc("adlg_admin_views_extra", { p_days: VW_DAYS })]);
+  const XT = X || { countries: [], refUrls: [], recent: [] };
+  let dn = null; try { dn = new Intl.DisplayNames([LANG], { type: "region" }); } catch (e) {}
+  const ccName = (cc) => !cc || cc === "?" ? T("vwUnknown") : (dn && dn.of(cc)) || cc;
+  const ccCell = (cc) => `${cc && cc !== "?" ? flagImg(cc) + " " : ""}${esc(ccName(cc))}`;
   if (error) { box.innerHTML = `<p class="err">${esc(T("error", { e: error.message }))}</p>`; return; }
   const n = (x) => (x || 0).toLocaleString(LANG);
   const rName = (r) => VW_ROUTES[r] ? T(VW_ROUTES[r]).replace(/^[^\p{L}]+/u, "") : r;
@@ -1554,12 +1558,30 @@ async function renderAdminViews(box) {
       <div><h4>${T("vwTopUsers")}</h4>${tbl([T("player"), T("vwViews"), T("vwDaysActive"), T("vwLast")], (V.topUsers || []).map((u) => [`<b>${esc(u.name || "")}</b>${u.club ? `<div class="mut">${esc(u.club)}</div>` : ""}`, n(u.views), n(u.days), `<span class="mut">${new Date(u.last).toLocaleString(LANG, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>`]))}</div>
       <div><h4>${T("vwTours")}</h4>${tbl([T("tournament"), T("vwViews"), T("vwVisitors")], (V.tournaments || []).map((t) => [esc(t.name), n(t.views), n(t.visitors)]))}</div>
       <div><h4>${T("vwArmies")}</h4>${tbl([T("listCol"), T("vwViews")], (V.armies || []).map((a) => [`#${a.list} ${esc(LISTS[a.list] ? listName(LISTS[a.list]) : "")}`, n(a.views)]))}</div>
-      <div><h4>${T("vwRefs")}</h4>${tbl([T("vwRef"), T("vwViews"), T("vwVisitors")], (V.referrers || []).map((r) => [esc(r.site), n(r.views), n(r.visitors)]))}</div>
+      <div><h4>${T("vwCountries")}</h4>${tbl([T("vwCountry"), T("vwVisitors"), T("vwViews")], XT.countries.map((c) => [ccCell(c.cc), n(c.visitors), n(c.views)]))}</div>
+      <div><h4>${T("vwRefs")}</h4>${tbl([T("vwRef"), T("vwViews"), T("vwVisitors")], (V.referrers || []).map((r) => [esc(r.site), n(r.views), n(r.visitors)]))}
+        ${XT.refUrls.length ? `<h4>${T("vwRefPages")}</h4>${tbl([T("vwRefPage"), T("vwVisitors")], XT.refUrls.map((r) => [`<a href="https://${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(r.url)}</a>`, n(r.visitors)]))}` : ""}</div>
       <div><h4>${T("vwLangs")}</h4>${tbl([T("vwLang"), T("vwViews")], (V.langs || []).map((l) => [esc(I.LANGS[l.lang] || l.lang), n(l.views)]))}
         <h4>${T("vwHours")}</h4><div class="vwhours">${hrs.map((v, h) => `<span title="${h}:00 – ${n(v)}" style="height:${Math.round((v / hmax) * 40) + 2}px"></span>`).join("")}</div><div class="vwhl mut"><span>0</span><span>6</span><span>12</span><span>18</span><span>23</span></div></div>
     </div>
+    <h4>${T("vwRecent")}</h4><div class="scrollbox"><table class="st vwrecent"><thead><tr><th>${T("vwLast")}</th><th>${T("vwVisitor")}</th><th>${T("vwCountry")}</th><th>${T("vwRef")}</th><th class="n">${T("vwViews")}</th><th>${T("vwPage")}</th><th>${T("vwFirst")}</th></tr></thead><tbody>
+      ${XT.recent.map((r) => `<tr><td class="mut">${new Date(r.last).toLocaleString(LANG, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</td>
+        <td>${r.user ? `<b>${esc(r.user)}</b>` : `<span class="mut">${T("vwGuest")} ${esc(r.visitor)}</span>`} ${r.mobile ? "📱" : "💻"} <span class="mut">${esc((r.lang || "").toUpperCase())}</span></td>
+        <td>${ccCell(r.country)}</td>
+        <td>${r.ref ? `<a href="https://${esc(r.ref)}" target="_blank" rel="noopener noreferrer">${esc(r.ref.length > 48 ? r.ref.slice(0, 47) + "…" : r.ref)}</a>` : `<span class="mut">${T("vwDirect")}</span>`}</td>
+        <td class="n">${n(r.views)}</td><td class="mut">${esc((r.pages || "").split(",").map(rName).join(", "))}</td>
+        <td class="mut">${new Date(r.first).toLocaleString(LANG, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</td></tr>`).join("") || `<tr><td colspan="7" class="mut">${T("vwNone")}</td></tr>`}
+    </tbody></table></div>
     <p class="mut">${T("vwPrivacy")}</p>`;
   box.querySelectorAll("[data-vwd]").forEach((b) => (b.onclick = () => { VW_DAYS = +b.dataset.vwd; renderAdminViews(box); }));
+}
+// Paese del visitatore: chiesto al server una volta ogni 7 giorni e tenuto nel browser
+let CC_P = null;
+function visitorCountry() {
+  if (CC_P) return CC_P;
+  try { const c = JSON.parse(localStorage.getItem("adlg-cc") || "null"); if (c && Date.now() - c.t < 7 * 864e5) return (CC_P = Promise.resolve(c.cc)); } catch (e) {}
+  CC_P = sb.functions.invoke("geo-visit").then((r) => { const cc = (r.data && r.data.country) || null; try { localStorage.setItem("adlg-cc", JSON.stringify({ cc, t: Date.now() })); } catch (e) {} return cc; }, () => null);
+  return CC_P;
 }
 // Registra la pagina vista (id visitatore casuale nel browser, nessun IP)
 function trackView(view, arg) {
@@ -1567,8 +1589,8 @@ function trackView(view, arg) {
     let vid = localStorage.getItem("adlg-vid"); if (!vid) { vid = crypto.randomUUID(); localStorage.setItem("adlg-vid", vid); }
     const ref = ["tournaments", "tgame", "stats"].includes(view) && arg ? String(arg).slice(0, 40) : null; // i token dei tavoli non si registrano
     const extRef = document.referrer && !document.referrer.startsWith(location.origin) ? document.referrer : null;
-    sb.rpc("adlg_track", { p_route: view, p_ref: ref, p_visitor: vid, p_lang: LANG, p_mobile: matchMedia("(max-width: 760px)").matches, p_referrer: trackView.done ? null : extRef }).then(() => {}, () => {});
-    trackView.done = true;
+    const first = !trackView.done; trackView.done = true;
+    visitorCountry().then((cc) => sb.rpc("adlg_track", { p_route: view, p_ref: ref, p_visitor: vid, p_lang: LANG, p_mobile: matchMedia("(max-width: 760px)").matches, p_referrer: first ? extRef : null, p_country: cc }).then(() => {}, () => {}));
   } catch (e) {}
 }
 async function renderAdminUsers(box) {

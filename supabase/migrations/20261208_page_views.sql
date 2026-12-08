@@ -31,3 +31,9 @@ begin
 end $$;
 revoke all on function public.adlg_track(text, text, text, text, boolean, text) from public;
 grant execute on function public.adlg_track(text, text, text, text, boolean, text) to anon, authenticated;
+
+-- Paese (dalla funzione geo-visit) e pagina di provenienza (sito + percorso, senza parametri):
+-- applicato sul progetto con la migrazione page_views_country_referrer, che aggiunge anche
+-- adlg_admin_views_extra (paesi, pagine di provenienza, ultimi 60 visitatori).
+alter table public.page_views add column if not exists country text;
+alter table public.page_views add column if not exists ref_url text;

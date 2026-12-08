@@ -21,7 +21,9 @@ così i link di conferma e di reset password riportano al sito.
 
 ## Tornei e invio al list checker
 - L'admin crea i tornei (Admin → Tornei): luogo, data, punteggio, liste ammesse (tutte / elenco / periodo), alleati sì/no,
-  regole su tipi di truppa (minimo, massimo, esclusione) ed email del list checker (salvata in una tabella visibile solo all'admin).
+  regole su tipi di truppa (minimo, massimo, esclusione) e staff. List checker e arbitro si scelgono cercandoli tra gli utenti
+  registrati (`adlg_search_users`) oppure si invitano con un'email (`adlg_set_staff`): la funzione `send-invite` manda un avviso
+  ai registrati o un invito a registrarsi; il ruolo è legato all'email e si attiva appena l'invitato si registra.
 - Il giocatore sceglie il torneo nel Costruttore: vede solo le liste ammesse e le regole vengono verificate; "Invia al list checker"
   salva la lista, la registra tra gli invii del torneo e chiama la funzione `send-list`.
 - La funzione `supabase/functions/send-list` invia l'email via SMTP con i segreti `SMTP_HOST`, `SMTP_PORT` (465, SSL),

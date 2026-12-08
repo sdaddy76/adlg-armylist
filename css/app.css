@@ -21,7 +21,7 @@ h2{font-size:16px;margin:0 0 8px;color:var(--acc);font-variant:small-caps}
 h2.bh{margin:6px 2px}
 h3{font-size:14px;margin:6px 0}
 label{font-size:13px}
-select,input[type=number],input[type=text],input[type=email],input[type=password]{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radius:4px;background:#fff;color:var(--ink)}
+select,input[type=number],input[type=text],input[type=email],input[type=password],input[type=search]{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radius:4px;background:#fff;color:var(--ink)}
 select{max-width:100%}
 button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:4px;padding:3px 9px;cursor:pointer;color:var(--ink)}
 button:hover{border-color:var(--acc)}
@@ -501,3 +501,11 @@ td.acts .row{justify-content:flex-end;margin:0}
 .mbulk label{display:flex;align-items:center;gap:.35em}
 td div.warn{color:var(--warn);font-size:.85em}
 tr[data-mrow][hidden]{display:none}
+
+/* selettore staff del torneo */
+.staffpick{grid-column:1/-1;border:1px solid var(--line,#ccc);border-radius:8px;padding:8px 10px;display:grid;gap:6px}
+.staffpick .sphead{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.staffpick .spres{display:grid;gap:4px;max-height:220px;overflow:auto}
+.staffpick .spitem{text-align:left;width:100%}
+.staffpick details summary{cursor:pointer}
+.guidebar{align-items:center;gap:10px;margin-bottom:10px}

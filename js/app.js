@@ -1118,7 +1118,7 @@ function renderTournaments(arg) {
   const B = $("tourBody");
   let list = TOURS.filter((t) => t.published);
   if (arg) list = list.filter((t) => t.id === arg);
-  const head = arg ? "" : myToursHtml();
+  const head = (arg ? "" : `<div class="row guidebar"><a class="btn" href="#guida">📖 ${T("guideBtn")}</a><span class="mut">${T("guideBtnHelp")}</span></div>`) + (arg ? "" : myToursHtml());
   if (!list.length) { B.innerHTML = head + `<p class="mut">${T("noTournaments")}</p>`; wireMyTours(); return; }
   B.innerHTML = head + `<h3 class="maph">${T("mapTitle")}</h3><div id="tourMap" class="tmap" role="region" aria-label="${esc(T("mapTitle"))}"></div><p id="tourMapNote" class="mut" hidden>${T("mapNone")}</p>` + list.map((t) => `<div class="tcard" id="tc-${t.id}">
     <h3>${esc(t.name)}</h3>
@@ -1182,11 +1182,14 @@ const tfBox = () => $(TF_HOST) || $("adTourForm") || $("myTourForm");
 async function tourForm(t) {
   TF_HOST = !$("view-admin").hidden && tfBox() ? "adTourForm" : "myTourForm";
   t = t || { name: "", location: "", event_date: "", end_date: "", address: "", lat: null, lng: null, schedule: [], description: "", points: 200, list_mode: "all", allowed_lists: [], period_from: null, period_to: null, allies_allowed: true, rules: [], published: true };
-  let checker = "", referee = "";
+  // Staff attuale (list checker e arbitro): utente registrato o email invitata.
+  const STAFF = { checker: null, referee: null }, STAFF0 = {};
   if (t.id) {
-    const [c, r] = await Promise.all([sb.from("tournament_checkers").select("checker_email").eq("tournament_id", t.id).maybeSingle(), sb.from("tournament_referees").select("referee_email").eq("tournament_id", t.id).maybeSingle()]);
-    checker = (c.data && c.data.checker_email) || ""; referee = (r.data && r.data.referee_email) || "";
+    const { data } = await sb.rpc("adlg_staff_info", { p_tournament: t.id });
+    (data || []).forEach((x) => { STAFF[x.role] = { email: x.email, registered: x.registered, user_id: x.user_id, name: x.display_name }; });
   }
+  const staffKey = (x) => !x ? "" : x.pick ? "u:" + x.user_id : "e:" + x.email;
+  Object.assign(STAFF0, { checker: staffKey(STAFF.checker), referee: staffKey(STAFF.referee) });
   const orgDefault = t.organizer_name || (!t.id && profile && profile.display_name) || "";
   const types = typesInLists().map((k) => ({ k, n: typeName(k) })).sort((a, b) => a.n.localeCompare(b.n, LANG));
   const ruleRow = (r) => `<div class="rulerow"><select class="rk"><option value="min" ${r.kind === "min" ? "selected" : ""}>${T("kindMin")}</option><option value="max" ${r.kind === "max" ? "selected" : ""}>${T("kindMax")}</option><option value="exclude" ${r.kind === "exclude" ? "selected" : ""}>${T("kindExclude")}</option></select>
@@ -1202,9 +1205,9 @@ async function tourForm(t) {
       <label>${T("tPointsL")}<select id="tfPts">${[100, 200, 300].map((p) => `<option ${t.points === p ? "selected" : ""}>${p}</option>`).join("")}</select></label>
       <label>${T("tOrganizer")}<input type="text" id="tfOrg" maxlength="120" value="${esc(orgDefault)}"></label>
       <label>${T("tCheckerName")}<input type="text" id="tfChkName" maxlength="120" value="${esc(t.checker_name || "")}"></label>
-      <label>${T("checkerEmail")}<input type="email" id="tfMail" value="${esc(checker)}"><small class="mut">${T("tStaffEmailHelp")}</small></label>
+      <div class="staffpick" id="spChecker"></div>
       <label>${T("tRefName")}<input type="text" id="tfRefName" maxlength="120" value="${esc(t.referee_name || "")}"></label>
-      <label>${T("tRefEmail")}<input type="email" id="tfRefMail" value="${esc(referee)}"><small class="mut">${T("tStaffEmailHelp")}</small></label>
+      <div class="staffpick" id="spReferee"></div>
       <label>${T("tAllies")}<select id="tfAllies"><option value="yes" ${t.allies_allowed && !t.allies_required ? "selected" : ""}>${T("alliesYes")}</option><option value="no" ${!t.allies_allowed ? "selected" : ""}>${T("alliesNo")}</option><option value="req" ${t.allies_required ? "selected" : ""}>${T("alliesReq")}</option></select></label>
       <label><span style="display:none"></span><span><input type="checkbox" id="tfPub" ${t.published ? "checked" : ""}> ${T("published")}</span></label>
     </div>
@@ -1222,6 +1225,8 @@ async function tourForm(t) {
     <div id="tfCount" class="mut"></div>
     <h3>${T("tRules")}</h3><div id="tfRules">${(t.rules || []).map(ruleRow).join("")}</div><button type="button" id="tfAddRule">${T("addRule")}</button>
     <div class="row" style="margin-top:12px"><button class="pri" id="tfSave">${T("saveT")}</button><button id="tfCancel">${T("cancel")}</button></div></div>`;
+  staffPicker("spChecker", "checker", STAFF, "tfChkName");
+  staffPicker("spReferee", "referee", STAFF, "tfRefName");
   // posizione sulla mappa
   let pos = t.lat != null ? { lat: t.lat, lng: t.lng } : null, mk = null;
   const fm = L.map($("tfMap"), { scrollWheelZoom: false }).setView(pos ? [pos.lat, pos.lng] : [42.5, 12.5], pos ? 13 : 5); OSM().addTo(fm);
@@ -1279,16 +1284,56 @@ async function tourForm(t) {
     if (row.end_date && row.event_date && row.end_date < row.event_date) { toast(T("tEnd") + "?"); return; }
     const q = t.id ? sb.from("tournaments").update(row).eq("id", t.id).select("id").single() : sb.from("tournaments").insert(row).select("id").single();
     const r = await q; if (r.error) { toast(T("error", { e: r.error.message })); return; }
-    const mail = $("tfMail").value.trim();
-    const c = mail ? await sb.from("tournament_checkers").upsert({ tournament_id: r.data.id, checker_email: mail }) : await sb.from("tournament_checkers").delete().eq("tournament_id", r.data.id);
-    if (c.error) { toast(T("error", { e: c.error.message })); return; }
-    const rmail = $("tfRefMail").value.trim();
-    const rr = rmail ? await sb.from("tournament_referees").upsert({ tournament_id: r.data.id, referee_email: rmail }) : await sb.from("tournament_referees").delete().eq("tournament_id", r.data.id);
-    if (rr.error) { toast(T("error", { e: rr.error.message })); return; }
-    toast(T("tSaved")); tfBox().innerHTML = ""; await loadTours(); await loadCheckerTours(); $("navChecker").hidden = !CHECKER_TOURS.length; setupBuilder();
+    // Staff: si salva solo ciò che è cambiato; i nuovi nominati ricevono un avviso (o un invito a registrarsi).
+    const notes = [];
+    for (const role of ["checker", "referee"]) {
+      const x = STAFF[role];
+      if (staffKey(x) === STAFF0[role]) continue;
+      const res = await sb.rpc("adlg_set_staff", { p_tournament: r.data.id, p_role: role, p_user: x && x.pick ? x.user_id : null, p_email: x && !x.pick ? x.email : null });
+      if (res.error) { toast(T("error", { e: res.error.message })); return; }
+      if (!res.data || !res.data.email) continue;
+      const inv = await sb.functions.invoke("send-invite", { body: { tournament_id: r.data.id, role, lang: LANG, site: location.origin + location.pathname } }).catch((e) => ({ error: e }));
+      const st = inv && inv.data && inv.data.status;
+      const who = res.data.registered ? res.data.display_name : res.data.email;
+      notes.push(st === "sent" ? T(res.data.registered ? "staffNotified" : "staffInvited", { n: who }) : T("staffMailNot", { n: who }));
+    }
+    toast([T("tSaved"), ...notes].join(" · ")); tfBox().innerHTML = ""; await loadTours(); await loadCheckerTours(); $("navChecker").hidden = !CHECKER_TOURS.length; setupBuilder();
     if (TF_HOST === "adTourForm") renderAdmin(); else renderTournaments();
   };
   tfBox().scrollIntoView({ behavior: "smooth" });
+}
+// Selettore dello staff: cerca tra gli utenti registrati oppure invita un'email.
+function staffPicker(boxId, role, STAFF, nameId) {
+  const box = $(boxId), label = role === "checker" ? T("tCheckerL") : T("tRefereeL");
+  let timer = null;
+  const draw = () => {
+    const x = STAFF[role];
+    const cur = !x ? `<span class="mut">${T("staffNone")}</span>`
+      : x.registered || x.pick ? `<span class="badge ok">✓ ${T("staffRegistered")}</span> <b>${esc(x.name || "")}</b>${x.hint ? ` <span class="mut">${esc(x.hint)}</span>` : ""}`
+      : `<span class="badge">✉ ${T("staffPending")}</span> <b>${esc(x.email)}</b> <span class="mut">${T("staffPendingHelp")}</span>`;
+    box.innerHTML = `<div class="sphead"><b>${esc(label)}</b> · ${cur} ${x ? `<button type="button" class="lnk" data-sprm>${T("staffRemove")}</button>` : ""}</div>
+      <div class="row"><input type="search" class="spq" placeholder="${esc(T("staffSearch"))}" aria-label="${esc(T("staffSearch"))}" autocomplete="off" style="flex:1;min-width:220px"></div>
+      <div class="spres" role="listbox"></div>
+      <details class="spinv"><summary>${T("staffInviteToggle")}</summary>
+        <div class="row"><input type="email" class="spmail" placeholder="nome@esempio.it" style="flex:1;min-width:220px"><button type="button" class="spinvbtn">${T("staffInviteBtn")}</button></div>
+        <small class="mut">${T("staffInviteHelp")}</small></details>`;
+    box.querySelector("[data-sprm]") && (box.querySelector("[data-sprm]").onclick = () => { STAFF[role] = null; draw(); });
+    const q = box.querySelector(".spq"), res = box.querySelector(".spres");
+    q.oninput = () => { clearTimeout(timer); const v = q.value.trim(); if (v.length < 2) { res.innerHTML = ""; return; }
+      timer = setTimeout(async () => {
+        const { data, error } = await sb.rpc("adlg_search_users", { p_q: v });
+        if (error) { res.innerHTML = `<p class="mut">${esc(T("error", { e: error.message }))}</p>`; return; }
+        res.innerHTML = (data || []).length ? (data || []).map((u, i) => `<button type="button" class="spitem" role="option" data-i="${i}"><b>${esc(u.display_name)}</b>${u.club ? ` · ${esc(u.club)}` : ""}${u.country ? ` · ${esc(u.country)}` : ""} <span class="mut">${esc(u.email_hint)}</span></button>`).join("")
+          : `<p class="mut">${T("staffNoResults")}</p>`;
+        res.querySelectorAll(".spitem").forEach((b) => (b.onclick = () => { const u = data[+b.dataset.i];
+          STAFF[role] = { pick: true, user_id: u.id, name: u.display_name, hint: [u.club, u.email_hint].filter(Boolean).join(" · "), registered: true, email: null };
+          if ($(nameId) && !$(nameId).value.trim()) $(nameId).value = u.display_name; draw(); }));
+      }, 250); };
+    box.querySelector(".spinvbtn").onclick = () => { const m = box.querySelector(".spmail").value.trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m)) { toast(T("staffBadEmail")); return; }
+      STAFF[role] = { pick: false, email: m, registered: false }; draw(); };
+  };
+  draw();
 }
 async function showSubmissions(tid) {
   const t = TOURS.find((x) => x.id === tid);
@@ -2086,5 +2131,9 @@ $("profForm").onsubmit = async (e) => {
 };
 if (AUTH_LINK) setTimeout(() => toast(T(AUTH_LINK === "confirmed" ? "emailConfirmed" : "linkInvalid")), 600);
 if (/[?&]test=1/.test(location.search)) window.ADLG_TEST = { tourForm, renderPlayers, get TOURS() { return TOURS; } }; // solo per i test automatici
-sb.auth.getSession().then(({ data }) => { session = data.session; onSession(); });
+sb.auth.getSession().then(({ data }) => { session = data.session; onSession();
+  // Link di invito (staff di un torneo): apre la registrazione con l'email già compilata.
+  const invite = new URLSearchParams(location.search).get("invito");
+  if (invite && !session) { openAuth("register"); $("aEmail").value = invite; $("authMsg").textContent = T("inviteWelcome"); }
+});
 })();

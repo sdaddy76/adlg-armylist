@@ -335,6 +335,41 @@
     unknownTypes: "Typen nicht im Katalog", users: "Registrierte Spieler", savedLists: "Gespeicherte Listen", loading: "Lädt…", error: "Fehler: {e}", language: "Sprache",
   }};
 
+  // Staff dei tornei: scelta tra utenti registrati o invito via email (2026-12-08)
+  const STAFF = {
+    it: { guideBtn: "Guida per organizzatori", guideBtnHelp: "Come creare un torneo, raccogliere le liste, fare gli abbinamenti e la classifica.",
+      staffNone: "nessuno", staffRegistered: "registrato", staffPending: "invitato", staffPendingHelp: "(avrà l'accesso appena si registra con questa email)", staffRemove: "Rimuovi",
+      staffSearch: "Cerca tra gli utenti registrati: nome, cognome, club o email esatta", staffNoResults: "Nessun utente trovato. Puoi invitarlo con la sua email qui sotto.",
+      staffInviteToggle: "Non è registrato? Invitalo con la sua email", staffInviteBtn: "Invita", staffInviteHelp: "Al salvataggio riceverà un'email con il link per registrarsi: il ruolo si attiva appena si registra con questa email.",
+      staffBadEmail: "Email non valida", staffInvited: "invito inviato a {n}", staffNotified: "avviso inviato a {n}", staffMailNot: "{n} salvato, ma l'email non è partita",
+      inviteWelcome: "Sei stato invitato come staff di un torneo: registrati con questa email per accedere." },
+    en: { guideBtn: "Organiser's guide", guideBtnHelp: "How to create a tournament, collect lists, make pairings and standings.",
+      staffNone: "nobody", staffRegistered: "registered", staffPending: "invited", staffPendingHelp: "(gets access as soon as they sign up with this email)", staffRemove: "Remove",
+      staffSearch: "Search registered users: first name, last name, club or exact email", staffNoResults: "No user found. You can invite them by email below.",
+      staffInviteToggle: "Not registered? Invite them by email", staffInviteBtn: "Invite", staffInviteHelp: "When you save, they get an email with a sign-up link: the role is active as soon as they sign up with this email.",
+      staffBadEmail: "Invalid email", staffInvited: "invitation sent to {n}", staffNotified: "notice sent to {n}", staffMailNot: "{n} saved, but the email was not sent",
+      inviteWelcome: "You have been invited as tournament staff: sign up with this email to get access." },
+    fr: { guideBtn: "Guide de l'organisateur", guideBtnHelp: "Créer un tournoi, recevoir les listes, faire les appariements et le classement.",
+      staffNone: "personne", staffRegistered: "inscrit", staffPending: "invité", staffPendingHelp: "(aura l'accès dès qu'il s'inscrit avec cet e-mail)", staffRemove: "Retirer",
+      staffSearch: "Chercher parmi les inscrits : prénom, nom, club ou e-mail exact", staffNoResults: "Aucun utilisateur trouvé. Vous pouvez l'inviter par e-mail ci-dessous.",
+      staffInviteToggle: "Pas inscrit ? Invitez-le par e-mail", staffInviteBtn: "Inviter", staffInviteHelp: "À l'enregistrement, il reçoit un e-mail avec le lien d'inscription : le rôle s'active dès qu'il s'inscrit avec cet e-mail.",
+      staffBadEmail: "E-mail invalide", staffInvited: "invitation envoyée à {n}", staffNotified: "avis envoyé à {n}", staffMailNot: "{n} enregistré, mais l'e-mail n'est pas parti",
+      inviteWelcome: "Vous avez été invité dans l'équipe d'un tournoi : inscrivez-vous avec cet e-mail pour y accéder." },
+    es: { guideBtn: "Guía para organizadores", guideBtnHelp: "Cómo crear un torneo, recibir las listas, hacer emparejamientos y clasificación.",
+      staffNone: "nadie", staffRegistered: "registrado", staffPending: "invitado", staffPendingHelp: "(tendrá acceso en cuanto se registre con este correo)", staffRemove: "Quitar",
+      staffSearch: "Buscar entre los usuarios registrados: nombre, apellido, club o correo exacto", staffNoResults: "Ningún usuario encontrado. Puedes invitarlo por correo aquí abajo.",
+      staffInviteToggle: "¿No está registrado? Invítalo por correo", staffInviteBtn: "Invitar", staffInviteHelp: "Al guardar recibirá un correo con el enlace para registrarse: el rol se activa en cuanto se registre con este correo.",
+      staffBadEmail: "Correo no válido", staffInvited: "invitación enviada a {n}", staffNotified: "aviso enviado a {n}", staffMailNot: "{n} guardado, pero el correo no se envió",
+      inviteWelcome: "Te han invitado al equipo de un torneo: regístrate con este correo para acceder." },
+    de: { guideBtn: "Leitfaden für Veranstalter", guideBtnHelp: "Turnier anlegen, Listen sammeln, Paarungen und Wertung erstellen.",
+      staffNone: "niemand", staffRegistered: "registriert", staffPending: "eingeladen", staffPendingHelp: "(erhält Zugriff, sobald er sich mit dieser E-Mail registriert)", staffRemove: "Entfernen",
+      staffSearch: "Registrierte Nutzer suchen: Vorname, Nachname, Verein oder genaue E-Mail", staffNoResults: "Kein Nutzer gefunden. Du kannst ihn unten per E-Mail einladen.",
+      staffInviteToggle: "Nicht registriert? Per E-Mail einladen", staffInviteBtn: "Einladen", staffInviteHelp: "Beim Speichern erhält er eine E-Mail mit dem Registrierungslink: die Rolle ist aktiv, sobald er sich mit dieser E-Mail registriert.",
+      staffBadEmail: "Ungültige E-Mail", staffInvited: "Einladung an {n} gesendet", staffNotified: "Hinweis an {n} gesendet", staffMailNot: "{n} gespeichert, aber die E-Mail wurde nicht gesendet",
+      inviteWelcome: "Du wurdest ins Team eines Turniers eingeladen: registriere dich mit dieser E-Mail, um Zugriff zu erhalten." },
+  };
+  for (const k in STAFF) Object.assign(S[k], STAFF[k]);
+
   // Messaggi del motore di verifica
   const M = {
   it: {

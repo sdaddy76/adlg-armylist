@@ -30,7 +30,7 @@ begin
   limit 12;
 end $$;
 
--- Staff attuale di un torneo (solo organizzatore o admin): email, se è registrato e con che nome.
+-- Staff attuale di un torneo (solo organizzatore o admin): email (nascosta se registrato), se è registrato e con che nome.
 create or replace function public.adlg_staff_info(p_tournament uuid)
 returns table(role text, email text, registered boolean, user_id uuid, display_name text)
 language plpgsql stable security definer set search_path = public, auth as $$
@@ -42,7 +42,11 @@ begin
     union all
     select 'referee', r.referee_email::text from public.tournament_referees r where r.tournament_id = p_tournament
   )
-  select s.role, s.email, (u.id is not null), u.id,
+  -- per gli utenti registrati l'email resta nascosta anche all'organizzatore (solo un indizio)
+  select s.role,
+         case when u.id is null then s.email
+              else (left(split_part(s.email, '@', 1), 2) || '•••@' || split_part(s.email, '@', 2)) end,
+         (u.id is not null), u.id,
          coalesce(nullif(trim(p.display_name), ''), split_part(s.email, '@', 1))::text
   from s
   left join auth.users u on lower(u.email) = lower(s.email) and u.email_confirmed_at is not null
@@ -84,7 +88,10 @@ begin
     into v_user, v_name
     from auth.users u left join public.profiles p on p.id = u.id
     where lower(u.email) = v_email and u.email_confirmed_at is not null;
-  return jsonb_build_object('role', p_role, 'email', v_email, 'registered', v_user is not null, 'user_id', v_user, 'display_name', v_name);
+  -- l'email di un utente registrato non torna al client (solo un indizio)
+  return jsonb_build_object('role', p_role,
+    'email', case when v_user is null then v_email else left(split_part(v_email, '@', 1), 2) || '•••@' || split_part(v_email, '@', 2) end,
+    'registered', v_user is not null, 'user_id', v_user, 'display_name', v_name);
 end $$;
 
 revoke all on function public.adlg_search_users(text) from public, anon;

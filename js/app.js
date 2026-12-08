@@ -1188,7 +1188,7 @@ async function tourForm(t) {
     const { data } = await sb.rpc("adlg_staff_info", { p_tournament: t.id });
     (data || []).forEach((x) => { STAFF[x.role] = { email: x.email, registered: x.registered, user_id: x.user_id, name: x.display_name }; });
   }
-  const staffKey = (x) => !x ? "" : x.pick ? "u:" + x.user_id : "e:" + x.email;
+  const staffKey = (x) => !x ? "" : x.user_id ? "u:" + x.user_id : "e:" + x.email;
   Object.assign(STAFF0, { checker: staffKey(STAFF.checker), referee: staffKey(STAFF.referee) });
   const orgDefault = t.organizer_name || (!t.id && profile && profile.display_name) || "";
   const types = typesInLists().map((k) => ({ k, n: typeName(k) })).sort((a, b) => a.n.localeCompare(b.n, LANG));

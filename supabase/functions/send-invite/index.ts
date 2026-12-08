@@ -74,8 +74,14 @@ Deno.serve(async (req) => {
   const asUser = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: authHeader } } });
   const { data: staff, error: se } = await asUser.rpc("adlg_staff_info", { p_tournament: body.tournament_id });
   if (se) return json({ error: se.message }, 403);
-  const who = (staff || []).find((s: { role: string }) => s.role === role) as { email: string; registered: boolean } | undefined;
-  if (!who?.email) return json({ error: "nessuno da avvisare" }, 400);
+  const info = (staff || []).find((s: { role: string }) => s.role === role) as { email: string; registered: boolean } | undefined;
+  if (!info?.email) return json({ error: "nessuno da avvisare" }, 400);
+  // adlg_staff_info nasconde l'email dei registrati: l'indirizzo vero si legge qui, lato server
+  const tbl = role === "checker" ? "tournament_checkers" : "tournament_referees", col = role === "checker" ? "checker_email" : "referee_email";
+  const { data: row } = await admin.from(tbl).select(col).eq("tournament_id", body.tournament_id).maybeSingle();
+  const email = (row as Record<string, string> | null)?.[col];
+  if (!email) return json({ error: "nessuno da avvisare" }, 400);
+  const who = { email, registered: info.registered };
 
   const { data: t } = await admin.from("tournaments").select("id, name, location, event_date").eq("id", body.tournament_id).single();
   const { data: me } = await admin.from("profiles").select("display_name").eq("id", u.user.id).maybeSingle();

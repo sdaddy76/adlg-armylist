@@ -1335,14 +1335,29 @@ function staffPicker(boxId, role, STAFF, nameId) {
   };
   draw();
 }
+// Contatti dei partecipanti (solo organizzatore del torneo o admin): email, nome, cognome, club o città.
+async function tourContacts(tid) {
+  const { data, error } = await sb.rpc("adlg_tournament_contacts", { p_tournament: tid });
+  return error ? null : new Map((data || []).map((c) => [c.user_id, c]));
+}
+const contactName = (c) => c ? [c.first_name, c.last_name].filter(Boolean).join(" ") : "";
+const contactCell = (c) => !c ? `<span class="mut">—</span>` : `${contactName(c) ? `<b>${esc(contactName(c))}</b><br>` : ""}<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>${c.club ? `<div class="mut">${esc(c.club)}</div>` : ""}`;
+function contactsCsv(rows, file) {
+  const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const csv = [[T("firstName"), T("lastName"), "Email", T("tgClubCol"), T("player"), T("listCol")].map(q).join(";"), ...rows.map((r) => r.map(q).join(";"))].join("\r\n");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" })); a.download = file; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
 async function showSubmissions(tid) {
   const t = TOURS.find((x) => x.id === tid);
   const { data, error } = await sb.from("submissions").select("*").eq("tournament_id", tid).order("created_at", { ascending: false });
   if (error) { toast(T("error", { e: error.message })); return; }
-  tfBox().innerHTML = `<div class="card"><h3>${T("submissionsT")}: ${esc(t ? t.name : "")}</h3>` + (data.length ? `<table class="st"><thead><tr><th>${T("player")}</th><th>${T("listCol")}</th><th class="n">pt</th><th></th><th>${T("tDate")}</th><th>${T("emailStatus")}</th><th></th></tr></thead><tbody>` +
-    data.map((x) => `<tr><td>${esc(x.player_name || "")}</td><td>#${x.list_id} ${esc(LISTS[x.list_id] ? listName(LISTS[x.list_id]) : "")}</td><td class="n">${x.total}</td><td><span class="badge ${x.valid ? "ok" : "ko"}">${x.valid ? T("validShort") : T("invalidShort")}</span></td>
+  const CT = (await tourContacts(tid)) || new Map();
+  tfBox().innerHTML = `<div class="card"><div class="row"><h3 style="margin:0">${T("submissionsT")}: ${esc(t ? t.name : "")}</h3>${CT.size ? `<button id="subCsv">⬇ ${T("contactsCsv")}</button>` : ""}</div>` + (data.length ? `<div class="scrollbox"><table class="st"><thead><tr><th>${T("player")}</th><th>${T("contactsCol")}</th><th>${T("listCol")}</th><th class="n">pt</th><th></th><th>${T("tDate")}</th><th>${T("emailStatus")}</th><th></th></tr></thead><tbody>` +
+    data.map((x) => `<tr><td>${esc(x.player_name || "")}</td><td>${contactCell(CT.get(x.user_id))}</td><td>#${x.list_id} ${esc(LISTS[x.list_id] ? listName(LISTS[x.list_id]) : "")}</td><td class="n">${x.total}</td><td><span class="badge ${x.valid ? "ok" : "ko"}">${x.valid ? T("validShort") : T("invalidShort")}</span></td>
       <td class="mut">${new Date(x.created_at).toLocaleString(LANG)}</td><td>${T("st_" + x.email_status)}${x.email_error ? `<div class="mut">${esc(x.email_error)}</div>` : ""}</td>
-      <td>${x.share_token ? `<a href="${shareUrl(x.share_token)}" target="_blank">${T("viewList")}</a>` : ""}<details class="sub"><summary>txt</summary><pre>${esc(x.text_export)}</pre></details></td></tr>`).join("") + `</tbody></table>` : `<p class="mut">${T("tNone")}</p>`) + `</div>`;
+      <td>${x.share_token ? `<a href="${shareUrl(x.share_token)}" target="_blank">${T("viewList")}</a>` : ""}<details class="sub"><summary>txt</summary><pre>${esc(x.text_export)}</pre></details></td></tr>`).join("") + `</tbody></table></div>` : `<p class="mut">${T("tNone")}</p>`) + `</div>`;
+  if ($("subCsv")) $("subCsv").onclick = () => { const seen = new Set();
+    contactsCsv(data.filter((x) => x.user_id && !seen.has(x.user_id) && seen.add(x.user_id)).map((x) => { const c = CT.get(x.user_id) || {}; return [c.first_name, c.last_name, c.email, c.club || x.club, x.player_name, "#" + x.list_id + " " + (LISTS[x.list_id] ? listName(LISTS[x.list_id]) : "")]; }), `contatti-${(t ? t.name : "torneo").replace(/[^\w-]+/g, "_")}.csv`); };
   tfBox().scrollIntoView({ behavior: "smooth" });
 }
 
@@ -1619,8 +1634,9 @@ async function renderTGame(arg) {
   if (!t) { B.innerHTML = `<p class="mut">${T("noTournaments")}</p>`; return; }
   if (!TG.t || TG.t.id !== t.id) { TG.tab = "rounds"; TG.round = null; TG.draft = null; }
   TG.t = t; B.textContent = T("loading");
-  TG.org = false;
+  TG.org = false; TG.contacts = null;
   if (session) { const r = await sb.rpc("adlg_is_organizer", { p_tournament: t.id }); TG.org = !!r.data; }
+  if (TG.org) TG.contacts = await tourContacts(t.id); // null per list checker e arbitro: niente contatti
   const err = await tgLoad(t.id);
   if (err) { B.textContent = T("error", { e: err.message }); return; }
   if (!TG.org && !t.published) { B.innerHTML = `<p class="mut">${T("tgNotPublic")}</p>`; return; }
@@ -1666,15 +1682,17 @@ function tgSettings(P) {
 // ---- giocatori ----
 function tgPlayers(P) {
   const o = tgOpts(TG.t), hasGames = (id) => TG.games.some((g) => g.p1 === id || g.p2 === id);
-  P.innerHTML = `<div class="row"><button class="pri" id="tgImport">${T("tgImport")}</button><button id="tgAdd">${T("tgAdd")}</button><span class="mut">${T("tgPlayersN", { n: TG.players.filter((p) => !p.dropped).length })}</span></div>
+  P.innerHTML = `<div class="row"><button class="pri" id="tgImport">${T("tgImport")}</button><button id="tgAdd">${T("tgAdd")}</button><span class="mut">${T("tgPlayersN", { n: TG.players.filter((p) => !p.dropped).length })}</span>${TG.contacts ? `<button id="tgCsv">⬇ ${T("contactsCsv")}</button>` : ""}</div>
     <p class="mut">${T("tgPlayersHelp")}</p>
-    <div class="scrollbox"><table class="st tgp"><thead><tr><th>${T("player")}</th><th>${T("tgClubCol")}</th><th>${T("listCol")}</th><th class="n">${T("tgUnits")}</th><th class="n">${T("tgAdjust")}</th><th class="n">${T("tgTie")}</th><th>${T("tgDropped")}</th><th></th></tr></thead><tbody>` +
-    TG.players.map((p) => `<tr data-pid="${p.id}"><td><input name="name" value="${esc(p.name)}" maxlength="120"></td><td><input name="club" value="${esc(p.club || "")}" maxlength="80"></td>
+    <div class="scrollbox"><table class="st tgp"><thead><tr><th>${T("player")}</th>${TG.contacts ? `<th>${T("contactsCol")}</th>` : ""}<th>${T("tgClubCol")}</th><th>${T("listCol")}</th><th class="n">${T("tgUnits")}</th><th class="n">${T("tgAdjust")}</th><th class="n">${T("tgTie")}</th><th>${T("tgDropped")}</th><th></th></tr></thead><tbody>` +
+    TG.players.map((p) => `<tr data-pid="${p.id}"><td><input name="name" value="${esc(p.name)}" maxlength="120"></td>${TG.contacts ? `<td class="contact">${contactCell(TG.contacts.get(p.user_id))}</td>` : ""}<td><input name="club" value="${esc(p.club || "")}" maxlength="80"></td>
       <td><select name="list_id"><option value="">—</option>${ids.map((i) => `<option value="${i}" ${p.list_id === i ? "selected" : ""}>${i} – ${esc(listName(LISTS[i]))}</option>`).join("")}</select></td>
       <td class="n"><input name="units" type="number" min="1" max="99" value="${p.units ?? ""}" class="num"></td><td class="n"><input name="adjust" type="number" value="${p.adjust || 0}" class="num"></td>
       <td class="n"><input name="tiebreak" type="number" min="1" value="${p.tiebreak ?? ""}" class="num"></td><td><input type="checkbox" name="dropped" ${p.dropped ? "checked" : ""} aria-label="${T("tgDropped")}"></td>
       <td>${hasGames(p.id) ? "" : `<button class="lnk" data-tgdel="${p.id}">${T("del")}</button>`}</td></tr>`).join("") + `</tbody></table></div>`;
   $("tgImport").onclick = tgImport;
+  if ($("tgCsv")) $("tgCsv").onclick = () => contactsCsv(TG.players.filter((p) => !p.dropped).map((p) => { const c = TG.contacts.get(p.user_id) || {};
+    return [c.first_name, c.last_name, c.email, c.club || p.club, p.name, p.list_id ? "#" + p.list_id + " " + (LISTS[p.list_id] ? listName(LISTS[p.list_id]) : "") : ""]; }), `contatti-${TG.t.name.replace(/[^\w-]+/g, "_")}.csv`);
   $("tgAdd").onclick = async () => { const { error } = await sb.from("tournament_players").insert({ tournament_id: TG.t.id, name: T("tgNewPlayer"), units: null }); if (error) return toast(T("error", { e: error.message })); await tgLoad(TG.t.id); tgDraw(); };
   P.querySelectorAll("tr[data-pid] input, tr[data-pid] select").forEach((el) => (el.onchange = async () => {
     const tr = el.closest("tr"), id = tr.dataset.pid, k = el.name;

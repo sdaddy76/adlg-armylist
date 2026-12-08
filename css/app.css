@@ -509,3 +509,4 @@ tr[data-mrow][hidden]{display:none}
 .staffpick .spitem{text-align:left;width:100%}
 .staffpick details summary{cursor:pointer}
 .guidebar{align-items:center;gap:10px;margin-bottom:10px}
+td.contact{font-size:.85em;min-width:12em}

@@ -496,3 +496,8 @@ td.acts .row{justify-content:flex-end;margin:0}
 .gformula b{color:var(--felt)}
 .gformula small{color:var(--mut)}
 @media (max-width:900px){.groles{grid-template-columns:1fr 1fr}.gsteps{grid-template-columns:1fr 1fr}.gcols,.gcols.gphone{grid-template-columns:1fr}.gformula div{grid-template-columns:1fr;gap:2px}}
+/* Le mie liste: selezione multipla */
+.mbulk{align-items:center;gap:.8em;margin:.4em 0 .8em}
+.mbulk label{display:flex;align-items:center;gap:.35em}
+td div.warn{color:var(--warn);font-size:.85em}
+tr[data-mrow][hidden]{display:none}

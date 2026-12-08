@@ -5,10 +5,16 @@
   "use strict";
 
   // confronto per insieme di parole, indipendente dall'ordine e dalle abbreviazioni del foglio
-  const words = (s) => String(s || "").toLowerCase()
+  const FR = { lourde: "heavy", lourds: "heavy", lourd: "heavy", moyenne: "medium", moyens: "medium", moyen: "medium", "légère": "light", "légers": "light", "léger": "light", legere: "light",
+    infanterie: "infantry", cavalerie: "cavalry", chevaliers: "knights", piquiers: "pikemen", lanciers: "spearmen", "épéistes": "swordsmen", epeistes: "swordsmen", archers: "bowmen",
+    "arbalétriers": "crossbowmen", "éléphant": "elephant", "éléphants": "elephant", elephants: "elephant", char: "chariot", chars: "chariot", javelot: "javelin", javelots: "javelin", arc: "bow",
+    "impétueux": "impetuous", "impétueuse": "impetuous", artillerie: "artillery", "légère_": "light", pavois: "pavise", soutien: "support", "arme": "", "d'hast": "polearm",
+    "à": "", deux: "", mains: "2hw", "2m": "2hw", "a2m": "2hw", armure: "armour", "javelinmen": "javelin", warband: "warband", "bande": "warband", guerriere: "warband", "guerrière": "warband",
+    "élite": "", tirailleurs: "light infantry", "chameaux": "camelry", chameliers: "camelry", "milice": "levy", "levée": "levy", plastron: "", piquets: "stakes" };
+  const words = (s) => String(s || "").toLowerCase().split(/\s+/).map((w) => (w in FR ? FR[w] : w)).join(" ")
     .replace(/swords\./g, "swordsmen").replace(/spear\./g, "spearmen").replace(/xbowmen/g, "crossbowmen")
     .replace(/missile support/g, "support").replace(/pavois/g, "pavise").replace(/armor\b/g, "armour")
-    .replace(/[+/]/g, " ").split(/\s+/).filter(Boolean).sort().join(" ");
+    .replace(/[+/(),]/g, " ").replace(/\belephants\b/g, "elephant").replace(/\bjavelins\b/g, "javelin").replace(/\bbows\b/g, "bow").split(/\s+/).filter(Boolean).sort().join(" ");
   const isDash = (v) => v == null || /^\s*-*\s*$/.test(String(v));
 
   // migliorie del libro -> parola del tipo di truppa nel foglio, oppure qualità
@@ -50,41 +56,70 @@
   function matchRow(cands, type, quality, enabled) {
     const k = words(type);
     const hits = cands.filter((c) => c.key === k && c.q === quality);
-    if (!hits.length) return null;
+    if (!hits.length) return fuzzy(cands, k, quality, enabled);
     hits.sort((a, b) => (a.ups.length - b.ups.length) || ((a.optional && !enabled.has(a.si)) - (b.optional && !enabled.has(b.si))) || (a.si - b.si));
     return hits[0];
+  }
+
+
+  // nessuna voce identica: la più simile (parole in comune), segnalata come approssimata nell'anteprima
+  function fuzzy(cands, k, quality, enabled) {
+    const a = new Set(k.split(" ").filter((w) => w !== "½"));
+    let best = null, bs = 0;
+    for (const c of cands) {
+      const b = new Set(c.key.split(" ").filter((w) => w !== "½")); let n = 0; a.forEach((w) => b.has(w) && n++);
+      if (n < Math.min(2, a.size, b.size)) continue;
+      const sc = n / (a.size + b.size - n) + (c.q === quality ? .25 : 0) - c.ups.length * .03 - (c.optional && !enabled.has(c.si) ? .02 : 0);
+      if (sc > bs) { bs = sc; best = c; }
+    }
+    return best && bs >= .55 ? { ...best, approx: true } : null;
   }
 
   function cellOf(ws, ref) { const c = ws[ref]; return c ? (c.v !== undefined ? c.v : c.w) : null; }
   const num = (v) => typeof v === "number" ? v : /^\s*\d+(\.\d+)?\s*$/.test(String(v ?? "")) ? +v : null;
 
   // legge un foglio del modello: blocchi dei corpi, generali, righe di unità, campo e difese
+  const QWORD = /^(quality|value|valeur|qualité|qualità|valore|valor|wert|qualidade)$/i;
   function readSheet(ws) {
     const XLSX = window.XLSX; const range = XLSX.utils.decode_range(ws["!ref"] || "A1:P1");
     const V = (c, r) => cellOf(ws, XLSX.utils.encode_cell({ c, r: r - 1 }));
-    const C = { A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6, H: 7, I: 8 };
-    const last = Math.min(range.e.r + 1, 90);
+    const S = (c, r) => String(V(c, r) ?? "").trim();
+    const last = Math.min(range.e.r + 1, 120); const maxC = Math.min(range.e.c, 14);
+    // colonne di quantità, tipo di truppa e qualità dall'intestazione della tabella delle unità
+    let QC = 0, TC = 4, KC = 6;
+    for (let r = 1; r <= last; r++) {
+      let t = -1; for (let c = 0; c <= maxC; c++) if (/^(troop type|type de troupe|type de troupes|tipo di truppa|tipo de tropa|truppentyp)$/i.test(S(c, r))) t = c;
+      if (t < 0) continue;
+      TC = t;
+      for (let c = 0; c <= maxC; c++) { const x = S(c, r); if (/^(quantity|quantité|qty|nb|nombre|quantità|cantidad|anzahl)$/i.test(x)) QC = c; if (c > t && /^(quality|qualité|qualità|calidad|qualität)$/i.test(x)) { KC = c; break; } }
+      break;
+    }
+    const isCorps = (r) => /^(corps|corpo|cuerpo|korps)\s+([ivx]+|\d)\b/i.test(S(0, r)) || (QWORD.test(S(6, r)) && /^type$/i.test(S(7, r)));
     const blocks = []; let cur = null; let camp = null, fort = 0, obst = 0;
     for (let r = 1; r <= last; r++) {
-      const a = V(C.A, r), b = V(C.B, r), e = V(C.E, r), f = V(C.F, r), g = V(C.G, r), h = V(C.H, r), i = V(C.I, r);
-      if (/units in the army|unités dans l'armée|^data$/i.test(String(b || a || ""))) break;
-      // campo e difese (V3.1: "Fortified camp" + quantità; V4: "Fortified"/"Sacred" e quantità in I)
-      if (/fortified camp|camp fortifi/i.test(String(f || "")) && num(g) > 0) camp = "fort";
-      if (/^fortifications?$/i.test(String(f || "").trim()) && num(g) > 0) fort = num(g);
-      if (r === 6 && /^fortified$/i.test(String(f || "").trim())) camp = "fort";
-      if (r === 6 && /^sacred$/i.test(String(f || "").trim())) camp = "sacred";
-      if (r === 6 && num(i) > 0 && !/camp/i.test(String(f || ""))) fort = num(i);
-      if (r === 7 && num(i) > 0) obst = num(i);
-      // intestazione del generale di un corpo: "Quality/Valeur" e "Type" nella stessa riga
-      if (/^(quality|valeur|qualité)$/i.test(String(g || "").trim()) && /^type$/i.test(String(h || "").trim())) {
-        const gr = r + 1; const ga = String(V(C.A, gr) || ""), gb = V(C.B, gr);
-        const allyTxt = /all(y|i[ée])/i.test(ga) ? String(gb ?? "").trim() || String(ga.split(":")[1] || "").trim() : "";
-        cur = { quality: GQ(V(C.G, gr)), type: String(V(C.H, gr) || ""), allyTxt, allyFlag: /all(y|i[ée])/i.test(ga) || /allied|alli[ée]/i.test(String(V(C.H, gr) || "")), rows: [] };
+      const a = V(0, r), b = V(1, r), f = V(5, r), g = V(6, r), i = V(8, r);
+      if (/units in the army|unités dans l'armée|^units$|^unités$/i.test(String(b ?? "").trim())) break;
+      // campo e difese (V3.1: "Fortified camp" + quantità; V4: tipo di campo in F6, quantità in I)
+      if (r < 9) {
+        if (/fortified camp|camp fortifi/i.test(String(f || "")) && num(g) > 0) camp = "fort";
+        if (/^fortifications?$/i.test(String(f || "").trim()) && num(g) > 0) fort = num(g);
+        if (/^fortified$|^fortifié$/i.test(String(f || "").trim())) camp = "fort";
+        if (/^sacred$|^sacré$/i.test(String(f || "").trim())) camp = "sacred";
+        if (/^fortifications?$/i.test(String(g || "").trim()) && num(i) > 0) fort = num(i);
+        if (/^obstacles?$/i.test(String(g || "").trim()) && num(i) > 0) obst = num(i);
+      }
+      if (isCorps(r)) {
+        // riga del generale: la prima riga sotto l'intestazione con una qualità o un tipo
+        let gr = r + 1; if (!S(6, gr) && !S(7, gr) && (S(6, r + 2) || S(7, r + 2))) gr = r + 2;
+        const ga = S(0, gr), gb = S(1, gr);
+        const isAlly = /^(ally|allié|alleato|aliado|verbündet)/i.test(ga);
+        const allyTxt = isAlly ? (gb || String(ga.split(":")[1] || "").trim()) : "";
+        cur = { quality: GQ(S(6, gr)), type: S(7, gr), allyTxt, rows: [] };
         blocks.push(cur); r = gr; continue;
       }
       if (!cur) continue;
-      const q = num(a);
-      if (q > 0 && !isDash(e) && !/^(troop type|type de troupe)$/i.test(String(e).trim())) cur.rows.push({ r, qty: q, type: String(e).trim(), quality: QX(isDash(g) ? "" : g), desc: String(b || "").trim() });
+      const q = num(V(QC, r)), e = V(TC, r);
+      if (q > 0 && !isDash(e) && !/^(troop type|type de troupe)/i.test(String(e).trim())) cur.rows.push({ r, qty: q, type: String(e).trim(), quality: QX(isDash(V(KC, r)) ? "" : String(V(KC, r))), desc: String(b || "").trim() });
     }
     return { blocks, camp, fort, obst };
   }
@@ -94,10 +129,10 @@
     let best = null;
     wb.SheetNames.forEach((n) => {
       const ws = wb.Sheets[n]; if (!ws || !ws["!ref"]) return;
-      const id = num(cellOf(ws, "C3")); if (!id) return;
+      const id = num(cellOf(ws, "C3")) || 0; if (!id && !String(cellOf(ws, "D3") || "").trim()) return;
       const m = n.match(/(\d{3})\s*p/i); const points = m ? +m[1] : null;
       const data = readSheet(ws); const units = data.blocks.reduce((s, b) => s + b.rows.reduce((t, x) => t + x.qty, 0), 0);
-      if (!best || units > best.units) best = { name: n, ws, id, points, data, units, date: cellOf(ws, "G3") };
+      if (!best || units > best.units) best = { name: n, ws, id, points, data, units, date: cellOf(ws, "G3"), listName: cellOf(ws, "D3") };
     });
     return best;
   }
@@ -112,12 +147,37 @@
     return pool.filter(hit).sort((a, b) => allowed.has(b.id) - allowed.has(a.id))[0] || null;
   }
 
+
+  // la lista del sito: i fogli vecchi usano la numerazione V3, quindi conta il nome in D3;
+  // senza nome riconoscibile, la lista (numero del foglio o altra) in cui si ritrovano più unità
+  const norm = (x) => String(x || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+  function resolveList(sh, LISTS, A, notes) {
+    const all = Object.values(LISTS); const n = norm(sh.listName);
+    let L = null;
+    if (n.length >= 3) {
+      const names = (x) => [x.name_en, x.name].filter(Boolean).map(norm);
+      const exact = all.filter((x) => names(x).includes(n));
+      const part = exact.length ? exact : all.filter((x) => names(x).some((y) => y.includes(n) || (n.includes(y) && y.length > 4)));
+      L = part.sort((a, b) => Math.abs(a.id - sh.id) - Math.abs(b.id - sh.id))[0] || null;
+    }
+    if (!L) {
+      const rows = sh.data.blocks.flatMap((b) => b.rows);
+      const score = (X) => { const c = candidates(X, A); return rows.reduce((t, r) => t + (c.some((k) => k.key === words(r.type) && k.q === r.quality) ? r.qty : 0), 0); };
+      const own = LISTS[sh.id] ? score(LISTS[sh.id]) : -1;
+      const tot = rows.reduce((t, r) => t + r.qty, 0);
+      if (own < tot) { let best = null, bs = own; for (const X of all) { const v = score(X); if (v > bs) { bs = v; best = X; } } if (best) L = best; }
+      if (!L) L = LISTS[sh.id] || null;
+    }
+    if (L && L.id !== sh.id) notes.push({ k: "xiRenum", p: { a: sh.id, b: L.id, n: L.name_en || L.name } });
+    return L;
+  }
+
   // dal file al modello dell'armata del sito
   function parseWorkbook(wb, ctx) {
     const { LISTS, A } = ctx; const notes = [];
     const sh = pickSheet(wb);
     if (!sh) return { error: "noSheet" };
-    const L = LISTS[sh.id]; if (!L) return { error: "noList", id: sh.id };
+    const L = resolveList(sh, LISTS, A, notes); if (!L) return { error: "noList", id: sh.id };
     const points = [100, 200, 300].includes(sh.points) ? sh.points : 200;
     const army = A.newArmy(L.id, points, LISTS); army.tournament = null;
     const enabled = new Set(); const mainC = candidates(L, A);
@@ -138,6 +198,7 @@
       b.rows.forEach((row) => {
         const m = matchRow(cands, row.type, row.quality, en);
         if (!m) { skipped += row.qty; notes.push({ k: "xiNoMatch", p: { t: row.type + (row.quality !== "O" ? " (" + (row.quality === "E" ? "Elite" : "Mediocre") + ")" : ""), n: row.qty, c: bi + 1 } }); return; }
+        if (m.approx) notes.push({ k: "xiApprox", p: { c: bi + 1, t: row.type, u: A.unitLabel(CL, { slot: m.slot, item: m.item, qty: 1, upgrades: m.ups }) } });
         if (m.optional && !en.has(m.si)) { en.add(m.si); notes.push({ k: "xiOption", p: { o: CL.sections[m.si].title || "" } }); }
         const ex = c.units.find((u) => u.slot === m.slot && u.item === m.item && u.upgrades.slice().sort().join() === m.ups.slice().sort().join());
         if (ex) ex.qty += row.qty; else c.units.push({ slot: m.slot, item: m.item, qty: row.qty, upgrades: m.ups.slice() });
@@ -162,7 +223,8 @@
     addSpecial(/^(fortificaz|fortificationi)/i, sh.data.fort, "Fortifications");
     addSpecial(/^ostacol/i, sh.data.obst, "Obstacles");
     army.options = [...enabled];
-    return { army, list: L, points, sheet: sh.name, date: sh.date, notes, imported, skipped };
+    const approx = notes.filter((n) => n.k === "xiApprox").length;
+    return { army, list: L, points, sheet: sh.name, date: sh.date, notes, imported, skipped, approx, sheetUnits: sh.units };
   }
 
   window.ADLG_XLSX_IMPORT = { parseWorkbook, words, upgradeEffect };

@@ -728,17 +728,48 @@ async function renderMine() {
   const B = $("mineBody");
   if (!session) { B.innerHTML = `<p>${T("saveLogin")}</p><button class="pri" id="mLogin">${T("login")}</button>`; $("mLogin").onclick = () => openAuth("login"); return; }
   B.textContent = T("loading");
-  const { data, error } = await sb.from("armylists").select("id,name,list_id,points,total,valid,share_token,updated_at,tournament_id").order("updated_at", { ascending: false });
+  const { data, error } = await sb.from("armylists").select("id,name,list_id,points,total,valid,share_token,updated_at,tournament_id").eq("owner", session.user.id).order("updated_at", { ascending: false });
   if (error) { B.textContent = T("error", { e: error.message }); return; }
   if (!data.length) { B.innerHTML = `<p class="mut">${T("noSaved")}</p>`; return; }
   const { data: subs } = await sb.from("submissions").select("armylist_id,review_status,created_at,tournament_id").eq("user_id", session.user.id).order("created_at", { ascending: false });
   const lastSub = {}; (subs || []).forEach((x) => { if (x.armylist_id && !lastSub[x.armylist_id]) lastSub[x.armylist_id] = x; });
-  B.innerHTML = `<table class="st"><thead><tr><th>${T("armyName")}</th><th>${T("listCol")}</th><th class="n">pt</th><th></th><th>${T("updated")}</th><th></th></tr></thead><tbody>${data.map((r) => `
-    <tr><td><b>${esc(r.name)}</b></td><td>#${r.list_id} ${esc(LISTS[r.list_id] ? listName(LISTS[r.list_id]) : "")}</td><td class="n">${r.total}/${r.points}</td>
+  MINE = data;
+  B.innerHTML = `<div class="row mbulk"><input type="search" id="mFilter" placeholder="${T("mFilter")}" style="min-width:16em">
+      <label><input type="checkbox" id="mAll"> ${T("mSelAll")}</label><span class="mut" id="mCount"></span>
+      <button id="mDelSel" disabled>🗑 ${T("mDelSel")}</button></div>
+    <table class="st"><thead><tr><th></th><th>${T("armyName")}</th><th>${T("listCol")}</th><th class="n">pt</th><th></th><th>${T("updated")}</th><th></th></tr></thead><tbody>${data.map((r) => `
+    <tr data-mrow="${r.id}" data-q="${esc((r.name + " #" + r.list_id + " " + (LISTS[r.list_id] ? listName(LISTS[r.list_id]) + " " + (LISTS[r.list_id].name_en || "") : "")).toLowerCase())}"><td><input type="checkbox" data-msel="${r.id}"></td><td><b>${esc(r.name)}</b></td><td>#${r.list_id} ${esc(LISTS[r.list_id] ? listName(LISTS[r.list_id]) : "")}</td><td class="n">${r.total}/${r.points}</td>
     <td><span class="badge ${r.valid ? "ok" : "ko"}">${r.valid ? T("validShort") : T("invalidShort")}</span>${r.tournament_id && TOURS.find((x) => x.id === r.tournament_id) ? `<div class="mut">${T("tournament")}: ${esc(TOURS.find((x) => x.id === r.tournament_id).name)}</div>` : ""}${lastSub[r.id] ? `<div class="mut">${T("tSentOn", { t: esc((TOURS.find((x) => x.id === lastSub[r.id].tournament_id) || {}).name || ""), d: new Date(lastSub[r.id].created_at).toLocaleDateString(LANG) })} · ${T("myReview")}: <span class="badge ${lastSub[r.id].review_status === "approved" ? "ok" : lastSub[r.id].review_status === "rejected" ? "ko" : ""}">${T("rv_" + lastSub[r.id].review_status)}</span></div>` : ""}</td><td class="mut">${new Date(r.updated_at).toLocaleString(LANG)}</td>
     <td class="acts"><div class="row"><button data-mopen="${r.id}">${T("open")}</button>
       ${r.share_token ? `<button data-mcopy="${r.share_token}">${T("linkCopied").split(" ")[0]} 🔗</button><button data-munshare="${r.id}">${T("unshare")}</button>` : `<button data-mshare="${r.id}">${T("share")}</button>`}
       <button data-mdel="${r.id}" data-name="${esc(r.name)}">${T("del")}</button></div></td></tr>`).join("")}</tbody></table>`;
+  wireMineBulk();
+}
+let MINE = [];
+// selezione multipla: filtro, seleziona tutte (le visibili), elimina selezionate
+function wireMineBulk() {
+  const B = $("mineBody"); const boxes = () => [...B.querySelectorAll("[data-msel]")];
+  const visible = (c) => !c.closest("tr").hidden;
+  const upd = () => { const sel = boxes().filter((c) => c.checked); const vis = boxes().filter(visible);
+    $("mCount").textContent = sel.length ? T("mSelected", { n: sel.length }) : "";
+    $("mDelSel").disabled = !sel.length; $("mDelSel").textContent = "🗑 " + T("mDelSel") + (sel.length ? ` (${sel.length})` : ""); delete $("mDelSel").dataset.sure;
+    $("mAll").checked = vis.length > 0 && vis.every((c) => c.checked); $("mAll").indeterminate = !$("mAll").checked && vis.some((c) => c.checked); };
+  $("mFilter").oninput = () => { const q = $("mFilter").value.trim().toLowerCase(); B.querySelectorAll("[data-mrow]").forEach((tr) => (tr.hidden = !!q && !tr.dataset.q.includes(q))); upd(); };
+  $("mAll").onchange = () => { boxes().filter(visible).forEach((c) => (c.checked = $("mAll").checked)); upd(); };
+  boxes().forEach((c) => (c.onchange = upd));
+  $("mDelSel").onclick = async () => {
+    const ids = boxes().filter((c) => c.checked).map((c) => c.dataset.msel); if (!ids.length) return;
+    const btn = $("mDelSel");
+    if (!btn.dataset.sure) { btn.dataset.sure = 1; btn.textContent = "✓? " + T("mDelConfirm", { n: ids.length }); setTimeout(() => { if (btn.dataset.sure) upd(); }, 5000); return; }
+    btn.disabled = true; let done = 0;
+    for (let i = 0; i < ids.length; i += 100) {
+      const part = ids.slice(i, i + 100);
+      const { error } = await sb.from("armylists").delete().in("id", part).eq("owner", session.user.id);
+      if (error) { toast(T("error", { e: error.message })); break; } done += part.length;
+    }
+    if (ids.includes(currentId)) currentId = null;
+    toast(T("mDeleted", { n: done })); renderMine();
+  };
 }
 const shareUrl = (tok) => location.origin + location.pathname + "?share=" + tok;
 function copyLink(u) { try { navigator.clipboard.writeText(u).then(() => toast(T("linkCopied") + ": " + u), () => toast(u)); } catch (e) { toast(u); } }
@@ -1396,8 +1427,8 @@ function xiDraw() {
     ${XI.map((x, i) => x.error ? `<tr><td></td><td class="mut">${esc(x.path)}</td><td colspan="5" class="err">⚠ ${esc(x.error)}</td></tr>` :
       `<tr><td><input type="checkbox" data-xi="${i}" ${x.on ? "checked" : ""}></td><td class="mut">${esc(x.path)}</td>
       <td><input type="text" data-xin="${i}" value="${esc(x.name)}" style="min-width:12em"></td>
-      <td>#${x.list.id} ${esc(listName(x.list))}${x.army.corps.some((c) => c.ally) ? `<div class="mut">${T("allies")}: ${x.army.corps.filter((c) => c.ally).map((c) => "#" + c.ally.list + " " + esc(listName(LISTS[c.ally.list]))).join(", ")}</div>` : ""}</td>
-      <td class="n">${x.total}/${x.points}</td><td class="n">${x.imported}${x.skipped ? ` <span class="err">(−${x.skipped})</span>` : ""}</td>
+      <td>#${x.list.id} ${esc(listName(x.list))}${x.notes.some((n) => n.k === "xiRenum") ? `<div class="mut">${T("xiSheetNum", { n: x.notes.find((n) => n.k === "xiRenum").p.a })}</div>` : ""}${x.army.corps.some((c) => c.ally) ? `<div class="mut">${T("allies")}: ${x.army.corps.filter((c) => c.ally).map((c) => "#" + c.ally.list + " " + esc(listName(LISTS[c.ally.list]))).join(", ")}</div>` : ""}</td>
+      <td class="n">${x.total}/${x.points}</td><td class="n">${x.imported}/${x.sheetUnits}${x.approx ? `<div class="warn" title="${esc(T("xiApproxHelp"))}">≈ ${x.approx}</div>` : ""}</td>
       <td>${x.valid ? `<span class="ok">${T("valid")}</span>` : `<span class="err">${T("problems", { n: x.errs.length })}</span>`}
         ${x.notes.length || x.errs.length ? `<details><summary class="mut">${T("xiDetails")}</summary><ul>${x.notes.map((n) => `<li>${esc(xiNote(n))}</li>`).join("")}${x.errs.map((m) => `<li class="err">${esc(m.text)}</li>`).join("")}</ul></details>` : ""}</td></tr>`).join("")}
     </tbody></table></div>

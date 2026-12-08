@@ -716,6 +716,7 @@ async function sendToChecker() {
     const r = await sb.functions.invoke("send-list", { body: { submission_id: ins.data.id, share_url: shareUrl(tok) } });
     const st = r.data && r.data.status;
     if (st === "sent") toast(T("sent", { t: t.name }));
+    else if (st === "not_configured" && /checker/i.test((r.data && r.data.error) || "")) toast(T("sentNoChecker", { t: t.name }));
     else if (st === "not_configured" || (r.error && /404|not found/i.test(String(r.error.message || r.error)))) toast(T("sentNoEmail", { t: t.name }));
     else toast(T("sendFail", { e: (r.data && r.data.error) || (r.error && r.error.message) || "?" }));
   } finally { $("bSend").disabled = false; }

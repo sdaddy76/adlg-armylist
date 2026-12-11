@@ -2071,29 +2071,58 @@ const coTxt = (k, p) => {
   return T(k, q);
 };
 
-// esercito avversario fatto a mano: quantità per voce della lista, distribuite nei corpi a giro
-function coHandArmy(listId, points, hand, gq) {
-  const L = LISTS[listId]; const a = A.newArmy(listId, points, LISTS); a.tournament = null;
-  const n = a.corps.length; let k = 0;
+// esercito avversario fatto a mano: per ogni corpo l'eventuale alleato e le quantità per voce della lista
+// hand = { v: 2, corps: [{ ally: listId|null, gq: "Ordinario", units: { "slot|item": qty } }] }
+function coHandArmy(listId, points, hand) {
+  const a = A.newArmy(listId, points, LISTS); a.tournament = null;
   const secs = new Set();
-  Object.entries(hand || {}).forEach(([key, q]) => {
-    q = Math.max(0, Math.min(40, Math.round(+q || 0))); if (!q) return;
-    const [slot, item] = key.split("|"); const x = A.slotById(L, slot); if (!x || !x.slot.items[+item]) return;
-    if (x.section && x.section.optional) secs.add(x.si);
-    for (let j = 0; j < q; j++) { const c = a.corps[k++ % n]; const ex = c.units.find((u) => u.slot === slot && u.item === +item); if (ex) ex.qty++; else c.units.push({ slot, item: +item, qty: 1, upgrades: [] }); }
+  (hand.corps || []).forEach((hc, ci) => {
+    const c = a.corps[ci]; if (!c) return;
+    const allyL = hc.ally && LISTS[hc.ally] ? LISTS[hc.ally] : null;
+    c.ally = allyL ? { list: allyL.id, options: [] } : null;
+    if (hc.gq) c.general.quality = hc.gq;
+    if (c.ally && c.general.quality === "Stratega") c.general.quality = "Brillante";
+    const L = allyL || LISTS[listId]; const own = new Set();
+    Object.entries(hc.units || {}).forEach(([key, q]) => {
+      q = Math.max(0, Math.min(40, Math.round(+q || 0))); if (!q) return;
+      const [slot, item] = key.split("|"); const x = A.slotById(L, slot); if (!x || !x.slot.items[+item]) return;
+      if (x.section && x.section.optional) (allyL ? own : secs).add(x.si);
+      c.units.push({ slot, item: +item, qty: q, upgrades: [] });
+    });
+    if (c.ally) c.ally.options = [...own];
   });
   a.options = [...secs];
-  if (gq) a.corps.forEach((c, i) => (c.general.quality = gq[i] || c.general.quality));
   return a;
 }
-// voci della lista che si possono mettere a mano (no campi e fortificazioni)
-function coHandRows(L) {
+// voci della lista che si possono mettere a mano (no campi e fortificazioni per gli alleati)
+function coHandRows(L, ally) {
   const rows = [];
   (L.sections || []).forEach((S, si) => (S.slots || []).forEach((sl) => sl.items.forEach((it, ii) => {
-    if (!it.type || /^(campo|accampamento|fortificaz|ostacol)/i.test(it.troop || "")) return;
-    rows.push({ key: sl.id + "|" + ii, it, opt: !!S.optional, sec: S.title || "" });
+    if (!it.type && !/^(campo|accampamento)/i.test(it.troop || "")) return;
+    if (/^(fortificaz|ostacol)/i.test(it.troop || "")) return;
+    if (ally && /^(campo|accampamento)/i.test(it.troop || "")) return;
+    rows.push({ key: sl.id + "|" + ii, it, opt: !!S.optional, sec: S.title || "", slot: sl, ii });
   })));
   return rows;
+}
+// minimi obbligatori di una lista (prima voce di ogni blocco non opzionale)
+function coMins(L, points, ally) {
+  const out = [];
+  A.allSlots(L).forEach((x) => {
+    if (x.section.optional || x.slot.replaces) return;
+    const it = x.slot.items[0]; if (!it || A.isFort(it.troop)) return;
+    const mn = ally ? A.scaleAlly(x.slot.min, x.slot.max).min : A.scaleMain(x.slot.min, points, it.troop);
+    if (typeof mn === "number" && mn > 0) out.push({ key: x.slot.id + "|0", qty: mn });
+  });
+  return out;
+}
+// composizione iniziale: i minimi della lista distribuiti a giro tra i corpi
+function coHandDefault(listId, points) {
+  const L = LISTS[listId]; const n = A.newArmy(listId, points, LISTS).corps.length;
+  const corps = Array.from({ length: n }, (_, i) => ({ ally: null, gq: i === 0 ? "Competente" : "Ordinario", units: {} }));
+  let k = 0;
+  coMins(L, points, false).forEach((m) => { for (let j = 0; j < m.qty; j++) { const c = corps[k++ % n]; c.units[m.key] = (c.units[m.key] || 0) + 1; } });
+  return { v: 2, corps };
 }
 function coCountsOf(a) { const h = {}; a.corps.forEach((c) => c.units.forEach((u) => { const k = u.slot + "|" + u.item; h[k] = (h[k] || 0) + u.qty; })); return h; }
 
@@ -2150,7 +2179,7 @@ function coSum(box, a) {
 }
 async function coOppArmy() {
   const st = coState(); const my = coMyArmy(); const points = (my && my.points) || 200;
-  if (st.opp.mode === "hand" && st.opp.hand) return coHandArmy(st.opp.list, points, st.opp.hand, st.opp.gq);
+  if (st.opp.mode === "hand" && st.opp.hand && st.opp.hand.v === 2) return coHandArmy(st.opp.list, points, st.opp.hand);
   const t = await typicalOf(st.opp.list, points); COX_SRC = t; return t.army;
 }
 let COX_SRC = null;
@@ -2158,18 +2187,49 @@ async function coDrawHand() {
   const st = coState(); const box = $("coHand"); if (!box) return;
   const L = LISTS[st.opp.list]; const my = coMyArmy(); const points = (my && my.points) || 200;
   if (st.opp.mode !== "hand") { box.innerHTML = ""; coSum($("coOppSum"), await coOppArmy()); $("coOppSum").insertAdjacentHTML("beforeend", COX_SRC ? `<p class="mut">${srcNote(st.opp.list, COX_SRC)}</p>` : ""); return; }
-  if (!st.opp.hand) { const t = await typicalOf(st.opp.list, points); st.opp.hand = coCountsOf(t.army); st.opp.gq = t.army.corps.map((c) => c.general.quality); coSave(); }
-  const rows = coHandRows(L); const QN = ["Ordinario", "Competente", "Brillante", "Stratega"];
-  const nC = A.newArmy(L.id, points, LISTS).corps.length; const gq = st.opp.gq || [];
+  if (!st.opp.hand || st.opp.hand.v !== 2 || st.opp.hand.list !== L.id || st.opp.hand.points !== points) { st.opp.hand = { ...coHandDefault(L.id, points), list: L.id, points }; coSave(); }
+  const H = st.opp.hand; const QN = ["Ordinario", "Competente", "Brillante", "Stratega"];
+  const allowed = (L.allies || []).filter((x) => x.list && LISTS[x.list]);
+  const maxAllies = points === 300 ? 2 : 1;
+  const mainCorps = H.corps.map((c, i) => ({ c, i })).filter((x) => !x.c.ally);
+  const allyCorps = H.corps.map((c, i) => ({ c, i })).filter((x) => x.c.ally);
+  const cName = (i) => (i === 0 ? T("corpsCiC") : T("corps", { n: i + 1 }));
+  const qtyIn = (ci, key) => `<input type="number" min="0" max="40" value="${H.corps[ci].units[key] || ""}" placeholder="0" data-coq="${ci}" data-cok="${esc(key)}" aria-label="${esc(cName(ci))}">`;
+  const rowsHtml = (Lx, ally, cols) => coHandRows(Lx, ally).map((r) => { const tot = cols.reduce((a, ci) => a + (+H.corps[ci].units[r.key] || 0), 0);
+    return `<tr class="${r.opt ? "coopt" : ""}${tot ? " cohas" : ""}"><td>${r.it.type ? G.glyph(r.it, "#b9b2a0", 26, 0, "", Lx) : ""}</td><td>${esc(labelName(r.it))}${r.it.label ? `<div class="mut">${esc(troopName(r.it))}</div>` : ""}${r.opt ? `<div class="mut">${esc(r.sec)}</div>` : ""}</td>
+      ${cols.map((ci) => `<td class="n">${qtyIn(ci, r.key)}</td>`).join("")}${cols.length > 1 ? `<td class="n"><b>${tot || ""}</b></td>` : ""}</tr>`; }).join("");
   box.innerHTML = `<p class="mut">${T("coHandHelp")}</p>
-    <div class="row cogens">${Array.from({ length: nC }, (_, i) => `<label>${i === 0 ? T("corpsCiC") : T("corps", { n: i + 1 })}: <select data-cogq="${i}">${QN.map((q) => `<option value="${q}" ${(gq[i] || "Ordinario") === q ? "selected" : ""}>${T(q)}</option>`).join("")}</select></label>`).join("")}</div>
-    <div class="scrollbox cohand"><table class="st"><tbody>${rows.map((r) => `<tr${r.opt ? ' class="coopt"' : ""}><td>${G.glyph(r.it, "#b9b2a0", 26, 0, "", L)}</td><td>${esc(labelName(r.it))}${r.it.label ? `<div class="mut">${esc(troopName(r.it))}</div>` : ""}${r.opt ? `<div class="mut">${esc(r.sec)}</div>` : ""}</td>
-      <td class="n"><input type="number" min="0" max="40" value="${st.opp.hand[r.key] || 0}" data-cohk="${esc(r.key)}"></td></tr>`).join("")}</tbody></table></div>
+    <div class="cogens">${H.corps.map((c, i) => `<div class="cogen"><b>${cName(i)}</b>
+      <label>${T("coGen")} <select data-cogq="${i}">${QN.filter((q) => !c.ally || q !== "Stratega").map((q) => `<option value="${q}" ${(c.gq || "Ordinario") === q ? "selected" : ""}>${T(q)}</option>`).join("")}</select></label>
+      ${i > 0 && allowed.length ? `<label>${T("coAllyOf")} <select data-coally="${i}"><option value="">${T("coNoAlly")}</option>${allowed.map((x) => `<option value="${x.list}" ${c.ally === x.list ? "selected" : ""} ${!c.ally && allyCorps.length >= maxAllies ? "disabled" : ""}>#${x.list} ${esc(listName(LISTS[x.list]))}${x.condition ? " (" + esc(x.condition) + ")" : ""}</option>`).join("")}</select></label>` : ""}</div>`).join("")}</div>
+    <div id="coHandPts" class="copts"></div>
+    <div class="scrollbox cohand"><table class="st"><thead><tr><th></th><th>${esc(listName(L))}</th>${mainCorps.map((x) => `<th class="n">${cName(x.i)}</th>`).join("")}${mainCorps.length > 1 ? `<th class="n">${T("coTot")}</th>` : ""}</tr></thead>
+      <tbody>${rowsHtml(L, false, mainCorps.map((x) => x.i))}</tbody></table>
+    ${allyCorps.map((x) => `<table class="st coallyt"><thead><tr><th></th><th>${T("coAllyCorps", { c: cName(x.i), a: esc(listName(LISTS[x.c.ally])) })}</th><th class="n">${cName(x.i)}</th></tr></thead>
+      <tbody>${rowsHtml(LISTS[x.c.ally], true, [x.i])}</tbody></table>`).join("")}</div>
     <div class="row"><button id="coHandReset">${T("coHandReset")}</button></div>`;
-  box.querySelectorAll("[data-cohk]").forEach((i) => (i.onchange = () => { st.opp.hand[i.dataset.cohk] = Math.max(0, +i.value || 0); coSave(); coSum($("coOppSum"), coHandArmy(st.opp.list, points, st.opp.hand, st.opp.gq)); }));
-  box.querySelectorAll("[data-cogq]").forEach((s) => (s.onchange = () => { st.opp.gq = st.opp.gq || []; st.opp.gq[+s.dataset.cogq] = s.value; coSave(); }));
+  const refresh = () => coHandInfo(L, points);
+  box.querySelectorAll("[data-coq]").forEach((i) => (i.oninput = () => { const v = Math.max(0, Math.min(40, Math.round(+i.value || 0))); const u = H.corps[+i.dataset.coq].units; if (v) u[i.dataset.cok] = v; else delete u[i.dataset.cok];
+    i.closest("tr").classList.toggle("cohas", [...i.closest("tr").querySelectorAll("[data-coq]")].some((x) => +x.value > 0)); coSave(); refresh(); }));
+  box.querySelectorAll("[data-cogq]").forEach((s) => (s.onchange = () => { H.corps[+s.dataset.cogq].gq = s.value; coSave(); refresh(); }));
+  box.querySelectorAll("[data-coally]").forEach((s) => (s.onchange = () => { const c = H.corps[+s.dataset.coally];
+    // le unità dell'esercito principale di quel corpo passano al corpo del generale in capo
+    if (!c.ally) { const to = H.corps.find((x, i) => i !== +s.dataset.coally && !x.ally); if (to) Object.entries(c.units).forEach(([k, q]) => (to.units[k] = (to.units[k] || 0) + q)); }
+    c.ally = s.value ? +s.value : null; c.units = {};
+    if (c.ally) coMins(LISTS[c.ally], points, true).forEach((m) => (c.units[m.key] = m.qty));
+    if (c.ally && c.gq === "Stratega") c.gq = "Brillante"; coSave(); coDrawHand(); }));
   $("coHandReset").onclick = () => { st.opp.hand = null; coSave(); coDrawHand(); };
-  coSum($("coOppSum"), coHandArmy(st.opp.list, points, st.opp.hand, st.opp.gq));
+  refresh();
+}
+// punti totali e controllo della composizione fatta a mano, aggiornati a ogni modifica
+function coHandInfo(L, points) {
+  const st = coState(); const a = coHandArmy(L.id, points, st.opp.hand);
+  const cost = A.armyCost(a, LISTS); const errs = A.validate(a, LISTS).filter((m) => m.level === "err");
+  const box = $("coHandPts");
+  if (box) box.innerHTML = `<div class="copt ${cost.total > points ? "bad" : cost.total >= points - 5 ? "good" : ""}"><b>${cost.total}</b> / ${points} pt</div>
+    <div class="mut">${cost.perCorps.map((p, i) => `${i === 0 ? T("corpsCiC") : T("corps", { n: i + 1 })}: ${p}`).join(" · ")}</div>
+    ${errs.length ? `<details class="coerrs"><summary class="warn">${T("problems", { n: errs.length })}</summary><ul>${errs.slice(0, 12).map((m) => `<li>${esc(m.text)}</li>`).join("")}</ul></details>` : `<div class="ok">${T("valid")}</div>`}`;
+  coSum($("coOppSum"), a);
 }
 
 async function coAnalyse() {

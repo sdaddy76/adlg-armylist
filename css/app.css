@@ -575,3 +575,12 @@ td.contact{font-size:.85em;min-width:12em}
 .coai textarea{width:100%}
 .coanswer{background:#fff;border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:4px;padding:8px 12px;margin-top:8px}
 .coanswer h4{margin:8px 0 4px}.coanswer p{margin:6px 0}
+.cogens{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:6px;margin-bottom:8px}
+.cogen{border:1px solid var(--line);border-radius:4px;padding:4px 6px;background:#fff;display:flex;flex-direction:column;gap:3px;font-size:13px}
+.cogen select{max-width:100%}
+.copts{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin:4px 0 6px}
+.copt{font-size:15px}.copt b{font-size:20px}
+.coerrs ul{margin:4px 0;padding-left:18px;font-size:12px}
+.cohand{max-height:420px}.cohand input{width:3.6em}
+.cohand tr.cohas td{background:#eef3e6}
+.coallyt{margin-top:10px}

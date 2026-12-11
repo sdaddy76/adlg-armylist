@@ -54,7 +54,8 @@ Deno.serve(async (req) => {
   if (!context) return json({ status: "error", error: "context" }, 400);
 
   const key = Deno.env.get("ANTHROPIC_API_KEY");
-  if (!key) return json({ status: "not_configured" });
+  // senza chiave: si indicano solo i NOMI di eventuali segreti simili (mai i valori), per scovare un nome sbagliato
+  if (!key) return json({ status: "not_configured", similar: Object.keys(Deno.env.toObject()).filter((k) => /anthrop|claude|api.?key/i.test(k) && !/^SUPABASE_/.test(k)) });
 
   // limite giornaliero per utente (gli admin ne hanno di più)
   const { data: prof } = await admin.from("profiles").select("is_admin").eq("id", u.user.id).maybeSingle();

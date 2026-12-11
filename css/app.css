@@ -525,3 +525,53 @@ td.contact{font-size:.85em;min-width:12em}
 .vwhours span{flex:1;background:var(--acc);opacity:.7;border-radius:2px 2px 0 0}
 .vwhl{display:flex;justify-content:space-between;font-size:10px}
 .vwrecent td{white-space:nowrap}.vwrecent a{color:inherit}
+/* ---------- Assistente di partita ---------- */
+#view-partita{max-width:1180px;margin:0 auto;padding:0 12px 40px}
+.cohead h2{margin:14px 0 4px}
+.cosides{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media (max-width:760px){.cosides{grid-template-columns:1fr}}
+.cosides h3{margin:4px 0 6px}
+.cosides select{max-width:100%}
+.coModes{gap:14px;margin:6px 0}
+.cochips{display:flex;flex-wrap:wrap;gap:4px 10px;margin:8px 0 2px}
+.cochip{display:inline-flex;align-items:center;gap:4px;font-size:13px}
+.cochip svg{flex:none}
+.cochip i{font-style:normal;opacity:.7}
+.cohand{max-height:300px}
+.cohand input{width:4.2em}
+.cohand tr.coopt td{background:#f6f1e4}
+.cogens{gap:10px;margin-bottom:6px;flex-wrap:wrap}
+.cotabs{margin-top:14px}
+.cokeys{padding-left:20px}.cokeys li{margin:4px 0}
+.cogrid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width:760px){.cogrid{grid-template-columns:1fr}}
+.copairs{list-style:none;padding:0;margin:0}
+.copairs li{padding:5px 0;border-bottom:1px solid var(--line)}
+.covs{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px}
+.covs svg{vertical-align:middle}
+.good{color:#2f6b3a;font-weight:600}.bad{color:#a3262c;font-weight:600}
+.coboard{border:1px solid var(--line);border-radius:6px;background:#e9e1c9;padding:8px;overflow-x:auto}
+.coenemy,.comine{display:flex;gap:8px;min-width:min-content}
+.coenemy>div,.comine>div{flex:1;min-width:170px}
+.coenemy>div{background:#ddd3b6;border-radius:4px;padding:4px 6px;text-align:center}
+.coenemy svg{margin:1px}
+.small{font-size:11px}
+.cocenter{text-align:center;padding:10px 0;font-size:12px;letter-spacing:.05em}
+.cosector{border-top:4px solid var(--cc);background:#f3ecd9;border-radius:4px;padding:4px 6px}
+.cosechead{font-size:13px;margin-bottom:4px}
+.corow{display:flex;flex-wrap:wrap;justify-content:center;gap:2px;padding:3px 0}
+.colight{border-bottom:1px dashed #b5a87f}
+.cores{border-top:1px dashed #b5a87f;opacity:.85}
+.colegend{display:flex;gap:16px;justify-content:center;font-size:12px;margin-top:6px}
+.coturn label{display:inline-flex;align-items:center;gap:4px}
+.coturn input[type=number]{width:4.5em}
+.coturn label.block{display:block;margin:8px 0}.coturn textarea{width:100%}
+.cofight{flex-wrap:wrap;gap:6px;padding:6px;border:1px solid var(--line);border-radius:4px;margin:4px 0;background:#fff}
+.cofight select{max-width:15em}
+.cobreak{display:flex;gap:10px;margin:10px 0}
+.cobreak div{flex:1;border:1px solid var(--line);border-radius:6px;padding:8px;background:#fff}
+.cobreak b{display:block;font-size:24px;color:var(--acc)}
+.coai{margin-top:18px;border-top:1px solid var(--line);padding-top:8px}
+.coai textarea{width:100%}
+.coanswer{background:#fff;border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:4px;padding:8px 12px;margin-top:8px}
+.coanswer h4{margin:8px 0 4px}.coanswer p{margin:6px 0}

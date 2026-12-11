@@ -1960,7 +1960,8 @@ async function renderTable(token) {
       <label>${T("tbLosses")}<input type="number" min="0" max="99" name="loss${k}" inputmode="numeric"></label>
       <label>${T("tgGenLost")}<input type="number" min="0" max="9" value="0" name="gen${k}" inputmode="numeric"></label>
       <label class="chk"><input type="checkbox" name="camp${k}"> ${T("tbCampLost")}</label></fieldset>`;
-  h += `${data.reports ? `<p class="mut">${T("tbAlready", { n: data.reports })}</p>` : ""}
+  const oppL = isMe ? (g.p1.me ? g.p2 : g.p1).list_id : null;
+  h += `${oppL && LISTS[oppL] ? `<p><button type="button" id="tbCoach">🎯 ${T("coVsBtn", { a: esc(listName(LISTS[oppL])) })}</button></p>` : ""}${data.reports ? `<p class="mut">${T("tbAlready", { n: data.reports })}</p>` : ""}
     <form id="tbForm" class="tbform">
       <fieldset><legend>${T("tgResult")}</legend>
         <label class="chk"><input type="radio" name="r1" value="W" required> ${T("tbWins", { n: esc(g.p1.name) })}</label>
@@ -1972,6 +1973,7 @@ async function renderTable(token) {
       <p class="mut">${T("tbHelp")}</p>
       <button class="pri" type="submit">${T("tbSend")}</button></form>`;
   B.innerHTML = h;
+  if ($("tbCoach")) $("tbCoach").onclick = () => { const st = coState(); st.opp = { list: oppL, mode: "typ", hand: null, gq: null }; coSave(); location.hash = "#partita"; };
   $("tbForm").onsubmit = async (e) => {
     e.preventDefault(); const f = e.target; const fd = new FormData(f); const rep = {};
     for (const [k, v] of fd.entries()) rep[k] = v;
@@ -2021,7 +2023,7 @@ document.addEventListener("click", (e) => { const v = e.target.closest("[data-re
 function route() {
   const h = (location.hash || "#home").slice(1);
   const i = h.indexOf("-"); const view = i < 0 ? h : h.slice(0, i); const arg = i < 0 ? null : h.slice(i + 1);
-  const v = ["home", "builder", "mine", "tournaments", "stats", "checker", "admin", "tgame", "table", "guida"].includes(view) ? view : "home";
+  const v = ["home", "builder", "mine", "tournaments", "stats", "checker", "admin", "tgame", "table", "guida", "partita"].includes(view) ? view : "home";
   document.querySelectorAll(".view").forEach((s) => (s.hidden = s.id !== "view-" + v));
   document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", a.dataset.nav === v));
   if (!/[?&]test=1/.test(location.search)) trackView(v, arg);
@@ -2035,8 +2037,344 @@ function route() {
   if (v === "tgame") renderTGame(arg);
   if (v === "table") renderTable(arg);
   if (v === "guida") renderGuide();
+  if (v === "partita") renderPartita();
 }
 window.addEventListener("hashchange", route);
+
+// =====================================================================
+// ASSISTENTE DI PARTITA (#partita)
+// Il giocatore sceglie il suo esercito e quello dell'avversario (lista del libro con composizione
+// tipica o fatta a mano). Il motore a regole (js/coach.js) dà piano di gioco, schieramento,
+// consigli turno per turno e analisi finale; l'assistente AI (funzione coach) li spiega e risponde.
+// Usa le funzioni e le variabili globali di app.js (LISTS, A, T, sb, session, army, ...).
+// =====================================================================
+const CO_KEY = "adlg-coach";
+let CO = null; // stato della pagina
+let COX = null; // calcoli correnti: { armyA, armyB, SA, SB, est, P, D }
+const coSave = () => { try { localStorage.setItem(CO_KEY, JSON.stringify({ ...CO, saved: undefined })); } catch (e) {} };
+function coState() {
+  if (CO) return CO;
+  try { CO = JSON.parse(localStorage.getItem(CO_KEY) || "null"); } catch (e) { CO = null; }
+  CO = Object.assign({ mine: "builder", opp: { list: null, mode: "typ", hand: null, gq: null }, tab: "plan", turn: { turn: 1, pip: "", myLoss: 0, theirLoss: 0, fights: [] }, rev: {} }, CO || {});
+  return CO;
+}
+const coNice = (g) => (g.labels || []).find((l) => !/\b\d{2,4}\b/.test(l) && !/^(solo|dal|fino|prima|dopo|da |only|from|until|before|after)/i.test(l));
+const coName = (g) => coNice(g) || (g.it ? troopName(g.it) : g.label);
+// la qualità si aggiunge solo ai nomi propri della lista (il nome del tipo di truppa la contiene già)
+const coQual = (g) => (!coNice(g) ? "" : g.q === "E" ? " " + T("elite") : g.q === "M" ? " " + T("mediocre") : "");
+const coGlyph = (g, col, w) => (g.it ? G.glyph(g.it, col || "#b9b2a0", w || 30, 0, esc(coName(g)), LISTS[g.list]) : "");
+const coSec = (s) => T("coSec" + s);
+const coTxt = (k, p) => {
+  const q = { ...(p || {}) };
+  if (q.s) q.s = coSec(q.s);
+  if (q.t) q.t = T("ter" + q.t);
+  return T(k, q);
+};
+
+// esercito avversario fatto a mano: quantità per voce della lista, distribuite nei corpi a giro
+function coHandArmy(listId, points, hand, gq) {
+  const L = LISTS[listId]; const a = A.newArmy(listId, points, LISTS); a.tournament = null;
+  const n = a.corps.length; let k = 0;
+  const secs = new Set();
+  Object.entries(hand || {}).forEach(([key, q]) => {
+    q = Math.max(0, Math.min(40, Math.round(+q || 0))); if (!q) return;
+    const [slot, item] = key.split("|"); const x = A.slotById(L, slot); if (!x || !x.slot.items[+item]) return;
+    if (x.section && x.section.optional) secs.add(x.si);
+    for (let j = 0; j < q; j++) { const c = a.corps[k++ % n]; const ex = c.units.find((u) => u.slot === slot && u.item === +item); if (ex) ex.qty++; else c.units.push({ slot, item: +item, qty: 1, upgrades: [] }); }
+  });
+  a.options = [...secs];
+  if (gq) a.corps.forEach((c, i) => (c.general.quality = gq[i] || c.general.quality));
+  return a;
+}
+// voci della lista che si possono mettere a mano (no campi e fortificazioni)
+function coHandRows(L) {
+  const rows = [];
+  (L.sections || []).forEach((S, si) => (S.slots || []).forEach((sl) => sl.items.forEach((it, ii) => {
+    if (!it.type || /^(campo|accampamento|fortificaz|ostacol)/i.test(it.troop || "")) return;
+    rows.push({ key: sl.id + "|" + ii, it, opt: !!S.optional, sec: S.title || "" });
+  })));
+  return rows;
+}
+function coCountsOf(a) { const h = {}; a.corps.forEach((c) => c.units.forEach((u) => { const k = u.slot + "|" + u.item; h[k] = (h[k] || 0) + u.qty; })); return h; }
+
+async function renderPartita() {
+  const st = coState(); const box = $("partitaBody"); if (!box) return;
+  // eserciti disponibili per il giocatore
+  let mine = [];
+  if (session) { const { data } = await sb.from("armylists").select("id,name,list_id,points,data").eq("owner", session.user.id).order("updated_at", { ascending: false }); mine = (data || []).filter((x) => x.data && x.data.army); }
+  CO.saved = mine;
+  const hasBuilder = army && army.list && army.corps.some((c) => c.units.length);
+  if (st.mine !== "builder" && !mine.some((m) => m.id === st.mine)) st.mine = hasBuilder ? "builder" : (mine[0] && mine[0].id) || "builder";
+  const myArmy = coMyArmy();
+  const ids = Object.keys(LISTS).map(Number).sort((a, b) => a - b);
+  if (!st.opp.list || !LISTS[st.opp.list]) st.opp.list = ids.find((i) => !myArmy || i !== myArmy.list) || ids[0];
+  box.innerHTML = `<div class="cohead"><h2>🎯 ${T("coTitle")}</h2><p class="mut">${T("coIntro")}</p></div>
+    <div class="card cosetup">
+      <div class="cosides">
+        <div><h3>${T("coMine")}</h3>
+          <select id="coMine">${hasBuilder ? `<option value="builder">${T("coFromBuilder")}: #${army.list} ${esc(listName(LISTS[army.list]))}${armyName ? " – " + esc(armyName) : ""}</option>` : ""}
+            ${mine.map((m) => `<option value="${m.id}" ${st.mine === m.id ? "selected" : ""}>${esc(m.name || "")} (#${m.list_id}, ${m.points} pt)</option>`).join("")}</select>
+          ${!hasBuilder && !mine.length ? `<p class="msg warn">${T("coNoArmy")}</p>` : ""}
+          ${!session ? `<p class="mut">${T("coLoginLists")}</p>` : ""}
+          <div id="coMineSum" class="cosum"></div></div>
+        <div><h3>${T("coOpp")}</h3>
+          <select id="coOppList">${ids.map((i) => `<option value="${i}" ${i === st.opp.list ? "selected" : ""}>#${i} ${esc(listName(LISTS[i]))}</option>`).join("")}</select>
+          <div class="row coModes"><label><input type="radio" name="coMode" value="typ" ${st.opp.mode !== "hand" ? "checked" : ""}> ${T("coTypical")}</label>
+            <label><input type="radio" name="coMode" value="hand" ${st.opp.mode === "hand" ? "checked" : ""}> ${T("coHand")}</label></div>
+          <div id="coHand"></div>
+          <div id="coOppSum" class="cosum"></div></div>
+      </div>
+      <div class="row"><button class="pri" id="coGo">${T("coAnalyse")}</button><span class="mut" id="coWait"></span></div>
+    </div>
+    <div id="coOut"></div>`;
+  $("coMine").value = st.mine;
+  $("coMine").onchange = () => { st.mine = $("coMine").value; st.opp.hand = null; coSave(); renderPartita(); };
+  $("coOppList").onchange = () => { st.opp.list = +$("coOppList").value; st.opp.hand = null; st.opp.gq = null; coSave(); coDrawHand(); };
+  box.querySelectorAll("[name=coMode]").forEach((r) => (r.onchange = () => { st.opp.mode = r.value; coSave(); coDrawHand(); }));
+  $("coGo").onclick = coAnalyse;
+  await coDrawHand();
+  coSum($("coMineSum"), myArmy);
+  if (COX && myArmy && COX.armyA.list === myArmy.list) coDrawOut();
+}
+function coMyArmy() {
+  const st = coState();
+  if (st.mine === "builder") return army && army.list ? JSON.parse(JSON.stringify(army)) : null;
+  const m = (CO.saved || []).find((x) => x.id === st.mine); return m ? m.data.army : null;
+}
+// riepilogo compatto di un esercito (figure per tipo)
+function coSum(box, a) {
+  if (!box) return; if (!a) { box.innerHTML = ""; return; }
+  const SX = SIM.armyUnits(a, LISTS, A); const GX = ADLG_COACH.groups(SX);
+  box.innerHTML = `<div class="cochips">${GX.map((g) => `<span class="cochip" title="${esc(typeName(g.type))}${esc(coQual(g))}">${coGlyph(g, "#b9b2a0", 26)}<b>${g.n}×</b> ${esc(coName(g))}${g.q !== "O" ? `<i>${esc(coQual(g))}</i>` : ""}</span>`).join("")}</div>
+    <p class="mut">${T("coSumLine", { u: SX.units.length, g: SX.gens.map((x) => T(["Ordinario", "Competente", "Brillante", "Stratega"][x.value] || "Ordinario")).join(", ") })}</p>`;
+}
+async function coOppArmy() {
+  const st = coState(); const my = coMyArmy(); const points = (my && my.points) || 200;
+  if (st.opp.mode === "hand" && st.opp.hand) return coHandArmy(st.opp.list, points, st.opp.hand, st.opp.gq);
+  const t = await typicalOf(st.opp.list, points); COX_SRC = t; return t.army;
+}
+let COX_SRC = null;
+async function coDrawHand() {
+  const st = coState(); const box = $("coHand"); if (!box) return;
+  const L = LISTS[st.opp.list]; const my = coMyArmy(); const points = (my && my.points) || 200;
+  if (st.opp.mode !== "hand") { box.innerHTML = ""; coSum($("coOppSum"), await coOppArmy()); $("coOppSum").insertAdjacentHTML("beforeend", COX_SRC ? `<p class="mut">${srcNote(st.opp.list, COX_SRC)}</p>` : ""); return; }
+  if (!st.opp.hand) { const t = await typicalOf(st.opp.list, points); st.opp.hand = coCountsOf(t.army); st.opp.gq = t.army.corps.map((c) => c.general.quality); coSave(); }
+  const rows = coHandRows(L); const QN = ["Ordinario", "Competente", "Brillante", "Stratega"];
+  const nC = A.newArmy(L.id, points, LISTS).corps.length; const gq = st.opp.gq || [];
+  box.innerHTML = `<p class="mut">${T("coHandHelp")}</p>
+    <div class="row cogens">${Array.from({ length: nC }, (_, i) => `<label>${i === 0 ? T("corpsCiC") : T("corps", { n: i + 1 })}: <select data-cogq="${i}">${QN.map((q) => `<option value="${q}" ${(gq[i] || "Ordinario") === q ? "selected" : ""}>${T(q)}</option>`).join("")}</select></label>`).join("")}</div>
+    <div class="scrollbox cohand"><table class="st"><tbody>${rows.map((r) => `<tr${r.opt ? ' class="coopt"' : ""}><td>${G.glyph(r.it, "#b9b2a0", 26, 0, "", L)}</td><td>${esc(labelName(r.it))}${r.it.label ? `<div class="mut">${esc(troopName(r.it))}</div>` : ""}${r.opt ? `<div class="mut">${esc(r.sec)}</div>` : ""}</td>
+      <td class="n"><input type="number" min="0" max="40" value="${st.opp.hand[r.key] || 0}" data-cohk="${esc(r.key)}"></td></tr>`).join("")}</tbody></table></div>
+    <div class="row"><button id="coHandReset">${T("coHandReset")}</button></div>`;
+  box.querySelectorAll("[data-cohk]").forEach((i) => (i.onchange = () => { st.opp.hand[i.dataset.cohk] = Math.max(0, +i.value || 0); coSave(); coSum($("coOppSum"), coHandArmy(st.opp.list, points, st.opp.hand, st.opp.gq)); }));
+  box.querySelectorAll("[data-cogq]").forEach((s) => (s.onchange = () => { st.opp.gq = st.opp.gq || []; st.opp.gq[+s.dataset.cogq] = s.value; coSave(); }));
+  $("coHandReset").onclick = () => { st.opp.hand = null; coSave(); coDrawHand(); };
+  coSum($("coOppSum"), coHandArmy(st.opp.list, points, st.opp.hand, st.opp.gq));
+}
+
+async function coAnalyse() {
+  const armyA = coMyArmy(); if (!armyA) return toast(T("coNoArmy"));
+  $("coGo").disabled = true; $("coWait").textContent = T("oddsRunning");
+  await new Promise((r) => setTimeout(r, 30));
+  try {
+    const armyB = await coOppArmy();
+    const SA = SIM.armyUnits(armyA, LISTS, A), SB = SIM.armyUnits(armyB, LISTS, A);
+    if (!SA.units.length || !SB.units.length) { toast(T("oddsEmpty")); return; }
+    const est = SIM.estimate(SA, SB, LISTS[armyA.list], LISTS[armyB.list], { n: 1500, seed: 7 + armyA.list * 1000 + armyB.list });
+    const P = ADLG_COACH.plan(SA, SB, est), D = ADLG_COACH.deploy(SA, SB);
+    COX = { armyA, armyB, SA, SB, est, P, D, GA: ADLG_COACH.groups(SA), GB: ADLG_COACH.groups(SB), ai: {} };
+    coDrawOut();
+    $("coOut").scrollIntoView({ behavior: "smooth", block: "start" });
+  } finally { $("coGo").disabled = false; $("coWait").textContent = ""; }
+}
+
+const CO_TABS = ["plan", "deploy", "turn", "review"];
+function coDrawOut() {
+  const st = coState(); const box = $("coOut"); if (!box || !COX) return;
+  if (!CO_TABS.includes(st.tab)) st.tab = "plan";
+  box.innerHTML = `<div class="tabs cotabs" role="tablist">${CO_TABS.map((t) => `<button role="tab" data-cotab="${t}" class="${st.tab === t ? "on" : ""}" aria-selected="${st.tab === t}">${T("coTab_" + t)}</button>`).join("")}</div>
+    <div id="coTab" class="card"></div>`;
+  box.querySelectorAll("[data-cotab]").forEach((b) => (b.onclick = () => { st.tab = b.dataset.cotab; coSave(); coDrawOut(); }));
+  const t = $("coTab");
+  if (st.tab === "plan") coPlan(t);
+  if (st.tab === "deploy") coDeploy(t);
+  if (st.tab === "turn") coTurn(t);
+  if (st.tab === "review") coReview(t);
+}
+const coDesc = () => ({ a: `#${COX.armyA.list} ${listName(LISTS[COX.armyA.list])}`, b: `#${COX.armyB.list} ${listName(LISTS[COX.armyB.list])}` });
+const coVs = (a, b, extra) => `<span class="covs">${coGlyph(a, G.CORPS[0], 26)} <b>${esc(coName(a))}</b>${esc(coQual(a))} <span class="mut">${T("vs")}</span> ${coGlyph(b, "#8a8f84", 26)} <b>${esc(coName(b))}</b>${esc(coQual(b))}${extra || ""}</span>`;
+const coEdge = (e) => `<span class="${e > 0 ? "good" : "bad"}">${e > 0 ? "+" : ""}${e.toFixed(1)}</span>`;
+
+function coPlan(box) {
+  const { P } = COX;
+  box.innerHTML = `<div id="coOdds"></div>
+    <h3>${T("coKeys")}</h3><ul class="cokeys">${P.keys.map((k) => `<li>${coTxt(k.k, k.p)}</li>`).join("") || `<li class="mut">${T("coNothing")}</li>`}</ul>
+    <div class="cogrid">
+      <div><h3>✅ ${T("coSeek")}</h3>${P.seek.length ? `<ul class="copairs">${P.seek.map((x) => `<li>${coVs(x.a, x.b)} ${coEdge(x.e)}</li>`).join("")}</ul>` : `<p class="mut">${T("coNothing")}</p>`}</div>
+      <div><h3>⛔ ${T("coAvoid")}</h3>${P.avoid.length ? `<ul class="copairs">${P.avoid.map((x) => `<li>${coVs(x.a, x.b)} ${coEdge(x.e)}</li>`).join("")}</ul>` : `<p class="mut">${T("coNothing")}</p>`}</div>
+    </div>
+    <details><summary>${T("coPerUnit")}</summary><table class="st"><thead><tr><th>${T("coYourUnit")}</th><th>${T("coBestTarget")}</th><th>${T("coWorstTarget")}</th></tr></thead><tbody>
+      ${P.best.map((r) => `<tr><td>${coGlyph(r.a, G.CORPS[0], 26)} ${r.a.n}× ${esc(coName(r.a))}${esc(coQual(r.a))}</td><td>${r.top ? `${esc(coName(r.top.b))}${esc(coQual(r.top.b))} ${coEdge(r.top.e)}` : "—"}</td><td>${r.worst ? `${esc(coName(r.worst.b))}${esc(coQual(r.worst.b))} ${coEdge(r.worst.e)}` : "—"}</td></tr>`).join("")}
+    </tbody></table><p class="mut">${T("coEdgeHelp")}</p></details>
+    ${coAiBox("plan")}`;
+  runOdds($("coOdds"), COX.armyA, COX.armyB, { ...coDesc(), note: COX_SRC && coState().opp.mode !== "hand" ? srcNote(COX.armyB.list, COX_SRC) : "" });
+  coWireAi(box, "plan");
+}
+
+function coDeploy(box) {
+  const { D } = COX;
+  const cell = (u, col) => coGlyph({ it: u.it, list: u.list, labels: [u.label], label: u.troop }, col, 46);
+  box.innerHTML = `<p class="mut">${T("coDepHelp")}</p>
+    <div class="coboard">
+      <div class="coenemy">${D.sectors.map((s) => `<div><span class="mut">${T("coExpect")}</span><div>${s.vs.map((g) => `${coGlyph(g, "#8a8f84", 34)}`).join("")}</div><div class="mut small">${s.vs.map((g) => `${g.n}× ${esc(coName(g))}`).join(", ")}</div></div>`).join("")}</div>
+      <div class="cocenter mut">↕ ${T("coNoMansLand")}</div>
+      <div class="comine">${D.sectors.map((s) => { const col = G.CORPS[s.ci % G.CORPS.length];
+        return `<div class="cosector" style="--cc:${col}"><div class="cosechead"><b>${coSec(s.sec)}</b> · ${s.ci === 0 ? T("corpsCiC") : T("corps", { n: s.ci + 1 })} <span class="mut">(${T(["Ordinario", "Competente", "Brillante", "Stratega"][s.gen.value || 0])})</span> ${coEdge(s.score)}</div>
+          ${s.light.length ? `<div class="corow colight" title="${esc(T("coScreen"))}">${s.light.map((u) => cell(u, col)).join("")}</div>` : ""}
+          <div class="corow cofront">${s.front.map((u) => cell(u, col)).join("") || `<span class="mut">—</span>`}</div>
+          ${s.reserve.length ? `<div class="corow cores" title="${esc(T("coReserve"))}">${s.reserve.map((u) => cell(u, col)).join("")}</div>` : ""}</div>`; }).join("")}</div>
+      <div class="colegend mut"><span>▲ ${T("coScreen")}</span><span>■ ${T("coLine")}</span><span>▼ ${T("coReserve")}</span></div>
+    </div>
+    <h3>${T("coDepTips")}</h3><ul class="cokeys">${D.tips.map((k) => `<li>${coTxt(k.k, k.p)}</li>`).join("")}</ul>
+    ${coAiBox("deploy")}`;
+  coWireAi(box, "deploy");
+}
+
+function coTurn(box) {
+  const st = coState(); const tn = st.turn; const { GA, GB } = COX;
+  const opt = (arr, v) => arr.map((g) => `<option value="${esc(g.key)}" ${g.key === v ? "selected" : ""}>${esc(coName(g))}${esc(coQual(g))}</option>`).join("");
+  tn.fights = (tn.fights || []).filter((f) => GA.some((g) => g.key === f.a) && GB.some((g) => g.key === f.b));
+  box.innerHTML = `<form id="coTurnF" class="coturn">
+      <div class="row"><label>${T("coTurnN")} <input type="number" name="turn" min="1" max="20" value="${tn.turn || 1}"></label>
+      <label>${T("coPip")} <input type="number" name="pip" min="0" max="12" value="${tn.pip ?? ""}" placeholder="—"></label>
+      <label>${T("coMyLoss")} <input type="number" name="myLoss" min="0" max="60" value="${tn.myLoss || 0}"></label>
+      <label>${T("coTheirLoss")} <input type="number" name="theirLoss" min="0" max="60" value="${tn.theirLoss || 0}"></label></div>
+      <h3>${T("coFights")}</h3><p class="mut">${T("coFightsHelp")}</p>
+      <div id="coFightRows">${tn.fights.map((f, i) => `<div class="row cofight" data-fi="${i}">
+        <select name="a">${opt(GA, f.a)}</select> <span class="mut">${T("vs")}</span> <select name="b">${opt(GB, f.b)}</select>
+        <label><input type="checkbox" name="first" ${f.first ? "checked" : ""}> ${T("coFirst")}</label>
+        <select name="flank"><option value="">${T("coFront")}</option><option value="B" ${f.flankB ? "selected" : ""}>${T("coFlankThem")}</option><option value="A" ${f.flankA ? "selected" : ""}>${T("coFlankMe")}</option></select>
+        <select name="terr"><option value="0">${T("coTerr0")}</option><option value="1" ${+f.terr === 1 ? "selected" : ""}>${T("coTerr1")}</option><option value="2" ${+f.terr === 2 ? "selected" : ""}>${T("coTerr2")}</option></select>
+        <label>${T("coSupA")} <input type="number" name="supA" min="0" max="3" value="${f.supA || 0}"></label>
+        <label>${T("coSupB")} <input type="number" name="supB" min="0" max="3" value="${f.supB || 0}"></label>
+        <button type="button" data-fdel="${i}" aria-label="${esc(T("del"))}">✕</button></div>`).join("")}</div>
+      <div class="row"><button type="button" id="coAddFight">+ ${T("coAddFight")}</button><button class="pri" type="submit">${T("coAdvise")}</button></div>
+    </form><div id="coTurnOut"></div>${coAiBox("turn")}`;
+  const read = () => { const f = $("coTurnF");
+    tn.turn = +f.turn.value || 1; tn.pip = f.pip.value === "" ? "" : +f.pip.value; tn.myLoss = +f.myLoss.value || 0; tn.theirLoss = +f.theirLoss.value || 0;
+    tn.fights = [...box.querySelectorAll(".cofight")].map((r) => ({ a: r.querySelector("[name=a]").value, b: r.querySelector("[name=b]").value, first: r.querySelector("[name=first]").checked,
+      flankA: r.querySelector("[name=flank]").value === "A", flankB: r.querySelector("[name=flank]").value === "B", terr: +r.querySelector("[name=terr]").value, supA: +r.querySelector("[name=supA]").value || 0, supB: +r.querySelector("[name=supB]").value || 0 }));
+    coSave(); };
+  $("coAddFight").onclick = () => { read(); tn.fights.push({ a: GA.find((g) => !g.p.light)?.key || GA[0].key, b: GB.find((g) => !g.p.light)?.key || GB[0].key, first: true }); coTurn(box); };
+  box.querySelectorAll("[data-fdel]").forEach((b) => (b.onclick = () => { read(); tn.fights.splice(+b.dataset.fdel, 1); coTurn(box); }));
+  $("coTurnF").onsubmit = (e) => { e.preventDefault(); read(); coTurnOut(); };
+  coWireAi(box, "turn", read);
+  if (tn.done) coTurnOut();
+}
+function coTurnOut() {
+  const st = coState(); const tn = st.turn; tn.done = true; coSave();
+  const R = ADLG_COACH.turn(COX.SA, COX.SB, COX.est, tn); COX.turn = R;
+  const pc = (x) => Math.round(x * 100) + "%";
+  $("coTurnOut").innerHTML = `<div class="cobreak"><div><b>${Math.max(0, R.leftA)}</b><span>${T("coLeftMe", { n: R.brkA })}</span></div><div><b>${Math.max(0, R.leftB)}</b><span>${T("coLeftThem", { n: R.brkB })}</span></div></div>
+    <ul class="cokeys">${R.tips.map((k) => `<li>${coTxt(k.k, k.p)}</li>`).join("")}</ul>
+    ${R.fights.length ? `<h3>${T("coFights")}</h3><ul class="copairs">${R.fights.map((f) => `<li>${coVs(f.a, f.b)}<div>${T(f.k)} <span class="mut">${T("coFightNums", { w: pc(f.d.pDestroyB), l: pc(f.d.pDestroyA), la: f.d.lossA.toFixed(1), lb: f.d.lossB.toFixed(1), f: pc(f.d.pFirstA) })}</span></div></li>`).join("")}</ul>` : ""}
+    <div class="cogrid">
+      <div><h3>⚔ ${T("coCharges")}</h3>${R.charges.length ? `<ul class="copairs">${R.charges.map((x) => `<li>${coVs(x.a, x.b)} ${coEdge(x.e)}</li>`).join("")}</ul>` : `<p class="mut">${T("coNothing")}</p>`}</div>
+      <div><h3>🏹 ${T("coShots")}</h3>${R.shots.length ? `<ul class="copairs">${R.shots.map((x) => `<li>${coVs(x.a, x.b)} <span class="mut">${T("coHit", { p: pc(x.h) })}</span></li>`).join("")}</ul>` : `<p class="mut">${T("coNoShots")}</p>`}</div>
+    </div>`;
+}
+
+function coReview(box) {
+  const st = coState(); const r = st.rev;
+  box.innerHTML = `<form id="coRevF" class="coturn"><div class="row">
+      <label>${T("recResult")} <select name="outcome"><option value="W" ${r.outcome === "W" ? "selected" : ""}>${T("oddsWin")}</option><option value="D" ${r.outcome === "D" ? "selected" : ""}>${T("oddsDraw")}</option><option value="L" ${r.outcome === "L" ? "selected" : ""}>${T("oddsLoss")}</option></select></label>
+      <label>${T("coMyLoss")} <input type="number" name="myLoss" min="0" max="60" value="${r.myLoss || 0}"></label>
+      <label>${T("coTheirLoss")} <input type="number" name="theirLoss" min="0" max="60" value="${r.theirLoss || 0}"></label></div>
+      <div class="row"><label><input type="checkbox" name="genKilled" ${r.genKilled ? "checked" : ""}> ${T("coGenKilled")}</label>
+      <label><input type="checkbox" name="campLost" ${r.campLost ? "checked" : ""}> ${T("coCampLost")}</label>
+      <label><input type="checkbox" name="enemyGenKilled" ${r.enemyGenKilled ? "checked" : ""}> ${T("coEnemyGenKilled")}</label>
+      <label><input type="checkbox" name="enemyCampTaken" ${r.enemyCampTaken ? "checked" : ""}> ${T("coEnemyCampTaken")}</label></div>
+      <label class="block">${T("coRevNotes")}<textarea name="notes" rows="3" maxlength="1500">${esc(r.notes || "")}</textarea></label>
+      <div class="row"><button class="pri" type="submit">${T("coReviewGo")}</button>${session ? `<button type="button" id="coRec">💾 ${T("coRecord")}</button>` : ""}</div>
+    </form><div id="coRevOut"></div>${coAiBox("review")}`;
+  const read = () => { const f = $("coRevF"); Object.assign(r, { outcome: f.outcome.value, myLoss: +f.myLoss.value || 0, theirLoss: +f.theirLoss.value || 0, genKilled: f.genKilled.checked, campLost: f.campLost.checked, enemyGenKilled: f.enemyGenKilled.checked, enemyCampTaken: f.enemyCampTaken.checked, notes: f.notes.value.trim() }); coSave(); };
+  const out = () => { const R = ADLG_COACH.review(COX.SA, COX.SB, COX.est, r, COX.P);
+    $("coRevOut").innerHTML = `<ul class="cokeys">${R.tips.map((k) => `<li>${coTxt(k.k, k.p)}</li>`).join("")}</ul>
+      ${r.outcome !== "W" && COX.P.avoid.length ? `<ul class="copairs">${COX.P.avoid.slice(0, 3).map((x) => `<li>⛔ ${coVs(x.a, x.b)} ${coEdge(x.e)}</li>`).join("")}</ul>` : ""}
+      ${r.outcome === "W" && COX.P.seek.length ? `<ul class="copairs">${COX.P.seek.slice(0, 3).map((x) => `<li>✅ ${coVs(x.a, x.b)} ${coEdge(x.e)}</li>`).join("")}</ul>` : ""}`; };
+  $("coRevF").onsubmit = (e) => { e.preventDefault(); read(); out(); };
+  if ($("coRec")) $("coRec").onclick = async () => { read();
+    const row = { list_a: COX.armyA.list, list_b: COX.armyB.list, result: r.outcome || "W", points: COX.armyA.points || 200, tournament_id: null, note: r.notes || null };
+    const { error } = await sb.from("match_results").insert(row);
+    toast(error ? T("error", { e: error.message }) : T("recSaved")); };
+  coWireAi(box, "review", read);
+  if (r.outcome) out();
+}
+
+// ---------- assistente AI ----------
+function coAiBox(mode) {
+  const prev = COX.ai[mode];
+  return `<div class="coai"><h3>🤖 ${T("coAiTitle")}</h3><p class="mut">${T("coAiHelp_" + mode)}</p>
+    <textarea id="coAiQ" rows="3" maxlength="1500" placeholder="${esc(T("coAiPh_" + mode))}">${esc((prev && prev.q) || "")}</textarea>
+    <div class="row"><button class="pri" id="coAiGo">${T("coAiAsk")}</button>${session ? "" : `<span class="mut">${T("coAiLogin")}</span>`}</div>
+    <div id="coAiOut">${prev && prev.html ? prev.html : ""}</div></div>`;
+}
+function coWireAi(box, mode, before) {
+  const b = $("coAiGo"); if (!b) return;
+  if (!session) b.disabled = true;
+  b.onclick = async () => {
+    if (before) before();
+    const q = $("coAiQ").value.trim(); const out = $("coAiOut");
+    b.disabled = true; out.innerHTML = `<p class="mut">${T("coAiThinking")}</p>`;
+    try {
+      const r = await sb.functions.invoke("coach", { body: { mode, lang: LANG, question: q, context: coContext(mode) } });
+      const d = r.data || {};
+      let html;
+      if (d.status === "ok") html = `<div class="coanswer">${coMd(d.text || "")}</div><p class="mut small">${T("coAiLeft", { n: d.left ?? "?" })}</p>`;
+      else if (d.status === "not_configured") html = `<p class="msg warn">${T("coAiOff")}</p>`;
+      else if (d.status === "limit") html = `<p class="msg warn">${T("coAiLimit", { n: d.limit || "" })}</p>`;
+      else html = `<p class="msg warn">${T("coAiFail", { e: esc(d.error || (r.error && r.error.message) || "?") })}</p>`;
+      COX.ai[mode] = { q, html }; out.innerHTML = html;
+    } catch (e) { out.innerHTML = `<p class="msg warn">${T("coAiFail", { e: esc(e.message || e) })}</p>`; }
+    finally { b.disabled = !session; }
+  };
+}
+// markdown essenziale della risposta (testo sicuro: prima si escapa, poi titoli, grassetti ed elenchi)
+function coMd(t) {
+  const lines = esc(t).split(/\r?\n/); let h = "", list = false;
+  lines.forEach((l) => {
+    const li = l.match(/^\s*(?:[-*•]|\d+[.)])\s+(.*)$/);
+    if (li) { if (!list) { h += "<ul>"; list = true; } h += `<li>${li[1]}</li>`; return; }
+    if (list) { h += "</ul>"; list = false; }
+    const hd = l.match(/^#{1,4}\s+(.*)$/);
+    if (hd) h += `<h4>${hd[1]}</h4>`; else if (l.trim()) h += `<p>${l}</p>`;
+  });
+  if (list) h += "</ul>";
+  return h.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+}
+const coPlain = (html) => { const d = document.createElement("div"); d.innerHTML = html; return d.textContent.replace(/\s+/g, " ").trim(); };
+// contesto per l'AI: i due eserciti, la stima del simulatore e ciò che ha calcolato il motore a regole
+function coContext(mode) {
+  const { SA, SB, est, P, D } = COX; const st = coState();
+  const GN = ["Ordinary", "Competent", "Brilliant", "Strategist"];
+  const g = (x) => `${coName(x)}${coQual(x)} [${x.type}]`;
+  const lines = [
+    `MY ARMY: #${COX.armyA.list} ${LISTS[COX.armyA.list].name_en || LISTS[COX.armyA.list].name}, ${COX.armyA.points} pts. ${ADLG_COACH.describe(SA, GN)}`,
+    `OPPONENT: #${COX.armyB.list} ${LISTS[COX.armyB.list].name_en || LISTS[COX.armyB.list].name} (${st.opp.mode === "hand" ? "composition entered by the player" : "typical composition, the real one may differ"}). ${ADLG_COACH.describe(SB, GN)}`,
+    `SIMULATOR (${est.n} games): win ${Math.round(est.W * 100)}%, draw ${Math.round(est.D * 100)}%, loss ${Math.round(est.L * 100)}%. My chance of winning initiative ${Math.round(est.pAinit * 100)}%. Terrain region I would choose: ${est.terrainA}; opponent: ${est.terrainB}. Average turns ${est.turns.toFixed(1)}. Army break points: mine ${est.factors.A.cohesion}, opponent ${est.factors.B.cohesion}.`,
+    `RULE ENGINE – key ideas: ${P.keys.map((k) => coPlain(coTxt(k.k, k.p))).join(" | ")}`,
+    `Matchups to seek (my unit > enemy unit, expected cohesion edge over two melee rounds): ${P.seek.map((x) => `${g(x.a)} vs ${g(x.b)} ${x.e.toFixed(1)}`).join("; ") || "none"}`,
+    `Matchups to avoid: ${P.avoid.map((x) => `${g(x.a)} vs ${g(x.b)} ${x.e.toFixed(1)}`).join("; ") || "none"}`,
+  ];
+  if (mode === "deploy" || mode === "plan") lines.push(`SUGGESTED DEPLOYMENT (sectors from my side, left to right): ${D.sectors.map((s) => `${s.sec} = corps ${s.ci + 1} (${GN[s.gen.value || 0]} general): front ${s.front.map((u) => u.troop).join(", ")}; light screen ${s.light.map((u) => u.troop).join(", ") || "none"}; reserve ${s.reserve.map((u) => u.troop).join(", ") || "none"}; expected opposite ${s.vs.map((x) => x.n + "× " + x.label).join(", ")}`).join(" || ")}. Tips: ${D.tips.map((k) => coPlain(coTxt(k.k, k.p))).join(" | ")}`);
+  if (mode === "turn") { const tn = st.turn; const R = COX.turn || ADLG_COACH.turn(SA, SB, est, tn);
+    lines.push(`CURRENT TURN ${tn.turn}, my PIP roll ${tn.pip === "" ? "unknown" : tn.pip}. Cohesion points lost: me ${tn.myLoss}/${R.brkA}, opponent ${tn.theirLoss}/${R.brkB}.`);
+    lines.push(`Ongoing fights: ${R.fights.map((f) => `${g(f.a)} vs ${g(f.b)}: I destroy it ${Math.round(f.d.pDestroyB * 100)}%, it destroys me ${Math.round(f.d.pDestroyA * 100)}%`).join("; ") || "none entered"}`);
+    lines.push(`Engine tips: ${R.tips.map((k) => coPlain(coTxt(k.k, k.p))).join(" | ")}`); }
+  if (mode === "review") { const r = st.rev;
+    lines.push(`RESULT: ${({ W: "win", D: "draw", L: "loss" })[r.outcome] || "?"}; cohesion lost me ${r.myLoss || 0}, opponent ${r.theirLoss || 0}; my general killed ${!!r.genKilled}, my camp lost ${!!r.campLost}, enemy general killed ${!!r.enemyGenKilled}, enemy camp taken ${!!r.enemyCampTaken}. Player notes: ${r.notes || "none"}`); }
+  return lines.join("\n").slice(0, 9000);
+}
 
 // =====================================================================
 // AVVIO
@@ -2225,7 +2563,7 @@ $("profForm").onsubmit = async (e) => {
   $("profDlg").close(); toast(T("profileSaved")); onSession();
 };
 if (AUTH_LINK) setTimeout(() => toast(T(AUTH_LINK === "confirmed" ? "emailConfirmed" : "linkInvalid")), 600);
-if (/[?&]test=1/.test(location.search)) window.ADLG_TEST = { tourForm, renderPlayers, get TOURS() { return TOURS; } }; // solo per i test automatici
+if (/[?&]test=1/.test(location.search)) window.ADLG_TEST = { tourForm, renderPlayers, get TOURS() { return TOURS; }, setArmy: (id) => { army = SIM.typicalArmy(id, 200, LISTS, A); } }; // solo per i test automatici
 sb.auth.getSession().then(({ data }) => { session = data.session; onSession();
   // Link di invito (staff di un torneo): apre la registrazione con l'email già compilata.
   const invite = new URLSearchParams(location.search).get("invito");

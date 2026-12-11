@@ -28,6 +28,7 @@
     <a href="#mine" data-nav="mine" data-t="navMine">Le mie armylist</a>
     <a href="#tournaments" data-nav="tournaments" data-t="navTour">Tornei</a>
     <a href="#stats" data-nav="stats" data-t="navStats">Statistiche</a>
+    <a href="#partita" data-nav="partita" data-t="navCoach">Partita</a>
     <a href="#checker" data-nav="checker" data-t="navChecker" id="navChecker" hidden>List checker</a>
     <a href="#admin" data-nav="admin" data-t="navAdmin" id="navAdmin" hidden>Admin</a>
   </nav>
@@ -44,6 +45,7 @@
 <!-- COSTRUTTORE -->
 <section id="view-home" class="view home" hidden><div id="homeBody"></div></section>
 <section id="view-guida" class="view home" hidden><div id="guideBody"></div></section>
+<section id="view-partita" class="view" hidden><div id="partitaBody"></div></section>
 
 <section id="view-builder" class="view" hidden>
   <div class="toolbar">
@@ -55,6 +57,7 @@
     <button id="bXlsx" data-t="exportXlsx" title="">Esporta Excel</button>
     <button id="bMail" data-t="sendMail" title="">Invia per email</button>
     <button id="bOdds" data-t="oddsBtn" title="">Probabilità di vittoria</button>
+    <a class="btnlink" href="#partita" data-t="coBtn">🎯 Assistente di partita</a>
     <button id="bSend" class="pri" data-t="sendChecker" hidden>Invia al list checker</button>
     <div class="tot"><span id="tot">0</span> <small>/ <span id="totMax">200</span> pt</small></div>
   </div>
@@ -194,6 +197,7 @@
 <script src="js/glyphs.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/sim.js"></script>
+<script src="js/coach.js"></script>
 <script src="js/tourney.js"></script>
 <script src="js/vendor/qrcode.js"></script>
 <script src="js/guide.js"></script>

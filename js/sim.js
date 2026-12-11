@@ -211,7 +211,7 @@
         let q = it.quality || "O"; const mods = [];
         (u.upgrades || []).forEach((n) => { const e = upgradeEffect(n); if (e.quality) q = e.quality; if (e.mod) mods.push(e.mod); });
         const p = profile(it.type, q, mods);
-        for (let k = 0; k < (u.qty || 1); k++) units.push({ p, corps: ci, label: it.label || it.troop });
+        for (let k = 0; k < (u.qty || 1); k++) units.push({ p, corps: ci, label: it.label || it.troop, troop: it.troop, it, list: L.id });
       });
     });
     return { units, gens, camp, list: army.list, points: army.points, initiative: A.initiative ? A.initiative(army, lists).total : 0 };
@@ -415,6 +415,6 @@
     return { W: (sim.W * K + real.W) / (K + n), D: (sim.D * K + real.D) / (K + n), L: (sim.L * K + real.L) / (K + n), real: n };
   }
 
-  const api = { profile, cf, melee, shoot, armyUnits, typicalArmy, estimate, battle, blend, regionsOf, upgradeEffect, rng };
+  const api = { profile, cf, melee, shoot, armyUnits, typicalArmy, estimate, battle, blend, regionsOf, upgradeEffect, rng, firstTurn, terrPen, furious };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.ADLG_SIM = api;
 })(typeof window !== "undefined" ? window : globalThis);

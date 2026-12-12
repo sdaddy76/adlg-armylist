@@ -2842,6 +2842,7 @@ function coHandArmy(listId, points, hand) {
     c.ally = allyL ? { list: allyL.id, options: [] } : null;
     if (hc.gq) c.general.quality = hc.gq;
     if (c.ally && c.general.quality === "Stratega") c.general.quality = "Brillante";
+    c.general.unreliable = ci > 0 && !c.ally && !!hc.unr; // gli alleati sono già inaffidabili per regola
     const L = allyL || LISTS[listId]; const own = new Set();
     Object.entries(hc.units || {}).forEach(([key, q]) => {
       q = Math.max(0, Math.min(40, Math.round(+q || 0))); if (!q) return;
@@ -2852,6 +2853,8 @@ function coHandArmy(listId, points, hand) {
       c.units.push({ slot, item: +item, qty: q, upgrades: upName ? [upName] : [] });
     });
     if (c.ally) c.ally.options = [...own];
+    // generale incluso in un'unità (solo voci della lista marcate come possibile generale)
+    if (hc.inc) { const idx = c.units.findIndex((u) => [u.slot, u.item].concat(u.upgrades.length ? [u.upgrades[0]] : []).join("|") === hc.inc); if (idx >= 0) { c.general.included = true; c.general.includedIn = idx; } }
   });
   a.options = [...secs];
   return a;
@@ -2987,6 +2990,9 @@ async function coDrawHand() {
   box.innerHTML = `<p class="mut">${T("coHandHelp")} ${T("coHandQual")}</p>
     <div class="cogens">${H.corps.map((c, i) => `<div class="cogen"><b>${cName(i)}</b>
       <label>${T("coGen")} <select data-cogq="${i}">${QN.filter((q) => !c.ally || q !== "Stratega").map((q) => `<option value="${q}" ${(c.gq || "Ordinario") === q ? "selected" : ""}>${T(q)}</option>`).join("")}</select></label>
+      ${i > 0 ? (c.ally ? `<span class="mut small">${T("unreliable")} (${T("coAllyAuto")})</span>` : `<label class="chk"><input type="checkbox" data-counr="${i}" ${c.unr ? "checked" : ""}> ${T("unreliable")}</label>`) : ""}
+      ${(() => { const Lx = c.ally ? LISTS[c.ally] : L; const opts = Object.keys(c.units).filter((k) => c.units[k] > 0).map((k) => { const [sl, it] = k.split("|"); const x = A.slotById(Lx, sl); const I = x && x.slot.items[+it]; return I && I.general ? { k, n: labelName(I) + (k.split("|").length > 2 ? " (" + k.split("|").slice(2).join("|") + ")" : "") } : null; }).filter(Boolean);
+        return `<label>${T("included")} <select data-coinc="${i}"><option value="">${T("coNotIncl")}</option>${opts.map((o) => `<option value="${esc(o.k)}" ${c.inc === o.k ? "selected" : ""}>${esc(o.n)}</option>`).join("")}</select></label>${!opts.length ? `<span class="mut small">${T("coInclNone")}</span>` : ""}`; })()}
       ${i > 0 && allowed.length ? `<label>${T("coAllyOf")} <select data-coally="${i}"><option value="">${T("coNoAlly")}</option>${allowed.map((x) => `<option value="${x.list}" ${c.ally === x.list ? "selected" : ""} ${!c.ally && allyCorps.length >= maxAllies ? "disabled" : ""}>#${x.list} ${esc(listName(LISTS[x.list]))}${x.condition ? " (" + esc(x.condition) + ")" : ""}</option>`).join("")}</select></label>` : ""}</div>`).join("")}</div>
     <div id="coHandPts" class="copts"></div>
     <div class="scrollbox cohand"><table class="st"><thead><tr><th></th><th>${esc(listName(L))}</th>${mainCorps.map((x) => `<th class="n">${cName(x.i)}</th>`).join("")}${mainCorps.length > 1 ? `<th class="n">${T("coTot")}</th>` : ""}</tr></thead>
@@ -2998,7 +3004,12 @@ async function coDrawHand() {
   const refresh = () => coHandInfo(L, points);
   box.querySelectorAll("[data-coq]").forEach((i) => (i.oninput = () => { const v = Math.max(0, Math.min(40, Math.round(+i.value || 0))); const u = H.corps[+i.dataset.coq].units; if (v) u[i.dataset.cok] = v; else delete u[i.dataset.cok];
     i.closest("tr").classList.toggle("cohas", [...i.closest("tr").querySelectorAll("[data-coq]")].some((x) => +x.value > 0)); coSave(); refresh(); }));
+  box.querySelectorAll("[data-coq]").forEach((i) => (i.onchange = () => { const c = H.corps[+i.dataset.coq]; const Lx = c.ally ? LISTS[c.ally] : L; const [sl, it] = i.dataset.cok.split("|"); const x = A.slotById(Lx, sl);
+    if (!(x && x.slot.items[+it] && x.slot.items[+it].general)) return; // la scelta del generale incluso cambia solo per le voci che possono averlo
+    if (c.inc && !c.units[c.inc]) c.inc = null; const y = window.scrollY; coSave(); coDrawHand().then(() => window.scrollTo(0, y)); }));
   box.querySelectorAll("[data-cogq]").forEach((s) => (s.onchange = () => { H.corps[+s.dataset.cogq].gq = s.value; coSave(); refresh(); }));
+  box.querySelectorAll("[data-counr]").forEach((x) => (x.onchange = () => { H.corps[+x.dataset.counr].unr = x.checked; coSave(); refresh(); }));
+  box.querySelectorAll("[data-coinc]").forEach((x) => (x.onchange = () => { H.corps[+x.dataset.coinc].inc = x.value || null; coSave(); refresh(); }));
   box.querySelectorAll("[data-coally]").forEach((s) => (s.onchange = () => { const c = H.corps[+s.dataset.coally];
     // le unità dell'esercito principale di quel corpo passano al corpo del generale in capo
     if (!c.ally) { const to = H.corps.find((x, i) => i !== +s.dataset.coally && !x.ally); if (to) Object.entries(c.units).forEach(([k, q]) => (to.units[k] = (to.units[k] || 0) + q)); }

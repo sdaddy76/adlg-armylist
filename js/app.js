@@ -1835,8 +1835,8 @@ function tgPlayers(P) {
       <div class="row"><button class="pri" type="submit">${T("tgAdd")}</button><button type="button" id="tgAddX">${T("close")}</button></div>
     </form>
     <p class="mut">${T("tgPlayersHelp")}</p>
-    <div class="scrollbox"><table class="st tgp"><thead><tr><th>${T("player")}</th>${TG.contacts ? `<th>${T("contactsCol")}</th>` : ""}<th>${T("tgClubCol")}</th><th>ELO</th><th>${T("listCol")}</th><th class="n">${T("tgUnits")}</th><th class="n">${T("tgAdjust")}</th><th class="n">${T("tgTie")}</th><th>${T("tgDropped")}</th><th></th></tr></thead><tbody>` +
-    TG.players.map((p) => `<tr data-pid="${p.id}"><td><input name="name" value="${esc(p.name)}" maxlength="120" placeholder="${esc(T("tgNamePh"))}" class="${/\s/.test(p.name.trim()) ? "" : "warnin"}" title="${/\s/.test(p.name.trim()) ? "" : esc(T("tgNameFull"))}"></td>${TG.contacts ? `<td class="contact">${contactCell(TG.contacts.get(p.user_id))}</td>` : ""}<td><input name="club" value="${esc(p.club || "")}" maxlength="80"></td>
+    <div class="scrollbox"><table class="st tgp"><thead><tr><th>${T("firstName")} / ${T("lastName")}</th>${TG.contacts ? `<th>${T("contactsCol")}</th>` : ""}<th>${T("tgClubCol")}</th><th>ELO</th><th>${T("listCol")}</th><th class="n">${T("tgUnits")}</th><th class="n">${T("tgAdjust")}</th><th class="n">${T("tgTie")}</th><th>${T("tgDropped")}</th><th></th></tr></thead><tbody>` +
+    TG.players.map((p) => `<tr data-pid="${p.id}"><td class="tgname"><input name="first_name" value="${esc(p.first_name || "")}" maxlength="60" placeholder="${esc(T("firstName"))}" class="${p.first_name ? "" : "warnin"}" title="${p.first_name ? "" : esc(T("tgNameFull"))}"><input name="last_name" value="${esc(p.last_name || "")}" maxlength="60" placeholder="${esc(T("lastName"))}"></td>${TG.contacts ? `<td class="contact">${contactCell(TG.contacts.get(p.user_id))}</td>` : ""}<td><input name="club" value="${esc(p.club || "")}" maxlength="80"></td>
       <td class="elocell"><input name="elo" list="eloDL" class="eloin" value="${esc(eloLabel(ELO && ELO.get(p.elo_no)))}" placeholder="${esc(T("eloPick"))}" title="${esc(T(p.elo_manual ? "eloManual" : "eloAutoHint"))}">${p.elo_no && !p.elo_manual ? `<small class="mut">${T("eloAutoTag")}</small>` : ""}</td>
       <td><select name="list_id"><option value="">—</option>${ids.map((i) => `<option value="${i}" ${p.list_id === i ? "selected" : ""}>${i} – ${esc(listName(LISTS[i]))}</option>`).join("")}</select></td>
       <td class="n"><input name="units" type="number" min="1" max="99" value="${p.units ?? ""}" class="num"></td><td class="n"><input name="adjust" type="number" value="${p.adjust || 0}" class="num"></td>
@@ -1855,7 +1855,7 @@ function tgPlayers(P) {
     const name = (F.first.value.trim() + " " + F.last.value.trim()).trim(), no = eloParse(F.elo.value);
     if (!F.first.value.trim() || !F.last.value.trim()) return toast(T("tgNameFull"));
     if (F.elo.value.trim() && (!no || !ELO.get(no))) return toast(T("eloBad"));
-    const row = { tournament_id: TG.t.id, name, club: F.club.value.trim() || null, units: null };
+    const row = { tournament_id: TG.t.id, name, first_name: F.first.value.trim(), last_name: F.last.value.trim(), club: F.club.value.trim() || null, units: null };
     if (no) Object.assign(row, { elo_no: no, elo_manual: true });
     const { data, error } = await sb.from("tournament_players").insert(row).select("id").maybeSingle();
     if (error) return toast(T("error", { e: error.message }));
@@ -1869,18 +1869,19 @@ function tgPlayers(P) {
     if (k === "elo") {
       const no = eloParse(v); if (v && (!no || !ELO.get(no))) return toast(T("eloBad"));
       const p0 = pById(id), upd = { elo_no: no, elo_manual: true };
-      if (no && p0 && !/\s/.test(p0.name.trim())) upd.name = eloFullName(ELO.get(no)); // c'era solo il cognome: nome e cognome dal ranking
+      if (no && p0 && !p0.first_name) { const r = ELO.get(no); upd.first_name = r.first_name; upd.last_name = p0.last_name || titleCase(r.last_name); } // mancava il nome: lo prende dal ranking
       const { error } = await sb.from("tournament_players").update(upd).eq("id", id);
       if (error) return toast(T("error", { e: error.message }));
       const p = pById(id); if (p) Object.assign(p, upd);
-      if (upd.name) { const ni = tr.querySelector("[name=name]"); ni.value = upd.name; ni.classList.remove("warnin"); } el.value = eloLabel(ELO.get(no)); el.classList.add("saved"); setTimeout(() => el.classList.remove("saved"), 800); return;
+      if (upd.first_name) { const ni = tr.querySelector("[name=first_name]"); ni.value = upd.first_name; ni.classList.remove("warnin"); ni.title = ""; tr.querySelector("[name=last_name]").value = upd.last_name || ""; if (p) p.name = (upd.first_name + " " + (upd.last_name || "")).trim(); } el.value = eloLabel(ELO.get(no)); el.classList.add("saved"); setTimeout(() => el.classList.remove("saved"), 800); return;
     }
     if (["units", "adjust", "tiebreak", "list_id"].includes(k)) v = v === "" ? (k === "adjust" ? 0 : null) : +v;
-    if (k === "name" && !v) return toast(T("tgNameReq"));
-    const { data: up, error } = await sb.from("tournament_players").update({ [k]: v }).eq("id", id).select("elo_no,elo_manual").maybeSingle();
+    if (k === "last_name" && !v) { el.value = (pById(id) || {}).last_name || ""; return toast(T("tgNameReq")); }
+    const { data: up, error } = await sb.from("tournament_players").update({ [k]: v }).eq("id", id).select("name,first_name,last_name,elo_no,elo_manual").maybeSingle();
     if (error) return toast(T("error", { e: error.message }));
-    const p = pById(id); if (p) { p[k] = v; if (up) { p.elo_no = up.elo_no; p.elo_manual = up.elo_manual; } }
-    if ((k === "name" || k === "club") && up) { const ei = tr.querySelector("[name=elo]"); if (ei) ei.value = eloLabel(ELO && ELO.get(up.elo_no)); }
+    const p = pById(id); if (p) { p[k] = v; if (up) Object.assign(p, up); }
+    if (k === "first_name") el.classList.toggle("warnin", !v);
+    if ((k === "first_name" || k === "last_name" || k === "club") && up) { const ei = tr.querySelector("[name=elo]"); if (ei) ei.value = eloLabel(ELO && ELO.get(up.elo_no)); }
     el.classList.add("saved"); setTimeout(() => el.classList.remove("saved"), 800);
   }));
   P.querySelectorAll("[data-tgdel]").forEach((b) => (b.onclick = async () => { const { error } = await sb.from("tournament_players").delete().eq("id", b.dataset.tgdel); if (error) return toast(T("error", { e: error.message })); await tgLoad(TG.t.id); tgDraw(); }));

@@ -648,3 +648,4 @@ body.projector header,body.projector nav,body.projector footer,body.projector .t
 input.warnin{border-color:#c58a2b;background:#fff7e6}
 tr.newrow td{animation:newrow 2.5s ease-out}@keyframes newrow{from{background:#e3efcf}to{background:transparent}}
 @media (prefers-reduced-motion:reduce){tr.newrow td{animation:none;background:#eef5e2}}
+.tgp td.tgname{white-space:nowrap}.tgp td.tgname input{width:8.5em;margin-right:4px}

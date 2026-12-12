@@ -2546,33 +2546,47 @@ function printArmy() {
 const glyphHtml = (it, L) => G.glyph(it, "#9a3b2b", 30, 0, "", L);
 
 // ---------- 9. contapunti durante la partita ----------
-const CNT_STATES = ["ok", "dis", "out", "rout"]; const CNT_W = { ok: 0, dis: 1, out: 1, rout: 2 };
+// Ogni unità ha i suoi punti di coesione (PC) secondo il tipo (tabella dei tipi di truppa, pag. 22):
+// LI, LH e artiglieria 2 · LMI, MI, leve, cavalleria, catafratti, cavalieri ed elefanti 3 · fanteria pesante e carri da guerra 4 · carri falcati 1.
+// Arrivata a 0 PC l'unità va in rotta. Perdite dell'esercito: unità in rotta 2, unità che ha perso PC o uscita dal tavolo 1 (le sacrificabili non contano).
+const cntOf = (C, k, i, u) => { let v = C[k][i]; if (typeof v === "string") v = v === "dis" ? { l: 1 } : v === "out" ? { o: true } : v === "rout" ? { l: u.p.coh } : {}; return v || {}; };
+const cntLoss = (u, v) => (u.p.expendable ? 0 : (v.l || 0) >= u.p.coh ? 2 : v.o || (v.l || 0) > 0 ? 1 : 0);
+const cntState = (u, v) => ((v.l || 0) >= u.p.coh ? "rout" : v.o ? "out" : (v.l || 0) > 0 ? "dis" : "ok");
 function coCount(box) {
-  const st = coState(); st.count = st.count || { a: {}, b: {}, turn: (st.turn && st.turn.turn) || 1 };
-  if (st.count.key !== COX.armyA.list + "|" + COX.armyB.list) st.count = { a: {}, b: {}, turn: 1, key: COX.armyA.list + "|" + COX.armyB.list };
+  const st = coState(); const key = COX.armyA.list + "|" + COX.armyB.list;
+  if (!st.count || st.count.key !== key) st.count = { a: {}, b: {}, turn: 1, key };
   const C = st.count; const brkA = A.cohesion(COX.armyA, LISTS).breakPoint, brkB = A.cohesion(COX.armyB, LISTS).breakPoint;
+  const tot = (k, S) => S.units.reduce((t, u, i) => t + cntLoss(u, cntOf(C, k, i, u)), 0);
   const side = (k, S, brk, title, army0) => {
-    const s = C[k]; const loss = S.units.reduce((t, u, i) => t + CNT_W[s[i] || "ok"], 0); const left = brk - loss;
-    const cls = left <= 0 ? "bad" : left <= 2 ? "warn" : "";
+    const loss = tot(k, S); const left = brk - loss; const cls = left <= 0 ? "bad" : left <= 2 ? "warn" : "";
     const byCorps = {}; S.units.forEach((u, i) => (byCorps[u.corps] = byCorps[u.corps] || []).push(i));
     return `<div class="cntside"><div class="cnthead ${cls}">${bannerOf(army0.list, 40)}<div><b>${title}</b><div class="cntbar"><span style="width:${Math.min(100, loss / brk * 100)}%"></span></div>
         <small>${T("cntLoss", { l: loss, b: brk })} · ${left <= 0 ? `<b>${T("cntBroken")}</b>` : left <= 2 ? `<b>${T("cntNear", { n: left })}</b>` : T("cntLeft", { n: left })}</small></div></div>
       ${Object.entries(byCorps).map(([ci, idx]) => `<div class="cntcorps"><div class="mut small"><span class="cflag" style="background:${corpsColor(army0.corps[ci] || {}, +ci)}"></span> ${+ci === 0 ? T("corpsCiC") : T("corps", { n: +ci + 1 })}</div>
-        <div class="cntunits">${idx.map((i) => { const u = S.units[i]; const v = s[i] || "ok"; return `<button class="cntu cnt-${v}" data-cnt="${k}|${i}" title="${esc(u.label)} – ${T("cnt_" + v)}">${G.glyph(u.it, "#9a3b2b", 34, 0, "", LISTS[u.list])}<span>${esc(u.label)}</span><em>${T("cnt_" + v)}</em></button>`; }).join("")}</div></div>`).join("")}
+        <div class="cntunits">${idx.map((i) => { const u = S.units[i]; const v = cntOf(C, k, i, u); const stt = cntState(u, v); const lost = Math.min(v.l || 0, u.p.coh);
+          const pips = Array.from({ length: u.p.coh }, (_, j) => `<i class="${j < u.p.coh - lost ? "on" : ""}"></i>`).join("");
+          return `<div class="cntu cnt-${stt}"><button class="cnthit" data-cnt="${k}|${i}" title="${esc(u.label)}: ${esc(T("cntHit"))}">${G.glyph(u.it, "#9a3b2b", 34, 0, "", LISTS[u.list])}<span>${esc(u.label)}</span></button>
+            <div class="cntpips" title="${esc(T("cntPC", { n: u.p.coh - lost, t: u.p.coh }))}">${pips}</div><em>${T("cnt_" + stt)}${u.p.expendable ? " · " + T("cntExp") : ""}</em>
+            <div class="cntbtns"><button data-cntup="${k}|${i}" title="${esc(T("cntRally"))}" ${lost && lost < u.p.coh ? "" : "disabled"}>+1</button><button data-cntout="${k}|${i}" class="${v.o ? "on" : ""}" title="${esc(T("cntOut"))}">⤴</button></div></div>`; }).join("")}</div></div>`).join("")}
     </div>`;
   };
-  box.innerHTML = `<p class="mut">${T("cntHelp")}</p>
+  const kinds = {}; [...COX.SA.units, ...COX.SB.units].forEach((u) => (kinds[u.p.coh] = kinds[u.p.coh] || new Set()).add(u.p.cat));
+  box.innerHTML = `<p class="mut">${T("cntHelp2")}</p>
+    <p class="small mut">${Object.entries(kinds).sort((a, b) => b[0] - a[0]).map(([n, c]) => `<b>${n} PC</b>: ${[...c].join(", ")}`).join(" · ")}</p>
     <div class="row"><label>${T("coTurnN")} <input type="number" id="cntTurn" min="1" max="30" value="${C.turn}" style="width:5em"></label>
       <button class="pri" id="cntLog">📜 ${T("cntLog")}</button><button id="cntReset">${T("cntReset")}</button></div>
     <div class="cntgrid">${side("a", COX.SA, brkA, T("cntMe"), COX.armyA)}${side("b", COX.SB, brkB, T("cntThem"), COX.armyB)}</div><div id="coDiaryC"></div>`;
-  box.querySelectorAll("[data-cnt]").forEach((b) => (b.onclick = () => { const [k, i] = b.dataset.cnt.split("|"); const cur = C[k][i] || "ok"; C[k][i] = CNT_STATES[(CNT_STATES.indexOf(cur) + 1) % CNT_STATES.length];
-    const before = Math.min(...["a", "b"].map((x) => (x === "a" ? brkA : brkB) - (x === "a" ? COX.SA : COX.SB).units.reduce((t, u, j) => t + CNT_W[C[x][j] || "ok"], 0)));
-    coSave(); coCount(box); if (before <= 0 && navigator.vibrate) navigator.vibrate(200); }));
+  const S = (k) => (k === "a" ? COX.SA : COX.SB);
+  const upd = (ds, f) => { const [k, i] = ds.split("|"); const u = S(k).units[i]; const v = { ...cntOf(C, k, i, u) }; f(v, u); C[k][i] = v; coSave(); coCount(box);
+    if (["a", "b"].some((x) => (x === "a" ? brkA : brkB) - tot(x, S(x)) <= 0) && navigator.vibrate) navigator.vibrate(150); };
+  box.querySelectorAll("[data-cnt]").forEach((b) => (b.onclick = () => upd(b.dataset.cnt, (v, u) => { v.l = Math.min(u.p.coh, (v.l || 0) + 1); })));
+  box.querySelectorAll("[data-cntup]").forEach((b) => (b.onclick = () => upd(b.dataset.cntup, (v) => { v.l = Math.max(0, (v.l || 0) - 1); })));
+  box.querySelectorAll("[data-cntout]").forEach((b) => (b.onclick = () => upd(b.dataset.cntout, (v) => { v.o = !v.o; })));
   $("cntTurn").onchange = () => { C.turn = +$("cntTurn").value || 1; coSave(); };
   $("cntReset").onclick = () => { const b = $("cntReset"); if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "✓? " + T("cntReset"); return; } C.a = {}; C.b = {}; C.turn = 1; coSave(); coCount(box); };
   $("cntLog").onclick = () => {
-    const cnt = (k, S) => { const s = C[k]; let rout = 0, dis = 0, loss = 0; S.units.forEach((u, i) => { const v = s[i] || "ok"; if (v === "rout") rout++; if (v === "dis" || v === "out") dis++; loss += CNT_W[v]; }); return { rout, dis, loss }; };
-    const a = cnt("a", COX.SA), b = cnt("b", COX.SB);
+    const cnt = (k) => { let rout = 0, dis = 0, loss = 0; S(k).units.forEach((u, i) => { const v = cntOf(C, k, i, u); const s0 = cntState(u, v); if (s0 === "rout") rout++; else if (s0 !== "ok") dis++; loss += cntLoss(u, v); }); return { rout, dis, loss }; };
+    const a = cnt("a"), b = cnt("b");
     coDiaryAdd({ turn: C.turn, pip: "", myLoss: a.loss, theirLoss: b.loss, myRout: a.rout, thRout: b.rout, note: T("cntAuto", { a: a.rout, b: a.dis, c: b.rout, d: b.dis }) }, { fights: [] });
     toast(T("cntLogged", { n: C.turn })); C.turn++; coSave(); coCount(box);
   };

@@ -708,7 +708,7 @@ async function onSession() {
   $("navAdmin").hidden = !(profile && profile.is_admin);
   await loadTours(); await loadUnlocks(); setupBuilder(); render();
   await loadCheckerTours(); $("navChecker").hidden = !CHECKER_TOURS.length;
-  route();
+  MYREG = null; route(); followPoll();
 }
 
 async function saveArmy(asNew) {
@@ -775,7 +775,7 @@ async function renderMine() {
   MINE = data;
   B.innerHTML = `<div class="row mbulk"><input type="search" id="mFilter" placeholder="${T("mFilter")}" style="min-width:16em">
       <label><input type="checkbox" id="mAll"> ${T("mSelAll")}</label><span class="mut" id="mCount"></span>
-      <button id="mDelSel" disabled>🗑 ${T("mDelSel")}</button></div>
+      <button id="mDelSel" disabled>🗑 ${T("mDelSel")}</button><button id="mCmp" disabled title="${esc(T("lcHelp"))}">⚖ ${T("cmpBtn")}</button></div><div id="mCompare" class="card" hidden></div>
     <table class="st"><thead><tr><th></th><th>${T("armyName")}</th><th>${T("listCol")}</th><th class="n">pt</th><th></th><th>${T("updated")}</th><th></th></tr></thead><tbody>${data.map((r) => `
     <tr data-mrow="${r.id}" data-q="${esc((r.name + " #" + r.list_id + " " + (LISTS[r.list_id] ? listName(LISTS[r.list_id]) + " " + (LISTS[r.list_id].name_en || "") : "")).toLowerCase())}"><td><input type="checkbox" data-msel="${r.id}"></td><td><b>${esc(r.name)}</b></td><td class="bancell">${bannerOf(r.list_id, 26)}#${r.list_id} ${esc(LISTS[r.list_id] ? listName(LISTS[r.list_id]) : "")}</td><td class="n">${r.total}/${r.points}</td>
     <td><span class="badge ${r.valid ? "ok" : "ko"}">${r.valid ? T("validShort") : T("invalidShort")}</span>${r.tournament_id && TOURS.find((x) => x.id === r.tournament_id) ? `<div class="mut">${T("tournament")}: ${esc(TOURS.find((x) => x.id === r.tournament_id).name)}</div>` : ""}${lastSub[r.id] ? `<div class="mut">${T("tSentOn", { t: esc((TOURS.find((x) => x.id === lastSub[r.id].tournament_id) || {}).name || ""), d: new Date(lastSub[r.id].created_at).toLocaleDateString(LANG) })} · ${T("myReview")}: <span class="badge ${lastSub[r.id].review_status === "approved" ? "ok" : lastSub[r.id].review_status === "rejected" ? "ko" : ""}">${T("rv_" + lastSub[r.id].review_status)}</span></div>` : ""}</td><td class="mut">${new Date(r.updated_at).toLocaleString(LANG)}</td>
@@ -791,11 +791,12 @@ function wireMineBulk() {
   const visible = (c) => !c.closest("tr").hidden;
   const upd = () => { const sel = boxes().filter((c) => c.checked); const vis = boxes().filter(visible);
     $("mCount").textContent = sel.length ? T("mSelected", { n: sel.length }) : "";
-    $("mDelSel").disabled = !sel.length; $("mDelSel").textContent = "🗑 " + T("mDelSel") + (sel.length ? ` (${sel.length})` : ""); delete $("mDelSel").dataset.sure;
+    $("mDelSel").disabled = !sel.length; $("mCmp").disabled = sel.length !== 2; $("mDelSel").textContent = "🗑 " + T("mDelSel") + (sel.length ? ` (${sel.length})` : ""); delete $("mDelSel").dataset.sure;
     $("mAll").checked = vis.length > 0 && vis.every((c) => c.checked); $("mAll").indeterminate = !$("mAll").checked && vis.some((c) => c.checked); };
   $("mFilter").oninput = () => { const q = $("mFilter").value.trim().toLowerCase(); B.querySelectorAll("[data-mrow]").forEach((tr) => (tr.hidden = !!q && !tr.dataset.q.includes(q))); upd(); };
   $("mAll").onchange = () => { boxes().filter(visible).forEach((c) => (c.checked = $("mAll").checked)); upd(); };
   boxes().forEach((c) => (c.onchange = upd));
+  $("mCmp").onclick = () => mineCompare(boxes().filter((c) => c.checked).map((c) => c.dataset.msel));
   $("mDelSel").onclick = async () => {
     const ids = boxes().filter((c) => c.checked).map((c) => c.dataset.msel); if (!ids.length) return;
     const btn = $("mDelSel");
@@ -976,6 +977,7 @@ async function renderStats(arg) {
   const O = $("stOut");
   if (sel.type != null) return renderTypeStats(O, typesInLists()[sel.type]);
   if (sel.army) return renderArmyStats(O, sel.army);
+  O.insertAdjacentHTML("beforebegin", `<div id="stMeta"></div>`); renderMeta($("stMeta"));
   if (!session) { O.innerHTML = `<p>${T("statsLogin")}</p><button class="pri" id="sLogin">${T("login")}</button>`; $("sLogin").onclick = () => openAuth("login"); return; }
   O.innerHTML = `<div id="stOverview">${T("loading")}</div><div id="stPlayers"></div>`;
   loadOverview($("stOverview"));
@@ -1171,9 +1173,10 @@ function renderTournaments(arg) {
     ${(t.rules || []).length ? `<div><b>${T("tRules")}:</b><ul>${tourRulesHtml(t)}</ul></div>` : ""}
     ${t.entries_public ? `<div><b>${T("entriesTitle")}:</b> <div id="ent-${t.id}" class="mut">${T("loading")}</div></div>` : ""}
     <div class="row"><a class="btnlink" href="#tgame-${t.id}">🏆 ${T("tgOpen")}</a></div>
+    <div class="row treg" id="reg-${t.id}"></div>
     ${deadlinePassed(t) ? "" : `<div class="row"><button class="pri" data-tbuild="${t.id}">${T("createForT")}</button></div>`}
   </div>`).join("");
-  renderTourMap(list); wireMyTours();
+  renderTourMap(list); wireMyTours(); tourRegPaint(list);
   list.filter((t) => t.entries_public).forEach(async (t) => {
     const { data } = await sb.rpc("adlg_tournament_entries", { p_tournament: t.id });
     const el = $("ent-" + t.id); if (!el) return;
@@ -1474,6 +1477,7 @@ async function renderAdmin() {
   B.innerHTML = `<div class="kpis"><div class="kpi"><b>${k.users ?? "–"}</b>${T("users")}</div><div class="kpi"><b>${k.lists ?? "–"}</b>${T("savedLists")}</div></div>
     <h3>${T("vwTitle")}</h3><div id="adViews">${T("loading")}</div>
     <h3>🤖 ${T("aiUseTitle")}</h3><div id="adAI">${T("loading")}</div>
+    <details class="adban"><summary><b>🚩 ${T("bnTitle")}</b></summary><div id="adBan">${T("loading")}</div></details>
     <h3>📥 ${T("xiCheckTitle")}</h3><div id="adImp">${T("loading")}</div>
     <h3>${T("adUsersTitle")}</h3><div id="adUsers">${T("loading")}</div>
     <h3>${T("adminTour")}</h3>
@@ -1492,6 +1496,7 @@ async function renderAdmin() {
   $("adNewTour").onclick = () => tourForm(null);
   renderAdminViews($("adViews"));
   renderAdminAI($("adAI"));
+  const adb = document.querySelector(".adban"); if (adb) adb.addEventListener("toggle", () => { if (adb.open && !adb.dataset.done) { adb.dataset.done = 1; renderAdminBanners($("adBan")); } });
   renderAdminImports($("adImp"));
   renderAdminUsers($("adUsers"));
   $("adCur").onclick = async () => { await loadXlsx(); const rows = Object.values(NAMES).map((n) => ({ type_key: n.type_key, EN: n.en || "", IT: n.it || "", FR: n.fr || "", ES: n.es || "", DE: n.de || "" }));
@@ -1829,9 +1834,9 @@ async function renderTGame(arg) {
 }
 function tgDraw() {
   const t = TG.t, o = tgOpts(t), B = $("tgameBody");
-  const tabs = (TG.org ? ["players", "rounds", "standings", "settings"] : ["rounds", "standings"]);
+  const tabs = (TG.org ? ["players", "rounds", "standings", "matchup", "settings"] : ["rounds", "standings", "matchup"]);
   if (!tabs.includes(TG.tab)) TG.tab = tabs[0];
-  B.innerHTML = `<p><a href="#tournaments-${t.id}">← ${esc(t.name)}</a></p>
+  B.innerHTML = `<div class="row tgtools"><a href="#tournaments-${t.id}">← ${esc(t.name)}</a><button id="tgFollow" class="${follows()[t.id] ? "on" : ""}">🔔 ${T(follows()[t.id] ? "ntFollowing" : "ntFollow")}</button><a class="btnlink" href="#podio-${t.id}">🥇 ${T("pdOpen")}</a></div>
     <div class="tabs" role="tablist">${tabs.map((k) => `<button role="tab" aria-selected="${TG.tab === k}" class="${TG.tab === k ? "on" : ""}" data-tgtab="${k}">${T("tg_" + k)}</button>`).join("")}</div>
     <div id="tgPane"></div>`;
   const P = $("tgPane");
@@ -1839,6 +1844,8 @@ function tgDraw() {
   if (TG.tab === "rounds") tgRounds(P);
   if (TG.tab === "standings") tgStandings(P);
   if (TG.tab === "settings") tgSettings(P);
+  if (TG.tab === "matchup") tgMatchup(P);
+  $("tgFollow").onclick = async () => { await followToggle(t); tgDraw(); };
 }
 document.addEventListener("click", (e) => { const b = e.target.closest("[data-tgtab]"); if (!b) return; TG.tab = b.dataset.tgtab; tgDraw(); });
 
@@ -2083,7 +2090,7 @@ function tgStandings(P) {
     <div class="wideonly"><table class="st sortable tgs"><thead><tr><th class="n" data-s="n">#</th><th data-s="t">${T("player")}</th><th class="n" data-s="n">ELO</th><th data-s="t">${T("tgClubCol")}</th><th data-s="t">${T("listCol")}</th>
       <th class="n" data-s="n">${T("tgPts")}</th><th class="n" data-s="n">${T("tgOppScore")}</th><th class="n" data-s="n">${T("oddsWin")[0]}</th><th class="n" data-s="n">${T("oddsDraw")[0]}</th><th class="n" data-s="n">${T("oddsLoss")[0]}</th>
       <th class="n" data-s="n">${T("tgGenKilled")}</th><th class="n" data-s="n">${T("tgCampsTaken")}</th>${Array.from({ length: maxR }, (_, i) => `<th class="n" data-s="n">${T("tgR")}${i + 1}</th>`).join("")}<th class="n" data-s="n">${T("tgAdjust")}</th></tr></thead><tbody>` +
-    rows.map((r) => `<tr class="${r.p.dropped ? "dropped" : ""}"><td class="n">${r.rank}</td><td>${esc(r.p.name)}${r.p.dropped ? ` <small class="mut">(${T("tgDropped").toLowerCase()})</small>` : ""}</td><td class="n" data-v="${eloVal(r.p) || 0}">${eloVal(r.p) || ""}</td><td>${esc(r.p.club || "")}</td><td data-v="${r.p.list_id || ""}" class="bancell">${r.p.list_id ? `${bannerOf(r.p.list_id, 24)}#${r.p.list_id} ${esc(listName(LISTS[r.p.list_id]))}` : ""}</td>
+    rows.map((r) => `<tr class="${r.p.dropped ? "dropped" : ""}"><td class="n">${r.rank}</td><td>${playerLink(r.p, esc(r.p.name))}${r.p.dropped ? ` <small class="mut">(${T("tgDropped").toLowerCase()})</small>` : ""}</td><td class="n" data-v="${eloVal(r.p) || 0}">${eloVal(r.p) || ""}</td><td>${esc(r.p.club || "")}</td><td data-v="${r.p.list_id || ""}" class="bancell">${r.p.list_id ? `${bannerOf(r.p.list_id, 24)}#${r.p.list_id} ${esc(listName(LISTS[r.p.list_id]))}` : ""}</td>
       <td class="n"><b>${r.total}</b></td><td class="n">${r.oppScore}</td><td class="n">${r.W}</td><td class="n">${r.D}</td><td class="n">${r.L}</td><td class="n">${r.genKilled}</td><td class="n">${r.campsTaken}</td>
       ${Array.from({ length: maxR }, (_, i) => { const x = r.rounds[i + 1]; return `<td class="n" data-v="${x && x.pts != null ? x.pts : ""}" title="${x && x.op ? esc(pName(x.op)) : x && x.bye ? T("tgByeRow") : ""}">${x ? (x.bye ? `${x.pts}*` : x.pending ? "…" : x.pts) : ""}</td>`; }).join("")}
       <td class="n">${r.p.adjust ? (r.p.adjust > 0 ? "+" : "") + r.p.adjust : ""}</td></tr>`).join("") + `</tbody></table></div>
@@ -2272,10 +2279,402 @@ async function tgReject(repId) {
 }
 document.addEventListener("click", (e) => { const v = e.target.closest("[data-repok]"); if (v) return tgValidate(v.dataset.repok); const x = e.target.closest("[data-repko]"); if (x) return tgReject(x.dataset.repko); });
 
+// =====================================================================
+// COMUNITÀ: iscrizioni, scheda del giocatore, podio e attestati, confronto liste,
+// "contro chi giocherò", stampa per il torneo, contapunti, analisi condivisa, meta, avvisi, stendardi
+// =====================================================================
+
+// ---------- 1. iscrizione online ai tornei ----------
+let MYREG = null; // { tournament_id: { dropped, list_id } }
+async function loadMyReg(force) {
+  if (!session) { MYREG = {}; return MYREG; }
+  if (MYREG && !force) return MYREG;
+  const { data } = await sb.rpc("adlg_my_registrations"); MYREG = {};
+  (data || []).forEach((r) => (MYREG[r.tournament_id] = r)); return MYREG;
+}
+const tourEnded = (t) => { const d = t.end_date || t.event_date; return d && d < new Date().toISOString().slice(0, 10); };
+async function tourRegPaint(list) {
+  await loadMyReg();
+  list.forEach((t) => {
+    const el = $("reg-" + t.id); if (!el) return;
+    if (tourEnded(t)) { el.innerHTML = `<a class="btnlink" href="#podio-${t.id}">🥇 ${T("pdOpen")}</a>`; return; }
+    const r = MYREG[t.id];
+    if (!session) el.innerHTML = `<button data-treg="${t.id}">✍ ${T("regBtn")}</button> <span class="mut">${T("regLogin")}</span>`;
+    else if (r && !r.dropped) el.innerHTML = `<span class="msg ok regok">✓ ${T("regDone")}${r.list_id && LISTS[r.list_id] ? ` · ${bannerOf(r.list_id, 20)} #${r.list_id} ${esc(listName(LISTS[r.list_id]))}` : ` · <span class="mut">${T("regNoList")}</span>`}</span> <button class="lnk" data-tunreg="${t.id}">${T("regWithdraw")}</button>`;
+    else el.innerHTML = `<button class="pri" data-treg="${t.id}">✍ ${T("regBtn")}</button> <span class="mut">${T("regHelp")}</span>`;
+  });
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-treg]"), u = e.target.closest("[data-tunreg]"); if (!b && !u) return;
+  if (!session) return openAuth("login");
+  if (b) {
+    if (profile && !profile.last_name) { toast(T("regNeedName")); return openProfile(); }
+    b.disabled = true; const { error } = await sb.rpc("adlg_register_self", { p_tournament: b.dataset.treg });
+    if (error) { b.disabled = false; return toast(T("error", { e: error.message })); }
+    toast(T("regDoneToast")); await loadMyReg(true); tourRegPaint(TOURS.filter((t) => t.id === b.dataset.treg));
+  } else {
+    if (!u.dataset.sure) { u.dataset.sure = 1; u.textContent = "✓? " + T("regWithdraw"); return; }
+    const { error } = await sb.rpc("adlg_unregister_self", { p_tournament: u.dataset.tunreg });
+    if (error) return toast(T("error", { e: error.message }));
+    toast(T("regWithdrawn")); await loadMyReg(true); tourRegPaint(TOURS.filter((t) => t.id === u.dataset.tunreg));
+  }
+});
+
+// ---------- 3. scheda del giocatore (#giocatore-e760 dal numero ADLG, #giocatore-p<id> dal giocatore del torneo) ----------
+const playerLink = (p, txt) => (p && (p.elo_no || p.id) ? `<a class="plink" href="#giocatore-${p.elo_no ? "e" + p.elo_no : "p" + p.id}">${txt}</a>` : txt);
+async function renderPlayerCard(arg) {
+  const B = $("playerBody"); B.textContent = T("loading");
+  const m = /^(e|p)(.+)$/.exec(arg || ""); if (!m) { B.innerHTML = `<p class="mut">${T("pcNone")}</p>`; return; }
+  const { data, error } = await sb.rpc("adlg_player_card", m[1] === "e" ? { p_elo: +m[2] } : { p_player: m[2] });
+  if (error) { B.innerHTML = `<p class="msg err">${esc(error.message)}</p>`; return; }
+  const E = data.elo, entries = data.entries || [];
+  const name = E ? `${E.first_name || ""} ${titleCase(E.last_name)}`.trim() : data.name || "—";
+  const all = entries.flatMap((x) => x.games.map((g) => ({ ...g, list: x.list_id })));
+  const played = all.filter((g) => g.res && g.res !== "B");
+  const w = played.filter((g) => g.res === "W").length, d = played.filter((g) => g.res === "D").length, l = played.filter((g) => g.res === "L").length;
+  const armies = {}; entries.forEach((x) => { if (x.list_id) armies[x.list_id] = (armies[x.list_id] || 0) + 1; });
+  const opps = {}; played.forEach((g) => { const k = g.opp || "?"; opps[k] = opps[k] || { n: 0, w: 0, d: 0, l: 0, elo: g.opp_elo }; opps[k].n++; opps[k][g.res.toLowerCase()]++; });
+  const res = (r) => (r === "W" ? `<b class="good">${T("pcW")}</b>` : r === "L" ? `<b class="bad">${T("pcL")}</b>` : r === "D" ? T("pcD") : r === "B" ? T("tgByeRow") : "—");
+  B.innerHTML = `<div class="card pchead">
+      <div><h2>${esc(name)} ${E ? eloTag(E.elo) : ""}</h2>
+      <p class="mut">${E ? [E.title, E.club, E.country, E.games ? T("pcRanked", { n: E.games }) : ""].filter(Boolean).map(esc).join(" · ") : ""}${E ? ` · <a href="https://www.artdelaguerre.fr/adlg/v3/?/en/statistics/player/${E.player_no}" target="_blank" rel="noopener">${T("pcOfficial")} ↗</a>` : ""}</p></div>
+      <div class="kpis"><div class="kpi"><b>${entries.length}</b>${T("pcTours")}</div><div class="kpi"><b>${played.length}</b>${T("pcGames")}</div><div class="kpi"><b>${w}/${d}/${l}</b>${T("pcWDL")}</div><div class="kpi"><b>${played.length ? Math.round((w + d / 2) / played.length * 100) + "%" : "—"}</b>${T("pcScore")}</div></div></div>
+    ${Object.keys(armies).length ? `<div class="card"><h3>${T("pcArmies")}</h3><div class="pcarmies">${Object.entries(armies).sort((a, b) => b[1] - a[1]).map(([id, n]) => `<a href="#stats-${id}" class="pcarmy">${bannerOf(+id, 40)}<span>#${id} ${esc(listName(LISTS[id]))}<br><small class="mut">${T("pcTimes", { n })}</small></span></a>`).join("")}</div></div>` : ""}
+    ${Object.keys(opps).length ? `<div class="card"><h3>${T("pcOpps")}</h3><table class="st"><thead><tr><th>${T("player")}</th><th class="n">${T("pcGames")}</th><th class="n">${T("pcWDL")}</th></tr></thead><tbody>${Object.entries(opps).sort((a, b) => b[1].n - a[1].n).slice(0, 15).map(([k, o]) => `<tr><td>${o.elo ? `<a href="#giocatore-e${o.elo}">${esc(k)}</a>` : esc(k)}</td><td class="n">${o.n}</td><td class="n">${o.w}/${o.d}/${o.l}</td></tr>`).join("")}</tbody></table></div>` : ""}
+    <div class="card"><h3>${T("pcHistory")}</h3>${entries.length ? entries.map((x) => `<div class="pctour"><h4><a href="#tgame-${x.tournament_id}">${esc(x.tournament)}</a> <span class="mut">${x.date ? esc(new Date(x.date).toLocaleDateString(LANG)) : ""}${x.location ? " · " + esc(x.location) : ""}</span></h4>
+        <p>${x.list_id ? `${bannerOf(x.list_id, 22)} #${x.list_id} ${esc(listName(LISTS[x.list_id]))}` : ""}</p>
+        <table class="st"><tbody>${x.games.map((g) => `<tr><td class="n">${T("tgRoundN", { n: g.round })}</td><td>${g.opp ? (g.opp_elo ? `<a href="#giocatore-e${g.opp_elo}">${esc(g.opp)}</a>` : esc(g.opp)) : ""}</td><td class="bancell">${g.opp_list ? `${bannerOf(g.opp_list, 18)}#${g.opp_list} ${esc(listName(LISTS[g.opp_list]))}` : ""}</td><td>${res(g.res)}</td></tr>`).join("")}</tbody></table></div>`).join("") : `<p class="mut">${T("pcNoTours")}</p>`}</div>`;
+}
+
+// ---------- 4. avvisi: nuovi abbinamenti e fine turno (con la pagina aperta o l'app installata) ----------
+const FOLLOW_KEY = "adlg-follow";
+const follows = () => { try { return JSON.parse(localStorage.getItem(FOLLOW_KEY) || "{}"); } catch (e) { return {}; } };
+const setFollows = (f) => { try { localStorage.setItem(FOLLOW_KEY, JSON.stringify(f)); } catch (e) {} };
+async function notify(title, body, tag) {
+  if (!("Notification" in window) || Notification.permission !== "granted") { toast(title + " – " + body); return; }
+  try { const reg = navigator.serviceWorker && (await navigator.serviceWorker.getRegistration()); if (reg) return reg.showNotification(title, { body, tag, icon: "img/icon-192.png", badge: "img/icon-192.png" }); } catch (e) {}
+  try { new Notification(title, { body, tag, icon: "img/icon-192.png" }); } catch (e) {}
+}
+async function followToggle(t) {
+  const f = follows();
+  if (f[t.id]) { delete f[t.id]; setFollows(f); toast(T("ntOff")); return false; }
+  if ("Notification" in window && Notification.permission === "default") await Notification.requestPermission();
+  f[t.id] = { round: 0, timerNote: "", name: t.name }; setFollows(f);
+  toast("Notification" in window && Notification.permission === "granted" ? T("ntOn") : T("ntOnNoPerm")); followPoll(); return true;
+}
+let FOLLOW_TIMER = null;
+async function followPoll() {
+  clearTimeout(FOLLOW_TIMER); const f = follows(); const ids = Object.keys(f); if (!ids.length) return;
+  for (const id of ids) {
+    try {
+      const { data: t } = await sb.from("tournaments").select("id,name,pairing").eq("id", id).maybeSingle(); if (!t) continue;
+      const { data } = await sb.rpc("adlg_tournament_public", { p_tournament: id }); if (!data) continue;
+      const games = data.games || [], players = data.players || []; const R = Math.max(0, ...games.map((g) => g.round));
+      const st = f[id];
+      if (R > (st.round || 0)) {
+        if (st.round) { // al primo controllo non si avvisa di turni già noti
+          const me = profile ? players.find((p) => p.elo_no && profile.elo_no && p.elo_no === profile.elo_no) || players.find((p) => profile.last_name && p.name.toLowerCase().includes(profile.last_name.toLowerCase()) && (!profile.first_name || p.name.toLowerCase().includes(profile.first_name.toLowerCase()))) : null;
+          const g = me && games.find((x) => x.round === R && (x.p1 === me.id || x.p2 === me.id));
+          const opp = g && players.find((p) => p.id === (g.p1 === me.id ? g.p2 : g.p1));
+          notify(`${t.name}: ${T("tgRoundN", { n: R })}`, g ? (opp ? T("ntYourGame", { t: g.table_no || "?", o: opp.name }) : T("tgByeRow")) : T("ntPairings"), "r" + id);
+        }
+        st.round = R;
+      }
+      const tm = t.pairing && t.pairing.timer;
+      if (tm && tm.ends_at) {
+        const left = (new Date(tm.ends_at).getTime() - Date.now()) / 60000;
+        const key = tm.round + "|" + tm.ends_at;
+        if (left > 0 && left <= 15 && st.timerNote !== key + "|15") { st.timerNote = key + "|15"; notify(t.name, T("ntTimer15", { n: tm.round || R }), "t" + id); }
+        else if (left <= 0 && left > -10 && st.timerNote !== key + "|0") { st.timerNote = key + "|0"; notify(t.name, T("ntTimerEnd", { n: tm.round || R }), "t" + id); }
+      }
+    } catch (e) {}
+  }
+  setFollows(f); FOLLOW_TIMER = setTimeout(followPoll, 60000);
+}
+
+// ---------- 5. podio, classifica finale stampabile e attestati (#podio-<torneo>) ----------
+let PD_PRINTING = false;
+async function renderPodium(id) {
+  const B = $("podioBody"); B.textContent = T("loading");
+  let t = TOURS.find((x) => x.id === id);
+  const { data: tr } = await sb.from("tournaments").select("*").eq("id", id).maybeSingle(); if (tr) t = tr;
+  if (!t) { B.innerHTML = `<p class="mut">${T("noTournaments")}</p>`; return; }
+  const { data, error } = await sb.rpc("adlg_tournament_public", { p_tournament: id });
+  if (error || !data) { B.innerHTML = `<p class="mut">${T("tgNotPublic")}</p>`; return; }
+  const players = data.players || [], games = data.games || [];
+  const o = tgOpts(t); const rows = TY().standings(players, games, { mode: o.mode, byePts: o.byePts }).filter((r) => !r.p.dropped);
+  const top = rows.slice(0, 3); const when = tourDates(t, true);
+  B.innerHTML = `<div class="row noprint"><a href="#tgame-${t.id}">← ${esc(t.name)}</a><button id="pdPrint">🖨 ${T("pdPrint")}</button><button id="pdPng">🖼 ${T("pdPng")}</button><button id="pdCerts">📜 ${T("pdCerts")}</button>
+      <label class="mut"><input type="checkbox" id="pdAll"> ${T("pdAllCerts")}</label></div>
+    <div class="pdpage"><div id="pdSvg">${podiumSvg(t, top, when)}</div>
+    <h2>${T("pdFinal")}</h2><table class="st pdtable"><thead><tr><th class="n">#</th><th>${T("player")}</th><th>${T("tgClubCol")}</th><th>${T("listCol")}</th><th class="n">${T("tgPts")}</th><th class="n">${T("pcWDL")}</th></tr></thead><tbody>
+      ${rows.map((r) => `<tr><td class="n">${r.rank}</td><td>${playerLink(r.p, esc(r.p.name))} ${eloTag(r.p.elo)}</td><td>${esc(r.p.club || "")}</td><td class="bancell">${r.p.list_id ? `${bannerOf(r.p.list_id, 20)}#${r.p.list_id} ${esc(listName(LISTS[r.p.list_id]))}` : ""}</td><td class="n"><b>${r.total}</b></td><td class="n">${r.W}/${r.D}/${r.L}</td></tr>`).join("")}</tbody></table></div>
+    <div id="pdCertBox"></div>`;
+  $("pdPrint").onclick = () => { $("pdCertBox").innerHTML = ""; window.print(); };
+  $("pdPng").onclick = () => svgToPng($("pdSvg").querySelector("svg"), `podio-${t.name}`.replace(/[^\p{L}\p{N} ._-]+/gu, " ").trim() + ".png");
+  $("pdCerts").onclick = () => {
+    const list = $("pdAll").checked ? rows : top;
+    $("pdCertBox").innerHTML = list.map((r) => `<div class="cert"><div class="certin">
+      <div class="certban">${r.p.list_id ? bannerOf(r.p.list_id, 140) : ""}</div>
+      <p class="certk">${T("pdCertTitle")}</p><h1>${esc(r.p.name)}</h1>
+      <p class="certrank">${T("pdCertRank", { n: r.rank, t: rows.length })}</p>
+      <p>${esc(t.name)}<br><span class="mut">${esc(when)}${t.location ? " · " + esc(t.location) : ""}</span></p>
+      ${r.p.list_id ? `<p>${T("pdCertArmy")}: <b>#${r.p.list_id} ${esc(listName(LISTS[r.p.list_id]))}</b></p>` : ""}
+      <p class="mut">${T("tgPts")}: ${r.total} · ${T("pcWDL")}: ${r.W}/${r.D}/${r.L}</p>
+      <div class="certsign"><span>${esc(t.organizer_name || "")}</span><span>${esc(t.referee_name || "")}</span></div></div></div>`).join("");
+    if (PD_PRINTING) return; PD_PRINTING = true;
+    document.body.classList.add("printcerts"); setTimeout(() => { try { window.print(); } finally { document.body.classList.remove("printcerts"); PD_PRINTING = false; } }, 300);
+  };
+}
+function podiumSvg(t, top, when) {
+  const W = 900, H = 520, steps = [{ i: 1, x: 120, h: 150, c: "#c9c6bc" }, { i: 0, x: 345, h: 210, c: "#d9b13a" }, { i: 2, x: 570, h: 110, c: "#b9824a" }];
+  const ban = (id, x, y, h) => (id && window.BANNERS ? window.BANNERS.banner(LISTS[id], h).replace("<svg ", `<svg x="${x}" y="${y}" `) : "");
+  const tx = (s) => String(s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${tx(t.name)}" style="max-width:${W}px;font-family:Georgia,serif">
+    <defs><linearGradient id="pdbg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6ecd2"/><stop offset="1" stop-color="#e6cf9a"/></linearGradient></defs>
+    <rect width="${W}" height="${H}" rx="18" fill="url(#pdbg)"/><rect x="10" y="10" width="${W - 20}" height="${H - 20}" rx="12" fill="none" stroke="#8a2a2a" stroke-width="3"/>
+    <text x="${W / 2}" y="58" text-anchor="middle" font-size="34" fill="#6b1f1f">${tx(t.name)}</text><text x="${W / 2}" y="88" text-anchor="middle" font-size="18" fill="#5a3e2e">${tx(when)}${t.location ? " · " + tx(t.location) : ""}</text>`;
+  steps.forEach((st) => { const r = top[st.i]; if (!r) return; const y = H - 40 - st.h;
+    s += `<rect x="${st.x}" y="${y}" width="210" height="${st.h}" rx="6" fill="${st.c}" stroke="#5a3e2e" stroke-width="2"/><text x="${st.x + 105}" y="${y + 62}" text-anchor="middle" font-size="54" font-weight="700" fill="#fff" stroke="#5a3e2e" stroke-width="1">${st.i + 1}</text>`;
+    s += ban(r.p.list_id, st.x + 60, y - 170, 100);
+    s += `<text x="${st.x + 105}" y="${y - 44}" text-anchor="middle" font-size="22" font-weight="700" fill="#2a1d14">${tx(r.p.name)}</text><text x="${st.x + 105}" y="${y - 20}" text-anchor="middle" font-size="15" fill="#5a3e2e">${tx(r.p.list_id ? listName(LISTS[r.p.list_id]) : "")} · ${r.total} pt</text>`; });
+  return s + `<text x="${W - 24}" y="${H - 16}" text-anchor="end" font-size="12" fill="#8a6a4a">adlg-armylist.vercel.app</text></svg>`;
+}
+function svgToPng(svg, name) {
+  if (!svg) return; const xml = new XMLSerializer().serializeToString(svg);
+  const img = new Image(); const W = 1800, H = Math.round(W * svg.viewBox.baseVal.height / svg.viewBox.baseVal.width);
+  img.onload = () => { const c = document.createElement("canvas"); c.width = W; c.height = H; c.getContext("2d").drawImage(img, 0, 0, W, H);
+    c.toBlob((b) => { const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }, "image/png"); };
+  img.onerror = () => toast(T("error", { e: "PNG" }));
+  img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(xml);
+}
+
+// ---------- 6 e 7. probabilità di una lista contro altri eserciti (simulazione a pezzi, senza bloccare la pagina) ----------
+function oddsVs(armyA, listIds, onRow, n = 300) {
+  const SA = SIM.armyUnits(armyA, LISTS, A); let k = 0; let stop = false;
+  const next = () => {
+    if (stop || k >= listIds.length) return; const id = listIds[k++];
+    try { const b = SIM.typicalArmy(id, armyA.points || 200, LISTS, A); const SB = SIM.armyUnits(b, LISTS, A);
+      onRow(id, SIM.estimate(SA, SB, LISTS[armyA.list], LISTS[id], { n, seed: 11 + armyA.list * 1000 + id })); } catch (e) { onRow(id, null); }
+    setTimeout(next, 0);
+  };
+  setTimeout(next, 0); return () => (stop = true);
+}
+const wdlBar = (e) => (e ? `<div class="oddsBar mini"><span class="w" style="flex:${e.W}"></span><span class="d" style="flex:${e.D}"></span><span class="l" style="flex:${e.L}"></span></div><small>${Math.round(e.W * 100)}% / ${Math.round(e.D * 100)}% / ${Math.round(e.L * 100)}%</small>` : "—");
+let META_TOP = null;
+async function metaTop() { if (META_TOP) return META_TOP; const { data } = await sb.rpc("adlg_meta", { p_months: 24 }); const ids = (data || []).map((r) => r.list_id).filter((i) => LISTS[i]);
+  META_TOP = ids.length >= 6 ? ids.slice(0, 8) : [...new Set(ids.concat([53, 105, 55, 42, 109, 261, 182, 89]))].filter((i) => LISTS[i]).slice(0, 8); return META_TOP; }
+
+// 6. confronto tra due liste salvate
+async function mineCompare(ids) {
+  const box = $("mCompare"); box.hidden = false; box.innerHTML = `<p class="mut">${T("loading")}</p>`; box.scrollIntoView({ block: "start", behavior: "smooth" });
+  const { data, error } = await sb.from("armylists").select("id,name,list_id,points,data").in("id", ids);
+  if (error || !data || data.length < 2) { box.innerHTML = `<p class="msg err">${esc(error ? error.message : "?")}</p>`; return; }
+  const L2 = ids.map((id) => data.find((x) => x.id === id)).filter((x) => x && x.data && x.data.army);
+  const info = (x) => { const a = x.data.army; const c = A.armyCost(a, LISTS), k = A.cohesion(a, LISTS), m = A.commandInfo(a, LISTS);
+    return { a, rows: [[T("tgPts"), `${c.total}/${a.points}`], [T("unitsWord"), k.units], [T("armyBreak"), k.breakPoint], [T("initiative"), A.initiative(a, LISTS).total], [T("cmdValue"), `+${m.used}/+${m.max}`], [T("pcCorps"), a.corps.length]] }; };
+  const I = L2.map(info); const opp = await metaTop();
+  box.innerHTML = `<div class="row"><h2 style="margin:0">⚖ ${T("lcTitle")}</h2><button id="mCmpX">${T("close")}</button></div>
+    <div class="cmpgrid">${L2.map((x, i) => `<div class="card"><div class="cosumhead">${bannerOf(x.list_id, 48)}<div><b>${esc(x.name)}</b><br><span class="mut">#${x.list_id} ${esc(listName(LISTS[x.list_id]))}</span></div></div>
+      <table class="st"><tbody>${I[i].rows.map(([k, v], j) => { const o = I[1 - i].rows[j][1]; const better = typeof v === "number" && typeof o === "number" && v !== o ? (j === 2 ? v > o : v > o) : false; return `<tr><td>${k}</td><td class="n ${better ? "good" : ""}"><b>${v}</b></td></tr>`; }).join("")}</tbody></table>
+      <div id="cmpSum${i}" class="cosum"></div></div>`).join("")}</div>
+    <h3>${T("cmpVs")}</h3><p class="mut">${T("cmpVsHelp")}</p>
+    <table class="st cmpodds"><thead><tr><th>${T("cmpOpp")}</th><th>${esc(L2[0].name)}</th><th>${esc(L2[1].name)}</th></tr></thead><tbody>${opp.map((id) => `<tr><td class="bancell">${bannerOf(id, 22)}#${id} ${esc(listName(LISTS[id]))}</td><td id="co0-${id}">…</td><td id="co1-${id}">…</td></tr>`).join("")}</tbody></table>`;
+  L2.forEach((x, i) => coSum($("cmpSum" + i), x.data.army));
+  $("mCmpX").onclick = () => { box.hidden = true; box.innerHTML = ""; };
+  L2.forEach((x, i) => oddsVs(x.data.army, opp, (id, e) => { const td = $(`co${i}-${id}`); if (td) td.innerHTML = wdlBar(e); }));
+}
+
+// 7. la mia lista contro gli iscritti del torneo
+function tgMatchup(P) {
+  const t = TG.t; const ids = [...new Set(TG.players.filter((p) => !p.dropped && p.list_id && LISTS[p.list_id]).map((p) => p.list_id))];
+  const mine = (CO && CO.saved) || []; const hasB = army && army.list;
+  P.innerHTML = `<p class="mut">${T("muHelp")}</p>
+    <div class="row"><label>${T("muMine")} <select id="muSel">${hasB ? `<option value="builder">${T("coFromBuilder")}: #${army.list} ${esc(listName(LISTS[army.list]))}</option>` : ""}</select></label><button class="pri" id="muGo">${T("muGo")}</button></div>
+    <div id="muOut">${ids.length ? "" : `<p class="mut">${T("muNone")}</p>`}</div>`;
+  if (session) sb.from("armylists").select("id,name,list_id,points,data").eq("owner", session.user.id).order("updated_at", { ascending: false }).then(({ data }) => {
+    const s = $("muSel"); if (!s) return; (data || []).filter((x) => x.data && x.data.army).forEach((x) => { const o = document.createElement("option"); o.value = x.id; o.textContent = `${x.name} (#${x.list_id} ${listName(LISTS[x.list_id])})`; o._army = x.data.army; s.appendChild(o); });
+    if (!hasB && !s.options.length) $("muGo").disabled = true;
+  });
+  else if (!hasB) $("muOut").innerHTML = `<p class="mut">${T("muNoList")}</p>`;
+  let stop = null;
+  $("muGo").onclick = () => {
+    const s = $("muSel"); const o = s.options[s.selectedIndex]; const a = o && o.value === "builder" ? army : o && o._army; if (!a || !ids.length) return;
+    if (stop) stop();
+    const cnt = {}; TG.players.forEach((p) => { if (!p.dropped && p.list_id) cnt[p.list_id] = (cnt[p.list_id] || 0) + 1; });
+    $("muOut").innerHTML = `<table class="st"><thead><tr><th>${T("muArmy")}</th><th class="n">${T("muPlayers")}</th><th>${T("oddsWin")} / ${T("oddsDraw")} / ${T("oddsLoss")}</th></tr></thead><tbody id="muRows"></tbody></table><p class="mut" id="muAvg"></p>`;
+    const res = [];
+    stop = oddsVs({ ...a, points: a.points || t.points }, ids, (id, e) => {
+      if (e) res.push({ id, e, n: cnt[id] });
+      res.sort((x, y) => x.e.W + x.e.D / 2 - (y.e.W + y.e.D / 2));
+      $("muRows").innerHTML = res.map((r) => `<tr><td class="bancell">${bannerOf(r.id, 22)}#${r.id} ${esc(listName(LISTS[r.id]))}<br><small class="mut">${esc(TG.players.filter((p) => p.list_id === r.id && !p.dropped).map((p) => p.name).join(", "))}</small></td><td class="n">${r.n}</td><td>${wdlBar(r.e)}</td></tr>`).join("");
+      const tot = res.reduce((s, r) => s + r.n, 0); if (tot) $("muAvg").textContent = T("muAvg", { p: Math.round(res.reduce((s, r) => s + (r.e.W + r.e.D / 2) * r.n, 0) / tot * 100) });
+    });
+  };
+}
+
+// ---------- 8. stampa della lista per il torneo (A4) ----------
+function printArmy() {
+  if (!army.list) return toast(T("emptyTitle"));
+  const L = LISTS[army.list]; const cost = A.armyCost(army, LISTS), k = A.cohesion(army, LISTS), m = A.commandInfo(army, LISTS);
+  const errs = A.tournamentCheck(army, LISTS, tourOf(), typeName).concat(A.validate(army, LISTS)).filter((x) => x.level === "err");
+  const who = profile ? [profile.first_name, profile.last_name].filter(Boolean).join(" ") : "";
+  const corps = army.corps.map((c, ci) => { const CL = listOf(c); const g = c.general; const ck = k.perCorps && k.perCorps[ci];
+    return `<section class="pc"><h3><span class="sw" style="background:${corpsColor(c, ci)}"></span>${ci === 0 ? T("exportTitle") : T("corps", { n: ci + 1 })}${c.ally ? " – " + T("exportAlly") + " " + esc(listName(CL)) : ""}</h3>
+      <p>${T("exportGen")}: <b>${T(g.quality)}</b>${g.unreliable ? " · " + T("unreliable") : ""} · ${cost.perCorps[ci]} pt${ck ? ` · ${ck.units} ${T("unitsWord")}` : ""}</p>
+      <table><thead><tr><th>${T("qtyShort")}</th><th>${T("colTroop")}</th><th class="n">pt</th></tr></thead><tbody>${c.units.map((u, ui) => { const x = A.slotById(CL, u.slot); const it = x && x.slot.items[u.item];
+        return `<tr><td class="n">${u.qty}</td><td>${it ? glyphHtml(it, CL) : ""} ${esc(A.unitLabel(CL, u))}${g.included && g.includedIn === ui ? ` <b>[${T("exportGen")}]</b>` : ""}</td><td class="n">${A.unitCost(CL, u, army.points) * u.qty}</td></tr>`; }).join("")}</tbody></table></section>`; }).join("");
+  const opts = army.options.map((si) => L.sections[si].title).filter(Boolean);
+  const html = `<!DOCTYPE html><html lang="${LANG}"><head><meta charset="utf-8"><title>${esc(armyName || listName(L))}</title>
+    <style>@page{size:A4;margin:12mm}body{font:11pt/1.35 Georgia,serif;color:#222;margin:0}header{display:flex;gap:14px;align-items:center;border-bottom:2px solid #8a2a2a;padding-bottom:8px}
+    h1{margin:0;font-size:22pt;color:#6b1f1f}h3{margin:10px 0 2px;font-size:12pt;display:flex;align-items:center;gap:6px}.sw{display:inline-block;width:12px;height:12px;border-radius:2px}
+    table{width:100%;border-collapse:collapse;font-size:10pt}td:first-child,th:first-child{width:3em}td:last-child,th:last-child{width:3.5em}td,th{border-bottom:1px solid #ccc;padding:2px 4px;text-align:left;vertical-align:middle}.n{text-align:right}th{font-size:9pt;color:#555}
+    .kp{display:flex;gap:10px;margin:8px 0;flex-wrap:wrap}.kp div{border:1px solid #c9b48a;border-radius:6px;padding:4px 10px;text-align:center}.kp b{display:block;font-size:16pt}
+    .pc{break-inside:avoid}.ok{color:#2f6b3a}.err{color:#b3261e}svg.glyph{vertical-align:middle}.foot{margin-top:12px;font-size:9pt;color:#666;display:flex;justify-content:space-between}
+    .sig{margin-top:20px;display:flex;gap:40px}.sig div{flex:1;border-top:1px solid #999;padding-top:2px;font-size:9pt;color:#666}</style></head><body>${G.defs()}${window.BANNERS ? window.BANNERS.defs() : ""}
+    <header>${bannerOf(army.list, 110)}<div><h1>${esc(armyName || listName(L))}</h1><div>ADLG V4 · #${L.id} ${esc(L.name)}${L.name_en ? ` (${esc(L.name_en)})` : ""} · ${esc(L.dates)}</div>
+      <div>${tourOf() ? `${T("tournament")}: <b>${esc(tourOf().name)}</b> · ` : ""}${who ? `${T("player")}: <b>${esc(who)}</b>` : ""}</div>${opts.length ? `<div>${T("exportOpts")}: ${esc(opts.join(", "))}</div>` : ""}</div></header>
+    <div class="kp"><div><b>${cost.total}/${army.points}</b>pt</div><div><b>${k.units}</b>${T("unitsWord")}</div><div><b>${k.breakPoint}</b>${T("armyBreak")}</div><div><b>${A.initiative(army, LISTS).total}</b>${T("initiative")}</div><div><b>+${m.used}/+${m.max}</b>${T("cmdValue")}</div><div><b>${esc(listTerr(L))}</b>${T("colTerr")}</div></div>
+    ${corps}
+    <p class="${errs.length ? "err" : "ok"}">${errs.length ? T("exportWarn", { n: errs.length }) + "<br>" + errs.map((x) => "– " + esc(x.text)).join("<br>") : "✓ " + T("exportOk")}</p>
+    <div class="sig"><div>${T("prSigPlayer")}</div><div>${T("prSigChecker")}</div></div>
+    <div class="foot"><span>adlg-armylist.vercel.app</span><span>${new Date().toLocaleString(LANG)}</span></div>
+    <script>setTimeout(function(){window.print()},400)<\/script></body></html>`;
+  const w = window.open("", "_blank"); if (!w) return toast(T("prPopup"));
+  w.document.open(); w.document.write(html); w.document.close();
+}
+const glyphHtml = (it, L) => G.glyph(it, "#9a3b2b", 30, 0, "", L);
+
+// ---------- 9. contapunti durante la partita ----------
+const CNT_STATES = ["ok", "dis", "out", "rout"]; const CNT_W = { ok: 0, dis: 1, out: 1, rout: 2 };
+function coCount(box) {
+  const st = coState(); st.count = st.count || { a: {}, b: {}, turn: (st.turn && st.turn.turn) || 1 };
+  if (st.count.key !== COX.armyA.list + "|" + COX.armyB.list) st.count = { a: {}, b: {}, turn: 1, key: COX.armyA.list + "|" + COX.armyB.list };
+  const C = st.count; const brkA = A.cohesion(COX.armyA, LISTS).breakPoint, brkB = A.cohesion(COX.armyB, LISTS).breakPoint;
+  const side = (k, S, brk, title, army0) => {
+    const s = C[k]; const loss = S.units.reduce((t, u, i) => t + CNT_W[s[i] || "ok"], 0); const left = brk - loss;
+    const cls = left <= 0 ? "bad" : left <= 2 ? "warn" : "";
+    const byCorps = {}; S.units.forEach((u, i) => (byCorps[u.corps] = byCorps[u.corps] || []).push(i));
+    return `<div class="cntside"><div class="cnthead ${cls}">${bannerOf(army0.list, 40)}<div><b>${title}</b><div class="cntbar"><span style="width:${Math.min(100, loss / brk * 100)}%"></span></div>
+        <small>${T("cntLoss", { l: loss, b: brk })} · ${left <= 0 ? `<b>${T("cntBroken")}</b>` : left <= 2 ? `<b>${T("cntNear", { n: left })}</b>` : T("cntLeft", { n: left })}</small></div></div>
+      ${Object.entries(byCorps).map(([ci, idx]) => `<div class="cntcorps"><div class="mut small"><span class="cflag" style="background:${corpsColor(army0.corps[ci] || {}, +ci)}"></span> ${+ci === 0 ? T("corpsCiC") : T("corps", { n: +ci + 1 })}</div>
+        <div class="cntunits">${idx.map((i) => { const u = S.units[i]; const v = s[i] || "ok"; return `<button class="cntu cnt-${v}" data-cnt="${k}|${i}" title="${esc(u.label)} – ${T("cnt_" + v)}">${G.glyph(u.it, "#9a3b2b", 34, 0, "", LISTS[u.list])}<span>${esc(u.label)}</span><em>${T("cnt_" + v)}</em></button>`; }).join("")}</div></div>`).join("")}
+    </div>`;
+  };
+  box.innerHTML = `<p class="mut">${T("cntHelp")}</p>
+    <div class="row"><label>${T("coTurnN")} <input type="number" id="cntTurn" min="1" max="30" value="${C.turn}" style="width:5em"></label>
+      <button class="pri" id="cntLog">📜 ${T("cntLog")}</button><button id="cntReset">${T("cntReset")}</button></div>
+    <div class="cntgrid">${side("a", COX.SA, brkA, T("cntMe"), COX.armyA)}${side("b", COX.SB, brkB, T("cntThem"), COX.armyB)}</div><div id="coDiaryC"></div>`;
+  box.querySelectorAll("[data-cnt]").forEach((b) => (b.onclick = () => { const [k, i] = b.dataset.cnt.split("|"); const cur = C[k][i] || "ok"; C[k][i] = CNT_STATES[(CNT_STATES.indexOf(cur) + 1) % CNT_STATES.length];
+    const before = Math.min(...["a", "b"].map((x) => (x === "a" ? brkA : brkB) - (x === "a" ? COX.SA : COX.SB).units.reduce((t, u, j) => t + CNT_W[C[x][j] || "ok"], 0)));
+    coSave(); coCount(box); if (before <= 0 && navigator.vibrate) navigator.vibrate(200); }));
+  $("cntTurn").onchange = () => { C.turn = +$("cntTurn").value || 1; coSave(); };
+  $("cntReset").onclick = () => { const b = $("cntReset"); if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "✓? " + T("cntReset"); return; } C.a = {}; C.b = {}; C.turn = 1; coSave(); coCount(box); };
+  $("cntLog").onclick = () => {
+    const cnt = (k, S) => { const s = C[k]; let rout = 0, dis = 0, loss = 0; S.units.forEach((u, i) => { const v = s[i] || "ok"; if (v === "rout") rout++; if (v === "dis" || v === "out") dis++; loss += CNT_W[v]; }); return { rout, dis, loss }; };
+    const a = cnt("a", COX.SA), b = cnt("b", COX.SB);
+    coDiaryAdd({ turn: C.turn, pip: "", myLoss: a.loss, theirLoss: b.loss, myRout: a.rout, thRout: b.rout, note: T("cntAuto", { a: a.rout, b: a.dis, c: b.rout, d: b.dis }) }, { fights: [] });
+    toast(T("cntLogged", { n: C.turn })); C.turn++; coSave(); coCount(box);
+  };
+  const keep = $("coDiary"); if (keep) keep.remove(); const d = document.createElement("div"); d.id = "coDiary"; $("coDiaryC").appendChild(d); coDiaryDraw();
+}
+
+// ---------- 10. analisi della partita condivisa (#analisi-<id>) ----------
+const strip = (h) => { const d = document.createElement("div"); d.innerHTML = h; return d.textContent.trim(); };
+async function coShare() {
+  if (!session) return openAuth("login");
+  const st = coState(); const r = st.rev || {};
+  const R = ADLG_COACH.review(COX.SA, COX.SB, COX.est, { ...r, diary: st.diary || [] }, COX.P);
+  const aiLast = (m) => { const th = (COX.ai[m] && COX.ai[m].thread) || []; const x = th.filter((y) => y.role === "assistant").slice(-1)[0]; return x ? x.text.slice(0, 12000) : ""; };
+  const data = { v: 1, lang: LANG, a: { list: COX.armyA.list, name: COX.armyA === army ? armyName || "" : "", pts: A.armyCost(COX.armyA, LISTS).total, brk: A.cohesion(COX.armyA, LISTS).breakPoint },
+    b: { list: COX.armyB.list, pts: A.armyCost(COX.armyB, LISTS).total, brk: A.cohesion(COX.armyB, LISTS).breakPoint },
+    who: profile ? [profile.first_name, profile.last_name].filter(Boolean).join(" ") : "", est: { W: COX.est.W, D: COX.est.D, L: COX.est.L },
+    plan: COX.P.keys ? COX.P.keys.slice(0, 6).map((k) => strip(coTxt(k.k, k.p))) : [], review: R.tips.map((k) => strip(coTxt(k.k, k.p))),
+    result: r.outcome || "", myLoss: r.myLoss || 0, theirLoss: r.theirLoss || 0, notes: (r.notes || "").slice(0, 1500),
+    diary: (st.diary || []).map((d) => ({ turn: d.turn, myLoss: d.myLoss, theirLoss: d.theirLoss, note: d.note })), board: coState().board ? strip(coBoardText()) : "",
+    ai: aiLast("review") || aiLast("turn") || aiLast("plan") };
+  const { data: row, error } = await sb.from("coach_shares").insert({ data }).select("id").single();
+  if (error) return toast(T("error", { e: error.message }));
+  const url = location.origin + location.pathname + "#analisi-" + row.id;
+  try { if (navigator.share) await navigator.share({ title: T("shTitle"), url }); else { await navigator.clipboard.writeText(url); toast(T("shCopied")); } } catch (e) { prompt(T("shCopy"), url); }
+}
+async function renderShared(id) {
+  const B = $("analisiBody"); B.textContent = T("loading");
+  const { data: row, error } = await sb.from("coach_shares").select("data,created_at").eq("id", id).maybeSingle();
+  if (error || !row) { B.innerHTML = `<p class="mut">${T("shNone")}</p>`; return; }
+  const d = row.data; const pc = (x) => Math.round(x * 100) + "%";
+  const res = d.result === "W" ? T("oddsWin") : d.result === "D" ? T("oddsDraw") : d.result === "L" ? T("oddsLoss") : "";
+  B.innerHTML = `<div class="card shhead"><div class="shside">${bannerOf(d.a.list, 72)}<div><b>${esc(d.who || T("cntMe"))}</b><br>#${d.a.list} ${esc(listName(LISTS[d.a.list]))}<br><small class="mut">${d.a.pts} pt · ${T("armyBreak")} ${d.a.brk}</small></div></div>
+      <div class="shvs">${res ? `<b>${esc(res)}</b><br>` : ""}<span class="mut">${T("vs")}</span>${res ? `<br><small>${T("coDiaryMe")}: ${d.myLoss} · ${T("coDiaryThem")}: ${d.theirLoss}</small>` : ""}</div>
+      <div class="shside">${bannerOf(d.b.list, 72)}<div><b>${T("cntThem")}</b><br>#${d.b.list} ${esc(listName(LISTS[d.b.list]))}<br><small class="mut">${d.b.pts} pt · ${T("armyBreak")} ${d.b.brk}</small></div></div></div>
+    <div class="card"><h3>${T("shOdds")}</h3><div class="oddsBar"><span class="w" style="flex:${d.est.W}"></span><span class="d" style="flex:${d.est.D}"></span><span class="l" style="flex:${d.est.L}"></span></div>
+      <div class="oddsNums"><div class="w"><b>${pc(d.est.W)}</b>${T("oddsWin")}</div><div class="d"><b>${pc(d.est.D)}</b>${T("oddsDraw")}</div><div class="l"><b>${pc(d.est.L)}</b>${T("oddsLoss")}</div></div></div>
+    ${d.plan && d.plan.length ? `<div class="card"><h3>${T("coKeys")}</h3><ul>${d.plan.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
+    ${d.board ? `<div class="card"><h3>${T("coBdTitle")}</h3><p>${esc(d.board)}</p></div>` : ""}
+    ${d.diary && d.diary.length ? `<div class="card"><h3>📜 ${T("coDiary")}</h3><table class="st"><thead><tr><th class="n">${T("coTurnN")}</th><th class="n">${T("coDiaryMe")}</th><th class="n">${T("coDiaryThem")}</th><th>${T("coDiaryNote")}</th></tr></thead><tbody>${d.diary.map((x) => `<tr><td class="n">${x.turn}</td><td class="n">${x.myLoss}</td><td class="n">${x.theirLoss}</td><td>${esc(x.note || "")}</td></tr>`).join("")}</tbody></table></div>` : ""}
+    ${d.review && d.review.length ? `<div class="card"><h3>${T("shReview")}</h3><ul>${d.review.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>${d.notes ? `<p><i>${esc(d.notes)}</i></p>` : ""}</div>` : ""}
+    ${d.ai ? `<div class="card"><h3>🤖 ${T("coAiTitle")}</h3><div class="coanswer">${coMd(d.ai)}</div></div>` : ""}
+    <p class="mut">${T("shFoot", { d: new Date(row.created_at).toLocaleString(LANG) })} · <a href="#partita">${T("shTry")}</a></p>`;
+}
+
+// ---------- 11. meta dei tornei: gli eserciti che vincono ----------
+const ERA = (L) => { const y = (L.years || [0])[0]; return y < 476 ? "ant" : y < 1066 ? "alto" : "med"; };
+async function renderMeta(box) {
+  if (!box) return;
+  const months = +(localStorage.getItem("adlg-meta-m") || 24), era = localStorage.getItem("adlg-meta-e") || "";
+  box.innerHTML = `<div class="card"><div class="row"><h2 style="margin:0">🏆 ${T("metaTitle")}</h2>
+      <select id="metaM">${[6, 12, 24, 60].map((m) => `<option value="${m}" ${m === months ? "selected" : ""}>${T("metaMonths", { n: m })}</option>`).join("")}</select>
+      <select id="metaE"><option value="">${T("metaAll")}</option>${["ant", "alto", "med"].map((e) => `<option value="${e}" ${e === era ? "selected" : ""}>${T("metaEra_" + e)}</option>`).join("")}</select></div>
+      <p class="mut">${T("metaHelp")}</p><div id="metaOut">${T("loading")}</div></div>`;
+  $("metaM").onchange = (e) => { localStorage.setItem("adlg-meta-m", e.target.value); renderMeta(box); };
+  $("metaE").onchange = (e) => { localStorage.setItem("adlg-meta-e", e.target.value); renderMeta(box); };
+  const { data, error } = await sb.rpc("adlg_meta", { p_months: months });
+  if (error) { $("metaOut").innerHTML = `<p class="msg err">${esc(error.message)}</p>`; return; }
+  const rows = (data || []).filter((r) => LISTS[r.list_id] && (!era || ERA(LISTS[r.list_id]) === era)).map((r) => ({ ...r, sc: (r.w + r.d / 2) / r.games }));
+  if (!rows.length) { $("metaOut").innerHTML = `<p class="mut">${T("metaNone")}</p>`; return; }
+  rows.sort((a, b) => b.games - a.games);
+  $("metaOut").innerHTML = `<table class="st sortable"><thead><tr><th data-s="t">${T("listCol")}</th><th class="n" data-s="n">${T("pcGames")}</th><th class="n" data-s="n">${T("muPlayers")}</th><th class="n" data-s="n">${T("pcWDL")}</th><th class="n" data-s="n">${T("pcScore")}</th><th></th></tr></thead><tbody>
+    ${rows.map((r) => `<tr><td class="bancell"><a href="#stats-${r.list_id}">${bannerOf(r.list_id, 22)}#${r.list_id} ${esc(listName(LISTS[r.list_id]))}</a></td><td class="n">${r.games}</td><td class="n">${r.players}</td><td class="n" data-v="${r.w}">${r.w}/${r.d}/${r.l}</td><td class="n" data-v="${r.sc}"><b>${Math.round(r.sc * 100)}%</b></td>
+      <td style="min-width:120px"><div class="oddsBar mini"><span class="w" style="flex:${r.w}"></span><span class="d" style="flex:${r.d}"></span><span class="l" style="flex:${r.l}"></span></div></td></tr>`).join("")}</tbody></table>
+    ${rows.some((r) => r.games < 5) ? `<p class="mut">${T("metaFew")}</p>` : ""}`;
+  if (typeof wireSortable === "function") wireSortable($("metaOut"));
+}
+
+// ---------- 13. revisione degli stendardi (admin) ----------
+async function renderAdminBanners(box) {
+  if (!box || !window.BANNERS) return;
+  const { data } = await sb.from("adlg_banner_review").select("list_id,note"); const N = {}; (data || []).forEach((r) => (N[r.list_id] = r.note || ""));
+  const all = ids.map((i) => LISTS[i]).filter(Boolean);
+  box.innerHTML = `<p class="mut">${T("bnHelp")}</p><div class="row"><span id="bnCount" class="mut"></span><label><input type="checkbox" id="bnOnly"> ${T("bnOnly")}</label></div>
+    <div class="bngrid">${all.map((L) => `<div class="bncell ${N[L.id] != null ? "flag" : ""}" data-bn="${L.id}">${window.BANNERS.banner(L, 64)}<small>#${L.id} ${esc(listName(L))}</small>
+      <input type="text" maxlength="500" placeholder="${esc(T("bnNotePh"))}" value="${esc(N[L.id] || "")}" ${N[L.id] == null ? "hidden" : ""}></div>`).join("")}</div>`;
+  const count = () => ($("bnCount").textContent = T("bnCount", { n: box.querySelectorAll(".bncell.flag").length }));
+  count();
+  $("bnOnly").onchange = (e) => box.querySelectorAll(".bncell").forEach((c) => (c.hidden = e.target.checked && !c.classList.contains("flag")));
+  box.querySelectorAll(".bncell").forEach((c) => {
+    const id = +c.dataset.bn, inp = c.querySelector("input");
+    c.querySelector("svg").onclick = async () => {
+      if (c.classList.contains("flag")) { await sb.from("adlg_banner_review").delete().eq("list_id", id); c.classList.remove("flag"); inp.hidden = true; inp.value = ""; }
+      else { const { error } = await sb.from("adlg_banner_review").upsert({ list_id: id, note: "" }); if (error) return toast(T("error", { e: error.message })); c.classList.add("flag"); inp.hidden = false; inp.focus(); }
+      count();
+    };
+    inp.onchange = async () => { const { error } = await sb.from("adlg_banner_review").upsert({ list_id: id, note: inp.value.trim() }); if (!error) { inp.classList.add("saved"); setTimeout(() => inp.classList.remove("saved"), 800); } };
+  });
+}
+
+// ---------- 12. app installabile (PWA) ----------
+if ("serviceWorker" in navigator && location.protocol === "https:") window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+let INSTALL_EVT = null;
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); INSTALL_EVT = e; const b = $("bInstall"); if (b) b.hidden = false; });
+async function installApp() {
+  if (INSTALL_EVT) { INSTALL_EVT.prompt(); await INSTALL_EVT.userChoice; INSTALL_EVT = null; $("bInstall").hidden = true; return; }
+  toast(/iphone|ipad|ipod/i.test(navigator.userAgent) ? T("pwaIos") : T("pwaOther"));
+}
+
 function route() {
   const h = (location.hash || "#home").slice(1);
   const i = h.indexOf("-"); const view = i < 0 ? h : h.slice(0, i); const arg = i < 0 ? null : h.slice(i + 1);
-  const v = ["home", "builder", "mine", "tournaments", "stats", "checker", "admin", "tgame", "table", "guida", "partita", "proiettore"].includes(view) ? view : "home";
+  const v = ["home", "builder", "mine", "tournaments", "stats", "checker", "admin", "tgame", "table", "guida", "partita", "proiettore", "giocatore", "podio", "analisi"].includes(view) ? view : "home";
   document.querySelectorAll(".view").forEach((s) => (s.hidden = s.id !== "view-" + v));
   document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", a.dataset.nav === v));
   if (!/[?&]test=1/.test(location.search)) trackView(v, arg);
@@ -2291,6 +2690,9 @@ function route() {
   if (v === "guida") renderGuide();
   if (v === "partita") renderPartita();
   if (v === "proiettore") renderProjector(arg);
+  if (v === "giocatore") renderPlayerCard(arg);
+  if (v === "podio") renderPodium(arg);
+  if (v === "analisi") renderShared(arg);
   document.body.classList.toggle("projector", v === "proiettore");
 }
 window.addEventListener("hashchange", route);
@@ -2535,7 +2937,7 @@ async function coAnalyse() {
   } finally { $("coGo").disabled = false; $("coWait").textContent = ""; }
 }
 
-const CO_TABS = ["plan", "deploy", "turn", "review"];
+const CO_TABS = ["plan", "deploy", "turn", "count", "review"];
 function coDrawOut() {
   const st = coState(); const box = $("coOut"); if (!box || !COX) return;
   if (!CO_TABS.includes(st.tab)) st.tab = "plan";
@@ -2547,6 +2949,7 @@ function coDrawOut() {
   if (st.tab === "deploy") coDeploy(t);
   if (st.tab === "turn") coTurn(t);
   if (st.tab === "review") coReview(t);
+  if (st.tab === "count") coCount(t);
 }
 const coDesc = () => ({ a: `#${COX.armyA.list} ${listName(LISTS[COX.armyA.list])}`, b: `#${COX.armyB.list} ${listName(LISTS[COX.armyB.list])}` });
 const coVs = (a, b, extra) => `<span class="covs">${coGlyph(a, G.CORPS[0], 26)} <b>${esc(coName(a))}</b>${esc(coQual(a))} <span class="mut">${T("vs")}</span> ${coGlyph(b, "#8a8f84", 26)} <b>${esc(coName(b))}</b>${esc(coQual(b))}${extra || ""}</span>`;
@@ -2752,7 +3155,7 @@ function coReview(box) {
       <label><input type="checkbox" name="enemyGenKilled" ${r.enemyGenKilled ? "checked" : ""}> ${T("coEnemyGenKilled")}</label>
       <label><input type="checkbox" name="enemyCampTaken" ${r.enemyCampTaken ? "checked" : ""}> ${T("coEnemyCampTaken")}</label></div>
       <label class="block">${T("coRevNotes")}<textarea name="notes" rows="3" maxlength="1500">${esc(r.notes || "")}</textarea></label>
-      <div class="row"><button class="pri" type="submit">${T("coReviewGo")}</button>${session ? `<button type="button" id="coRec">💾 ${T("coRecord")}</button>` : ""}</div>
+      <div class="row"><button class="pri" type="submit">${T("coReviewGo")}</button>${session ? `<button type="button" id="coRec">💾 ${T("coRecord")}</button>` : ""}<button type="button" id="coShare">🔗 ${T("shBtn")}</button></div>
     </form><div id="coRevOut"></div>${coAiBox("review")}`;
   const read = () => { const f = $("coRevF"); Object.assign(r, { outcome: f.outcome.value, myLoss: +f.myLoss.value || 0, theirLoss: +f.theirLoss.value || 0, genKilled: f.genKilled.checked, campLost: f.campLost.checked, enemyGenKilled: f.enemyGenKilled.checked, enemyCampTaken: f.enemyCampTaken.checked, notes: f.notes.value.trim() }); coSave(); };
   const out = () => { const R = ADLG_COACH.review(COX.SA, COX.SB, COX.est, { ...r, diary: st.diary || [] }, COX.P);
@@ -2765,6 +3168,7 @@ function coReview(box) {
     const { error } = await sb.from("match_results").insert(row);
     toast(error ? T("error", { e: error.message }) : T("recSaved")); };
   coWireAi(box, "review", read);
+  $("coShare").onclick = () => { read(); coShare(); };
   if (r.outcome) out();
 }
 
@@ -3035,6 +3439,9 @@ async function openOdds() {
   $("oddsDlg").showModal();
 }
 $("bOdds").onclick = openOdds;
+$("bPrint").onclick = printArmy;
+$("bInstall").onclick = installApp;
+if (/iphone|ipad|ipod/i.test(navigator.userAgent) && !navigator.standalone) $("bInstall").hidden = false;
 $("oddsClose").onclick = () => $("oddsDlg").close();
 
 function openMail() {
@@ -3094,7 +3501,7 @@ $("profForm").onsubmit = async (e) => {
   $("profDlg").close(); toast(T("profileSaved")); onSession();
 };
 if (AUTH_LINK) setTimeout(() => toast(T(AUTH_LINK === "confirmed" ? "emailConfirmed" : "linkInvalid")), 600);
-if (/[?&]test=1/.test(location.search)) window.ADLG_TEST = { tourForm, renderPlayers, get TOURS() { return TOURS; }, setArmy: (id) => { army = SIM.typicalArmy(id, 200, LISTS, A); } }; // solo per i test automatici
+if (/[?&]test=1/.test(location.search)) window.ADLG_TEST = { tourForm, renderPlayers, get TOURS() { return TOURS; }, setArmy: (id) => { army = SIM.typicalArmy(id, 200, LISTS, A); }, army: () => army }; // solo per i test automatici
 sb.auth.getSession().then(({ data }) => { session = data.session; onSession();
   // Link di invito (staff di un torneo): apre la registrazione con l'email già compilata.
   const invite = new URLSearchParams(location.search).get("invito");

@@ -683,3 +683,46 @@ svg.armyban{vertical-align:middle;flex:none;filter:drop-shadow(0 1px 1px rgba(0,
 h3.bhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .pjarmy{display:inline-flex;align-items:center;gap:3px}
 .ftitle{display:flex;align-items:flex-end;gap:14px}.ftitle svg.fbanner{margin-bottom:-6px;filter:drop-shadow(1px 2px 2px rgba(60,30,10,.35))}
+/* iscrizioni */
+.treg{align-items:center;gap:8px;flex-wrap:wrap}.regok{display:inline-flex;align-items:center;gap:6px;padding:4px 10px}
+.tgtools{align-items:center;gap:10px;flex-wrap:wrap}#tgFollow.on{background:#eef5e2;border-color:#5a8a3a}
+/* scheda giocatore */
+a.plink{color:inherit;text-decoration:none;border-bottom:1px dotted currentColor}
+.pchead{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:center}.pchead h2{margin:0}
+.pcarmies{display:flex;flex-wrap:wrap;gap:10px}.pcarmy{display:flex;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:inherit;text-decoration:none}
+.pctour{margin-bottom:14px}.pctour h4{margin:6px 0}
+/* podio e attestati */
+#pdSvg{margin:10px 0}.pdtable{margin-top:6px}
+#pdCertBox{display:none}
+@media print{
+  header,nav,footer,.topbar,.noprint,#toast{display:none!important}
+  body{background:#fff}
+  body.printcerts .view:not(#view-podio),body.printcerts .pdpage{display:none!important}
+  body.printcerts #pdCertBox{display:block}
+  .cert{page-break-after:always;height:180mm;display:flex;align-items:center;justify-content:center}
+}
+.cert{font-family:Georgia,serif;text-align:center}
+.certin{border:6px double #8a2a2a;padding:18mm 20mm;width:100%;max-width:250mm;background:#fffaf0;position:relative}
+.certin h1{font-size:34pt;margin:4mm 0;color:#6b1f1f}.certk{letter-spacing:.08em;color:#8a6a4a;font-size:14pt;margin:0}.certrank{font-size:18pt;font-weight:700}
+.certban{position:absolute;left:10mm;top:10mm}.certsign{display:flex;justify-content:space-between;margin-top:14mm;font-size:11pt}.certsign span{min-width:60mm;border-top:1px solid #999;padding-top:2mm}
+/* confronto liste */
+.cmpgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media (max-width:760px){.cmpgrid{grid-template-columns:1fr}}
+.oddsBar.mini{height:8px;margin:2px 0}
+.cmpodds td{min-width:140px}
+/* contapunti */
+.cntgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media (max-width:820px){.cntgrid{grid-template-columns:1fr}}
+.cnthead{display:flex;gap:10px;align-items:center;padding:8px;border-radius:8px;background:#fff;border:1px solid var(--line);position:sticky;top:0;z-index:2}
+.cnthead.warn{background:#fff4d6;border-color:#d9a03a}.cnthead.bad{background:#f8dcd8;border-color:#b3261e}
+.cntbar{height:10px;background:#e6e0d0;border-radius:5px;overflow:hidden;margin:4px 0;min-width:160px}.cntbar span{display:block;height:100%;background:#b3261e}
+.cntcorps{margin-top:8px}.cntunits{display:flex;flex-wrap:wrap;gap:4px}
+.cntu{display:flex;flex-direction:column;align-items:center;gap:1px;padding:4px;width:86px;border-radius:6px;border:2px solid #cfc6ae;background:#fff;font-size:10.5px;line-height:1.1;cursor:pointer}
+.cntu span{max-width:78px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cntu em{font-style:normal;font-weight:700;font-size:10px}
+.cntu.cnt-dis{border-color:#d9a03a;background:#fff4d6}.cntu.cnt-out{border-color:#7a7a7a;background:#eee;opacity:.75}
+.cntu.cnt-rout{border-color:#b3261e;background:#f8dcd8;opacity:.6}.cntu.cnt-rout svg{transform:rotate(180deg)}
+/* analisi condivisa */
+.shhead{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.shside{display:flex;gap:10px;align-items:center}.shvs{text-align:center}
+/* stendardi (admin) */
+.bngrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px;max-height:70vh;overflow:auto}
+.bncell{display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px;border:2px solid transparent;border-radius:6px;background:#fff;font-size:11px;text-align:center}
+.bncell svg{cursor:pointer}.bncell.flag{border-color:#b3261e;background:#fbe9e6}.bncell input{width:100%;font-size:11px}
+.cmpgrid .cosum .cosumhead{display:none}

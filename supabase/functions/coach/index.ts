@@ -47,13 +47,19 @@ Deno.serve(async (req) => {
   const { data: u, error: ue } = await admin.auth.getUser((req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, ""));
   if (ue || !u?.user) return json({ status: "error", error: "login" }, 401);
 
-  let body: { mode?: string; lang?: string; question?: string; context?: string } = {};
+  let body: { mode?: string; lang?: string; question?: string; context?: string; history?: { role: string; text: string }[]; image?: { mime?: string; data?: string } } = {};
   try { body = await req.json(); } catch { /* vuoto */ }
   const mode = MODE[body.mode || ""] ? body.mode! : "plan";
   const lang = LANG[body.lang || ""] ? body.lang! : "it";
   const question = String(body.question || "").slice(0, 1500).trim();
   const context = String(body.context || "").slice(0, 9000).trim();
   if (!context) return json({ status: "error", error: "context" }, 400);
+  // conversazione precedente (al massimo 8 messaggi, alternati utente/assistente) e foto del tavolo facoltativa
+  const history = (Array.isArray(body.history) ? body.history : []).slice(-8)
+    .map((m) => ({ role: m && m.role === "assistant" ? "assistant" : "user", text: String((m && m.text) || "").slice(0, 2500) })).filter((m) => m.text);
+  while (history.length && history[0].role !== "user") history.shift();
+  while (history.length && history[history.length - 1].role !== "assistant") history.pop();
+  const img = body.image && /^image\/(jpeg|png|webp)$/.test(String(body.image.mime || "")) && typeof body.image.data === "string" && body.image.data.length < 3_000_000 && /^[A-Za-z0-9+/=]+$/.test(body.image.data.slice(0, 200)) ? body.image : null;
 
   const keyA = Deno.env.get("ANTHROPIC_API_KEY"), keyG = Deno.env.get("GEMINI_API_KEY");
   const provider = keyG && (!keyA || (Deno.env.get("COACH_PROVIDER") || "").toLowerCase() === "gemini") ? "gemini" : keyA ? "anthropic" : null;
@@ -68,7 +74,7 @@ Deno.serve(async (req) => {
   if ((count || 0) >= limit) return json({ status: "limit", limit });
 
   const maxTokens = Number(Deno.env.get("COACH_MAX_TOKENS") || 6000);
-  const userMsg = `CONTEXT FROM THE SITE:\n${context}\n\nTASK: ${MODE[mode]}\n${question ? `PLAYER'S QUESTION / SITUATION: ${question}\n` : ""}Answer in ${LANG[lang]}.`;
+  const userMsg = `CONTEXT FROM THE SITE:\n${context}\n\nTASK: ${MODE[mode]}\n${img ? "A PHOTO OF THE TABLE IS ATTACHED: describe briefly what you can recognise (terrain, deployment, engaged units) and use it in your advice; say so if it is unclear.\n" : ""}${history.length ? "This continues the conversation above: answer the new message, do not repeat earlier advice.\n" : ""}${question ? `PLAYER'S QUESTION / SITUATION: ${question}\n` : ""}Answer in ${LANG[lang]}.`;
   try {
     let text = "", truncated = false, tin: number | null = null, tout: number | null = null;
     if (provider === "anthropic") {
@@ -76,7 +82,10 @@ Deno.serve(async (req) => {
       const r = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
         headers: { "x-api-key": keyA!, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-        body: JSON.stringify({ model, max_tokens: maxTokens, system: SYSTEM, messages: [{ role: "user", content: userMsg }] }),
+        body: JSON.stringify({ model, max_tokens: maxTokens, system: SYSTEM, messages: [
+          ...history.map((m) => ({ role: m.role, content: m.text })),
+          { role: "user", content: img ? [{ type: "image", source: { type: "base64", media_type: img.mime, data: img.data } }, { type: "text", text: userMsg }] : userMsg },
+        ] }),
         signal: AbortSignal.timeout(110000),
       });
       const d = await r.json();
@@ -89,7 +98,10 @@ Deno.serve(async (req) => {
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
         method: "POST",
         headers: { "x-goog-api-key": keyG!, "content-type": "application/json" },
-        body: JSON.stringify({ system_instruction: { parts: [{ text: SYSTEM }] }, contents: [{ role: "user", parts: [{ text: userMsg }] }], generationConfig: { maxOutputTokens: maxTokens } }),
+        body: JSON.stringify({ system_instruction: { parts: [{ text: SYSTEM }] }, contents: [
+          ...history.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.text }] })),
+          { role: "user", parts: img ? [{ inline_data: { mime_type: img.mime, data: img.data } }, { text: userMsg }] : [{ text: userMsg }] },
+        ], generationConfig: { maxOutputTokens: maxTokens } }),
         signal: AbortSignal.timeout(110000),
       });
       const d = await r.json();

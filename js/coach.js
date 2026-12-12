@@ -164,7 +164,8 @@
   // inp: { turn, pip, myLoss, theirLoss, fights: [{ a: key, b: key, flankA, flankB, first }] }
   function turn(SA, SB, est, inp) {
     const GA = groups(SA), GB = groups(SB);
-    const brkA = est ? est.factors.A.cohesion : SA.units.length, brkB = est ? est.factors.B.cohesion : SB.units.length;
+    // punti di rottura veri (dall'esercito) se il sito li passa, altrimenti la stima del simulatore
+    const brkA = inp.brkA || (est ? est.factors.A.cohesion : SA.units.length), brkB = inp.brkB || (est ? est.factors.B.cohesion : SB.units.length);
     const leftA = brkA - (inp.myLoss || 0), leftB = brkB - (inp.theirLoss || 0);
     const tips = []; const add = (k, p) => tips.push({ k, p: p || {} });
     if (leftA <= 0) add("coTurnBroken");
@@ -217,6 +218,12 @@
     if (res.outcome !== "W" && P && P.avoid.length) add("coRevAvoid", { n: P.avoid.length });
     if (res.outcome === "W" && P && P.seek.length) add("coRevSeek");
     if (res.outcome === "D") add("coRevDraw");
+    // dal diario: il turno in cui sono arrivate più perdite
+    const D = (res.diary || []).slice().sort((a, b) => a.turn - b.turn);
+    let worst = null, prev = 0;
+    D.forEach((d) => { const inc = (d.myLoss || 0) - prev; prev = d.myLoss || 0; if (inc > 0 && (!worst || inc > worst.n)) worst = { t: d.turn, n: inc }; });
+    if (worst && worst.n >= 3) add("coRevSwing", { r: worst.t, n: worst.n });
+    if (D.length) add("coRevDiary", { n: D.length });
     return { tips };
   }
 
@@ -227,6 +234,30 @@
     return `${G.map((g) => `${g.n}× ${g.label} [${g.type}${g.q === "E" ? ", elite" : g.q === "M" ? ", mediocre" : ""}]`).join(", ")}. Generals: ${gens}. Camp: ${SX.camp ? "fortified/sacred" : "normal"}. Initiative modifier: ${SX.initiative}.`;
   }
 
-  const api = { groups, duel, edge, plan, deploy, turn, review, describe, hitChance };
+  // ---------- schema del tavolo: valutazione settore per settore ----------
+  // board = { units: { "A|chiave": { L, C, R }, "B|chiave": {...} }, terr: { L: [tipi], C: [...], R: [...] } }
+  const TERR = { wood: 2, marsh: 2, village: 2, steep: 2, gentle: 0, fields: 1, rough: 1, river: 0 };
+  function boardEval(SA, SB, board) {
+    const GA = groups(SA), GB = groups(SB); const out = [];
+    ["L", "C", "R"].forEach((z) => {
+      const mine = GA.map((g) => ({ g, n: +((board.units["A|" + g.key] || {})[z] || 0) })).filter((x) => x.n > 0);
+      const theirs = GB.map((g) => ({ g, n: +((board.units["B|" + g.key] || {})[z] || 0) })).filter((x) => x.n > 0);
+      const terr = Math.max(0, ...((board.terr && board.terr[z]) || []).map((k) => TERR[k] || 0));
+      let s = 0, w = 0;
+      mine.forEach((a) => theirs.forEach((b) => { const ww = a.n * b.n * weightOf(a.g) * weightOf(b.g); s += edge(a.g.p, b.g.p, terr) * ww; w += ww; }));
+      const nA = mine.reduce((t, x) => t + x.n, 0), nB = theirs.reduce((t, x) => t + x.n, 0);
+      const e = w ? s / w : 0;
+      const tips = [];
+      if (nA && nB) { if (e > 0.4) tips.push("coBdGood"); else if (e < -0.4) tips.push("coBdBad"); else tips.push("coBdEven"); }
+      if (nB >= nA + 3) tips.push("coBdOutnum"); if (nA >= nB + 3 && nB) tips.push("coBdMore");
+      if (!nA && nB) tips.push("coBdEmpty"); if (nA && !nB) tips.push("coBdFree");
+      if (terr === 2 && mine.some((x) => x.g.p.mounted && !x.g.p.light)) tips.push("coBdTerrMounted");
+      if (terr >= 1 && mine.filter((x) => !x.g.p.mounted && !x.g.p.light && /^medium/i.test(x.g.type || "")).length) tips.push("coBdTerrMedium");
+      out.push({ z, mine, theirs, nA, nB, e, terr, tips });
+    });
+    return out;
+  }
+
+  const api = { groups, duel, edge, plan, deploy, turn, review, describe, hitChance, boardEval, TERR };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.ADLG_COACH = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -1435,6 +1435,8 @@ async function renderAdmin() {
   const k = c.data || {};
   B.innerHTML = `<div class="kpis"><div class="kpi"><b>${k.users ?? "–"}</b>${T("users")}</div><div class="kpi"><b>${k.lists ?? "–"}</b>${T("savedLists")}</div></div>
     <h3>${T("vwTitle")}</h3><div id="adViews">${T("loading")}</div>
+    <h3>🤖 ${T("aiUseTitle")}</h3><div id="adAI">${T("loading")}</div>
+    <h3>📥 ${T("xiCheckTitle")}</h3><div id="adImp">${T("loading")}</div>
     <h3>${T("adUsersTitle")}</h3><div id="adUsers">${T("loading")}</div>
     <h3>${T("adminTour")}</h3>
     <table class="st"><tbody>${TOURS.map((t) => `<tr><td><b>${esc(t.name)}</b> ${t.published ? "" : `<span class="badge">${T("draft")}</span>`}</td><td class="mut">${t.event_date ? esc(tourDates(t)) : ""} ${esc(t.location || "")}</td><td class="acts"><div class="row"><button data-tedit="${t.id}">${T("edit")}</button><button data-tsubs="${t.id}">${T("submissionsT")}</button><a class="btnlink" href="#tgame-${t.id}">🏆 ${T("tgManage")}</a><button data-tdel="${t.id}">${T("del")}</button></div></td></tr>`).join("")}</tbody></table>
@@ -1451,6 +1453,8 @@ async function renderAdmin() {
     <div id="adPrev"></div>`;
   $("adNewTour").onclick = () => tourForm(null);
   renderAdminViews($("adViews"));
+  renderAdminAI($("adAI"));
+  renderAdminImports($("adImp"));
   renderAdminUsers($("adUsers"));
   $("adCur").onclick = async () => { await loadXlsx(); const rows = Object.values(NAMES).map((n) => ({ type_key: n.type_key, EN: n.en || "", IT: n.it || "", FR: n.fr || "", ES: n.es || "", DE: n.de || "" }));
     const ws = XLSX.utils.json_to_sheet(rows); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Unit names"); XLSX.writeFile(wb, "ADLG_nomi_unita_attuali.xlsx"); };
@@ -1510,7 +1514,8 @@ async function xiSave() {
   const keep = army;
   for (const x of todo) {
     let summary = null; try { army = x.army; summary = summaryOf(); } finally { army = keep; }
-    const row = { name: x.name, list_id: x.list.id, points: x.points, total: x.total, valid: x.valid, data: { army: x.army }, summary, tournament_id: null };
+    const keep = x.notes.filter((n) => ["xiApprox", "xiNoMatch", "xiNoSpecial", "xiAllyUnknown", "xiRenum", "xiTooMany", "xiNoIncl"].includes(n.k));
+    const row = { name: x.name, list_id: x.list.id, points: x.points, total: x.total, valid: x.valid, data: { army: x.army, importNotes: keep, importFile: x.path, importedAt: new Date().toISOString() }, summary, tournament_id: null };
     const id = byName.get(x.name);
     const r = id ? await sb.from("armylists").update(row).eq("id", id).select("id").single() : await sb.from("armylists").insert(row).select("id").single();
     if (r.error) fails.push(`${x.name}: ${r.error.message}`); else { if (id) upd++; else ins++; byName.set(x.name, r.data.id); x.on = false; }
@@ -1520,13 +1525,39 @@ async function xiSave() {
   $("xiRes").innerHTML = `<div class="msg ${fails.length ? "warn" : "ok"}">${T("xiDone", { i: ins, u: upd })} <a href="#mine">${T("xiOpenMine")}</a>${fails.map((f) => `<div class="err">${esc(f)}</div>`).join("")}</div>`;
 }
 // Iscritti con ultimo accesso (solo admin)
+// uso dell'assistente AI (solo admin): richieste e token al giorno, con una stima del costo
+async function renderAdminAI(box) {
+  const { data, error } = await sb.rpc("adlg_coach_usage", { p_days: 30 });
+  if (error) { box.innerHTML = `<p class="err">${esc(error.message)}</p>`; return; }
+  const R = data || []; const sum = (k) => R.reduce((a, r) => a + (+r[k] || 0), 0);
+  // prezzo indicativo (Claude Sonnet: ~3 $ per milione di token in ingresso, ~15 $ in uscita); con Gemini gratuito è 0
+  const usd = (sum("tokens_in") * 3 + sum("tokens_out") * 15) / 1e6;
+  box.innerHTML = R.length ? `<div class="vwkpi"><div><b>${sum("requests")}</b><span>${T("aiReq")}</span></div><div><b>${(sum("tokens_in") / 1000).toFixed(0)}k</b><span>${T("aiTokIn")}</span></div>
+      <div><b>${(sum("tokens_out") / 1000).toFixed(0)}k</b><span>${T("aiTokOut")}</span></div><div><b>≈ ${usd.toFixed(2)} $</b><span>${T("aiCost")}</span></div></div>
+    <table class="st"><thead><tr><th>${T("aiDay")}</th><th class="n">${T("aiReq")}</th><th class="n">${T("aiUsers")}</th><th class="n">${T("aiTokIn")}</th><th class="n">${T("aiTokOut")}</th></tr></thead><tbody>
+    ${R.map((r) => `<tr><td>${new Date(r.day).toLocaleDateString(LANG)}</td><td class="n">${r.requests}</td><td class="n">${r.users}</td><td class="n">${r.tokens_in}</td><td class="n">${r.tokens_out}</td></tr>`).join("")}</tbody></table>
+    <p class="mut">${T("aiCostNote")}</p>` : `<p class="mut">${T("aiNone")}</p>`;
+}
+// liste importate da Excel con voci da controllare (abbinamenti approssimati, righe scartate, alleati non riconosciuti)
+async function renderAdminImports(box) {
+  const { data, error } = await sb.from("armylists").select("id,name,list_id,total,points,valid,data").eq("owner", session.user.id).not("data->importNotes", "is", null).order("updated_at", { ascending: false }).limit(300);
+  if (error) { box.innerHTML = `<p class="err">${esc(error.message)}</p>`; return; }
+  const rows = (data || []).filter((r) => (r.data.importNotes || []).length);
+  box.innerHTML = rows.length ? `<p class="mut">${T("xiCheckHelp", { n: rows.length })}</p><div class="scrollbox"><table class="st"><thead><tr><th>${T("xiName")}</th><th>${T("listCol")}</th><th class="n">${T("points")}</th><th>${T("xiCheck")}</th><th></th></tr></thead><tbody>
+    ${rows.map((r) => `<tr><td><b>${esc(r.name)}</b><div class="mut small">${esc(r.data.importFile || "")}</div></td><td>#${r.list_id} ${esc(LISTS[r.list_id] ? listName(LISTS[r.list_id]) : "")}</td><td class="n">${r.total}/${r.points}</td>
+      <td><ul class="small">${r.data.importNotes.map((n) => `<li>${esc(T(n.k, n.p))}</li>`).join("")}</ul></td><td class="acts"><div class="row"><button data-mopen="${r.id}">${T("open")}</button><button data-xiok="${r.id}">✓ ${T("xiChecked")}</button></div></td></tr>`).join("")}</tbody></table></div>`
+    : `<p class="mut">${T("xiCheckNone")}</p>`;
+  box.querySelectorAll("[data-xiok]").forEach((b) => (b.onclick = async () => { const r = rows.find((x) => x.id === b.dataset.xiok); const d = { ...r.data }; delete d.importNotes;
+    const { error: e2 } = await sb.from("armylists").update({ data: d }).eq("id", r.id); if (e2) return toast(T("error", { e: e2.message })); renderAdminImports(box); }));
+}
 // Statistiche di visita (solo admin): pagine viste, visitatori, utenti, provenienza
 const VW_ROUTES = { home: "navHome", builder: "navBuilder", mine: "navMine", tournaments: "navTour", stats: "navStats", checker: "navChecker", admin: "navAdmin", tgame: "tgManage", table: "vwTable", guida: "guideBtn" };
 let VW_DAYS = 30;
 async function renderAdminViews(box) {
   box.innerHTML = T("loading");
   const [{ data: V, error }, { data: X }] = await Promise.all([sb.rpc("adlg_admin_views", { p_days: VW_DAYS }), sb.rpc("adlg_admin_views_extra", { p_days: VW_DAYS })]);
-  const XT = X || { countries: [], refUrls: [], recent: [] };
+  const XT = Object.assign({ countries: [], refUrls: [], recent: [] }, (X && !Array.isArray(X)) ? X : {});
+  ["countries", "refUrls", "recent"].forEach((k) => { if (!Array.isArray(XT[k])) XT[k] = []; });
   let dn = null; try { dn = new Intl.DisplayNames([LANG], { type: "region" }); } catch (e) {}
   const ccName = (cc) => !cc || cc === "?" ? T("vwUnknown") : (dn && dn.of(cc)) || cc;
   const ccCell = (cc) => `${cc && cc !== "?" ? flagImg(cc) + " " : ""}${esc(ccName(cc))}`;
@@ -1826,6 +1857,8 @@ function tgRounds(P) {
   const chk = TY().checkPairs(rg, TG.players, TG.games, R);
   const num = (g, k, dis) => `<input type="number" class="num" min="0" max="99" data-gk="${k}" value="${g[k] ?? ""}" ${dis ? "disabled" : ""}>`;
   const pend = TG.org ? TG.reports.filter((x) => rg.some((g) => g.id === x.game_id)) : [];
+  h += `<div class="row tgtools">${timerHtml(t, R)}${TG.org ? `<label>${T("tmMinutes")} <input type="number" id="tmMin" min="10" max="300" step="5" value="${(t.pairing && t.pairing.timer && t.pairing.timer.minutes) || 150}" style="width:5em"></label>
+    <button id="tmStart">⏱ ${T("tmStart")}</button>${t.pairing && t.pairing.timer ? `<button id="tmStop">${T("tmStop")}</button>` : ""}<button id="tgNotify">✉ ${T("ntBtn")}</button>` : ""}</div>`;
   h += `<div class="row">${TG.org ? `<button id="tgQr">▦ ${T("tbQrBtn")}</button>${pend.length ? `<span class="badge warn">📩 ${T("tbPending", { n: pend.length })}</span>` : ""}<button id="tgPrint">${T("tgPrint")}</button>${rg.every((g) => !g.r1) ? `<button id="tgUnpair">${T("tgUnpair")}</button>` : ""}` : ""}<span class="mut">${org ? T("tgResHelp") : ""}</span></div>
     <div class="scrollbox"><table class="st tgr"><thead><tr><th class="n">${T("tgTable")}</th><th>${T("player")} 1</th><th>${T("tgResult")}</th><th>${T("player")} 2</th>
       ${o.mode === "variable" && org ? `<th class="n">${T("tgUnits")} 1</th><th class="n">${T("tgUnits")} 2</th>` : ""}${org ? `<th class="n">${T("tgLoss")} 1</th><th class="n">${T("tgLoss")} 2</th>` : ""}
@@ -1862,6 +1895,21 @@ function tgRounds(P) {
   };
   if ($("tgPrint")) $("tgPrint").onclick = () => tgPrint(R);
   if ($("tgQr")) $("tgQr").onclick = tgQrSheet;
+  const saveTimer = async (timer) => { const pairing = { ...(t.pairing || {}) }; if (timer) pairing.timer = timer; else delete pairing.timer;
+    const { error } = await sb.from("tournaments").update({ pairing }).eq("id", t.id); if (error) return toast(T("error", { e: error.message })); t.pairing = pairing; tgRounds(P); };
+  if ($("tmStart")) $("tmStart").onclick = () => { const m = Math.max(10, Math.min(300, +$("tmMin").value || 150)); saveTimer({ round: R, minutes: m, ends_at: new Date(Date.now() + m * 60000).toISOString() }); };
+  if ($("tmStop")) $("tmStop").onclick = () => saveTimer(null);
+  if ($("tgNotify")) $("tgNotify").onclick = async () => {
+    const b = $("tgNotify"); if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "✓? " + T("ntConfirm", { n: R }); return; }
+    b.disabled = true; b.textContent = T("loading");
+    const armies = {}; TG.players.forEach((p) => { if (p.list_id && LISTS[p.list_id]) armies[p.list_id] = `#${p.list_id} ${listName(LISTS[p.list_id])}`; });
+    const r = await sb.functions.invoke("send-pairings", { body: { tournament_id: t.id, round: R, site: location.origin + location.pathname, armies } });
+    const d = r.data || {};
+    if (d.status === "done") toast(T("ntDone", { s: d.sent, k: d.skipped }) + (d.failed && d.failed.length ? " · " + d.failed.join("; ") : ""));
+    else if (d.status === "not_configured") toast(T("ntNoSmtp"));
+    else toast(T("error", { e: d.error || (r.error && r.error.message) || "?" }));
+    b.disabled = false; delete b.dataset.sure; b.textContent = "✉ " + T("ntBtn");
+  };
 }
 document.addEventListener("click", (e) => { const b = e.target.closest("[data-tground]"); if (!b) return; TG.round = +b.dataset.tground; TG.draft = null; tgDraw(); });
 
@@ -1918,7 +1966,7 @@ function tgPrint(R) {
 function tgStandings(P) {
   const o = tgOpts(TG.t); const rows = TY().standings(TG.players, TG.games, { mode: o.mode, byePts: o.byePts });
   const maxR = Math.max(0, ...TG.games.map((g) => g.round));
-  P.innerHTML = `<div class="row"><button id="tgCsv">${T("tgCsv")}</button><span class="mut">${T("tgStandHelp")}</span></div>
+  P.innerHTML = `<div class="row"><button id="tgCsv">${T("tgCsv")}</button>${TG.org ? `<button id="tgXls">📗 ${T("tgXls")}</button>` : ""}<a class="btnlink" href="#proiettore-${TG.t.id}" target="_blank" rel="noopener">📺 ${T("pjOpen")}</a><span class="mut">${T("tgStandHelp")}</span></div>
     <div class="scrollbox"><table class="st sortable tgs"><thead><tr><th class="n" data-s="n">#</th><th data-s="t">${T("player")}</th><th data-s="t">${T("tgClubCol")}</th><th data-s="t">${T("listCol")}</th>
       <th class="n" data-s="n">${T("tgPts")}</th><th class="n" data-s="n">${T("tgOppScore")}</th><th class="n" data-s="n">${T("oddsWin")[0]}</th><th class="n" data-s="n">${T("oddsDraw")[0]}</th><th class="n" data-s="n">${T("oddsLoss")[0]}</th>
       <th class="n" data-s="n">${T("tgGenKilled")}</th><th class="n" data-s="n">${T("tgCampsTaken")}</th>${Array.from({ length: maxR }, (_, i) => `<th class="n" data-s="n">${T("tgR")}${i + 1}</th>`).join("")}<th class="n" data-s="n">${T("tgAdjust")}</th></tr></thead><tbody>` +
@@ -1927,12 +1975,68 @@ function tgStandings(P) {
       ${Array.from({ length: maxR }, (_, i) => { const x = r.rounds[i + 1]; return `<td class="n" data-v="${x && x.pts != null ? x.pts : ""}" title="${x && x.op ? esc(pName(x.op)) : x && x.bye ? T("tgByeRow") : ""}">${x ? (x.bye ? `${x.pts}*` : x.pending ? "…" : x.pts) : ""}</td>`; }).join("")}
       <td class="n">${r.p.adjust ? (r.p.adjust > 0 ? "+" : "") + r.p.adjust : ""}</td></tr>`).join("") + `</tbody></table></div>
     <p class="mut">${T("tgStandNote", { b: o.byePts })}</p>`;
+  if ($("tgXls")) $("tgXls").onclick = async () => {
+    const load = (src) => new Promise((ok, ko) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
+    try {
+      if (!window.JSZip) await load("js/vendor/jszip.min.js");
+      if (!window.ADLG_TOURXLS) await load("js/tourxls.js");
+      const { blob, warn } = await window.ADLG_TOURXLS.exportStandings({ t: TG.t, players: rows.map((r) => r.p), games: TG.games, opts: o });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `ADLG ${(TG.t.name || "torneo").replace(/[^\p{L}\p{N} _.-]+/gu, "").trim()} risultati.xlsx`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+      if (warn.length) toast(T("tgXlsWarn", { w: warn.join(", ") }));
+    } catch (e) { toast(T("error", { e: e.message || e })); }
+  };
   $("tgCsv").onclick = () => {
     const head = ["#", T("player"), T("tgClubCol"), T("listCol"), T("tgPts"), T("tgOppScore"), "W", "D", "L", T("tgGenKilled"), T("tgCampsTaken"), ...Array.from({ length: maxR }, (_, i) => T("tgR") + (i + 1))];
     const lines = [head].concat(rows.map((r) => [r.rank, r.p.name, r.p.club || "", r.p.list_id ? `#${r.p.list_id} ${listName(LISTS[r.p.list_id])}` : "", r.total, r.oppScore, r.W, r.D, r.L, r.genKilled, r.campsTaken, ...Array.from({ length: maxR }, (_, i) => (r.rounds[i + 1] && r.rounds[i + 1].pts != null ? r.rounds[i + 1].pts : ""))]));
     const csv = "﻿" + lines.map((l) => l.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(";")).join("\r\n");
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = (TG.t.name || "torneo").replace(/[^\w\- ]+/g, "") + " classifica.csv"; a.click();
   };
+}
+
+// ---------- timer del turno (tournaments.pairing.timer = { round, minutes, ends_at }) ----------
+function timerHtml(t, round) {
+  const tm = t && t.pairing && t.pairing.timer; if (!tm || !tm.ends_at || (round && tm.round !== round)) return "";
+  return `<span class="tmbox" data-tmend="${esc(tm.ends_at)}">⏱ ${T("tmRound", { n: tm.round })}: <b class="tmleft">--:--</b></span>`;
+}
+const timerFrom = (tm) => (tm && tm.ends_at ? `<span class="tmbox" data-tmend="${esc(tm.ends_at)}">⏱ ${T("tmRound", { n: tm.round })}: <b class="tmleft">--:--</b></span>` : "");
+setInterval(() => {
+  document.querySelectorAll("[data-tmend]").forEach((el) => {
+    const ms = new Date(el.dataset.tmend) - Date.now(); const b = el.querySelector(".tmleft"); if (!b) return;
+    if (ms <= 0) { b.textContent = T("tmOver"); el.classList.add("over"); return; }
+    const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60;
+    b.textContent = (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(ss).padStart(2, "0");
+    el.classList.toggle("warn", ms < 15 * 60000); el.classList.remove("over");
+  });
+}, 1000);
+
+// ---------- pagina "proiettore" (#proiettore-<id>): abbinamenti e classifica a schermo intero ----------
+let PJ_TIMER = null;
+async function renderProjector(id) {
+  const B = $("projBody"); if (!B) return;
+  clearTimeout(PJ_TIMER);
+  const draw = async () => {
+    if (!location.hash.startsWith("#proiettore-")) return;
+    let t = TOURS.find((x) => x.id === id);
+    const { data: tr } = await sb.from("tournaments").select("*").eq("id", id).maybeSingle(); if (tr) t = tr;
+    if (!t) { B.innerHTML = `<p class="mut">${T("noTournaments")}</p>`; return; }
+    const { data, error } = await sb.rpc("adlg_tournament_public", { p_tournament: id });
+    if (error || !data) { B.innerHTML = `<p class="mut">${T("tgNotPublic")}</p>`; return; }
+    const players = data.players || [], games = data.games || [];
+    const o = tgOpts(t); const rows = TY().standings(players, games, { mode: o.mode, byePts: o.byePts });
+    const R = Math.max(0, ...games.map((g) => g.round)); const rg = games.filter((g) => g.round === R).sort((a, b) => (a.table_no || 99) - (b.table_no || 99));
+    const nm = (pid) => { const p = players.find((x) => x.id === pid); return p ? esc(p.name) : "—"; };
+    const army = (pid) => { const p = players.find((x) => x.id === pid); return p && p.list_id && LISTS[p.list_id] ? `<small>#${p.list_id} ${esc(listName(LISTS[p.list_id]))}</small>` : ""; };
+    const res = (g) => (!g.p2 ? T("tgByeRow") : g.r1 === "W" ? "1 – 0" : g.r1 === "L" ? "0 – 1" : g.r1 === "D" ? "½ – ½" : "");
+    B.innerHTML = `<div class="pjhead"><h1>${esc(t.name)}</h1>${timerFrom(t.pairing && t.pairing.timer)}<button id="pjFull" title="${esc(T("pjFull"))}">⛶</button></div>
+      <div class="pjgrid">
+        <section><h2>${R ? T("tgRoundN", { n: R }) : T("tgNoPairings")}</h2><table class="pjt"><tbody>${rg.map((g) => `<tr class="${g.r1 ? "done" : ""}"><td class="n">${g.table_no || ""}</td><td>${nm(g.p1)}<br>${army(g.p1)}</td><td class="pjvs">${res(g) || "vs"}</td><td>${g.p2 ? nm(g.p2) + "<br>" + army(g.p2) : ""}</td></tr>`).join("")}</tbody></table></section>
+        <section><h2>${T("tg_standings")}</h2><table class="pjt"><tbody>${rows.filter((r) => !r.p.dropped).slice(0, 24).map((r) => `<tr><td class="n">${r.rank}</td><td>${esc(r.p.name)}${r.p.club ? `<br><small>${esc(r.p.club)}</small>` : ""}</td><td class="n"><b>${r.total}</b></td></tr>`).join("")}</tbody></table></section>
+      </div><p class="mut pjfoot">${T("pjAuto")} · ${new Date().toLocaleTimeString(LANG, { hour: "2-digit", minute: "2-digit" })}</p>`;
+    $("pjFull").onclick = () => { const el = document.documentElement; if (document.fullscreenElement) document.exitFullscreen(); else if (el.requestFullscreen) el.requestFullscreen(); };
+    PJ_TIMER = setTimeout(draw, 30000);
+  };
+  B.textContent = T("loading");
+  await draw();
 }
 
 // ---------- pagina del tavolo (QR code): i giocatori inviano il risultato della propria partita ----------
@@ -1961,7 +2065,7 @@ async function renderTable(token) {
       <label>${T("tgGenLost")}<input type="number" min="0" max="9" value="0" name="gen${k}" inputmode="numeric"></label>
       <label class="chk"><input type="checkbox" name="camp${k}"> ${T("tbCampLost")}</label></fieldset>`;
   const oppL = isMe ? (g.p1.me ? g.p2 : g.p1).list_id : null;
-  h += `${oppL && LISTS[oppL] ? `<p><button type="button" id="tbCoach">🎯 ${T("coVsBtn", { a: esc(listName(LISTS[oppL])) })}</button></p>` : ""}${data.reports ? `<p class="mut">${T("tbAlready", { n: data.reports })}</p>` : ""}
+  h += `${data.timer ? `<p>${timerFrom(data.timer)}</p>` : ""}${oppL && LISTS[oppL] ? `<p><button type="button" id="tbCoach">🎯 ${T("coVsBtn", { a: esc(listName(LISTS[oppL])) })}</button></p>` : ""}${data.reports ? `<p class="mut">${T("tbAlready", { n: data.reports })}</p>` : ""}
     <form id="tbForm" class="tbform">
       <fieldset><legend>${T("tgResult")}</legend>
         <label class="chk"><input type="radio" name="r1" value="W" required> ${T("tbWins", { n: esc(g.p1.name) })}</label>
@@ -2023,7 +2127,7 @@ document.addEventListener("click", (e) => { const v = e.target.closest("[data-re
 function route() {
   const h = (location.hash || "#home").slice(1);
   const i = h.indexOf("-"); const view = i < 0 ? h : h.slice(0, i); const arg = i < 0 ? null : h.slice(i + 1);
-  const v = ["home", "builder", "mine", "tournaments", "stats", "checker", "admin", "tgame", "table", "guida", "partita"].includes(view) ? view : "home";
+  const v = ["home", "builder", "mine", "tournaments", "stats", "checker", "admin", "tgame", "table", "guida", "partita", "proiettore"].includes(view) ? view : "home";
   document.querySelectorAll(".view").forEach((s) => (s.hidden = s.id !== "view-" + v));
   document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", a.dataset.nav === v));
   if (!/[?&]test=1/.test(location.search)) trackView(v, arg);
@@ -2038,6 +2142,8 @@ function route() {
   if (v === "table") renderTable(arg);
   if (v === "guida") renderGuide();
   if (v === "partita") renderPartita();
+  if (v === "proiettore") renderProjector(arg);
+  document.body.classList.toggle("projector", v === "proiettore");
 }
 window.addEventListener("hashchange", route);
 
@@ -2055,7 +2161,7 @@ const coSave = () => { try { localStorage.setItem(CO_KEY, JSON.stringify({ ...CO
 function coState() {
   if (CO) return CO;
   try { CO = JSON.parse(localStorage.getItem(CO_KEY) || "null"); } catch (e) { CO = null; }
-  CO = Object.assign({ mine: "builder", opp: { list: null, mode: "typ", hand: null, gq: null }, tab: "plan", turn: { turn: 1, pip: "", myLoss: 0, theirLoss: 0, fights: [] }, rev: {} }, CO || {});
+  CO = Object.assign({ mine: "builder", opp: { list: null, mode: "typ", hand: null, gq: null }, tab: "plan", turn: { turn: 1, pip: "", myLoss: 0, theirLoss: 0, fights: [] }, rev: {}, diary: [], board: null }, CO || {});
   return CO;
 }
 const coNice = (g) => (g.labels || []).find((l) => !/\b\d{2,4}\b/.test(l) && !/^(solo|dal|fino|prima|dopo|da |only|from|until|before|after)/i.test(l));
@@ -2296,8 +2402,72 @@ function coDeploy(box) {
       <div class="colegend mut"><span>▲ ${T("coScreen")}</span><span>■ ${T("coLine")}</span><span>▼ ${T("coReserve")}</span></div>
     </div>
     <h3>${T("coDepTips")}</h3><ul class="cokeys">${D.tips.map((k) => `<li>${coTxt(k.k, k.p)}</li>`).join("")}</ul>
+    <div id="coBoard"></div>
     ${coAiBox("deploy")}`;
+  coBoardDraw();
   coWireAi(box, "deploy");
+}
+
+// ---------- schema del tavolo interattivo: le unità vere nei settori e il terreno ----------
+const CO_TERR = ["wood", "marsh", "village", "steep", "gentle", "fields", "rough", "river"];
+const CO_TICON = { wood: "🌲", marsh: "🌾", village: "🏘", steep: "⛰", gentle: "🟫", fields: "🌱", rough: "🪨", river: "🌊" };
+let CO_SEL = null; // { side, key, from } oppure { terr }
+function coBoardInit(force) {
+  const st = coState(); const ids = COX.armyA.list + "-" + COX.armyB.list;
+  if (st.board && st.board.ids === ids && !force) return st.board;
+  const units = {};
+  COX.D.sectors.forEach((s) => { const z = s.sec === "C2" ? "C" : s.sec;
+    [...s.front, ...s.light, ...s.reserve].forEach((u) => { const g = COX.GA.find((x) => x.key === (u.troop || u.label) + "|" + u.p.q + "|" + u.p.type); if (!g) return; const k = "A|" + g.key; units[k] = units[k] || {}; units[k][z] = (units[k][z] || 0) + 1; }); });
+  st.board = { ids, units, terr: { L: [], C: [], R: [] } }; coSave(); return st.board;
+}
+function coBoardDraw() {
+  const box = $("coBoard"); if (!box || !COX) return;
+  const B = coBoardInit(false); const Z = ["L", "C", "R"];
+  const left = (side, g) => g.n - Z.reduce((t, z) => t + (+((B.units[side + "|" + g.key] || {})[z] || 0)), 0);
+  const chip = (side, g, n, from) => `<button type="button" class="cobchip ${side === "A" ? "me" : "op"} ${CO_SEL && CO_SEL.key === g.key && CO_SEL.side === side && CO_SEL.from === from ? "sel" : ""}" draggable="true" data-bside="${side}" data-bkey="${esc(g.key)}" data-bfrom="${from}" title="${esc(coName(g))}">
+      ${coGlyph(g, side === "A" ? G.CORPS[0] : "#8a8f84", 30)}<b>${n}</b><span>${esc(coName(g))}</span></button>`;
+  const zone = (side, z) => { const G2 = side === "A" ? COX.GA : COX.GB; return `<div class="cobzone ${side === "A" ? "me" : "op"}" data-bzone="${z}" data-bzside="${side}">${G2.map((g) => { const n = +((B.units[side + "|" + g.key] || {})[z] || 0); return n ? chip(side, g, n, z) : ""; }).join("") || `<span class="mut small">${T("coBdDrop")}</span>`}</div>`; };
+  const EV = ADLG_COACH.boardEval(COX.SA, COX.SB, B);
+  box.innerHTML = `<h3>🗺 ${T("coBdTitle")}</h3><p class="mut">${T("coBdHelp")}</p>
+    <div class="cobterr">${CO_TERR.map((k) => `<button type="button" class="${CO_SEL && CO_SEL.terr === k ? "sel" : ""}" data-bterr="${k}">${CO_TICON[k]} ${T("coT_" + k)}</button>`).join("")}</div>
+    <div class="cobgrid">
+      ${Z.map((z) => `<div class="cobcol"><div class="cobsec">${coSec(z)}</div>${zone("B", z)}
+        <div class="cobterrz" data-bterrz="${z}">${(B.terr[z] || []).map((k, i) => `<button type="button" data-bterrdel="${z}|${i}" title="${esc(T("del"))}">${CO_TICON[k]} ${T("coT_" + k)} ✕</button>`).join("") || `<span class="mut small">${T("coBdTerrHere")}</span>`}</div>
+        ${zone("A", z)}
+        ${(() => { const e = EV.find((x) => x.z === z); return `<div class="cobev">${e.nA && e.nB ? `${T("coBdEdge")} ${coEdge(e.e)} · ` : ""}${e.nA}/${e.nB}<ul>${e.tips.map((k) => `<li>${T(k)}</li>`).join("")}</ul></div>`; })()}</div>`).join("")}
+    </div>
+    <div class="cobpool"><div><b>${T("coBdPoolMe")}</b> ${COX.GA.map((g) => { const n = left("A", g); return n > 0 ? chip("A", g, n, "P") : ""; }).join("") || `<span class="mut small">${T("coBdAllPlaced")}</span>`}</div>
+      <div class="cobpoolz" data-bzone="P" data-bzside="B"><b>${T("coBdPoolOpp")}</b> ${COX.GB.map((g) => { const n = left("B", g); return n > 0 ? chip("B", g, n, "P") : ""; }).join("") || `<span class="mut small">${T("coBdAllPlaced")}</span>`}</div></div>
+    <div class="row"><button type="button" id="coBdReset">${T("coBdReset")}</button></div>`;
+  const move = (side, key, from, to) => {
+    if (from === to) return; const u = (B.units[side + "|" + key] = B.units[side + "|" + key] || {});
+    if (from !== "P") { if (!(u[from] > 0)) return; u[from]--; }
+    else { const g = (side === "A" ? COX.GA : COX.GB).find((x) => x.key === key); if (!g || left(side, g) <= 0) return; }
+    if (to !== "P") u[to] = (u[to] || 0) + 1;
+    coSave(); CO_SEL = null; coBoardDraw();
+  };
+  box.querySelectorAll(".cobchip").forEach((c) => {
+    c.onclick = () => { const sel = { side: c.dataset.bside, key: c.dataset.bkey, from: c.dataset.bfrom }; CO_SEL = CO_SEL && CO_SEL.key === sel.key && CO_SEL.side === sel.side && CO_SEL.from === sel.from ? null : sel; coBoardDraw(); };
+    c.ondragstart = (e) => { e.dataTransfer.setData("text/plain", JSON.stringify({ side: c.dataset.bside, key: c.dataset.bkey, from: c.dataset.bfrom })); };
+  });
+  const zoneEls = [...box.querySelectorAll("[data-bzone]")];
+  // le mie unità tornano nella riserva da posizionare toccando la riga "da posizionare"
+  const poolMe = box.querySelector(".cobpool > div"); if (poolMe) { poolMe.dataset.bzone = "P"; poolMe.dataset.bzside = "A"; zoneEls.push(poolMe); }
+  zoneEls.forEach((zEl) => {
+    zEl.onclick = (e) => { if (e.target.closest(".cobchip")) return; if (CO_SEL && CO_SEL.side === zEl.dataset.bzside) move(CO_SEL.side, CO_SEL.key, CO_SEL.from, zEl.dataset.bzone); };
+    zEl.ondragover = (e) => e.preventDefault();
+    zEl.ondrop = (e) => { e.preventDefault(); try { const d = JSON.parse(e.dataTransfer.getData("text/plain")); if (d.side === zEl.dataset.bzside) move(d.side, d.key, d.from, zEl.dataset.bzone); } catch (x) {} };
+  });
+  box.querySelectorAll("[data-bterr]").forEach((b) => (b.onclick = () => { CO_SEL = CO_SEL && CO_SEL.terr === b.dataset.bterr ? null : { terr: b.dataset.bterr }; coBoardDraw(); }));
+  box.querySelectorAll("[data-bterrz]").forEach((zEl) => (zEl.onclick = (e) => { if (e.target.closest("[data-bterrdel]")) return; if (CO_SEL && CO_SEL.terr) { const z = zEl.dataset.bterrz; B.terr[z] = (B.terr[z] || []).concat(CO_SEL.terr).slice(0, 4); CO_SEL = null; coSave(); coBoardDraw(); } }));
+  box.querySelectorAll("[data-bterrdel]").forEach((b) => (b.onclick = () => { const [z, i] = b.dataset.bterrdel.split("|"); B.terr[z].splice(+i, 1); coSave(); coBoardDraw(); }));
+  $("coBdReset").onclick = () => { coBoardInit(true); CO_SEL = null; coBoardDraw(); };
+}
+// descrizione dello schema per l'assistente AI
+function coBoardText() {
+  const st = coState(); const B = st.board; if (!B || !COX) return "";
+  const EV = ADLG_COACH.boardEval(COX.SA, COX.SB, B);
+  return "TABLE AS SET BY THE PLAYER (sectors from my side): " + EV.map((e) => `${e.z}: mine ${e.mine.map((x) => x.n + "× " + coName(x.g)).join(", ") || "none"}; enemy ${e.theirs.map((x) => x.n + "× " + coName(x.g)).join(", ") || "none"}; terrain ${(B.terr[e.z] || []).join(", ") || "open"}${e.nA && e.nB ? "; expected edge " + e.e.toFixed(1) : ""}`).join(" || ");
 }
 
 function coTurn(box) {
@@ -2307,8 +2477,15 @@ function coTurn(box) {
   box.innerHTML = `<form id="coTurnF" class="coturn">
       <div class="row"><label>${T("coTurnN")} <input type="number" name="turn" min="1" max="20" value="${tn.turn || 1}"></label>
       <label>${T("coPip")} <input type="number" name="pip" min="0" max="12" value="${tn.pip ?? ""}" placeholder="—"></label>
-      <label>${T("coMyLoss")} <input type="number" name="myLoss" min="0" max="60" value="${tn.myLoss || 0}"></label>
-      <label>${T("coTheirLoss")} <input type="number" name="theirLoss" min="0" max="60" value="${tn.theirLoss || 0}"></label></div>
+</div>
+      <div class="cosides colosses"><div><b>${T("coMine")}</b>
+        <label>${T("coRouted")} <input type="number" name="myRout" min="0" max="40" value="${tn.myRout || 0}"></label>
+        <label>${T("coDisordered")} <input type="number" name="myDis" min="0" max="40" value="${tn.myDis || 0}"></label></div>
+      <div><b>${T("coOpp")}</b>
+        <label>${T("coRouted")} <input type="number" name="thRout" min="0" max="40" value="${tn.thRout || 0}"></label>
+        <label>${T("coDisordered")} <input type="number" name="thDis" min="0" max="40" value="${tn.thDis || 0}"></label></div></div>
+      <p class="mut small">${T("coLossHelp")}</p>
+      <label class="block">${T("coTurnNote")}<textarea name="note" rows="2" maxlength="600">${esc(tn.note || "")}</textarea></label>
       <h3>${T("coFights")}</h3><p class="mut">${T("coFightsHelp")}</p>
       <div id="coFightRows">${tn.fights.map((f, i) => `<div class="row cofight" data-fi="${i}">
         <select name="a">${opt(GA, f.a)}</select> <span class="mut">${T("vs")}</span> <select name="b">${opt(GB, f.b)}</select>
@@ -2321,19 +2498,40 @@ function coTurn(box) {
       <div class="row"><button type="button" id="coAddFight">+ ${T("coAddFight")}</button><button class="pri" type="submit">${T("coAdvise")}</button></div>
     </form><div id="coTurnOut"></div>${coAiBox("turn")}`;
   const read = () => { const f = $("coTurnF");
-    tn.turn = +f.turn.value || 1; tn.pip = f.pip.value === "" ? "" : +f.pip.value; tn.myLoss = +f.myLoss.value || 0; tn.theirLoss = +f.theirLoss.value || 0;
+    tn.turn = +f.turn.value || 1; tn.pip = f.pip.value === "" ? "" : +f.pip.value;
+    tn.myRout = +f.myRout.value || 0; tn.myDis = +f.myDis.value || 0; tn.thRout = +f.thRout.value || 0; tn.thDis = +f.thDis.value || 0; tn.note = f.note.value.trim();
+    // punti di rottura persi: unità in rotta 2, disordinate o fuori tavolo 1
+    tn.myLoss = tn.myRout * 2 + tn.myDis; tn.theirLoss = tn.thRout * 2 + tn.thDis;
     tn.fights = [...box.querySelectorAll(".cofight")].map((r) => ({ a: r.querySelector("[name=a]").value, b: r.querySelector("[name=b]").value, first: r.querySelector("[name=first]").checked,
       flankA: r.querySelector("[name=flank]").value === "A", flankB: r.querySelector("[name=flank]").value === "B", terr: +r.querySelector("[name=terr]").value, supA: +r.querySelector("[name=supA]").value || 0, supB: +r.querySelector("[name=supB]").value || 0 }));
     coSave(); };
   $("coAddFight").onclick = () => { read(); tn.fights.push({ a: GA.find((g) => !g.p.light)?.key || GA[0].key, b: GB.find((g) => !g.p.light)?.key || GB[0].key, first: true }); coTurn(box); };
   box.querySelectorAll("[data-fdel]").forEach((b) => (b.onclick = () => { read(); tn.fights.splice(+b.dataset.fdel, 1); coTurn(box); }));
-  $("coTurnF").onsubmit = (e) => { e.preventDefault(); read(); coTurnOut(); };
+  $("coTurnF").onsubmit = (e) => { e.preventDefault(); read(); coTurnOut(true); };
   coWireAi(box, "turn", read);
-  if (tn.done) coTurnOut();
+  if (tn.done) coTurnOut(false);
+  coDiaryDraw();
 }
-function coTurnOut() {
+// diario della partita: un'annotazione per turno (perdite, PIP, mischie, note), usato nell'analisi finale
+function coDiaryAdd(tn, R) {
+  const st = coState(); st.diary = (st.diary || []).filter((d) => d.turn !== tn.turn);
+  st.diary.push({ turn: tn.turn, pip: tn.pip, myLoss: tn.myLoss, theirLoss: tn.theirLoss, myRout: tn.myRout || 0, thRout: tn.thRout || 0, note: tn.note || "",
+    fights: R.fights.map((f) => `${coName(f.a)} vs ${coName(f.b)} (${Math.round(f.d.pDestroyB * 100)}/${Math.round(f.d.pDestroyA * 100)}%)`) });
+  st.diary.sort((a, b) => a.turn - b.turn); coSave();
+}
+function coDiaryDraw() {
+  const box = $("coDiary") || (() => { const d = document.createElement("div"); d.id = "coDiary"; const out = $("coTurnOut"); if (out) out.after(d); return d; })();
+  const st = coState(); const D = st.diary || [];
+  box.innerHTML = D.length ? `<h3>📜 ${T("coDiary")}</h3><table class="st codiary"><thead><tr><th class="n">${T("coTurnN")}</th><th class="n">PIP</th><th class="n">${T("coDiaryMe")}</th><th class="n">${T("coDiaryThem")}</th><th>${T("coFights")}</th><th>${T("coDiaryNote")}</th></tr></thead><tbody>
+    ${D.map((d) => `<tr><td class="n">${d.turn}</td><td class="n">${d.pip === "" ? "—" : d.pip}</td><td class="n">${d.myLoss}</td><td class="n">${d.theirLoss}</td><td class="mut">${esc(d.fights.join("; "))}</td><td>${esc(d.note)}</td></tr>`).join("")}</tbody></table>
+    <div class="row"><button type="button" id="coDiaryClear">${T("coDiaryClear")}</button></div>` : "";
+  if ($("coDiaryClear")) $("coDiaryClear").onclick = () => { const b = $("coDiaryClear"); if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "✓? " + T("coDiaryClear"); return; } st.diary = []; coSave(); coDiaryDraw(); };
+}
+function coTurnOut(log) {
   const st = coState(); const tn = st.turn; tn.done = true; coSave();
-  const R = ADLG_COACH.turn(COX.SA, COX.SB, COX.est, tn); COX.turn = R;
+  const brkA = A.cohesion(COX.armyA, LISTS).breakPoint, brkB = A.cohesion(COX.armyB, LISTS).breakPoint;
+  const R = ADLG_COACH.turn(COX.SA, COX.SB, COX.est, { ...tn, brkA, brkB }); COX.turn = R;
+  if (log) { coDiaryAdd(tn, R); coDiaryDraw(); tn.note = ""; coSave(); const f = $("coTurnF"); if (f && f.note) f.note.value = ""; }
   const pc = (x) => Math.round(x * 100) + "%";
   $("coTurnOut").innerHTML = `<div class="cobreak"><div><b>${Math.max(0, R.leftA)}</b><span>${T("coLeftMe", { n: R.brkA })}</span></div><div><b>${Math.max(0, R.leftB)}</b><span>${T("coLeftThem", { n: R.brkB })}</span></div></div>
     <ul class="cokeys">${R.tips.map((k) => `<li>${coTxt(k.k, k.p)}</li>`).join("")}</ul>
@@ -2346,6 +2544,8 @@ function coTurnOut() {
 
 function coReview(box) {
   const st = coState(); const r = st.rev;
+  const last = (st.diary || []).slice(-1)[0];
+  if (last && !r.outcome) { r.myLoss = r.myLoss || last.myLoss; r.theirLoss = r.theirLoss || last.theirLoss; }
   box.innerHTML = `<form id="coRevF" class="coturn"><div class="row">
       <label>${T("recResult")} <select name="outcome"><option value="W" ${r.outcome === "W" ? "selected" : ""}>${T("oddsWin")}</option><option value="D" ${r.outcome === "D" ? "selected" : ""}>${T("oddsDraw")}</option><option value="L" ${r.outcome === "L" ? "selected" : ""}>${T("oddsLoss")}</option></select></label>
       <label>${T("coMyLoss")} <input type="number" name="myLoss" min="0" max="60" value="${r.myLoss || 0}"></label>
@@ -2358,7 +2558,7 @@ function coReview(box) {
       <div class="row"><button class="pri" type="submit">${T("coReviewGo")}</button>${session ? `<button type="button" id="coRec">💾 ${T("coRecord")}</button>` : ""}</div>
     </form><div id="coRevOut"></div>${coAiBox("review")}`;
   const read = () => { const f = $("coRevF"); Object.assign(r, { outcome: f.outcome.value, myLoss: +f.myLoss.value || 0, theirLoss: +f.theirLoss.value || 0, genKilled: f.genKilled.checked, campLost: f.campLost.checked, enemyGenKilled: f.enemyGenKilled.checked, enemyCampTaken: f.enemyCampTaken.checked, notes: f.notes.value.trim() }); coSave(); };
-  const out = () => { const R = ADLG_COACH.review(COX.SA, COX.SB, COX.est, r, COX.P);
+  const out = () => { const R = ADLG_COACH.review(COX.SA, COX.SB, COX.est, { ...r, diary: st.diary || [] }, COX.P);
     $("coRevOut").innerHTML = `<ul class="cokeys">${R.tips.map((k) => `<li>${coTxt(k.k, k.p)}</li>`).join("")}</ul>
       ${r.outcome !== "W" && COX.P.avoid.length ? `<ul class="copairs">${COX.P.avoid.slice(0, 3).map((x) => `<li>⛔ ${coVs(x.a, x.b)} ${coEdge(x.e)}</li>`).join("")}</ul>` : ""}
       ${r.outcome === "W" && COX.P.seek.length ? `<ul class="copairs">${COX.P.seek.slice(0, 3).map((x) => `<li>✅ ${coVs(x.a, x.b)} ${coEdge(x.e)}</li>`).join("")}</ul>` : ""}`; };
@@ -2372,30 +2572,59 @@ function coReview(box) {
 }
 
 // ---------- assistente AI ----------
+// conversazione con l'assistente AI (per scheda): domande, risposte e foto del tavolo
 function coAiBox(mode) {
-  const prev = COX.ai[mode];
+  const th = (COX.ai[mode] && COX.ai[mode].thread) || [];
   return `<div class="coai"><h3>🤖 ${T("coAiTitle")}</h3><p class="mut">${T("coAiHelp_" + mode)}</p>
-    <textarea id="coAiQ" rows="3" maxlength="1500" placeholder="${esc(T("coAiPh_" + mode))}">${esc((prev && prev.q) || "")}</textarea>
-    <div class="row"><button class="pri" id="coAiGo">${T("coAiAsk")}</button>${session ? "" : `<span class="mut">${T("coAiLogin")}</span>`}</div>
-    <div id="coAiOut">${prev && prev.html ? prev.html : ""}</div></div>`;
+    <div id="coAiThread" class="cothread">${th.map(coAiMsg).join("")}</div>
+    <textarea id="coAiQ" rows="3" maxlength="1500" placeholder="${esc(th.length ? T("coAiFollow") : T("coAiPh_" + mode))}"></textarea>
+    <div class="row coaibar"><label class="cophoto">📷 ${T("coPhoto")}<input type="file" id="coAiImg" accept="image/*" capture="environment" hidden></label><span id="coAiImgPrev"></span>
+      <button class="pri" id="coAiGo">${T("coAiAsk")}</button>${th.length ? `<button id="coAiNew">${T("coAiNew")}</button>` : ""}${session ? "" : `<span class="mut">${T("coAiLogin")}</span>`}</div>
+    <div id="coAiOut"></div></div>`;
+}
+const coAiMsg = (m) => m.role === "user"
+  ? `<div class="comsg me">${m.img ? `<img src="${m.img}" alt="">` : ""}${m.text ? `<p>${esc(m.text)}</p>` : ""}</div>`
+  : `<div class="comsg ai coanswer">${coMd(m.text || "")}${m.truncated ? `<p class="mut">${T("coAiCut")}</p>` : ""}${m.meta ? `<p class="mut small">${m.meta}</p>` : ""}</div>`;
+// foto ridotta nel browser (lato lungo 1280 px, JPEG): leggera da inviare
+function coShrink(file) {
+  return new Promise((ok, ko) => {
+    const img = new Image(); const url = URL.createObjectURL(file);
+    img.onload = () => { const k = Math.min(1, 1280 / Math.max(img.width, img.height)); const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); ok(c.toDataURL("image/jpeg", 0.8)); };
+    img.onerror = () => { URL.revokeObjectURL(url); ko(new Error("image")); }; img.src = url;
+  });
 }
 function coWireAi(box, mode, before) {
   const b = $("coAiGo"); if (!b) return;
   if (!session) b.disabled = true;
+  let photo = null;
+  $("coAiImg").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { photo = await coShrink(f); $("coAiImgPrev").innerHTML = `<img src="${photo}" alt="" class="cothumb"> <button type="button" id="coAiImgDel" aria-label="${esc(T("del"))}">✕</button>`; $("coAiImgDel").onclick = () => { photo = null; $("coAiImgPrev").innerHTML = ""; $("coAiImg").value = ""; }; } catch (x) { toast(T("coPhotoBad")); } };
+  if ($("coAiNew")) $("coAiNew").onclick = () => { COX.ai[mode] = { thread: [] }; coDrawOut(); };
   b.onclick = async () => {
     if (before) before();
     const q = $("coAiQ").value.trim(); const out = $("coAiOut");
+    const st = (COX.ai[mode] = COX.ai[mode] || { thread: [] }); if (!st.thread) st.thread = [];
+    const history = st.thread.filter((m) => m.text).slice(-8).map((m) => ({ role: m.role, text: m.text.slice(0, 2500) }));
+    const userMsg = { role: "user", text: q, img: photo };
+    $("coAiThread").insertAdjacentHTML("beforeend", coAiMsg(userMsg)); $("coAiQ").value = "";
     b.disabled = true; out.innerHTML = `<p class="mut">${T("coAiThinking")}</p>`;
     try {
-      const r = await sb.functions.invoke("coach", { body: { mode, lang: LANG, question: q, context: coContext(mode) } });
+      const image = photo ? { mime: "image/jpeg", data: photo.split(",")[1] } : null;
+      const r = await sb.functions.invoke("coach", { body: { mode, lang: LANG, question: q, context: coContext(mode), history, image } });
       const d = r.data || {};
-      let html;
-      if (d.status === "ok") html = `<div class="coanswer">${coMd(d.text || "")}${d.truncated ? `<p class="mut">${T("coAiCut")}</p>` : ""}</div><p class="mut small">${T("coAiLeft", { n: d.left ?? "?" })}${d.provider ? " · " + (d.provider === "gemini" ? "Google Gemini" : "Claude") : ""}</p>`;
-      else if (d.status === "not_configured") html = `<p class="msg warn">${T("coAiOff")}${d.similar && d.similar.length ? " " + T("coAiSimilar", { n: esc(d.similar.join(", ")) }) : ""}</p>`;
-      else if (d.status === "busy") html = `<p class="msg warn">${T("coAiBusy")}</p>`;
-      else if (d.status === "limit") html = `<p class="msg warn">${T("coAiLimit", { n: d.limit || "" })}</p>`;
-      else html = `<p class="msg warn">${T("coAiFail", { e: esc(d.error || (r.error && r.error.message) || "?") })}</p>`;
-      COX.ai[mode] = { q, html }; out.innerHTML = html;
+      if (d.status === "ok") {
+        st.thread.push({ role: "user", text: q || (photo ? "[photo]" : ""), img: photo });
+        const ans = { role: "assistant", text: d.text || "", truncated: d.truncated, meta: `${T("coAiLeft", { n: d.left ?? "?" })}${d.provider ? " · " + (d.provider === "gemini" ? "Google Gemini" : "Claude") : ""}` };
+        st.thread.push(ans); out.innerHTML = ""; $("coAiThread").insertAdjacentHTML("beforeend", coAiMsg(ans));
+        photo = null; $("coAiImgPrev").innerHTML = ""; $("coAiImg").value = "";
+        $("coAiThread").lastElementChild.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      } else {
+        $("coAiThread").lastElementChild.remove(); $("coAiQ").value = q;
+        if (d.status === "not_configured") out.innerHTML = `<p class="msg warn">${T("coAiOff")}${d.similar && d.similar.length ? " " + T("coAiSimilar", { n: esc(d.similar.join(", ")) }) : ""}</p>`;
+        else if (d.status === "busy") out.innerHTML = `<p class="msg warn">${T("coAiBusy")}</p>`;
+        else if (d.status === "limit") out.innerHTML = `<p class="msg warn">${T("coAiLimit", { n: d.limit || "" })}</p>`;
+        else out.innerHTML = `<p class="msg warn">${T("coAiFail", { e: esc(d.error || (r.error && r.error.message) || "?") })}</p>`;
+      }
     } catch (e) { out.innerHTML = `<p class="msg warn">${T("coAiFail", { e: esc(e.message || e) })}</p>`; }
     finally { b.disabled = !session; }
   };
@@ -2432,6 +2661,8 @@ function coContext(mode) {
     lines.push(`CURRENT TURN ${tn.turn}, my PIP roll ${tn.pip === "" ? "unknown" : tn.pip}. Cohesion points lost: me ${tn.myLoss}/${R.brkA}, opponent ${tn.theirLoss}/${R.brkB}.`);
     lines.push(`Ongoing fights: ${R.fights.map((f) => `${g(f.a)} vs ${g(f.b)}: I destroy it ${Math.round(f.d.pDestroyB * 100)}%, it destroys me ${Math.round(f.d.pDestroyA * 100)}%`).join("; ") || "none entered"}`);
     lines.push(`Engine tips: ${R.tips.map((k) => coPlain(coTxt(k.k, k.p))).join(" | ")}`); }
+  if ((st.diary || []).length) lines.push(`GAME DIARY (cohesion points lost so far; routed count 2, disordered 1): ${st.diary.map((d) => `turn ${d.turn}: PIP ${d.pip === "" ? "?" : d.pip}, lost me ${d.myLoss}/opp ${d.theirLoss}${d.fights.length ? ", fights " + d.fights.join("; ") : ""}${d.note ? ", note: " + d.note : ""}`).join(" | ")}`.slice(0, 2500));
+  if (st.board && mode !== "review") lines.push(coBoardText());
   if (mode === "review") { const r = st.rev;
     lines.push(`RESULT: ${({ W: "win", D: "draw", L: "loss" })[r.outcome] || "?"}; cohesion lost me ${r.myLoss || 0}, opponent ${r.theirLoss || 0}; my general killed ${!!r.genKilled}, my camp lost ${!!r.campLost}, enemy general killed ${!!r.enemyGenKilled}, enemy camp taken ${!!r.enemyCampTaken}. Player notes: ${r.notes || "none"}`); }
   return lines.join("\n").slice(0, 9000);

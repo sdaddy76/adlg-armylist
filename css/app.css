@@ -584,3 +584,50 @@ td.contact{font-size:.85em;min-width:12em}
 .cohand{max-height:420px}.cohand input{width:3.6em}
 .cohand tr.cohas td{background:#eef3e6}
 .coallyt{margin-top:10px}
+/* timer del turno */
+.tmbox{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:#eef3e6;border:1px solid #b9c9a3;font-size:14px}
+.tmbox.warn{background:#fff3d6;border-color:#d9b13a}.tmbox.over{background:#f7dcdc;border-color:#a3262c}
+.tmbox b{font-variant-numeric:tabular-nums;font-size:16px}
+.tgtools{align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0}
+/* pagina proiettore */
+body.projector header,body.projector nav,body.projector footer,body.projector .topbar{display:none!important}
+#view-proiettore{padding:16px 24px;max-width:none}
+.pjhead{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+.pjhead h1{margin:0;font-size:clamp(24px,3.2vw,44px)}
+.pjhead .tmbox{font-size:22px;padding:8px 18px}.pjhead .tmbox b{font-size:30px}
+.pjhead button{margin-left:auto;font-size:20px}
+.pjgrid{display:grid;grid-template-columns:3fr 2fr;gap:24px;margin-top:12px}
+@media (max-width:900px){.pjgrid{grid-template-columns:1fr}}
+.pjgrid h2{font-size:clamp(18px,2vw,28px);margin:6px 0}
+.pjt{width:100%;border-collapse:collapse;font-size:clamp(14px,1.5vw,22px)}
+.pjt td{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+.pjt small{font-size:.7em;opacity:.75}
+.pjt tr.done td{opacity:.7}
+.pjvs{text-align:center;font-weight:700;white-space:nowrap}
+.pjfoot{margin-top:10px}
+/* assistente: perdite, diario */
+.colosses{margin-top:8px}.colosses>div{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+.codiary td{font-size:13px}
+/* assistente: schema del tavolo */
+.cobterr{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}
+.cobterr button,.cobterrz button{font-size:12px;padding:2px 8px}
+.cobterr button.sel{background:var(--acc);color:#fff;border-color:var(--acc)}
+.cobgrid{display:grid;grid-template-columns:repeat(3,minmax(200px,1fr));gap:8px;overflow-x:auto}
+.cobcol{display:flex;flex-direction:column;gap:4px;background:#e9e1c9;border-radius:6px;padding:6px}
+.cobsec{font-weight:700;text-align:center}
+.cobzone{min-height:64px;border:2px dashed #b5a87f;border-radius:6px;padding:4px;display:flex;flex-wrap:wrap;gap:3px;align-content:flex-start;cursor:pointer}
+.cobzone.op{background:#ddd3b6}.cobzone.me{background:#f3ecd9}
+.cobterrz{min-height:30px;border:1px dashed #9fb58a;border-radius:6px;padding:3px;display:flex;flex-wrap:wrap;gap:3px;background:#eef3e6;cursor:pointer}
+.cobchip{display:inline-flex;align-items:center;gap:3px;padding:1px 5px;font-size:12px;border-radius:4px;background:#fff;border:1px solid var(--line);max-width:100%}
+.cobchip span{max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cobchip.op{background:#f1ede2}.cobchip.sel{outline:3px solid var(--acc)}
+.cobev{font-size:12px}.cobev ul{margin:2px 0;padding-left:16px}
+.cobpool{display:grid;gap:6px;margin-top:8px}.cobpool>div{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:4px;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer}
+/* assistente: conversazione */
+.cothread{display:flex;flex-direction:column;gap:8px;margin:8px 0}
+.comsg.me{align-self:flex-end;max-width:85%;background:#eef3e6;border-radius:10px;padding:6px 10px}
+.comsg.me p{margin:0}.comsg.me img{max-width:220px;border-radius:6px;display:block;margin-bottom:4px}
+.comsg.ai{max-width:95%}
+.coaibar{align-items:center;gap:8px;flex-wrap:wrap}
+.cophoto{cursor:pointer;border:1px solid var(--line);border-radius:4px;padding:4px 8px;background:#fff}
+.cothumb{height:40px;border-radius:4px;vertical-align:middle}

@@ -1,7 +1,9 @@
 // Assistente di partita ADLG: risposte del modello linguistico (API di Anthropic).
 // Riceve dal sito il contesto già calcolato (eserciti, stima del simulatore, consigli del motore a regole)
 // e la domanda del giocatore; risponde nella lingua del sito.
-// Segreto richiesto: ANTHROPIC_API_KEY (Supabase → Edge Functions → Secrets). Facoltativo: COACH_MODEL, COACH_DAILY_LIMIT.
+// Segreti (Supabase → Edge Functions → Secrets), almeno uno dei due:
+//   ANTHROPIC_API_KEY → Claude (a pagamento)          GEMINI_API_KEY → Google Gemini (piano gratuito)
+// Se ci sono entrambi si usa Claude, salvo COACH_PROVIDER = "gemini". Facoltativi: COACH_MODEL (Claude), GEMINI_MODEL, COACH_MAX_TOKENS, COACH_DAILY_LIMIT.
 // Solo utenti registrati; limite giornaliero per utente (tabella coach_usage).
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -53,9 +55,10 @@ Deno.serve(async (req) => {
   const context = String(body.context || "").slice(0, 9000).trim();
   if (!context) return json({ status: "error", error: "context" }, 400);
 
-  const key = Deno.env.get("ANTHROPIC_API_KEY");
+  const keyA = Deno.env.get("ANTHROPIC_API_KEY"), keyG = Deno.env.get("GEMINI_API_KEY");
+  const provider = keyG && (!keyA || (Deno.env.get("COACH_PROVIDER") || "").toLowerCase() === "gemini") ? "gemini" : keyA ? "anthropic" : null;
   // senza chiave: si indicano solo i NOMI di eventuali segreti simili (mai i valori), per scovare un nome sbagliato
-  if (!key) return json({ status: "not_configured", similar: Object.keys(Deno.env.toObject()).filter((k) => /anthrop|claude|api.?key/i.test(k) && !/^SUPABASE_/.test(k)) });
+  if (!provider) return json({ status: "not_configured", similar: Object.keys(Deno.env.toObject()).filter((k) => /anthrop|claude|gemini|google|api.?key/i.test(k) && !/^SUPABASE_/.test(k)) });
 
   // limite giornaliero per utente (gli admin ne hanno di più)
   const { data: prof } = await admin.from("profiles").select("is_admin").eq("id", u.user.id).maybeSingle();
@@ -64,24 +67,44 @@ Deno.serve(async (req) => {
   const { count } = await admin.from("coach_usage").select("id", { count: "exact", head: true }).eq("user_id", u.user.id).gte("at", since);
   if ((count || 0) >= limit) return json({ status: "limit", limit });
 
-  const model = Deno.env.get("COACH_MODEL") || "claude-sonnet-5-5";
+  const maxTokens = Number(Deno.env.get("COACH_MAX_TOKENS") || 6000);
   const userMsg = `CONTEXT FROM THE SITE:\n${context}\n\nTASK: ${MODE[mode]}\n${question ? `PLAYER'S QUESTION / SITUATION: ${question}\n` : ""}Answer in ${LANG[lang]}.`;
   try {
-    const r = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({ model, max_tokens: Number(Deno.env.get("COACH_MAX_TOKENS") || 6000), system: SYSTEM, messages: [{ role: "user", content: userMsg }] }),
-      signal: AbortSignal.timeout(110000),
-    });
-    const d = await r.json();
-    if (!r.ok) {
-      await admin.from("coach_usage").insert({ user_id: u.user.id, mode, ok: false });
-      return json({ status: "error", error: String(d?.error?.message || r.status).slice(0, 200) });
+    let text = "", truncated = false, tin: number | null = null, tout: number | null = null;
+    if (provider === "anthropic") {
+      const model = Deno.env.get("COACH_MODEL") || "claude-sonnet-5-5";
+      const r = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "x-api-key": keyA!, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+        body: JSON.stringify({ model, max_tokens: maxTokens, system: SYSTEM, messages: [{ role: "user", content: userMsg }] }),
+        signal: AbortSignal.timeout(110000),
+      });
+      const d = await r.json();
+      if (!r.ok) { await admin.from("coach_usage").insert({ user_id: u.user.id, mode, ok: false }); return json({ status: "error", error: String(d?.error?.message || r.status).slice(0, 200) }); }
+      text = (d.content || []).filter((c: { type: string }) => c.type === "text").map((c: { text: string }) => c.text).join("\n").trim();
+      truncated = d.stop_reason === "max_tokens"; tin = d.usage?.input_tokens ?? null; tout = d.usage?.output_tokens ?? null;
+    } else {
+      // Google Gemini (generateContent); l'alias gemini-flash-latest segue l'ultimo modello Flash
+      const model = Deno.env.get("GEMINI_MODEL") || "gemini-flash-latest";
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+        method: "POST",
+        headers: { "x-goog-api-key": keyG!, "content-type": "application/json" },
+        body: JSON.stringify({ system_instruction: { parts: [{ text: SYSTEM }] }, contents: [{ role: "user", parts: [{ text: userMsg }] }], generationConfig: { maxOutputTokens: maxTokens } }),
+        signal: AbortSignal.timeout(110000),
+      });
+      const d = await r.json();
+      if (!r.ok) {
+        await admin.from("coach_usage").insert({ user_id: u.user.id, mode, ok: false });
+        return json({ status: r.status === 429 ? "busy" : "error", error: String(d?.error?.message || r.status).slice(0, 200) });
+      }
+      const c = (d.candidates || [])[0] || {};
+      text = ((c.content && c.content.parts) || []).filter((p: { text?: string; thought?: boolean }) => p.text && !p.thought).map((p: { text: string }) => p.text).join("\n").trim();
+      truncated = c.finishReason === "MAX_TOKENS"; tin = d.usageMetadata?.promptTokenCount ?? null; tout = d.usageMetadata?.candidatesTokenCount ?? null;
+      if (!text) { await admin.from("coach_usage").insert({ user_id: u.user.id, mode, ok: false }); return json({ status: "error", error: `nessun testo (${c.finishReason || "?"})` }); }
     }
-    const text = (d.content || []).filter((c: { type: string }) => c.type === "text").map((c: { text: string }) => c.text).join("\n").trim();
-    await admin.from("coach_usage").insert({ user_id: u.user.id, mode, tokens_in: d.usage?.input_tokens ?? null, tokens_out: d.usage?.output_tokens ?? null });
-    // max_tokens comprende anche il ragionamento interno del modello: se si esaurisce, la risposta resta a metà
-    return json({ status: "ok", text, truncated: d.stop_reason === "max_tokens", left: Math.max(0, limit - (count || 0) - 1) });
+    await admin.from("coach_usage").insert({ user_id: u.user.id, mode, tokens_in: tin, tokens_out: tout });
+    // il limite di token comprende anche il ragionamento interno del modello: se si esaurisce, la risposta resta a metà
+    return json({ status: "ok", text, truncated, provider, left: Math.max(0, limit - (count || 0) - 1) });
   } catch (e) {
     return json({ status: "error", error: String((e as Error)?.message || e).slice(0, 200) });
   }

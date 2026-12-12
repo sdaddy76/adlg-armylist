@@ -2656,7 +2656,7 @@ function coCount(box) {
   box.innerHTML = `<p class="mut">${T("cntHelp2")}</p>
     <p class="small mut">${T("cntLegend")}: ${Object.entries(kinds).sort((a, b) => b[0] - a[0]).map(([n, c]) => `<b>${n}</b> ${[...c].join(", ")}`).join(" · ")}</p>
     <div class="row"><label>${T("coTurnN")} <input type="number" id="cntTurn" min="1" max="30" value="${C.turn}" style="width:5em"></label>
-      <button class="pri" id="cntLog">📜 ${T("cntLog")}</button><button id="cntReset">${T("cntReset")}</button></div>
+      <button class="pri" id="cntLog">📜 ${T("cntLog")}</button><button id="cntReset">↺ ${T("cntReset")}</button></div>
     <div class="cntgrid">${side("a", COX.SA, brkA, T("cntMe"), COX.armyA)}${side("b", COX.SB, brkB, T("cntThem"), COX.armyB)}</div><div id="coDiaryC"></div>`;
   const S = (k) => (k === "a" ? COX.SA : COX.SB);
   const upd = (ds, f) => { const [k, i] = ds.split("|"); const u = S(k).units[i]; const v = { ...cntOf(C, k, i, u) }; f(v, u); C[k][i] = v; coSave(); coCount(box);
@@ -2665,7 +2665,15 @@ function coCount(box) {
   box.querySelectorAll("[data-cntup]").forEach((b) => (b.onclick = () => { const [k, i] = b.dataset.cntup.split("|"); coRally(S(k).units[i], () => upd(b.dataset.cntup, (v) => { v.l = Math.max(0, (v.l || 0) - 1); })); }));
   box.querySelectorAll("[data-cntout]").forEach((b) => (b.onclick = () => upd(b.dataset.cntout, (v) => { v.o = !v.o; })));
   $("cntTurn").onchange = () => { C.turn = +$("cntTurn").value || 1; coSave(); };
-  $("cntReset").onclick = () => { const b = $("cntReset"); if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "✓? " + T("cntReset"); return; } C.a = {}; C.b = {}; C.turn = 1; coSave(); coCount(box); };
+  // azzeramento in un passo solo, con una finestra chiara: solo le perdite oppure tutto (anche turno e diario)
+  $("cntReset").onclick = () => {
+    let d = $("cntResetDlg"); if (!d) { d = document.createElement("dialog"); d.id = "cntResetDlg"; d.className = "rallydlg"; document.body.appendChild(d); }
+    d.innerHTML = `<form method="dialog" class="rallyf"><h3>↺ ${T("cntResetTitle")}</h3><p>${T("cntResetHelp")}</p>
+      <div class="rsbtns"><button type="button" class="pri" id="rsLoss">${T("cntResetLoss")}</button><button type="button" class="danger" id="rsAll">${T("cntResetAll")}</button><button value="x">${T("close")}</button></div></form>`;
+    $("rsLoss").onclick = () => { C.a = {}; C.b = {}; coSave(); d.close(); coCount(box); toast(T("cntResetDone")); };
+    $("rsAll").onclick = () => { C.a = {}; C.b = {}; C.turn = 1; st.diary = []; st.turn = { turn: 1, pip: "", myLoss: 0, theirLoss: 0, fights: [] }; coSave(); d.close(); coCount(box); toast(T("cntResetDone")); };
+    d.showModal();
+  };
   $("cntLog").onclick = () => {
     const cnt = (k) => { let rout = 0, dis = 0, loss = 0; S(k).units.forEach((u, i) => { const v = cntOf(C, k, i, u); const s0 = cntState(u, v); if (s0 === "rout") rout++; else if (s0 !== "ok") dis++; loss += cntLoss(u, v); }); return { rout, dis, loss }; };
     const a = cnt("a"), b = cnt("b");

@@ -644,3 +644,7 @@ body.projector header,body.projector nav,body.projector footer,body.projector .t
 .tgp td.elocell input{width:16em;min-width:0}
 .oddsElo{margin-top:14px;padding-top:10px;border-top:1px dashed var(--line)}.oddsEloHead{margin-bottom:6px}
 .oddsElo .eloin{width:20em;max-width:100%}
+.tgaddf{margin:8px 0}.tgaddf label{display:flex;flex-direction:column;gap:2px;font-size:13px}.tgaddf .row{gap:10px;flex-wrap:wrap;align-items:flex-end}
+input.warnin{border-color:#c58a2b;background:#fff7e6}
+tr.newrow td{animation:newrow 2.5s ease-out}@keyframes newrow{from{background:#e3efcf}to{background:transparent}}
+@media (prefers-reduced-motion:reduce){tr.newrow td{animation:none;background:#eef5e2}}

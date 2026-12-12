@@ -108,6 +108,20 @@
     [/swiss|condottieri|hundred years|burgund|low countries|ordonnance|wars of the roses|free company|hussite|catalan|order of st john|medieval|muscovite|lithuanian|navarre|albanian|vlach|serbian empire|second bulgarian/i, "late"],
   ];
   const cultOf = (L) => { const n = (L && (L.name_en || L.name)) || ""; for (const [re, k] of CULT) if (re.test(n)) return k; return "feudal"; };
+  // figure tipiche di alcune culture, per famiglia di truppa (cappello, arma, contrassegni)
+  // foot = tutte le fanterie in ordine chiuso
+  const CULTFIG = {
+    ottoman: { foot: { hat: "bork" }, bow: { hat: "bork" }, jav: { hat: "bork" }, li: { hat: "bork" }, cav: { hat: "sipahi" }, knight: { hat: "sipahi" }, lh: { hat: "turban" } },
+    japan: { foot: { hat: "kabuto", sashi: true }, bow: { hat: "kabuto", sashi: true }, cav: { hat: "kabuto", sashi: true }, knight: { hat: "kabuto", sashi: true } },
+    steppe: { lh: { hat: "fur" }, cav: { hat: "fur" }, li: { hat: "fur" }, bow: { hat: "fur" } },
+    thrace: { foot: { hat: "phrygian" }, jav: { hat: "phrygian" }, li: { hat: "phrygian" } },
+    celt: { jav: { hat: "limed" }, li: { hat: "limed" }, foot: { hat: "limed" } },
+    roman: { heavy: { weapon: "jav" } },
+    arab: { cav: { hat: "sipahi" }, lh: { hat: "turban" } },
+    americas: { foot: { mark: "spots" } },
+    egypt: { bow: { hat: "cloth" } },
+  };
+  const MARK_BY_ID = { 231: ["cross", "#f2eee2", "#b3261e"], 220: ["cross", "#222", "#f2eee2"], 253: ["cross", "#222", "#f2eee2"], 195: ["cross", "#b3261e", "#f2eee2"], 196: ["cross", "#b3261e", "#f2eee2"], 263: ["cross", "#f2eee2", "#b3261e"], 236: ["cross", "#b3261e", "#f2eee2"], 242: ["saltire", "#b3261e", "#f2eee2"], 246: ["saltire", "#b3261e", "#f2eee2"], 255: ["chalice", "#b3261e", "#2a2a2a"] };
   const HER = ["#b3261e", "#1f4f9a", "#2f6b3a", "#d9b13a", "#f2eee2", "#2a2a2a", "#6b2f6e"];
   const STY = {};
   // aspetto di una lista: cultura + piccola variazione propria dell'esercito (così due liste vicine non sono identiche)
@@ -121,23 +135,31 @@
       const sh = (R() - .5) * .3; st.tunic = mix(base.tunic, sh); st.shield = mix(base.shield, (R() - .5) * .25);
       if (R() > .65) st.pat = ["rim", "boss", base.pat, "stripe"][Math.floor(R() * 4)];
     }
+    const mk = MARK_BY_ID[L.id]; if (mk) { st.mark = mk[0]; st.markC = mk[1]; st.tunic = mk[2]; }
     return (STY[L.id] = st);
   }
 
   // --- pezzi ---
   const shadow = (x, y, rx, ry) => `<ellipse cx="${x + .35}" cy="${y + .45}" rx="${rx}" ry="${ry}" fill="rgba(0,0,0,.28)"/>`;
   // fante: spalle in tunica, testa (elmo o pelle), scudo davanti, arma
-  const man = (x, y, P, o = {}) => `<g transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${o.k || 1.5})">${man0(0, 0, P, o)}</g>`;
+  const manX = (x, y, P, o = {}) => `<g transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${o.k || 1.5})">${man0(0, 0, P, o)}</g>`;
   function man0(x, y, P, o = {}) {
     const R = P.r; const tunic = o.tunic || (P.alt && P.her == null && R() > .78 ? P.alt : P.tunic); const dk = mix(tunic, -.3);
     let s = `<ellipse cx=".5" cy=".7" rx="1.9" ry="1.7" fill="rgba(0,0,0,.22)"/>`;
     const w = o.weapon;
     if (w === "spear" || w === "pike") s += `<line x1=".95" y1="2.2" x2=".95" y2="${w === "pike" ? -(o.len || 6) : -3.8}" stroke="${SHAFT}" stroke-width=".28"/><path d="M.75 ${w === "pike" ? -(o.len || 6) : -3.8} l.2 -.7 l.2 .7z" fill="${METAL}"/>`;
     if (w === "jav") s += `<line x1="1.2" y1="1.4" x2="2" y2="-2.6" stroke="${SHAFT}" stroke-width=".25"/>`;
+    if (w === "gun") s += `<line x1=".9" y1="1.6" x2=".9" y2="-3.2" stroke="#3a2a1a" stroke-width=".42"/><line x1=".9" y1="-1.2" x2=".9" y2="-3.3" stroke="#555" stroke-width=".3"/>`;
+    if (o.sashi && P.ban) s += `<line x1="-.2" y1=".6" x2="-.2" y2="4.2" stroke="${SHAFT}" stroke-width=".2"/><rect x="-.15" y="1.7" width="1.5" height="2.5" fill="${P.ban.field}" stroke="${OUT}" stroke-width=".1"/><circle cx=".6" cy="2.9" r=".45" fill="${P.ban.em}"/>`; // sashimono sulla schiena
     s += `<ellipse cx="-.55" cy="1.45" rx=".45" ry=".55" fill="${dk}"/><ellipse cx=".55" cy="1.55" rx=".45" ry=".55" fill="${dk}"/>`; // piedi
     s += `<ellipse cx="-1.35" cy=".2" rx=".42" ry=".85" fill="${tunic}" stroke="${OUT}" stroke-width=".12"/><ellipse cx="1.35" cy=".1" rx=".42" ry=".85" fill="${tunic}" stroke="${OUT}" stroke-width=".12"/>`; // braccia
     s += `<ellipse cx="0" cy=".3" rx="1.25" ry="1.05" fill="${tunic}" stroke="${OUT}" stroke-width=".14"/><path d="M-1 .1 q1 .5 2 0" stroke="${dk}" stroke-width=".18" fill="none"/>`; // busto
-    s += headOf(o.helm === false ? (P.head || "hair") : (o.helm && o.helm !== true ? "color:" + o.helm : (P.helm || "metal")), P, R);
+    const mark = o.mark || P.mark, mc = P.markC || "#f2eee2";
+    if (mark === "cross") s += `<path d="M0 -.45V1.2M-.75 .35H.75" stroke="${mc}" stroke-width=".32"/>`;
+    else if (mark === "saltire") s += `<path d="M-.6 -.3L.6 1M.6 -.3L-.6 1" stroke="${mc}" stroke-width=".3"/>`;
+    else if (mark === "chalice") s += `<path d="M-.45 -.1h.9q0 .6-.45 .7v.5h-.0z" fill="${mc}"/>`;
+    else if (mark === "spots") s += [[-.6, 0], [.5, -.1], [0, .7], [-.3, .5], [.7, .6]].map(([a, b]) => `<circle cx="${a}" cy="${b}" r=".16" fill="#3a2a1a"/>`).join("");
+    s += headOf(o.hat || (o.helm === false ? (P.head || "hair") : (o.helm && o.helm !== true ? "color:" + o.helm : (P.helm || "metal"))), P, R);
     if (o.shield) s += shieldOf(o.shield === "small" ? "small" : (P.big && o.shield !== "small" ? P.big : o.shield), P);
     if (w === "bow") s += `<path d="M-1.9 -.6 Q0 -2.7 1.9 -.6" fill="none" stroke="#5a3e22" stroke-width=".38"/><line x1="-1.85" y1="-.65" x2="1.85" y2="-.65" stroke="#efe6cc" stroke-width=".1"/>`;
     return s;
@@ -195,13 +217,19 @@
       case "tiara": return `<circle cx="0" cy="-.25" r=".76" fill="${m}" stroke="${OUT}" stroke-width=".12"/><circle cx="0" cy="-.35" r=".32" fill="${mix(m, -.18)}"/>`;
       case "cap": return `<circle cx="0" cy="-.25" r=".76" fill="${m}" stroke="${OUT}" stroke-width=".12"/><circle cx="0" cy="-.25" r=".45" fill="${mix(m, .25)}"/>`;
       case "cloth": return `<circle cx="0" cy="-.25" r=".74" fill="${m}" stroke="${OUT}" stroke-width=".12"/><path d="M-.55 -.55 h1.1 M-.6 -.25 h1.2 M-.55 .05 h1.1" stroke="#e8d9a8" stroke-width=".14"/>`;
+      case "bork": return `<path d="M-.45 .1 L-.6 2.4 Q0 2.9 .6 2.4 L.45 .1z" fill="#f4f1e8" stroke="${OUT}" stroke-width=".1"/><circle cx="0" cy="-.25" r=".72" fill="#f4f1e8" stroke="${OUT}" stroke-width=".12"/><rect x="-.18" y="-1.05" width=".36" height=".55" rx=".1" fill="#c9a040"/>`; // giannizzero: börk bianco con la falda sulla schiena
+      case "sipahi": return `<circle cx="0" cy="-.25" r=".8" fill="#f4efe2" stroke="${OUT}" stroke-width=".12"/><circle cx="0" cy="-.25" r=".42" fill="#9a9c98"/><circle cx="0" cy="-.25" r=".14" fill="#555"/>`; // elmo a punta avvolto nel turbante
+      case "kabuto": return `<circle cx="0" cy="-.25" r=".78" fill="#2a2a2a" stroke="${OUT}" stroke-width=".12"/><path d="M-.7 -.6 l.7 -.9 l.7 .9" fill="none" stroke="#d9b13a" stroke-width=".22"/><path d="M-.85 .1 q.85 .55 1.7 0" fill="none" stroke="#5a3e22" stroke-width=".3"/>`; // elmo con le corna dorate (kuwagata)
+      case "fur": return `<circle cx="0" cy="-.25" r=".82" fill="#7a5a3a" stroke="${OUT}" stroke-width=".12"/><circle cx="0" cy="-.25" r=".45" fill="${P.alt || "#3f5a6a"}"/><circle cx="0" cy="-.25" r=".12" fill="#d9b13a"/>`; // berretto bordato di pelliccia
+      case "phrygian": return `<circle cx="0" cy="-.2" r=".72" fill="${P.alt || "#b8862e"}" stroke="${OUT}" stroke-width=".12"/><path d="M-.35 -.7 Q0 -1.6 .45 -1.2 Q.2 -.9 .3 -.6z" fill="${mix(P.alt || "#b8862e", -.2)}"/>`; // berretto frigio piegato in avanti
+      case "limed": return `<circle cx="0" cy="-.25" r=".7" fill="#e8dcb0" stroke="${OUT}" stroke-width=".12"/>` + [-.5, -.15, .2, .5].map((a) => `<path d="M${a} -.6 l${a * .3} -.45" stroke="#e8dcb0" stroke-width=".18"/>`).join(""); // capelli schiariti con la calce
       case "feather": return `<circle cx="0" cy="-.25" r=".7" fill="${P.hair || "#1d1410"}" stroke="${OUT}" stroke-width=".12"/><path d="M-.5 -.9 l.5 -.6 l.5 .6" fill="none" stroke="${m}" stroke-width=".3"/><path d="M-.2 -.95 l.2 -.8 l.2 .8" fill="none" stroke="#b3261e" stroke-width=".22"/>`;
       default: return `<circle cx="0" cy="-.25" r=".72" fill="${P.hair || ["#3b2a1d", "#5a4030", "#2a2018"][Math.floor(R() * 3)]}" stroke="${OUT}" stroke-width=".12"/>`;
     }
   }
 
   // cavallo (o cammello) visto dall'alto, con cavaliere
-  const horse = (x, y, P, o = {}) => `<g transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${o.k || 1.35})">${horse0(0, 0, P, o)}</g>`;
+  const horseX = (x, y, P, o = {}) => `<g transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${o.k || 1.35})">${horse0(0, 0, P, o)}</g>`;
   function horse0(x, y, P, o = {}) {
     const R = P.r; const coat = o.coat || HORSE[Math.floor(R() * HORSE.length)];
     const L = o.camel ? 1.15 : 1; let s = shadow(x, y + 1, 1.6, 3.6 * L);
@@ -213,9 +241,11 @@
     if (o.bard) s += `<path d="M${x - 1.75} ${y - .6} h3.5 v3.7 q-1.75 1.2 -3.5 0z" fill="${P.shield}" stroke="${OUT}" stroke-width=".18"/>`;
     if (o.noRider) return s;
     // cavaliere: la stessa figura dei fanti, a cavallo
-    const rider = man0(0, 0, P, { tunic: o.armour ? "#8d8f8c" : P.tunic, helm: o.helm, shield: o.shield ? "small" : null, weapon: o.bow ? "bow" : null }).replace(/^<ellipse[^>]*>/, "");
+    const rider = man0(0, 0, P, { tunic: o.armour ? "#8d8f8c" : P.tunic, helm: o.helm, hat: o.hat, sashi: o.sashi, mark: o.mark, shield: o.shield ? "small" : null, weapon: o.bow ? "bow" : null }).replace(/^<ellipse[^>]*>/, "");
     s += `<g transform="translate(${x} ${y + .6}) scale(.85)">${rider}</g>`;
-    if (o.lance) s += `<line x1="${x + 1.1}" y1="${y + 2.4}" x2="${x + 1.5}" y2="${y - 5.8}" stroke="${SHAFT}" stroke-width=".32"/><path d="M${x + 1.32} ${y - 5.8} l.2 -.8 l.2 .8z" fill="${METAL}"/>`;
+    if (o.lance) s += `<line x1="${x + 1.1}" y1="${y + 2.4}" x2="${x + 1.5}" y2="${y - 5.8}" stroke="${SHAFT}" stroke-width=".32"/><path d="M${x + 1.32} ${y - 5.8} l.2 -.8 l.2 .8z" fill="${METAL}"/>` +
+      (P.ban ? `<path d="M${x + 1.45} ${y - 4.8} l1.6 .5 l-1.55 .5z" fill="${P.ban.field}" stroke="${OUT}" stroke-width=".08"/>` : ""); // pennoncello con i colori dell'esercito
+    if (o.bearer && P.ban) s += bearerFlag(x - 1.2, y + .2, P, 1);
     return s;
   }
 
@@ -223,9 +253,17 @@
   const DEPTH = { li: 20, fort: 20, obst: 20, pike: 40, eleph: 40, art: 40, chariot: 40, lchariot: 40, camp: 40, wagon: 80 };
   const depthOf = (f) => DEPTH[f] || 30;
 
+  // alfiere: asta e drappo con i colori dello stendardo dell'esercito
+  function bearerFlag(x, y, P, k = 1) {
+    const B = P.ban; return `<g transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${k})"><line x1="0" y1="1.5" x2="0" y2="-6.4" stroke="#6b4a2a" stroke-width=".45"/>` +
+      `<path d="M.2 -6.3h4.6v3.2h-4.6z" fill="${B.field}" stroke="${OUT}" stroke-width=".18"/><circle cx="2.5" cy="-4.7" r=".95" fill="${B.em}"/><path d="M-.5 -6.1l.5 -1.2l.5 1.2z" fill="#d9b13a"/></g>`;
+  }
   function figures(f, P, D) {
     const R = P.r; let s = "";
+    const CF = CULTFIG[P.cult] || {}; const FX = CF[f] || (/^(heavy|spear|pike|mix|levy)$/.test(f) ? CF.foot : null) || {};
     const jit = (v, a) => v + (R() - .5) * a;
+    const man = (x, y, P0, o = {}) => { const m = Object.assign({}, o, FX); if (o.weapon) m.weapon = o.weapon === "bow" && P.gun ? "gun" : o.weapon; return manX(x, y, P0, m); };
+    const horse = (x, y, P0, o) => horseX(x, y, P0, o && o.noRider ? o : Object.assign({}, o, FX));
     const grid = (ys, n, opt, x0 = 6, x1 = 34, j = .3) => ys.forEach((y) => { for (let i = 0; i < n; i++) s += man(jit(x0 + (x1 - x0) * i / (n - 1), j), jit(y, j), P, opt); });
     const med = P.medium;
     switch (f) {
@@ -237,7 +275,7 @@
       case "mix": grid([10.5], 4, { shield: "rect", k: 2.3 }, 6.5, 33.5); grid([21.5], 4, { weapon: "bow", helm: false, k: 2.3 }, 6.5, 33.5, .5); break;
       case "li": s += man(jit(12, 2), jit(11, 2), P, { shield: "small", weapon: R() > .5 ? "jav" : "bow", helm: false, k: 2.6 }) + man(jit(28, 2), jit(11, 2), P, { shield: "small", weapon: R() > .5 ? "jav" : "bow", helm: false, k: 2.6 }); break;
       case "levy": [[7, 10], [16, 13], [25, 9], [33, 14], [11, 22], [21, 23], [30, 22]].forEach(([x, y]) => (s += man(jit(x, 2), jit(y, 2), P, { helm: false, tunic: R() > .5 ? P.tunic : (P.alt && R() > .5 ? P.alt : "#b8a585"), weapon: R() > .5 ? "spear" : null, k: 2.1 }))); break;
-      case "cav": [8, 20, 32].forEach((x) => (s += horse(x, 13, P, { shield: true, k: 1.75 }))); break;
+      case "cav": [8, 20, 32].forEach((x, i) => (s += horse(x, 13, P, { shield: true, bearer: i === 1, k: 1.75 }))); break;
       case "lh": [12, 28].forEach((x) => (s += horse(jit(x, 1.5), 13, P, { helm: false, bow: R() > .4, k: 1.75 }))); break;
       case "knight": [8, 20, 32].forEach((x) => (s += horse(x, 13, P, { bard: true, armour: true, lance: true, shield: true, k: 1.75 }))); break;
       case "camel": [8, 20, 32].forEach((x) => (s += horse(x, 12.5, P, { camel: true, coat: "#c4a476", shield: true, k: 2 }))); break;
@@ -279,6 +317,7 @@
         });
         s += `<circle cx="20" cy="20" r="1.5" fill="#e0782c"/><circle cx="20" cy="20" r=".7" fill="#ffd27a"/>`; break;
     }
+    if (P.ban && /^(heavy|spear|pike|mix)$/.test(f)) s += bearerFlag(f === "pike" ? 20 : 20.5, f === "pike" ? 23 : 18, P, 1.15); // alfiere al centro del reparto
     return s;
   }
 
@@ -291,8 +330,10 @@
     const seedStr = f + "|" + ((it && it.troop) || "") + "|" + ((it && it.label) || "") + "|" + (L ? L.id : "");
     let seed = 7; for (const ch of seedStr) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
     const S = styleFor(L);
-    const P = S ? { r: rng(seed), tunic: S.tunic, alt: S.alt, shield: S.shield, pat: S.pat, big: S.big, helm: S.helm, head: S.head, metal: S.metal, crest: S.crest, hair: S.hair, her: S.her, skin: S.skin, medium: /^medium/i.test((it && it.type) || "") }
-      : { r: rng(seed), tunic: c, shield: mix(c, -.35), medium: /^medium/i.test((it && it.type) || "") };
+    const BN = L && root.BANNERS ? root.BANNERS.colorsFor(L) : null;
+    const gun = /handgun/i.test((it && it.type) || "");
+    const P = S ? { gun, cult: S.key, ban: BN, mark: S.mark, markC: S.markC, r: rng(seed), tunic: S.tunic, alt: S.alt, shield: S.shield, pat: S.pat, big: S.big, helm: S.helm, head: S.head, metal: S.metal, crest: S.crest, hair: S.hair, her: S.her, skin: S.skin, medium: /^medium/i.test((it && it.type) || "") }
+      : { gun, r: rng(seed), tunic: c, shield: mix(c, -.35), medium: /^medium/i.test((it && it.type) || "") };
     const small = w <= 34; const H = small ? (h || w / 2) : Math.round(w * D / 40);
     return `<svg class="glyph${small ? " sm" : ""}" width="${small ? Math.round(Math.min(w, H * 40 / D)) : w}" height="${H}" viewBox="0 0 40 ${D}" role="img" aria-label="${title || f}">${title ? `<title>${title}</title>` : ""}` +
       `<rect x=".35" y=".35" width="39.3" height="${D - .7}" fill="url(#gl-sand)" stroke="#3a3020" stroke-width=".7"/>` +

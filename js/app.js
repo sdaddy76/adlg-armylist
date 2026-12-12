@@ -174,8 +174,8 @@ function renderField() {
   const over = cost.total > pts;
   renderDeploy(cost);
   $("field").innerHTML = `<div class="fhead">
-      <div class="ftitle"><h2>${esc(armyName || listName(L))}</h2>
-        <p>#${L.id} ${esc(L.name)}${L.name_en && LANG !== "it" ? "" : ""} · ${esc(L.dates)} · ${esc(listTerr(L))}${tt ? ` · <span class="ftour">${esc(tt.name)}</span>` : ""}</p></div>
+      <div class="ftitle">${bannerOf(L.id, 92, "fbanner")}<div><h2>${esc(armyName || listName(L))}</h2>
+        <p>#${L.id} ${esc(L.name)}${L.name_en && LANG !== "it" ? "" : ""} · ${esc(L.dates)} · ${esc(listTerr(L))}${tt ? ` · <span class="ftour">${esc(tt.name)}</span>` : ""}</p></div></div>
       <div class="fpts ${over ? "over" : ""}"><b>${cost.total}</b><small>/ ${pts} pt</small><div class="pbar">${seg}</div>
         <div class="fcoh">${(() => { const k = A.cohesion(army, LISTS), m = A.commandInfo(army, LISTS); return `${k.units} ${T("unitsWord")} · ${T("armyBreak")}: <b>${k.breakPoint}</b> · ${T("cmdValue")}: <b>+${m.used}/+${m.max}</b> · ${T("initiative")}: <b>${A.initiative(army, LISTS).total}</b>`; })()}</div></div>
     </div>`;
@@ -254,7 +254,7 @@ function renderDeploy(cost, shrink = 1, pass = 0, ar = army, host = $("deploy"))
   const camps = C.flatMap((x) => x.g.camp.map((b) => base(b, x.col, x.CL))).join("");
   // linea tratteggiata che separa le due zone di schieramento (reg. pag. 78)
   const zones = HF ? `<div class="dzone" style="top:${26 + HF + Math.round(GAP / 2)}px"><span class="z7">↑ ${T("zoneLight")}</span><span class="z5">↓ ${T("zoneHeavy")}</span></div>` : "";
-  host.innerHTML = `<div class="dtable">${zones}<div class="dline">${cols}</div>${camps ? `<div class="dcamp">${camps}</div>` : ""}</div>`;
+  host.innerHTML = `<div class="dtable">${bannerOf(ar.list, 58, "dbanner")}${zones}<div class="dline">${cols}</div>${camps ? `<div class="dcamp">${camps}</div>` : ""}</div>`;
   // controllo finale: se qualcosa esce dal tavolo, si rimpiccioliscono le basette
   const tb = host.querySelector(".dtable"), dl = host.querySelector(".dline");
   if (tb && dl && tb.clientWidth && pass < 4) { const over = dl.scrollWidth - (tb.clientWidth - 36);
@@ -777,7 +777,7 @@ async function renderMine() {
       <label><input type="checkbox" id="mAll"> ${T("mSelAll")}</label><span class="mut" id="mCount"></span>
       <button id="mDelSel" disabled>🗑 ${T("mDelSel")}</button></div>
     <table class="st"><thead><tr><th></th><th>${T("armyName")}</th><th>${T("listCol")}</th><th class="n">pt</th><th></th><th>${T("updated")}</th><th></th></tr></thead><tbody>${data.map((r) => `
-    <tr data-mrow="${r.id}" data-q="${esc((r.name + " #" + r.list_id + " " + (LISTS[r.list_id] ? listName(LISTS[r.list_id]) + " " + (LISTS[r.list_id].name_en || "") : "")).toLowerCase())}"><td><input type="checkbox" data-msel="${r.id}"></td><td><b>${esc(r.name)}</b></td><td>#${r.list_id} ${esc(LISTS[r.list_id] ? listName(LISTS[r.list_id]) : "")}</td><td class="n">${r.total}/${r.points}</td>
+    <tr data-mrow="${r.id}" data-q="${esc((r.name + " #" + r.list_id + " " + (LISTS[r.list_id] ? listName(LISTS[r.list_id]) + " " + (LISTS[r.list_id].name_en || "") : "")).toLowerCase())}"><td><input type="checkbox" data-msel="${r.id}"></td><td><b>${esc(r.name)}</b></td><td class="bancell">${bannerOf(r.list_id, 26)}#${r.list_id} ${esc(LISTS[r.list_id] ? listName(LISTS[r.list_id]) : "")}</td><td class="n">${r.total}/${r.points}</td>
     <td><span class="badge ${r.valid ? "ok" : "ko"}">${r.valid ? T("validShort") : T("invalidShort")}</span>${r.tournament_id && TOURS.find((x) => x.id === r.tournament_id) ? `<div class="mut">${T("tournament")}: ${esc(TOURS.find((x) => x.id === r.tournament_id).name)}</div>` : ""}${lastSub[r.id] ? `<div class="mut">${T("tSentOn", { t: esc((TOURS.find((x) => x.id === lastSub[r.id].tournament_id) || {}).name || ""), d: new Date(lastSub[r.id].created_at).toLocaleDateString(LANG) })} · ${T("myReview")}: <span class="badge ${lastSub[r.id].review_status === "approved" ? "ok" : lastSub[r.id].review_status === "rejected" ? "ko" : ""}">${T("rv_" + lastSub[r.id].review_status)}</span></div>` : ""}</td><td class="mut">${new Date(r.updated_at).toLocaleString(LANG)}</td>
     <td class="acts"><div class="row"><button data-mopen="${r.id}">${T("open")}</button>
       ${r.share_token ? `<button data-mcopy="${r.share_token}">${T("linkCopied").split(" ")[0]} 🔗</button><button data-munshare="${r.id}">${T("unshare")}</button>` : `<button data-mshare="${r.id}">${T("share")}</button>`}
@@ -1021,7 +1021,7 @@ async function renderArmyStats(O, id) {
   if (session) { const r = await sb.rpc("adlg_stats_army", { p_list: id }); if (r.error) { O.textContent = T("error", { e: r.error.message }); return; } d = r.data; }
   const use = {}; ((d && d.units) || []).forEach((u) => (use[u.key] = u));
   const n = d ? +d.n_lists : 0;
-  let h = `<h3>#${id} ${esc(listName(L))} <span class="mut">${esc(L.dates)}</span> <a href="#" data-goto="${id}" class="mut">→ ${T("openInBuilder")}</a></h3>` + `<p class="mut">${subPeriod(id) ? T(subPeriod(id)[0]) + " · " : ""}${T("colTerr")}: ${esc(listTerr(L))}</p>`;
+  let h = `<h3 class="bhead">${bannerOf(id, 56)}#${id} ${esc(listName(L))} <span class="mut">${esc(L.dates)}</span> <a href="#" data-goto="${id}" class="mut">→ ${T("openInBuilder")}</a></h3>` + `<p class="mut">${subPeriod(id) ? T(subPeriod(id)[0]) + " · " : ""}${T("colTerr")}: ${esc(listTerr(L))}</p>`;
   if (!session) h += `<p class="msg info">${T("statsLoginShort")}</p>`;
   else if (!n) h += `<p class="mut">${T("noData")}</p>`;
   else h += `<div class="kpis"><div class="kpi"><b>${d.n_lists}</b>${T("nLists")}</div><div class="kpi"><b>${d.pct_of_all}%</b>${T("pctLists")}</div><div class="kpi"><b>${d.n_players}</b>${T("players")}</div><div class="kpi"><b>${d.avg_total}</b>${T("avgPts")}</div><div class="kpi"><b>${d.pct_valid}%</b>${T("pctValid")}</div><div class="kpi"><b>${d.avg_units}</b>${T("avgUnits")}</div></div>`;
@@ -1582,7 +1582,7 @@ async function renderAdminImports(box) {
   if (error) { box.innerHTML = `<p class="err">${esc(error.message)}</p>`; return; }
   const rows = (data || []).filter((r) => (r.data.importNotes || []).length);
   box.innerHTML = rows.length ? `<p class="mut">${T("xiCheckHelp", { n: rows.length })}</p><div class="scrollbox"><table class="st"><thead><tr><th>${T("xiName")}</th><th>${T("listCol")}</th><th class="n">${T("points")}</th><th>${T("xiCheck")}</th><th></th></tr></thead><tbody>
-    ${rows.map((r) => `<tr><td><b>${esc(r.name)}</b><div class="mut small">${esc(r.data.importFile || "")}</div></td><td>#${r.list_id} ${esc(LISTS[r.list_id] ? listName(LISTS[r.list_id]) : "")}</td><td class="n">${r.total}/${r.points}</td>
+    ${rows.map((r) => `<tr><td><b>${esc(r.name)}</b><div class="mut small">${esc(r.data.importFile || "")}</div></td><td class="bancell">${bannerOf(r.list_id, 26)}#${r.list_id} ${esc(LISTS[r.list_id] ? listName(LISTS[r.list_id]) : "")}</td><td class="n">${r.total}/${r.points}</td>
       <td><ul class="small">${r.data.importNotes.map((n) => `<li>${esc(T(n.k, n.p))}</li>`).join("")}</ul></td><td class="acts"><div class="row"><button data-mopen="${r.id}">${T("open")}</button><button data-xiok="${r.id}">✓ ${T("xiChecked")}</button></div></td></tr>`).join("")}</tbody></table></div>`
     : `<p class="mut">${T("xiCheckNone")}</p>`;
   box.querySelectorAll("[data-xiok]").forEach((b) => (b.onclick = async () => { const r = rows.find((x) => x.id === b.dataset.xiok); const d = { ...r.data }; delete d.importNotes;
@@ -1797,6 +1797,8 @@ function eloDatalist() {
 // stima combinata: simulazione degli eserciti + ELO dei giocatori (somma dei logit)
 const eloCombine = (pSim, pElo) => { const c = (x) => Math.min(0.99, Math.max(0.01, x)); const lg = (x) => Math.log(c(x) / (1 - c(x))); return 1 / (1 + Math.exp(-(lg(pSim) + lg(pElo)))); };
 
+// stendardo tipico dell'esercito (js/banners.js)
+const bannerOf = (listId, h = 40, cls = "") => (window.BANNERS && LISTS[listId] ? window.BANNERS.banner(LISTS[listId], h).replace('class="armyban"', `class="armyban ${cls}"`) : "");
 const pName = (id) => { const p = TG.players.find((x) => x.id === id); return p ? p.name : "—"; };
 const pById = (id) => TG.players.find((x) => x.id === id);
 async function tgLoad(id) {
@@ -1875,7 +1877,7 @@ function tgPlayers(P) {
     <div class="wideonly"><table class="st tgp"><thead><tr><th>${T("firstName")} / ${T("lastName")}</th>${TG.contacts ? `<th>${T("contactsCol")}</th>` : ""}<th>${T("tgClubCol")}</th><th>ELO</th><th>${T("listCol")}</th><th class="n">${T("tgUnits")}</th><th class="n">${T("tgAdjust")}</th><th class="n">${T("tgTie")}</th><th>${T("tgDropped")}</th><th></th></tr></thead><tbody>` +
     TG.players.map((p) => `<tr data-pid="${p.id}"><td class="tgname"><input name="first_name" value="${esc(p.first_name || "")}" maxlength="60" placeholder="${esc(T("firstName"))}" class="${p.first_name ? "" : "warnin"}" title="${p.first_name ? "" : esc(T("tgNameFull"))}"><input name="last_name" value="${esc(p.last_name || "")}" maxlength="60" placeholder="${esc(T("lastName"))}"></td>${TG.contacts ? `<td class="contact">${contactCell(TG.contacts.get(p.user_id))}</td>` : ""}<td><input name="club" value="${esc(p.club || "")}" maxlength="80"></td>
       <td class="elocell"><input name="elo" list="eloDL" class="eloin" value="${esc(eloLabel(ELO && ELO.get(p.elo_no)))}" placeholder="${esc(T("eloPick"))}" title="${esc(T(p.elo_manual ? "eloManual" : "eloAutoHint"))}">${p.elo_no && !p.elo_manual ? `<small class="mut">${T("eloAutoTag")}</small>` : ""}</td>
-      <td><select name="list_id"><option value="">—</option>${ids.map((i) => `<option value="${i}" ${p.list_id === i ? "selected" : ""}>${i} – ${esc(listName(LISTS[i]))}</option>`).join("")}</select></td>
+      <td class="bancell">${p.list_id ? bannerOf(p.list_id, 24) : ""}<select name="list_id"><option value="">—</option>${ids.map((i) => `<option value="${i}" ${p.list_id === i ? "selected" : ""}>${i} – ${esc(listName(LISTS[i]))}</option>`).join("")}</select></td>
       <td class="n"><input name="units" type="number" min="1" max="99" value="${p.units ?? ""}" class="num"></td><td class="n"><input name="adjust" type="number" value="${p.adjust || 0}" class="num"></td>
       <td class="n"><input name="tiebreak" type="number" min="1" value="${p.tiebreak ?? ""}" class="num"></td><td><input type="checkbox" name="dropped" ${p.dropped ? "checked" : ""} aria-label="${T("tgDropped")}"></td>
       <td>${hasGames(p.id) ? "" : `<button class="lnk" data-tgdel="${p.id}">${T("del")}</button>`}</td></tr>`).join("") + `</tbody></table></div>`;
@@ -2081,7 +2083,7 @@ function tgStandings(P) {
     <div class="wideonly"><table class="st sortable tgs"><thead><tr><th class="n" data-s="n">#</th><th data-s="t">${T("player")}</th><th class="n" data-s="n">ELO</th><th data-s="t">${T("tgClubCol")}</th><th data-s="t">${T("listCol")}</th>
       <th class="n" data-s="n">${T("tgPts")}</th><th class="n" data-s="n">${T("tgOppScore")}</th><th class="n" data-s="n">${T("oddsWin")[0]}</th><th class="n" data-s="n">${T("oddsDraw")[0]}</th><th class="n" data-s="n">${T("oddsLoss")[0]}</th>
       <th class="n" data-s="n">${T("tgGenKilled")}</th><th class="n" data-s="n">${T("tgCampsTaken")}</th>${Array.from({ length: maxR }, (_, i) => `<th class="n" data-s="n">${T("tgR")}${i + 1}</th>`).join("")}<th class="n" data-s="n">${T("tgAdjust")}</th></tr></thead><tbody>` +
-    rows.map((r) => `<tr class="${r.p.dropped ? "dropped" : ""}"><td class="n">${r.rank}</td><td>${esc(r.p.name)}${r.p.dropped ? ` <small class="mut">(${T("tgDropped").toLowerCase()})</small>` : ""}</td><td class="n" data-v="${eloVal(r.p) || 0}">${eloVal(r.p) || ""}</td><td>${esc(r.p.club || "")}</td><td data-v="${r.p.list_id || ""}">${r.p.list_id ? `#${r.p.list_id} ${esc(listName(LISTS[r.p.list_id]))}` : ""}</td>
+    rows.map((r) => `<tr class="${r.p.dropped ? "dropped" : ""}"><td class="n">${r.rank}</td><td>${esc(r.p.name)}${r.p.dropped ? ` <small class="mut">(${T("tgDropped").toLowerCase()})</small>` : ""}</td><td class="n" data-v="${eloVal(r.p) || 0}">${eloVal(r.p) || ""}</td><td>${esc(r.p.club || "")}</td><td data-v="${r.p.list_id || ""}" class="bancell">${r.p.list_id ? `${bannerOf(r.p.list_id, 24)}#${r.p.list_id} ${esc(listName(LISTS[r.p.list_id]))}` : ""}</td>
       <td class="n"><b>${r.total}</b></td><td class="n">${r.oppScore}</td><td class="n">${r.W}</td><td class="n">${r.D}</td><td class="n">${r.L}</td><td class="n">${r.genKilled}</td><td class="n">${r.campsTaken}</td>
       ${Array.from({ length: maxR }, (_, i) => { const x = r.rounds[i + 1]; return `<td class="n" data-v="${x && x.pts != null ? x.pts : ""}" title="${x && x.op ? esc(pName(x.op)) : x && x.bye ? T("tgByeRow") : ""}">${x ? (x.bye ? `${x.pts}*` : x.pending ? "…" : x.pts) : ""}</td>`; }).join("")}
       <td class="n">${r.p.adjust ? (r.p.adjust > 0 ? "+" : "") + r.p.adjust : ""}</td></tr>`).join("") + `</tbody></table></div>
@@ -2162,7 +2164,7 @@ async function renderProjector(id) {
     const R = Math.max(0, ...games.map((g) => g.round)); const rg = games.filter((g) => g.round === R).sort((a, b) => (a.table_no || 99) - (b.table_no || 99));
     const nm = (pid) => { const p = players.find((x) => x.id === pid); return p ? esc(p.name) + " " + eloTag(p.elo) : "—"; };
     const eo = (g) => { const a = players.find((x) => x.id === g.p1), b = players.find((x) => x.id === g.p2); return a && b && !g.r1 ? "<br>" + eloOdds(a.elo, b.elo) : ""; };
-    const army = (pid) => { const p = players.find((x) => x.id === pid); return p && p.list_id && LISTS[p.list_id] ? `<small>#${p.list_id} ${esc(listName(LISTS[p.list_id]))}</small>` : ""; };
+    const army = (pid) => { const p = players.find((x) => x.id === pid); return p && p.list_id && LISTS[p.list_id] ? `<small class="pjarmy">${bannerOf(p.list_id, 18)}#${p.list_id} ${esc(listName(LISTS[p.list_id]))}</small>` : ""; };
     const res = (g) => (!g.p2 ? T("tgByeRow") : g.r1 === "W" ? "1 – 0" : g.r1 === "L" ? "0 – 1" : g.r1 === "D" ? "½ – ½" : "");
     const view = pjView();
     const pRows = rg.map((g) => `<div class="pjrow pjg${g.r1 ? " done" : ""}"><span class="n">${g.table_no || ""}</span><span>${nm(g.p1)}<br>${army(g.p1)}</span><span class="pjvs">${res(g) || "vs"}${eo(g)}</span><span>${g.p2 ? nm(g.p2) + "<br>" + army(g.p2) : ""}</span></div>`).join("");
@@ -2445,7 +2447,7 @@ function coMyArmy() {
 function coSum(box, a) {
   if (!box) return; if (!a) { box.innerHTML = ""; return; }
   const SX = SIM.armyUnits(a, LISTS, A); const GX = ADLG_COACH.groups(SX);
-  box.innerHTML = `<div class="cochips">${GX.map((g) => `<span class="cochip" title="${esc(typeName(g.type))}${esc(coQual(g))}">${coGlyph(g, "#b9b2a0", 26)}<b>${g.n}×</b> ${esc(coName(g))}${g.q === "E" || g.q === "M" ? ` <span class="coq coq${g.q}">${T(g.q === "E" ? "elite" : "mediocre")}</span>` : ""}</span>`).join("")}</div>
+  box.innerHTML = `<div class="cosumhead">${bannerOf(a.list, 48)}<b>#${a.list} ${esc(listName(LISTS[a.list]))}</b></div><div class="cochips">${GX.map((g) => `<span class="cochip" title="${esc(typeName(g.type))}${esc(coQual(g))}">${coGlyph(g, "#b9b2a0", 26)}<b>${g.n}×</b> ${esc(coName(g))}${g.q === "E" || g.q === "M" ? ` <span class="coq coq${g.q}">${T(g.q === "E" ? "elite" : "mediocre")}</span>` : ""}</span>`).join("")}</div>
     <p class="mut">${T("coSumLine", { u: SX.units.length, g: SX.gens.map((x) => T(["Ordinario", "Competente", "Brillante", "Stratega"][x.value] || "Ordinario")).join(", ") })}</p>`;
 }
 async function coOppArmy() {
@@ -2871,7 +2873,7 @@ $("lang").innerHTML = Object.entries(I.LANGS).map(([k, v]) => `<option value="${
 $("lang").onchange = async () => { LANG = $("lang").value; try { localStorage.setItem("adlg-lang", LANG); } catch (e) {}
   if (session) sb.from("profiles").update({ lang: LANG }).eq("id", session.user.id).then(() => {});
   applyI18n(); setupBuilder(); paintAuth(); onSession(); };
-document.body.insertAdjacentHTML("afterbegin", G.defs());
+document.body.insertAdjacentHTML("afterbegin", G.defs() + (window.BANNERS ? window.BANNERS.defs() : ""));
 applyI18n();
 await loadData();
 await loadTours();

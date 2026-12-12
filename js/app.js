@@ -1988,7 +1988,7 @@ function tgRounds(P) {
       if (!g.p2) return `<tr data-gid="${g.id}"><td class="n">–</td><td>${esc(pName(g.p1))}</td><td colspan="${nCols + 2}" class="mut">${T("tgByeRow")}</td>
         <td class="n">${org ? `<input type="number" class="num" min="0" max="200" data-gk="bye_pts" value="${g.bye_pts ?? o.byePts}" aria-label="${T("tgByePts")}" title="${T("tgByePts")}">` : `<b>${pts(g, 1)}</b>`}</td><td></td></tr>`;
       return `<tr data-gid="${g.id}" class="${org && iss.length && g.r1 ? "warnrow" : ""}"><td class="n">${g.table_no ?? ""}</td><td>${esc(pName(g.p1))} ${eloTag(eloVal(pById(g.p1)))}${pById(g.p1) && pById(g.p1).club ? `<br><small class="mut">${esc(pById(g.p1).club)}</small>` : ""}</td>
-        <td><select data-gk="r1" ${dis ? "disabled" : ""}><option value="">—</option><option value="W" ${g.r1 === "W" ? "selected" : ""}>${T("tgWin1")}</option><option value="D" ${g.r1 === "D" ? "selected" : ""}>${T("oddsDraw")}</option><option value="L" ${g.r1 === "L" ? "selected" : ""}>${T("tgWin2")}</option></select><br>${eloOdds(eloVal(pById(g.p1)), eloVal(pById(g.p2)))}${warn ? `<br><small class="bad">${warn}</small>` : ""}</td>
+        <td><select data-gk="r1" ${dis ? "disabled" : ""}><option value="">—</option><option value="W" ${g.r1 === "W" ? "selected" : ""}>${T("tgWin1")}</option><option value="D" ${g.r1 === "D" ? "selected" : ""}>${T("oddsDraw")}</option><option value="L" ${g.r1 === "L" ? "selected" : ""}>${T("tgWin2")}</option></select><br>${eloOdds(eloVal(pById(g.p1)), eloVal(pById(g.p2)))}${g.p2 && !g.r1 ? `<div class="lvref">${[1, 2].map((k) => `<span>${esc((pById(k === 1 ? g.p1 : g.p2) || {}).name || "")}: <button type="button" data-lvg="${g.id}|${k}|-1">−</button><b>${(g.live && g.live["loss" + k]) || 0}</b><button type="button" data-lvg="${g.id}|${k}|1">+</button></span>`).join("")}${g.live ? `<small class="mut">${T("coTurnN")} ${g.live.turn || 1}</small>` : ""}</div>` : ""}${warn ? `<br><small class="bad">${warn}</small>` : ""}</td>
         <td>${esc(pName(g.p2))} ${eloTag(eloVal(pById(g.p2)))}${pById(g.p2) && pById(g.p2).club ? `<br><small class="mut">${esc(pById(g.p2).club)}</small>` : ""}</td>
         ${o.mode === "variable" && org ? `<td class="n">${num(g, "units1", dis)}</td><td class="n">${num(g, "units2", dis)}</td>` : ""}
         ${org ? `<td class="n">${num(g, "loss1", dis)}</td><td class="n">${num(g, "loss2", dis)}</td>` : ""}<td class="n">${num(g, "gen1", dis)}</td><td class="n">${num(g, "gen2", dis)}</td>
@@ -2174,7 +2174,7 @@ async function renderProjector(id) {
     const army = (pid) => { const p = players.find((x) => x.id === pid); return p && p.list_id && LISTS[p.list_id] ? `<small class="pjarmy">${bannerOf(p.list_id, 18)}#${p.list_id} ${esc(listName(LISTS[p.list_id]))}</small>` : ""; };
     const res = (g) => (!g.p2 ? T("tgByeRow") : g.r1 === "W" ? "1 – 0" : g.r1 === "L" ? "0 – 1" : g.r1 === "D" ? "½ – ½" : "");
     const view = pjView();
-    const pRows = rg.map((g) => `<div class="pjrow pjg${g.r1 ? " done" : ""}"><span class="n">${g.table_no || ""}</span><span>${nm(g.p1)}<br>${army(g.p1)}</span><span class="pjvs">${res(g) || "vs"}${eo(g)}</span><span>${g.p2 ? nm(g.p2) + "<br>" + army(g.p2) : ""}</span></div>`).join("");
+    const pRows = rg.map((g) => `<div class="pjrow pjg${g.r1 ? " done" : ""}"><span class="n">${g.table_no || ""}</span><span>${nm(g.p1)}<br>${army(g.p1)}</span><span class="pjvs">${res(g) || "vs"}${eo(g)}${liveTxt(g, () => null)}</span><span>${g.p2 ? nm(g.p2) + "<br>" + army(g.p2) : ""}</span></div>`).join("");
     const sRows = rows.filter((r) => !r.p.dropped).map((r) => `<div class="pjrow pjs"><span class="n">${r.rank}</span><span>${esc(r.p.name)} ${eloTag(r.p.elo)}${r.p.club ? ` <small>${esc(r.p.club)}</small>` : ""}</span><span class="n"><b>${r.total}</b></span></div>`).join("");
     const vb = (k, lbl) => `<button data-pjv="${k}" class="${view === k ? "on" : ""}">${lbl}</button>`;
     B.innerHTML = `<div class="pjhead"><h1>${esc(t.name)}</h1>${timerFrom(t.pairing && t.pairing.timer)}
@@ -2195,6 +2195,63 @@ async function renderProjector(id) {
 }
 
 // ---------- pagina del tavolo (QR code): i giocatori inviano il risultato della propria partita ----------
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-lvg]"); if (!b) return;
+  const [gid, k, d] = b.dataset.lvg.split("|"); const g = TG && TG.games.find((x) => x.id === gid); if (!g) return;
+  const cur = (g.live && g.live["loss" + k]) || 0; const nv = Math.max(0, cur + Number(d)); if (nv === cur) return;
+  b.disabled = true; const { data: v, error } = await sb.rpc("adlg_game_live", { p_game: gid, p_side: Number(k), p_turn: (g.live && g.live.turn) || 1, p_loss: nv });
+  b.disabled = false; if (error) return toast(T("error", { e: error.message }));
+  g.live = v; tgDraw();
+});
+// ---- perdite durante la partita, turno per turno (solo il titolare della lista o l'arbitro) ----
+let LIVE_POLL = null;
+function liveBox(data, g) {
+  const L = g.live || {}; const turn = L.turn || 1;
+  const can = (p) => !!session && (!!data.referee || !!p.me);
+  const card = (k, p) => { const loss = (L["loss" + k] || 0), bp = p.units || 0; const left = bp ? bp - loss : null;
+    const cls = left == null ? "" : left <= 0 ? "bad" : left <= 2 ? "warn" : "";
+    return `<div class="lvcard ${cls}" data-lvside="${k}"><div class="lvhead">${p.list_id ? bannerOf(p.list_id, 44) : ""}<div><b>${esc(p.name)}</b>${p.me ? ` <span class="lvme">${T("lvYou")}</span>` : ""}<br><small class="mut">${p.list_id ? `#${p.list_id} ${esc(listName(LISTS[p.list_id]))}` : ""}</small></div></div>
+      <div class="lvnum"><b>${loss}</b>${bp ? `<span>/ ${bp}</span>` : ""}</div><div class="lvlabel">${T("lvLosses")}${left != null ? ` · ${left <= 0 ? `<b>${T("cntBroken")}</b>` : left <= 2 ? `<b>${T("cntNear", { n: left })}</b>` : T("cntLeft", { n: left })}` : ""}</div>
+      ${bp ? `<div class="cntbar lvbar"><span style="width:${Math.min(100, loss / bp * 100)}%"></span></div>` : ""}
+      ${can(p) ? `<div class="lvbtns"><button type="button" class="lvminus" data-lv="${k}|-1" aria-label="${esc(T("lvMinus"))}">−1</button><button type="button" class="lvplus" data-lv="${k}|1">+1<small>${T("lvDis")}</small></button><button type="button" class="lvplus2" data-lv="${k}|2">+2<small>${T("lvRout")}</small></button></div>`
+        : `<p class="lvlock">🔒 ${session ? T("lvOnlyOwner") : T("lvLogin")}</p>`}</div>`; };
+  const anyCan = can(g.p1) || can(g.p2);
+  return `<section class="card lvbox" id="lvBox"><h3>⚔ ${T("lvTitle")}</h3><p class="mut">${T("lvHelp")}</p>
+    <div class="lvturn">${anyCan ? `<button type="button" id="lvTm" aria-label="−">−</button>` : ""}<span>${T("coTurnN")} <b id="lvTn">${turn}</b></span>${anyCan ? `<button type="button" id="lvTp" aria-label="+">+</button>` : ""}<span id="lvSaved" class="mut"></span></div>
+    <div class="lvgrid">${card(1, g.p1)}${card(2, g.p2)}</div>
+    ${(L.hist || []).length ? `<details class="lvhist"><summary>${T("lvHist")}</summary><table class="st"><thead><tr><th class="n">${T("coTurnN")}</th><th class="n">${esc(g.p1.name)}</th><th class="n">${esc(g.p2.name)}</th></tr></thead><tbody>${L.hist.map((x) => `<tr><td class="n">${x.turn}</td><td class="n">${x.l1}</td><td class="n">${x.l2}</td></tr>`).join("")}</tbody></table></details>` : ""}
+    ${session ? "" : `<button class="pri" type="button" id="lvLogin">${T("login")}</button>`}</section>`;
+}
+function liveWire(data, g, token) {
+  clearInterval(LIVE_POLL); if (!$("lvBox")) return;
+  let turn = (g.live && g.live.turn) || 1;
+  const save = async (side, loss) => {
+    $("lvSaved").textContent = T("loading");
+    const { data: v, error } = await sb.rpc("adlg_game_live", { p_game: g.id, p_side: side, p_turn: turn, p_loss: loss });
+    if (error) { $("lvSaved").textContent = ""; return toast(T("error", { e: error.message })); }
+    g.live = v; redraw(); $("lvSaved").textContent = "✓ " + T("lvSavedOk");
+    const f = $("tbForm"); if (f) { if (f.loss1 && v.loss1 != null) f.loss1.value = v.loss1; if (f.loss2 && v.loss2 != null) f.loss2.value = v.loss2; }
+    if (navigator.vibrate) navigator.vibrate(30);
+  };
+  const redraw = () => { const old = $("lvBox"); old.outerHTML = liveBox(data, g); bind(); };
+  const bind = () => {
+    if ($("lvLogin")) $("lvLogin").onclick = () => openAuth("login");
+    if ($("lvTm")) $("lvTm").onclick = () => { turn = Math.max(1, turn - 1); $("lvTn").textContent = turn; };
+    if ($("lvTp")) $("lvTp").onclick = () => { turn = Math.min(40, turn + 1); $("lvTn").textContent = turn; };
+    $("lvTn").textContent = turn;
+    document.querySelectorAll("[data-lv]").forEach((b) => (b.onclick = () => { const [k, d] = b.dataset.lv.split("|").map(Number); const cur = (g.live && g.live["loss" + k]) || 0; const nv = Math.max(0, Math.min(99, cur + d)); if (nv === cur) return; save(k, nv); }));
+  };
+  bind();
+  const f = $("tbForm"); if (f && g.live) { if (f.loss1 && g.live.loss1 != null && f.loss1.value === "") f.loss1.value = g.live.loss1; if (f.loss2 && g.live.loss2 != null && f.loss2.value === "") f.loss2.value = g.live.loss2; }
+  // l'altro giocatore (o l'arbitro) aggiorna dal suo telefono: si rilegge ogni 15 secondi
+  LIVE_POLL = setInterval(async () => {
+    if (!location.hash.startsWith("#table-") || !$("lvBox")) return clearInterval(LIVE_POLL);
+    const { data: d2 } = await sb.rpc("adlg_table_info", { p_token: token }); if (!d2 || !d2.game || d2.game.id !== g.id) return;
+    const nl = d2.game.live; if (JSON.stringify(nl) !== JSON.stringify(g.live)) { g.live = nl; if (nl && nl.turn > turn) turn = nl.turn; redraw(); }
+  }, 15000);
+}
+const liveTxt = (g, P) => { const L = g && g.live; if (!L || g.r1) return ""; const a = P(g.p1), b = P(g.p2);
+  return `<small class="lvmini">⚔ ${T("coTurnN")} ${L.turn || 1}: ${L.loss1 || 0}${a && a.units ? "/" + a.units : ""} – ${L.loss2 || 0}${b && b.units ? "/" + b.units : ""}</small>`; };
 async function renderTable(token) {
   const B = $("tableBody"); B.textContent = T("loading");
   const { data, error } = await sb.rpc("adlg_table_info", { p_token: token || "" });
@@ -2220,6 +2277,7 @@ async function renderTable(token) {
       <label>${T("tgGenLost")}<input type="number" min="0" max="9" value="0" name="gen${k}" inputmode="numeric"></label>
       <label class="chk"><input type="checkbox" name="camp${k}"> ${T("tbCampLost")}</label></fieldset>`;
   const oppL = isMe ? (g.p1.me ? g.p2 : g.p1).list_id : null;
+  h += liveBox(data, g);
   h += `${data.timer ? `<p>${timerFrom(data.timer)}</p>` : ""}${oppL && LISTS[oppL] ? `<p><button type="button" id="tbCoach">🎯 ${T("coVsBtn", { a: esc(listName(LISTS[oppL])) })}</button></p>` : ""}${data.reports ? `<p class="mut">${T("tbAlready", { n: data.reports })}</p>` : ""}
     <form id="tbForm" class="tbform">
       <fieldset><legend>${T("tgResult")}</legend>
@@ -2232,6 +2290,7 @@ async function renderTable(token) {
       <p class="mut">${T("tbHelp")}</p>
       <button class="pri" type="submit">${T("tbSend")}</button></form>`;
   B.innerHTML = h;
+  liveWire(data, g, token);
   if ($("tbCoach")) $("tbCoach").onclick = () => { const st = coState(); st.opp = { list: oppL, mode: "typ", hand: null, gq: null }; coSave(); location.hash = "#partita"; };
   $("tbForm").onsubmit = async (e) => {
     e.preventDefault(); const f = e.target; const fd = new FormData(f); const rep = {};
@@ -2590,7 +2649,7 @@ function coCount(box) {
           const pips = Array.from({ length: u.p.coh }, (_, j) => `<i class="${j < u.p.coh - lost ? "on" : ""}"></i>`).join("");
           return `<div class="cntu cnt-${stt}"><button class="cnthit" data-cnt="${k}|${i}" title="${esc(u.label)}: ${esc(T("cntHit"))}">${G.glyph(u.it, "#9a3b2b", 34, 0, "", LISTS[u.list])}<span>${esc(u.label)}</span></button>
             <div class="cntpips" title="${esc(T("cntPC", { n: u.p.coh - lost, t: u.p.coh }))}">${pips}</div><em>${T("cnt_" + stt)}${u.p.expendable ? " · " + T("cntExp") : ""}</em>
-            <div class="cntbtns"><button data-cntup="${k}|${i}" title="${esc(u.p.cat === "El" || u.p.expendable ? T("rlNo") : T("cntRally"))}" ${lost && lost < u.p.coh && u.p.cat !== "El" && !u.p.expendable ? "" : "disabled"}>🩹</button><button data-cntout="${k}|${i}" class="${v.o ? "on" : ""}" title="${esc(T("cntOut"))}">⤴</button></div></div>`; }).join("")}</div></div>`).join("")}
+            <div class="cntbtns"><button class="cntminus" data-cnt="${k}|${i}" title="${esc(T("cntHit"))}" ${stt === "rout" ? "disabled" : ""}>−1</button><button data-cntup="${k}|${i}" title="${esc(u.p.cat === "El" || u.p.expendable ? T("rlNo") : T("cntRally"))}" ${lost && lost < u.p.coh && u.p.cat !== "El" && !u.p.expendable ? "" : "disabled"} class="cntrally">+1</button><button data-cntout="${k}|${i}" class="${v.o ? "on" : ""}" title="${esc(T("cntOut"))}">⤴</button></div></div>`; }).join("")}</div></div>`).join("")}
     </div>`;
   };
   const kinds = {}; [...COX.SA.units, ...COX.SB.units].forEach((u) => (kinds[u.p.coh] = kinds[u.p.coh] || new Set()).add(u.p.cat));

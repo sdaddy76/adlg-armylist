@@ -732,3 +732,32 @@ a.plink{color:inherit;text-decoration:none;border-bottom:1px dotted currentColor
 .cntbtns{display:flex;gap:3px}.cntbtns button{font-size:10px;padding:0 5px;line-height:16px}.cntbtns button.on{background:#7a7a7a;color:#fff}
 .cntu.cnt-rout svg{transform:rotate(180deg)}
 .rallydlg{max-width:440px;border-radius:10px;border:1px solid var(--line)}.rallyf label.block{display:block;margin:4px 0}.rlneed{font-size:15px;margin:8px 0}
+/* perdite durante la partita (pagina del tavolo) */
+.lvbox h3{margin-top:0}
+.lvturn{display:flex;align-items:center;gap:12px;margin:8px 0 12px;font-size:20px}
+.lvturn button{min-width:52px;min-height:52px;font-size:26px;font-weight:700;border-radius:12px}
+.lvgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media (max-width:640px){.lvgrid{grid-template-columns:1fr}}
+.lvcard{border:2px solid var(--line);border-radius:12px;padding:12px;background:#fff}
+.lvcard.warn{border-color:#d9a03a;background:#fff8e6}.lvcard.bad{border-color:#b3261e;background:#fbe9e6}
+.lvhead{display:flex;gap:10px;align-items:center}.lvme{font-size:11px;background:var(--acc);color:#fff;border-radius:8px;padding:1px 7px}
+.lvnum{text-align:center;margin:8px 0 0}.lvnum b{font-size:52px;line-height:1}.lvnum span{font-size:22px;color:#6b6457;margin-left:4px}
+.lvlabel{text-align:center;font-size:14px}.lvbar{height:14px;border-radius:7px;margin:8px 0}
+.lvbtns{display:grid;grid-template-columns:1fr 1.3fr 1.3fr;gap:8px;margin-top:10px}
+.lvbtns button{min-height:64px;font-size:26px;font-weight:700;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05;touch-action:manipulation}
+.lvbtns button small{font-size:12px;font-weight:500;margin-top:2px}
+.lvminus{background:#f1ede2;border:2px solid #b9ad8f;color:#4a3f2a}
+.lvplus{background:#d9a03a;border:2px solid #a87412;color:#fff}
+.lvplus2{background:#b3261e;border:2px solid #7e1a14;color:#fff}
+.lvbtns button:active{transform:scale(.96)}
+.lvlock{text-align:center;color:#6b6457;margin:10px 0 0}
+.lvmini{display:block;font-weight:400;font-size:.62em;color:#7a2a20;white-space:nowrap}
+.lvref{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:4px;font-size:12px}
+.lvref button{min-width:28px;min-height:28px;padding:0 6px;font-weight:700}.lvref b{display:inline-block;min-width:1.6em;text-align:center}
+/* contapunti: pulsanti più grandi e chiari */
+.cntu{width:124px;padding:6px;border-width:2px}
+.cntbtns{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:4px;width:100%;margin-top:4px}
+.cntbtns button{min-height:38px;font-size:15px;font-weight:700;padding:0;border-radius:8px;touch-action:manipulation}
+.cntbtns .cntminus{background:#b3261e;color:#fff;border:1px solid #7e1a14}
+.cntbtns button:disabled{opacity:.35}
+.cntpips i{width:12px;height:12px}
+.cntbtns .cntrally{background:#2f6b3a;color:#fff;border:1px solid #1f4a26}

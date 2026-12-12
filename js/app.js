@@ -2439,7 +2439,7 @@ function coPlan(box) {
       ${P.best.map((r) => `<tr><td>${coGlyph(r.a, G.CORPS[0], 26)} ${r.a.n}× ${esc(coName(r.a))}${esc(coQual(r.a))}</td><td>${r.top ? `${esc(coName(r.top.b))}${esc(coQual(r.top.b))} ${coEdge(r.top.e)}` : "—"}</td><td>${r.worst ? `${esc(coName(r.worst.b))}${esc(coQual(r.worst.b))} ${coEdge(r.worst.e)}` : "—"}</td></tr>`).join("")}
     </tbody></table><p class="mut">${T("coEdgeHelp")}</p></details>
     ${coAiBox("plan")}`;
-  runOdds($("coOdds"), COX.armyA, COX.armyB, { ...coDesc(), note: COX_SRC && coState().opp.mode !== "hand" ? srcNote(COX.armyB.list, COX_SRC) : "" });
+  runOdds($("coOdds"), COX.armyA, COX.armyB, { ...coDesc(), elo: { get: () => ({ me: coState().eloMe, opp: coState().eloOpp }), set: (o) => { const st = coState(); st.eloMe = o.me; st.eloOpp = o.opp; coSave(); coEloDraw(); ["coEloMe", "coEloOpp"].forEach((id, i) => { if ($(id)) $(id).value = eloLabel(ELO.get(i ? o.opp : o.me)); }); } }, note: COX_SRC && coState().opp.mode !== "hand" ? srcNote(COX.armyB.list, COX_SRC) : "" });
   coEloDraw();
   coWireAi(box, "plan");
 }
@@ -2787,6 +2787,39 @@ async function realRecord(a, b) {
   return { W: +data[0].w, D: +data[0].d, L: +data[0].l };
 }
 // armyA/armyB: eserciti nel formato del costruttore; desc: etichette e provenienza
+// secondo grafico: lo stesso pronostico corretto con l'ELO dei due giocatori
+const ELO_SEL = {
+  get() { let o = {}; try { o = JSON.parse(localStorage.getItem("adlg-elo-sel") || "{}"); } catch (e) {} if (o.me === undefined && profile && profile.elo_no) o.me = profile.elo_no; return o; },
+  set(o) { try { localStorage.setItem("adlg-elo-sel", JSON.stringify(o)); } catch (e) {} },
+};
+function eloAdjust(fin, pe) {
+  const pc = eloCombine(fin.W + fin.D / 2, pe);
+  let D = fin.D, W = pc - D / 2, L = 1 - W - D;
+  if (W < 0) { D = 2 * pc; W = 0; L = 1 - D; }
+  if (L < 0) { D = 2 * (1 - pc); L = 0; W = 1 - D; }
+  return { W, D, L, pc };
+}
+function oddsEloDraw(el, fin, desc) {
+  if (!el || !ELO) return;
+  const src = desc.elo || ELO_SEL; const sel = src.get();
+  const a = ELO.get(sel.me), b = ELO.get(sel.opp);
+  const inputs = `<div class="row coelo"><label>🏅 ${T("eloMe")} <input data-eloside="me" list="eloDL" class="eloin" value="${esc(eloLabel(a))}" placeholder="${esc(T("eloPick"))}"></label>
+    <label>${T("eloOpp")} <input data-eloside="opp" list="eloDL" class="eloin" value="${esc(eloLabel(b))}" placeholder="${esc(T("eloPick"))}"></label></div>`;
+  let chart = `<p class="mut">${T("eloCoNone")}</p>`;
+  if (a && b) {
+    const pe = eloP(a.elo, b.elo), x = eloAdjust(fin, pe);
+    chart = `<div class="oddsBar" role="img" aria-label="ELO: ${T("oddsWin")} ${pct(x.W)}, ${T("oddsDraw")} ${pct(x.D)}, ${T("oddsLoss")} ${pct(x.L)}">
+      <span class="w" style="flex:${x.W}"></span><span class="d" style="flex:${x.D}"></span><span class="l" style="flex:${x.L}"></span></div>
+      <div class="oddsNums"><div class="w"><b>${pct(x.W)}</b>${T("oddsWin")}</div><div class="d"><b>${pct(x.D)}</b>${T("oddsDraw")}</div><div class="l"><b>${pct(x.L)}</b>${T("oddsLoss")}</div></div>
+      <p class="mut">${T("eloOddsNote", { a: a.elo, b: b.elo, e: pct(pe), s: pct(fin.W + fin.D / 2), c: pct(x.pc) })}</p>`;
+  }
+  el.innerHTML = `<div class="oddsHead oddsEloHead"><b>🏅 ${T("eloChartTitle")}</b></div>${inputs}${chart}`;
+  el.querySelectorAll("[data-eloside]").forEach((inp) => (inp.onchange = () => {
+    const v = inp.value.trim(), no = eloParse(v);
+    if (v && (!no || !ELO.get(no))) { toast(T("eloBad")); return; }
+    const o = src.get(); o[inp.dataset.eloside] = v ? no : null; src.set(o); oddsEloDraw(el, fin, desc);
+  }));
+}
 async function runOdds(box, armyA, armyB, desc) {
   box.innerHTML = `<p class="mut">${T("oddsRunning")}</p>`;
   await new Promise((r) => setTimeout(r, 30));
@@ -2819,6 +2852,7 @@ async function runOdds(box, armyA, armyB, desc) {
     <div class="oddsBar" role="img" aria-label="${T("oddsWin")} ${pct(fin.W)}, ${T("oddsDraw")} ${pct(fin.D)}, ${T("oddsLoss")} ${pct(fin.L)}">
       <span class="w" style="flex:${fin.W}"></span><span class="d" style="flex:${fin.D}"></span><span class="l" style="flex:${fin.L}"></span></div>
     <div class="oddsNums"><div class="w"><b>${pct(fin.W)}</b>${T("oddsWin")}</div><div class="d"><b>${pct(fin.D)}</b>${T("oddsDraw")}</div><div class="l"><b>${pct(fin.L)}</b>${T("oddsLoss")}</div></div>
+    <div class="oddsElo" id="${box.id || "odds"}Elo"></div>
     <p class="mut">${fin.real ? T("oddsBlended", { n: fin.real, w: real.W, d: real.D, l: real.L, sw: pct(sim.W), sd: pct(sim.D), sl: pct(sim.L) }) : T("oddsSimOnly", { n: sim.n })}${desc.note ? " " + desc.note : ""}</p>
     <p class="oddsVerdict"><b>${T(verdict)}</b>${main ? " " + T("oddsMain") + " " + main.txt : ""}</p>
     ${notes.length ? `<ul class="oddsNotes">${notes.map((n) => `<li class="${n.sign > 0 ? "pro" : "con"}"><span aria-hidden="true">${n.sign > 0 ? "▲" : "▼"}</span> <span class="sr">${n.sign > 0 ? T("oddsPro") : T("oddsCon")}:</span> ${n.txt}</li>`).join("")}</ul>` : ""}
@@ -2848,6 +2882,8 @@ async function runOdds(box, armyA, armyB, desc) {
     if (error) return toast(T("error", { e: error.message }));
     toast(T("recSaved")); runOdds(box, armyA, armyB, desc);
   };
+  await eloLoad(); eloDatalist();
+  oddsEloDraw($((box.id || "odds") + "Elo"), fin, desc);
 }
 // finestra dal costruttore: la lista corrente contro un avversario
 async function openOdds() {

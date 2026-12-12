@@ -642,3 +642,5 @@ body.projector header,body.projector nav,body.projector footer,body.projector .t
 .cokpi b{font-size:22px;color:var(--acc)}.cokpi span{font-size:12px;color:#6b6457}
 .pjvs .eloodds{font-size:14px;font-weight:400}
 .tgp td.elocell input{width:16em;min-width:0}
+.oddsElo{margin-top:14px;padding-top:10px;border-top:1px dashed var(--line)}.oddsEloHead{margin-bottom:6px}
+.oddsElo .eloin{width:20em;max-width:100%}

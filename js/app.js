@@ -1872,7 +1872,7 @@ function tgPlayers(P) {
       <div class="row"><button class="pri" type="submit">${T("tgAdd")}</button><button type="button" id="tgAddX">${T("close")}</button></div>
     </form>
     <p class="mut">${T("tgPlayersHelp")}</p>
-    <div class="scrollbox"><table class="st tgp"><thead><tr><th>${T("firstName")} / ${T("lastName")}</th>${TG.contacts ? `<th>${T("contactsCol")}</th>` : ""}<th>${T("tgClubCol")}</th><th>ELO</th><th>${T("listCol")}</th><th class="n">${T("tgUnits")}</th><th class="n">${T("tgAdjust")}</th><th class="n">${T("tgTie")}</th><th>${T("tgDropped")}</th><th></th></tr></thead><tbody>` +
+    <div class="wideonly"><table class="st tgp"><thead><tr><th>${T("firstName")} / ${T("lastName")}</th>${TG.contacts ? `<th>${T("contactsCol")}</th>` : ""}<th>${T("tgClubCol")}</th><th>ELO</th><th>${T("listCol")}</th><th class="n">${T("tgUnits")}</th><th class="n">${T("tgAdjust")}</th><th class="n">${T("tgTie")}</th><th>${T("tgDropped")}</th><th></th></tr></thead><tbody>` +
     TG.players.map((p) => `<tr data-pid="${p.id}"><td class="tgname"><input name="first_name" value="${esc(p.first_name || "")}" maxlength="60" placeholder="${esc(T("firstName"))}" class="${p.first_name ? "" : "warnin"}" title="${p.first_name ? "" : esc(T("tgNameFull"))}"><input name="last_name" value="${esc(p.last_name || "")}" maxlength="60" placeholder="${esc(T("lastName"))}"></td>${TG.contacts ? `<td class="contact">${contactCell(TG.contacts.get(p.user_id))}</td>` : ""}<td><input name="club" value="${esc(p.club || "")}" maxlength="80"></td>
       <td class="elocell"><input name="elo" list="eloDL" class="eloin" value="${esc(eloLabel(ELO && ELO.get(p.elo_no)))}" placeholder="${esc(T("eloPick"))}" title="${esc(T(p.elo_manual ? "eloManual" : "eloAutoHint"))}">${p.elo_no && !p.elo_manual ? `<small class="mut">${T("eloAutoTag")}</small>` : ""}</td>
       <td><select name="list_id"><option value="">—</option>${ids.map((i) => `<option value="${i}" ${p.list_id === i ? "selected" : ""}>${i} – ${esc(listName(LISTS[i]))}</option>`).join("")}</select></td>
@@ -1971,7 +1971,7 @@ function tgRounds(P) {
   h += `<div class="row tgtools">${timerHtml(t, R)}${TG.org ? `<label>${T("tmMinutes")} <input type="number" id="tmMin" min="10" max="300" step="5" value="${(t.pairing && t.pairing.timer && t.pairing.timer.minutes) || 150}" style="width:5em"></label>
     <button id="tmStart">⏱ ${T("tmStart")}</button>${t.pairing && t.pairing.timer ? `<button id="tmStop">${T("tmStop")}</button>` : ""}<button id="tgNotify">✉ ${T("ntBtn")}</button>` : ""}</div>`;
   h += `<div class="row">${TG.org ? `<button id="tgQr">▦ ${T("tbQrBtn")}</button>${pend.length ? `<span class="badge warn">📩 ${T("tbPending", { n: pend.length })}</span>` : ""}<button id="tgPrint">${T("tgPrint")}</button>${rg.every((g) => !g.r1) ? `<button id="tgUnpair">${T("tgUnpair")}</button>` : ""}` : ""}<span class="mut">${org ? T("tgResHelp") : ""}</span></div>
-    <div class="scrollbox"><table class="st tgr"><thead><tr><th class="n">${T("tgTable")}</th><th>${T("player")} 1</th><th>${T("tgResult")}</th><th>${T("player")} 2</th>
+    <div class="wideonly"><table class="st tgr"><thead><tr><th class="n">${T("tgTable")}</th><th>${T("player")} 1</th><th>${T("tgResult")}</th><th>${T("player")} 2</th>
       ${o.mode === "variable" && org ? `<th class="n">${T("tgUnits")} 1</th><th class="n">${T("tgUnits")} 2</th>` : ""}${org ? `<th class="n">${T("tgLoss")} 1</th><th class="n">${T("tgLoss")} 2</th>` : ""}
       <th class="n">${T("tgGenLost")} 1</th><th class="n">${T("tgGenLost")} 2</th><th>${T("tgCampLost")} 1</th><th>${T("tgCampLost")} 2</th><th class="n">${T("tgPts")} 1</th><th class="n">${T("tgPts")} 2</th></tr></thead><tbody>` +
     rg.map((g, i) => { const dis = !TG.org; const c = chk[i]; const iss = TY().issues(g, S, opts);
@@ -2078,7 +2078,7 @@ function tgStandings(P) {
   const o = tgOpts(TG.t); const rows = TY().standings(TG.players, TG.games, { mode: o.mode, byePts: o.byePts });
   const maxR = Math.max(0, ...TG.games.map((g) => g.round));
   P.innerHTML = `<div class="row"><button id="tgCsv">${T("tgCsv")}</button>${TG.org ? `<button id="tgXls">📗 ${T("tgXls")}</button>` : ""}<a class="btnlink" href="#proiettore-${TG.t.id}" target="_blank" rel="noopener">📺 ${T("pjOpen")}</a><span class="mut">${T("tgStandHelp")}</span></div>
-    <div class="scrollbox"><table class="st sortable tgs"><thead><tr><th class="n" data-s="n">#</th><th data-s="t">${T("player")}</th><th class="n" data-s="n">ELO</th><th data-s="t">${T("tgClubCol")}</th><th data-s="t">${T("listCol")}</th>
+    <div class="wideonly"><table class="st sortable tgs"><thead><tr><th class="n" data-s="n">#</th><th data-s="t">${T("player")}</th><th class="n" data-s="n">ELO</th><th data-s="t">${T("tgClubCol")}</th><th data-s="t">${T("listCol")}</th>
       <th class="n" data-s="n">${T("tgPts")}</th><th class="n" data-s="n">${T("tgOppScore")}</th><th class="n" data-s="n">${T("oddsWin")[0]}</th><th class="n" data-s="n">${T("oddsDraw")[0]}</th><th class="n" data-s="n">${T("oddsLoss")[0]}</th>
       <th class="n" data-s="n">${T("tgGenKilled")}</th><th class="n" data-s="n">${T("tgCampsTaken")}</th>${Array.from({ length: maxR }, (_, i) => `<th class="n" data-s="n">${T("tgR")}${i + 1}</th>`).join("")}<th class="n" data-s="n">${T("tgAdjust")}</th></tr></thead><tbody>` +
     rows.map((r) => `<tr class="${r.p.dropped ? "dropped" : ""}"><td class="n">${r.rank}</td><td>${esc(r.p.name)}${r.p.dropped ? ` <small class="mut">(${T("tgDropped").toLowerCase()})</small>` : ""}</td><td class="n" data-v="${eloVal(r.p) || 0}">${eloVal(r.p) || ""}</td><td>${esc(r.p.club || "")}</td><td data-v="${r.p.list_id || ""}">${r.p.list_id ? `#${r.p.list_id} ${esc(listName(LISTS[r.p.list_id]))}` : ""}</td>
@@ -2122,6 +2122,31 @@ setInterval(() => {
 
 // ---------- pagina "proiettore" (#proiettore-<id>): abbinamenti e classifica a schermo intero ----------
 let PJ_TIMER = null;
+// schermo per la sala: tutto deve stare nello schermo, senza scorrere
+const pjView = () => { try { return localStorage.getItem("adlg-pjview") || "both"; } catch (e) { return "both"; } };
+let PJ_ALT = null;
+function pjAltStart(view) {
+  clearInterval(PJ_ALT); const G = document.querySelector(".pjgrid"); if (!G) return;
+  if (view !== "alt") return;
+  let k = 0; G.classList.add("pjv-pairings");
+  PJ_ALT = setInterval(() => { const g = document.querySelector(".pjgrid"); if (!g || !location.hash.startsWith("#proiettore-")) return clearInterval(PJ_ALT);
+    k ^= 1; g.classList.toggle("pjv-pairings", !k); g.classList.toggle("pjv-standings", !!k); pjFit(); }, 20000);
+}
+function pjFit() {
+  const B = $("projBody"); if (!B || !B.querySelector(".pjgrid")) return;
+  const root = document.documentElement, H = window.innerHeight;
+  const apply = (cols, sc) => { B.style.setProperty("--pjcols", cols); B.style.setProperty("--pjs", sc.toFixed(2)); };
+  const fits = () => root.scrollHeight <= H + 1;
+  let best = null;
+  for (let cols = 1; cols <= 5; cols++) {
+    let found = null;
+    for (let sc = 1.6; sc >= 0.4; sc -= 0.04) { apply(cols, sc); if (fits()) { found = sc; break; } }
+    if (found != null && (!best || found > best.sc + 0.1)) best = { cols, sc: found }; // una colonna in più solo se il testo diventa davvero più grande
+  }
+  if (best) apply(best.cols, best.sc); else apply(5, 0.4);
+}
+window.addEventListener("resize", () => { if (location.hash.startsWith("#proiettore-")) pjFit(); });
+document.addEventListener("fullscreenchange", () => { if (location.hash.startsWith("#proiettore-")) setTimeout(pjFit, 150); });
 async function renderProjector(id) {
   const B = $("projBody"); if (!B) return;
   clearTimeout(PJ_TIMER);
@@ -2139,12 +2164,21 @@ async function renderProjector(id) {
     const eo = (g) => { const a = players.find((x) => x.id === g.p1), b = players.find((x) => x.id === g.p2); return a && b && !g.r1 ? "<br>" + eloOdds(a.elo, b.elo) : ""; };
     const army = (pid) => { const p = players.find((x) => x.id === pid); return p && p.list_id && LISTS[p.list_id] ? `<small>#${p.list_id} ${esc(listName(LISTS[p.list_id]))}</small>` : ""; };
     const res = (g) => (!g.p2 ? T("tgByeRow") : g.r1 === "W" ? "1 – 0" : g.r1 === "L" ? "0 – 1" : g.r1 === "D" ? "½ – ½" : "");
-    B.innerHTML = `<div class="pjhead"><h1>${esc(t.name)}</h1>${timerFrom(t.pairing && t.pairing.timer)}<button id="pjFull" title="${esc(T("pjFull"))}">⛶</button></div>
-      <div class="pjgrid">
-        <section><h2>${R ? T("tgRoundN", { n: R }) : T("tgNoPairings")}</h2><table class="pjt"><tbody>${rg.map((g) => `<tr class="${g.r1 ? "done" : ""}"><td class="n">${g.table_no || ""}</td><td>${nm(g.p1)}<br>${army(g.p1)}</td><td class="pjvs">${res(g) || "vs"}${eo(g)}</td><td>${g.p2 ? nm(g.p2) + "<br>" + army(g.p2) : ""}</td></tr>`).join("")}</tbody></table></section>
-        <section><h2>${T("tg_standings")}</h2><table class="pjt"><tbody>${rows.filter((r) => !r.p.dropped).slice(0, 24).map((r) => `<tr><td class="n">${r.rank}</td><td>${esc(r.p.name)} ${eloTag(r.p.elo)}${r.p.club ? `<br><small>${esc(r.p.club)}</small>` : ""}</td><td class="n"><b>${r.total}</b></td></tr>`).join("")}</tbody></table></section>
+    const view = pjView();
+    const pRows = rg.map((g) => `<div class="pjrow pjg${g.r1 ? " done" : ""}"><span class="n">${g.table_no || ""}</span><span>${nm(g.p1)}<br>${army(g.p1)}</span><span class="pjvs">${res(g) || "vs"}${eo(g)}</span><span>${g.p2 ? nm(g.p2) + "<br>" + army(g.p2) : ""}</span></div>`).join("");
+    const sRows = rows.filter((r) => !r.p.dropped).map((r) => `<div class="pjrow pjs"><span class="n">${r.rank}</span><span>${esc(r.p.name)} ${eloTag(r.p.elo)}${r.p.club ? ` <small>${esc(r.p.club)}</small>` : ""}</span><span class="n"><b>${r.total}</b></span></div>`).join("");
+    const vb = (k, lbl) => `<button data-pjv="${k}" class="${view === k ? "on" : ""}">${lbl}</button>`;
+    B.innerHTML = `<div class="pjhead"><h1>${esc(t.name)}</h1>${timerFrom(t.pairing && t.pairing.timer)}
+        <span class="pjviews">${vb("both", T("pjBoth"))}${vb("pairings", T("pjPairings"))}${vb("standings", T("tg_standings"))}${vb("alt", T("pjAlt"))}</span>
+        <button id="pjFull" title="${esc(T("pjFull"))}">⛶</button></div>
+      <div class="pjgrid pjv-${view}">
+        <section class="pjsec pjsec-p"><h2>${R ? T("tgRoundN", { n: R }) : T("tgNoPairings")}</h2><div class="pjlist">${pRows}</div></section>
+        <section class="pjsec pjsec-s"><h2>${T("tg_standings")}</h2><div class="pjlist">${sRows}</div></section>
       </div><p class="mut pjfoot">${T("pjAuto")} · ${new Date().toLocaleTimeString(LANG, { hour: "2-digit", minute: "2-digit" })}</p>`;
     $("pjFull").onclick = () => { const el = document.documentElement; if (document.fullscreenElement) document.exitFullscreen(); else if (el.requestFullscreen) el.requestFullscreen(); };
+    B.querySelectorAll("[data-pjv]").forEach((b) => (b.onclick = () => { try { localStorage.setItem("adlg-pjview", b.dataset.pjv); } catch (e) {} clearTimeout(PJ_TIMER); draw(); }));
+    pjAltStart(view);
+    pjFit();
     PJ_TIMER = setTimeout(draw, 30000);
   };
   B.textContent = T("loading");

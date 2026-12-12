@@ -253,7 +253,7 @@ function renderDeploy(cost, shrink = 1, pass = 0, ar = army, host = $("deploy"))
       <span>${T(x.c.general.quality)}${x.c.ally ? " · " + esc(listName(x.CL)) : ""} · ${cost.perCorps[x.ci]} pt</span></div></div>`).join("");
   const camps = C.flatMap((x) => x.g.camp.map((b) => base(b, x.col, x.CL))).join("");
   // linea tratteggiata che separa le due zone di schieramento (reg. pag. 78)
-  const zones = HF ? `<div class="dzone" style="top:${26 + HF + Math.round(GAP / 2)}px"><span class="z7">↑ ${T("zoneLight")}</span><span class="z5">↓ ${T("zoneHeavy")}</span></div>` : "";
+  const zones = HF ? `<div class="dzone" style="top:${26 + HF + Math.round(GAP / 2)}px" title="${esc(T("zoneLight") + " · " + T("zoneHeavy"))}"></div>` : "";
   host.innerHTML = `<div class="dtable">${bannerOf(ar.list, 58, "dbanner")}${zones}<div class="dline">${cols}</div>${camps ? `<div class="dcamp">${camps}</div>` : ""}</div>`;
   // controllo finale: se qualcosa esce dal tavolo, si rimpiccioliscono le basette
   const tb = host.querySelector(".dtable"), dl = host.querySelector(".dline");

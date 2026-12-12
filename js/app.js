@@ -2266,9 +2266,11 @@ function coHandArmy(listId, points, hand) {
     const L = allyL || LISTS[listId]; const own = new Set();
     Object.entries(hc.units || {}).forEach(([key, q]) => {
       q = Math.max(0, Math.min(40, Math.round(+q || 0))); if (!q) return;
-      const [slot, item] = key.split("|"); const x = A.slotById(L, slot); if (!x || !x.slot.items[+item]) return;
+      const [slot, item, ...up] = key.split("|"); const x = A.slotById(L, slot); if (!x || !x.slot.items[+item]) return;
+      const upName = up.join("|"); // variante di qualità (es. "Promuovi ad élite")
+      if (upName && !A.upgradesFor(x.slot, +item).some((u) => u.name === upName)) return;
       if (x.section && x.section.optional) (allyL ? own : secs).add(x.si);
-      c.units.push({ slot, item: +item, qty: q, upgrades: [] });
+      c.units.push({ slot, item: +item, qty: q, upgrades: upName ? [upName] : [] });
     });
     if (c.ally) c.ally.options = [...own];
   });
@@ -2283,6 +2285,13 @@ function coHandRows(L, ally) {
     if (/^(fortificaz|ostacol)/i.test(it.troop || "")) return;
     if (ally && /^(campo|accampamento)/i.test(it.troop || "")) return;
     rows.push({ key: sl.id + "|" + ii, it, opt: !!S.optional, sec: S.title || "", slot: sl, ii });
+    // varianti di qualità permesse dalla lista: élite, mediocre (o ordinario per chi nasce élite/mediocre)
+    if (it.type) A.upgradesFor(sl, ii).forEach((u) => {
+      const q = /élite|elite/i.test(u.name) ? "E" : /mediocre/i.test(u.name) ? "M" : /ordinari/i.test(u.name) ? "O" : null;
+      if (!q || q === (it.quality || "O")) return;
+      const cond = (/\(([^)]+)\)/.exec(u.name) || [])[1] || (/ (prima|dopo|dal|fino|se) .*/i.exec(u.name) || [""])[0].trim();
+      rows.push({ key: sl.id + "|" + ii + "|" + u.name, it, opt: !!S.optional, sec: S.title || "", slot: sl, ii, q, cond, variant: true });
+    });
   })));
   return rows;
 }
@@ -2305,7 +2314,7 @@ function coHandDefault(listId, points) {
   coMins(L, points, false).forEach((m) => { for (let j = 0; j < m.qty; j++) { const c = corps[k++ % n]; c.units[m.key] = (c.units[m.key] || 0) + 1; } });
   return { v: 2, corps };
 }
-function coCountsOf(a) { const h = {}; a.corps.forEach((c) => c.units.forEach((u) => { const k = u.slot + "|" + u.item; h[k] = (h[k] || 0) + u.qty; })); return h; }
+function coCountsOf(a) { const h = {}; a.corps.forEach((c) => c.units.forEach((u) => { const k = u.slot + "|" + u.item + ((u.upgrades || []).length === 1 ? "|" + u.upgrades[0] : ""); h[k] = (h[k] || 0) + u.qty; })); return h; }
 
 async function renderPartita() {
   const st = coState(); const box = $("partitaBody"); if (!box) return;
@@ -2387,9 +2396,11 @@ async function coDrawHand() {
   const cName = (i) => (i === 0 ? T("corpsCiC") : T("corps", { n: i + 1 }));
   const qtyIn = (ci, key) => `<input type="number" min="0" max="40" value="${H.corps[ci].units[key] || ""}" placeholder="0" data-coq="${ci}" data-cok="${esc(key)}" aria-label="${esc(cName(ci))}">`;
   const rowsHtml = (Lx, ally, cols) => coHandRows(Lx, ally).map((r) => { const tot = cols.reduce((a, ci) => a + (+H.corps[ci].units[r.key] || 0), 0);
-    return `<tr class="${r.opt ? "coopt" : ""}${tot ? " cohas" : ""}"><td>${r.it.type ? G.glyph(r.it, "#b9b2a0", 26, 0, "", Lx) : ""}</td><td>${esc(labelName(r.it))}${r.it.label ? `<div class="mut">${esc(troopName(r.it))}</div>` : ""}${r.opt ? `<div class="mut">${esc(r.sec)}</div>` : ""}</td>
+    if (r.variant) return `<tr class="covar${tot ? " cohas" : ""}"><td></td><td>↳ <span class="coq coq${r.q}">${T(r.q === "E" ? "elite" : r.q === "M" ? "mediocre" : "Ordinario")}</span>${r.cond ? ` <span class="mut">(${esc(r.cond)})</span>` : ""}</td>
+      ${cols.map((ci) => `<td class="n">${qtyIn(ci, r.key)}</td>`).join("")}${cols.length > 1 ? `<td class="n"><b>${tot || ""}</b></td>` : ""}</tr>`;
+    return `<tr class="${r.opt ? "coopt" : ""}${tot ? " cohas" : ""}"><td>${r.it.type ? G.glyph(r.it, "#b9b2a0", 26, 0, "", Lx) : ""}</td><td>${esc(labelName(r.it))}${r.it.quality && r.it.quality !== "O" ? ` <span class="coq coq${r.it.quality}">${T(r.it.quality === "E" ? "elite" : "mediocre")}</span>` : ""}${r.it.label ? `<div class="mut">${esc(troopName(r.it))}</div>` : ""}${r.opt ? `<div class="mut">${esc(r.sec)}</div>` : ""}</td>
       ${cols.map((ci) => `<td class="n">${qtyIn(ci, r.key)}</td>`).join("")}${cols.length > 1 ? `<td class="n"><b>${tot || ""}</b></td>` : ""}</tr>`; }).join("");
-  box.innerHTML = `<p class="mut">${T("coHandHelp")}</p>
+  box.innerHTML = `<p class="mut">${T("coHandHelp")} ${T("coHandQual")}</p>
     <div class="cogens">${H.corps.map((c, i) => `<div class="cogen"><b>${cName(i)}</b>
       <label>${T("coGen")} <select data-cogq="${i}">${QN.filter((q) => !c.ally || q !== "Stratega").map((q) => `<option value="${q}" ${(c.gq || "Ordinario") === q ? "selected" : ""}>${T(q)}</option>`).join("")}</select></label>
       ${i > 0 && allowed.length ? `<label>${T("coAllyOf")} <select data-coally="${i}"><option value="">${T("coNoAlly")}</option>${allowed.map((x) => `<option value="${x.list}" ${c.ally === x.list ? "selected" : ""} ${!c.ally && allyCorps.length >= maxAllies ? "disabled" : ""}>#${x.list} ${esc(listName(LISTS[x.list]))}${x.condition ? " (" + esc(x.condition) + ")" : ""}</option>`).join("")}</select></label>` : ""}</div>`).join("")}</div>

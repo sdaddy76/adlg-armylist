@@ -649,3 +649,7 @@ input.warnin{border-color:#c58a2b;background:#fff7e6}
 tr.newrow td{animation:newrow 2.5s ease-out}@keyframes newrow{from{background:#e3efcf}to{background:transparent}}
 @media (prefers-reduced-motion:reduce){tr.newrow td{animation:none;background:#eef5e2}}
 .tgp td.tgname{white-space:nowrap}.tgp td.tgname input{width:8.5em;margin-right:4px}
+.cohand tr.covar td{padding-top:1px;padding-bottom:1px;font-size:13px}
+.cohand tr.covar td:nth-child(2){padding-left:18px}
+.coq{display:inline-block;font-size:11px;font-weight:700;padding:0 6px;border-radius:8px;vertical-align:middle}
+.coqE{background:#f1e2b0;color:#6b4e00}.coqM{background:#e4e0d8;color:#5b564c}.coqO{background:#e3ecd8;color:#3f5a26}

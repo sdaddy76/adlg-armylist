@@ -2374,7 +2374,7 @@ function coMyArmy() {
 function coSum(box, a) {
   if (!box) return; if (!a) { box.innerHTML = ""; return; }
   const SX = SIM.armyUnits(a, LISTS, A); const GX = ADLG_COACH.groups(SX);
-  box.innerHTML = `<div class="cochips">${GX.map((g) => `<span class="cochip" title="${esc(typeName(g.type))}${esc(coQual(g))}">${coGlyph(g, "#b9b2a0", 26)}<b>${g.n}×</b> ${esc(coName(g))}${g.q !== "O" ? `<i>${esc(coQual(g))}</i>` : ""}</span>`).join("")}</div>
+  box.innerHTML = `<div class="cochips">${GX.map((g) => `<span class="cochip" title="${esc(typeName(g.type))}${esc(coQual(g))}">${coGlyph(g, "#b9b2a0", 26)}<b>${g.n}×</b> ${esc(coName(g))}${g.q === "E" || g.q === "M" ? ` <span class="coq coq${g.q}">${T(g.q === "E" ? "elite" : "mediocre")}</span>` : ""}</span>`).join("")}</div>
     <p class="mut">${T("coSumLine", { u: SX.units.length, g: SX.gens.map((x) => T(["Ordinario", "Competente", "Brillante", "Stratega"][x.value] || "Ordinario")).join(", ") })}</p>`;
 }
 async function coOppArmy() {
@@ -2434,8 +2434,13 @@ function coHandInfo(L, points) {
   const st = coState(); const a = coHandArmy(L.id, points, st.opp.hand);
   const cost = A.armyCost(a, LISTS); const errs = A.validate(a, LISTS).filter((m) => m.level === "err");
   const box = $("coHandPts");
+  const coh = A.cohesion(a, LISTS); const nU = (i) => coh.perCorps[i] ? coh.perCorps[i].units : 0;
+  const totU = cost.perCorps.reduce((t, _, i) => t + nU(i), 0);
   if (box) box.innerHTML = `<div class="copt ${cost.total > points ? "bad" : cost.total >= points - 5 ? "good" : ""}"><b>${cost.total}</b> / ${points} pt</div>
-    <div class="mut">${cost.perCorps.map((p, i) => `${i === 0 ? T("corpsCiC") : T("corps", { n: i + 1 })}: ${p}`).join(" · ")}</div>
+    <div class="copt"><b>${totU}</b> ${T("unitsWord")}</div>
+    <table class="st cocorpst"><thead><tr><th></th><th class="n">pt</th><th class="n">${T("unitsWord")}</th></tr></thead><tbody>
+      ${cost.perCorps.map((p, i) => `<tr><td><span class="cflag" style="background:${corpsColor(a.corps[i], i)}"></span> ${i === 0 ? T("corpsCiC") : T("corps", { n: i + 1 })}${a.corps[i].ally ? ` <span class="mut">(${esc(listName(LISTS[a.corps[i].ally.list]))})</span>` : ""}</td><td class="n">${p}</td><td class="n">${nU(i)}</td></tr>`).join("")}
+      <tr class="cotot"><td>${T("coTot")}</td><td class="n"><b>${cost.total}</b></td><td class="n"><b>${totU}</b></td></tr></tbody></table>
     ${errs.length ? `<details class="coerrs"><summary class="warn">${T("problems", { n: errs.length })}</summary><ul>${errs.slice(0, 12).map((m) => `<li>${esc(m.text)}</li>`).join("")}</ul></details>` : `<div class="ok">${T("valid")}</div>`}`;
   coSum($("coOppSum"), a);
   renderDeploy(cost, 1, 0, a, $("coOppDeploy"));

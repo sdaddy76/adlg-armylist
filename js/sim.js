@@ -364,7 +364,7 @@
         losses.forEach(([u, l]) => { u.coh -= l; if (opt.trace && l) { const k = 'mel' + u.side + (u.p.light ? 'L' : ''); opt.trace[k] = (opt.trace[k] || 0) + Math.min(l, u.coh + l); } });
         [...A, ...B].forEach((u) => { if (!u.gone && u.coh <= 0) route(u, u.side === "A" ? GA : GB); });
         // recupero: i generali rimettono ordine in un'unità non in mischia
-        for (const [arr, G] of [[A, GA], [B, GB]]) G.forEach((g) => { if (g.lost) return; const u = alive(arr).find((x) => x.corps === g.corps && !x.opp && x.coh < x.p.coh); if (u && rnd() < 0.25 + 0.1 * g.value) u.coh += 1; });
+        for (const [arr, G] of [[A, GA], [B, GB]]) G.forEach((g) => { if (g.lost) return; const u = alive(arr).find((x) => x.corps === g.corps && !x.opp && x.coh < x.p.coh && x.p.cat !== "El" && !x.p.expendable); /* elefanti e sacrificabili non recuperano */ if (u && rnd() < 0.25 + 0.1 * g.value) u.coh += 1; });
       }
       // --- rotta dell'esercito ---
       const brA = lossOf(A, GA) >= cohA, brB = lossOf(B, GB) >= cohB;

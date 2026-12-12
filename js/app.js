@@ -2552,6 +2552,29 @@ const glyphHtml = (it, L) => G.glyph(it, "#9a3b2b", 30, 0, "", L);
 const cntOf = (C, k, i, u) => { let v = C[k][i]; if (typeof v === "string") v = v === "dis" ? { l: 1 } : v === "out" ? { o: true } : v === "rout" ? { l: u.p.coh } : {}; return v || {}; };
 const cntLoss = (u, v) => (u.p.expendable ? 0 : (v.l || 0) >= u.p.coh ? 2 : v.o || (v.l || 0) > 0 ? 1 : 0);
 const cntState = (u, v) => ((v.l || 0) >= u.p.coh ? "rout" : v.o ? "out" : (v.l || 0) > 0 ? "dis" : "ok");
+// recuperare punti di coesione (pag. 55): non elefanti né sacrificabili.
+// lontano più di 4 UD da tutti i nemici: 3+ senza PC · entro 4 UD: 4+ per 1 PC · in mischia o supporto: 5+ per 2 PC;
+// +1 al dado col generale incluso o aggregato, +1 PC se fuori dal raggio di comando. Si recupera 1 punto di coesione.
+function coRally(u, ok) {
+  let d = $("rallyDlg"); if (!d) { d = document.createElement("dialog"); d.id = "rallyDlg"; d.className = "rallydlg"; document.body.appendChild(d); }
+  const st = coState(); const R = (st.rally = st.rally || { sit: "near", gen: false, out: false });
+  const SIT = { far: { need: 3, pc: 0 }, near: { need: 4, pc: 1 }, melee: { need: 5, pc: 2 } };
+  const draw = (msg) => {
+    const s0 = SIT[R.sit]; const need = Math.max(2, s0.need - (R.gen ? 1 : 0)), cost = s0.pc + (R.out ? 1 : 0);
+    d.innerHTML = `<form method="dialog" class="rallyf"><h3>🩹 ${T("rlTitle")}</h3><p><b>${esc(u.label)}</b></p>
+      ${["far", "near", "melee"].map((k) => `<label class="block"><input type="radio" name="sit" value="${k}" ${R.sit === k ? "checked" : ""}> ${T("rlSit_" + k)}</label>`).join("")}
+      <label class="block"><input type="checkbox" name="gen" ${R.gen ? "checked" : ""}> ${T("rlGen")}</label>
+      <label class="block"><input type="checkbox" name="out" ${R.out ? "checked" : ""}> ${T("rlOut")}</label>
+      <p class="rlneed">${T("rlNeed", { n: need, c: cost })}</p>${msg || ""}
+      <div class="row"><button type="button" class="pri" id="rlRoll">🎲 ${T("rlRoll")}</button><button type="button" id="rlYes">✓ ${T("rlYes")}</button><button value="x">${T("close")}</button></div>
+      <p class="mut small">${T("rlRule")}</p></form>`;
+    d.querySelectorAll("input").forEach((x) => (x.onchange = () => { const f = d.querySelector("form"); R.sit = f.sit.value; R.gen = f.gen.checked; R.out = f.out.checked; coSave(); draw(); }));
+    $("rlYes").onclick = () => { d.close(); ok(); };
+    $("rlRoll").onclick = () => { const r = 1 + Math.floor(Math.random() * 6); const good = r >= need;
+      draw(`<p class="msg ${good ? "ok" : "warn"}">🎲 <b>${r}</b> – ${good ? T("rlOk") : T("rlKo")}</p>`); if (good) setTimeout(() => { d.close(); ok(); }, 900); };
+  };
+  draw(); d.showModal();
+}
 function coCount(box) {
   const st = coState(); const key = COX.armyA.list + "|" + COX.armyB.list;
   if (!st.count || st.count.key !== key) st.count = { a: {}, b: {}, turn: 1, key };
@@ -2567,12 +2590,12 @@ function coCount(box) {
           const pips = Array.from({ length: u.p.coh }, (_, j) => `<i class="${j < u.p.coh - lost ? "on" : ""}"></i>`).join("");
           return `<div class="cntu cnt-${stt}"><button class="cnthit" data-cnt="${k}|${i}" title="${esc(u.label)}: ${esc(T("cntHit"))}">${G.glyph(u.it, "#9a3b2b", 34, 0, "", LISTS[u.list])}<span>${esc(u.label)}</span></button>
             <div class="cntpips" title="${esc(T("cntPC", { n: u.p.coh - lost, t: u.p.coh }))}">${pips}</div><em>${T("cnt_" + stt)}${u.p.expendable ? " · " + T("cntExp") : ""}</em>
-            <div class="cntbtns"><button data-cntup="${k}|${i}" title="${esc(T("cntRally"))}" ${lost && lost < u.p.coh ? "" : "disabled"}>+1</button><button data-cntout="${k}|${i}" class="${v.o ? "on" : ""}" title="${esc(T("cntOut"))}">⤴</button></div></div>`; }).join("")}</div></div>`).join("")}
+            <div class="cntbtns"><button data-cntup="${k}|${i}" title="${esc(u.p.cat === "El" || u.p.expendable ? T("rlNo") : T("cntRally"))}" ${lost && lost < u.p.coh && u.p.cat !== "El" && !u.p.expendable ? "" : "disabled"}>🩹</button><button data-cntout="${k}|${i}" class="${v.o ? "on" : ""}" title="${esc(T("cntOut"))}">⤴</button></div></div>`; }).join("")}</div></div>`).join("")}
     </div>`;
   };
   const kinds = {}; [...COX.SA.units, ...COX.SB.units].forEach((u) => (kinds[u.p.coh] = kinds[u.p.coh] || new Set()).add(u.p.cat));
   box.innerHTML = `<p class="mut">${T("cntHelp2")}</p>
-    <p class="small mut">${Object.entries(kinds).sort((a, b) => b[0] - a[0]).map(([n, c]) => `<b>${n} PC</b>: ${[...c].join(", ")}`).join(" · ")}</p>
+    <p class="small mut">${T("cntLegend")}: ${Object.entries(kinds).sort((a, b) => b[0] - a[0]).map(([n, c]) => `<b>${n}</b> ${[...c].join(", ")}`).join(" · ")}</p>
     <div class="row"><label>${T("coTurnN")} <input type="number" id="cntTurn" min="1" max="30" value="${C.turn}" style="width:5em"></label>
       <button class="pri" id="cntLog">📜 ${T("cntLog")}</button><button id="cntReset">${T("cntReset")}</button></div>
     <div class="cntgrid">${side("a", COX.SA, brkA, T("cntMe"), COX.armyA)}${side("b", COX.SB, brkB, T("cntThem"), COX.armyB)}</div><div id="coDiaryC"></div>`;
@@ -2580,7 +2603,7 @@ function coCount(box) {
   const upd = (ds, f) => { const [k, i] = ds.split("|"); const u = S(k).units[i]; const v = { ...cntOf(C, k, i, u) }; f(v, u); C[k][i] = v; coSave(); coCount(box);
     if (["a", "b"].some((x) => (x === "a" ? brkA : brkB) - tot(x, S(x)) <= 0) && navigator.vibrate) navigator.vibrate(150); };
   box.querySelectorAll("[data-cnt]").forEach((b) => (b.onclick = () => upd(b.dataset.cnt, (v, u) => { v.l = Math.min(u.p.coh, (v.l || 0) + 1); })));
-  box.querySelectorAll("[data-cntup]").forEach((b) => (b.onclick = () => upd(b.dataset.cntup, (v) => { v.l = Math.max(0, (v.l || 0) - 1); })));
+  box.querySelectorAll("[data-cntup]").forEach((b) => (b.onclick = () => { const [k, i] = b.dataset.cntup.split("|"); coRally(S(k).units[i], () => upd(b.dataset.cntup, (v) => { v.l = Math.max(0, (v.l || 0) - 1); })); }));
   box.querySelectorAll("[data-cntout]").forEach((b) => (b.onclick = () => upd(b.dataset.cntout, (v) => { v.o = !v.o; })));
   $("cntTurn").onchange = () => { C.turn = +$("cntTurn").value || 1; coSave(); };
   $("cntReset").onclick = () => { const b = $("cntReset"); if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "✓? " + T("cntReset"); return; } C.a = {}; C.b = {}; C.turn = 1; coSave(); coCount(box); };

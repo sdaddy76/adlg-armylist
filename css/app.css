@@ -731,3 +731,4 @@ a.plink{color:inherit;text-decoration:none;border-bottom:1px dotted currentColor
 .cntpips{display:flex;gap:2px}.cntpips i{width:9px;height:9px;border-radius:50%;border:1px solid #6b5a3a;background:#fff}.cntpips i.on{background:#2f6b3a;border-color:#2f6b3a}
 .cntbtns{display:flex;gap:3px}.cntbtns button{font-size:10px;padding:0 5px;line-height:16px}.cntbtns button.on{background:#7a7a7a;color:#fff}
 .cntu.cnt-rout svg{transform:rotate(180deg)}
+.rallydlg{max-width:440px;border-radius:10px;border:1px solid var(--line)}.rallyf label.block{display:block;margin:4px 0}.rlneed{font-size:15px;margin:8px 0}

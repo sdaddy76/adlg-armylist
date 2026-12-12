@@ -187,25 +187,25 @@ const MOUNTED = new Set(["lh", "cav", "knight", "camel", "lcamel", "chariot", "l
 // quelli con più cavalleria verso le ali. Lo usano sia lo schieramento sia i riquadri dei corpi.
 // il tavolo si ridisegna quando cambia la larghezza della finestra
 let _rsz = null; window.addEventListener("resize", () => { clearTimeout(_rsz); _rsz = setTimeout(() => { if (army && army.list && !$("view-builder").hidden) renderDeploy(A.armyCost(army, LISTS)); }, 150); });
-function deployOrder() {
-  const N = army.corps.length;
-  const footShare = (c) => { const CL = listOf(c); let f = 0, n = 0;
+function deployOrder(ar = army) {
+  const N = ar.corps.length;
+  const footShare = (c) => { const CL = LISTS[c.ally ? c.ally.list : ar.list]; let f = 0, n = 0;
     (c.units || []).forEach((u) => { const x = A.slotById(CL, u.slot); const it = x && x.slot.items[u.item]; if (!it) return;
       const k = G.family(it); if (k === "camp" || k === "fort" || k === "obst") return; n += u.qty; if (!MOUNTED.has(k) && k !== "lh" && k !== "lcamel") f += u.qty; });
     return n ? f / n + n / 1000 : -1; };
-  const ranked = [...Array(N).keys()].sort((a, b) => footShare(army.corps[b]) - footShare(army.corps[a]) || a - b);
+  const ranked = [...Array(N).keys()].sort((a, b) => footShare(ar.corps[b]) - footShare(ar.corps[a]) || a - b);
   const order = N ? [ranked[0]] : []; ranked.slice(1).forEach((ci, i) => (i % 2 ? order.push(ci) : order.unshift(ci)));
   return { order, mid: N ? order.indexOf(ranked[0]) : 0 };
 }
-function renderDeploy(cost, shrink = 1, pass = 0) {
-  const host = $("deploy"); if (!host) return;
+function renderDeploy(cost, shrink = 1, pass = 0, ar = army, host = $("deploy")) {
+  if (!host || !ar) return;
   // larghezza utile del tavolo (se la sezione è nascosta si usa quella della colonna principale)
   const hostW = host.clientWidth || ($("armyArea") && $("armyArea").clientWidth) || (document.querySelector("#view-builder main section") || {}).clientWidth || 990;
   const avail = Math.max(300, hostW - 56) * shrink;
-  const N = army.corps.length;
-  const { order, mid } = deployOrder();
+  const N = ar.corps.length;
+  const { order, mid } = deployOrder(ar);
   const C = order.map((ci, pos) => {
-    const c = army.corps[ci]; const CL = listOf(c); const col = corpsColor(c, ci);
+    const c = ar.corps[ci]; const CL = LISTS[c.ally ? c.ally.list : ar.list]; const col = corpsColor(c, ci);
     const side = pos < mid ? -1 : pos > mid ? 1 : 0;
     const g = { lh: [], cav: [], li: [], foot: [], terr: [], camp: [] };
     (c.units || []).forEach((u) => { const x = A.slotById(CL, u.slot); const it = x && x.slot.items[u.item]; if (!it) return;
@@ -258,7 +258,7 @@ function renderDeploy(cost, shrink = 1, pass = 0) {
   // controllo finale: se qualcosa esce dal tavolo, si rimpiccioliscono le basette
   const tb = host.querySelector(".dtable"), dl = host.querySelector(".dline");
   if (tb && dl && tb.clientWidth && pass < 4) { const over = dl.scrollWidth - (tb.clientWidth - 36);
-    if (over > 2) renderDeploy(cost, shrink * Math.max(0.6, (tb.clientWidth - 36) / dl.scrollWidth) * 0.98, pass + 1); }
+    if (over > 2) renderDeploy(cost, shrink * Math.max(0.6, (tb.clientWidth - 36) / dl.scrollWidth) * 0.98, pass + 1, ar, host); }
 }
 
 function renderAllyBox(L) {
@@ -2386,7 +2386,12 @@ let COX_SRC = null;
 async function coDrawHand() {
   const st = coState(); const box = $("coHand"); if (!box) return;
   const L = LISTS[st.opp.list]; const my = coMyArmy(); const points = (my && my.points) || 200;
-  if (st.opp.mode !== "hand") { box.innerHTML = ""; coSum($("coOppSum"), await coOppArmy()); $("coOppSum").insertAdjacentHTML("beforeend", COX_SRC ? `<p class="mut">${srcNote(st.opp.list, COX_SRC)}</p>` : ""); return; }
+  if (st.opp.mode !== "hand") {
+    const oa = await coOppArmy(); coSum($("coOppSum"), oa); $("coOppSum").insertAdjacentHTML("beforeend", COX_SRC ? `<p class="mut">${srcNote(st.opp.list, COX_SRC)}</p>` : "");
+    box.innerHTML = `<h4 class="codeptitle">${T("coOppCorps")}</h4><section class="deploy codeploy" id="coOppDeploy"></section>`;
+    if (oa) renderDeploy(A.armyCost(oa, LISTS), 1, 0, oa, $("coOppDeploy"));
+    return;
+  }
   if (!st.opp.hand || st.opp.hand.v !== 2 || st.opp.hand.list !== L.id || st.opp.hand.points !== points) { st.opp.hand = { ...coHandDefault(L.id, points), list: L.id, points }; coSave(); }
   const H = st.opp.hand; const QN = ["Ordinario", "Competente", "Brillante", "Stratega"];
   const allowed = (L.allies || []).filter((x) => x.list && LISTS[x.list]);
@@ -2409,7 +2414,8 @@ async function coDrawHand() {
       <tbody>${rowsHtml(L, false, mainCorps.map((x) => x.i))}</tbody></table>
     ${allyCorps.map((x) => `<table class="st coallyt"><thead><tr><th></th><th>${T("coAllyCorps", { c: cName(x.i), a: esc(listName(LISTS[x.c.ally])) })}</th><th class="n">${cName(x.i)}</th></tr></thead>
       <tbody>${rowsHtml(LISTS[x.c.ally], true, [x.i])}</tbody></table>`).join("")}</div>
-    <div class="row"><button id="coHandReset">${T("coHandReset")}</button></div>`;
+    <div class="row"><button id="coHandReset">${T("coHandReset")}</button></div>
+    <h4 class="codeptitle">${T("coOppCorps")}</h4><section class="deploy codeploy" id="coOppDeploy" aria-label="${esc(T("coOppCorps"))}"></section>`;
   const refresh = () => coHandInfo(L, points);
   box.querySelectorAll("[data-coq]").forEach((i) => (i.oninput = () => { const v = Math.max(0, Math.min(40, Math.round(+i.value || 0))); const u = H.corps[+i.dataset.coq].units; if (v) u[i.dataset.cok] = v; else delete u[i.dataset.cok];
     i.closest("tr").classList.toggle("cohas", [...i.closest("tr").querySelectorAll("[data-coq]")].some((x) => +x.value > 0)); coSave(); refresh(); }));
@@ -2432,6 +2438,7 @@ function coHandInfo(L, points) {
     <div class="mut">${cost.perCorps.map((p, i) => `${i === 0 ? T("corpsCiC") : T("corps", { n: i + 1 })}: ${p}`).join(" · ")}</div>
     ${errs.length ? `<details class="coerrs"><summary class="warn">${T("problems", { n: errs.length })}</summary><ul>${errs.slice(0, 12).map((m) => `<li>${esc(m.text)}</li>`).join("")}</ul></details>` : `<div class="ok">${T("valid")}</div>`}`;
   coSum($("coOppSum"), a);
+  renderDeploy(cost, 1, 0, a, $("coOppDeploy"));
 }
 
 async function coAnalyse() {

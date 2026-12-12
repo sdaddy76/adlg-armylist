@@ -1987,9 +1987,9 @@ function tgRounds(P) {
       const warn = org ? [c.rematch ? T("tgRematch") : "", c.sameClub ? T("tgSameClub") : "", c.dup ? T("tgDup") : ""].filter(Boolean).join(" · ") : "";
       if (!g.p2) return `<tr data-gid="${g.id}"><td class="n">–</td><td>${esc(pName(g.p1))}</td><td colspan="${nCols + 2}" class="mut">${T("tgByeRow")}</td>
         <td class="n">${org ? `<input type="number" class="num" min="0" max="200" data-gk="bye_pts" value="${g.bye_pts ?? o.byePts}" aria-label="${T("tgByePts")}" title="${T("tgByePts")}">` : `<b>${pts(g, 1)}</b>`}</td><td></td></tr>`;
-      return `<tr data-gid="${g.id}" class="${org && iss.length && g.r1 ? "warnrow" : ""}"><td class="n">${g.table_no ?? ""}</td><td>${esc(pName(g.p1))} ${eloTag(eloVal(pById(g.p1)))}${pById(g.p1) && pById(g.p1).club ? `<br><small class="mut">${esc(pById(g.p1).club)}</small>` : ""}</td>
+      return `<tr data-gid="${g.id}" class="${org && iss.length && g.r1 ? "warnrow" : ""}"><td class="n">${g.table_no ?? ""}</td><td>${playerLink(pById(g.p1), esc(pName(g.p1)))} ${eloTag(eloVal(pById(g.p1)))}${pById(g.p1) && pById(g.p1).club ? `<br><small class="mut">${esc(pById(g.p1).club)}</small>` : ""}</td>
         <td><select data-gk="r1" ${dis ? "disabled" : ""}><option value="">—</option><option value="W" ${g.r1 === "W" ? "selected" : ""}>${T("tgWin1")}</option><option value="D" ${g.r1 === "D" ? "selected" : ""}>${T("oddsDraw")}</option><option value="L" ${g.r1 === "L" ? "selected" : ""}>${T("tgWin2")}</option></select><br>${eloOdds(eloVal(pById(g.p1)), eloVal(pById(g.p2)))}${g.p2 && !g.r1 ? `<div class="lvref">${[1, 2].map((k) => `<span>${esc((pById(k === 1 ? g.p1 : g.p2) || {}).name || "")}: <button type="button" data-lvg="${g.id}|${k}|-1">−</button><b>${(g.live && g.live["loss" + k]) || 0}</b><button type="button" data-lvg="${g.id}|${k}|1">+</button></span>`).join("")}${g.live ? `<small class="mut">${T("coTurnN")} ${g.live.turn || 1}</small>` : ""}</div>` : ""}${warn ? `<br><small class="bad">${warn}</small>` : ""}</td>
-        <td>${esc(pName(g.p2))} ${eloTag(eloVal(pById(g.p2)))}${pById(g.p2) && pById(g.p2).club ? `<br><small class="mut">${esc(pById(g.p2).club)}</small>` : ""}</td>
+        <td>${playerLink(pById(g.p2), esc(pName(g.p2)))} ${eloTag(eloVal(pById(g.p2)))}${pById(g.p2) && pById(g.p2).club ? `<br><small class="mut">${esc(pById(g.p2).club)}</small>` : ""}</td>
         ${o.mode === "variable" && org ? `<td class="n">${num(g, "units1", dis)}</td><td class="n">${num(g, "units2", dis)}</td>` : ""}
         ${org ? `<td class="n">${num(g, "loss1", dis)}</td><td class="n">${num(g, "loss2", dis)}</td>` : ""}<td class="n">${num(g, "gen1", dis)}</td><td class="n">${num(g, "gen2", dis)}</td>
         <td><input type="checkbox" data-gk="camp1" ${g.camp1 ? "checked" : ""} ${dis ? "disabled" : ""} aria-label="${T("tgCampLost")} 1"></td><td><input type="checkbox" data-gk="camp2" ${g.camp2 ? "checked" : ""} ${dis ? "disabled" : ""} aria-label="${T("tgCampLost")} 2"></td>
@@ -2398,13 +2398,22 @@ async function renderPlayerCard(arg) {
       <div><h2>${esc(name)} ${E ? eloTag(E.elo) : ""}</h2>
       <p class="mut">${E ? [E.title, E.club, E.country, E.games ? T("pcRanked", { n: E.games }) : ""].filter(Boolean).map(esc).join(" · ") : ""}${E ? ` · <a href="https://www.artdelaguerre.fr/adlg/v3/?/en/statistics/player/${E.player_no}" target="_blank" rel="noopener">${T("pcOfficial")} ↗</a>` : ""}</p></div>
       <div class="kpis"><div class="kpi"><b>${entries.length}</b>${T("pcTours")}</div><div class="kpi"><b>${played.length}</b>${T("pcGames")}</div><div class="kpi"><b>${w}/${d}/${l}</b>${T("pcWDL")}</div><div class="kpi"><b>${played.length ? Math.round((w + d / 2) / played.length * 100) + "%" : "—"}</b>${T("pcScore")}</div></div></div>
+    ${(() => { const cur = entries.find((x) => x.list_id && LISTS[x.list_id]); return cur ? `<div class="card pcprep"><button class="pri big" data-coopp="${cur.list_id}">🎯 ${T("pcPrep")}</button>
+      <p class="mut">${T("pcPrepHelp", { t: esc(cur.tournament), a: `#${cur.list_id} ${esc(listName(LISTS[cur.list_id]))}` })}</p></div>` : ""; })()}
     ${Object.keys(armies).length ? `<div class="card"><h3>${T("pcArmies")}</h3><div class="pcarmies">${Object.entries(armies).sort((a, b) => b[1] - a[1]).map(([id, n]) => `<a href="#stats-${id}" class="pcarmy">${bannerOf(+id, 40)}<span>#${id} ${esc(listName(LISTS[id]))}<br><small class="mut">${T("pcTimes", { n })}</small></span></a>`).join("")}</div></div>` : ""}
     ${Object.keys(opps).length ? `<div class="card"><h3>${T("pcOpps")}</h3><table class="st"><thead><tr><th>${T("player")}</th><th class="n">${T("pcGames")}</th><th class="n">${T("pcWDL")}</th></tr></thead><tbody>${Object.entries(opps).sort((a, b) => b[1].n - a[1].n).slice(0, 15).map(([k, o]) => `<tr><td>${o.elo ? `<a href="#giocatore-e${o.elo}">${esc(k)}</a>` : esc(k)}</td><td class="n">${o.n}</td><td class="n">${o.w}/${o.d}/${o.l}</td></tr>`).join("")}</tbody></table></div>` : ""}
     <div class="card"><h3>${T("pcHistory")}</h3>${entries.length ? entries.map((x) => `<div class="pctour"><h4><a href="#tgame-${x.tournament_id}">${esc(x.tournament)}</a> <span class="mut">${x.date ? esc(new Date(x.date).toLocaleDateString(LANG)) : ""}${x.location ? " · " + esc(x.location) : ""}</span></h4>
-        <p>${x.list_id ? `${bannerOf(x.list_id, 22)} #${x.list_id} ${esc(listName(LISTS[x.list_id]))}` : ""}</p>
+        <p>${x.list_id ? `${bannerOf(x.list_id, 22)} #${x.list_id} ${esc(listName(LISTS[x.list_id]))} <button class="lnk" data-coopp="${x.list_id}">🎯 ${T("pcPrepShort")}</button>` : ""}</p>
         <table class="st"><tbody>${x.games.map((g) => `<tr><td class="n">${T("tgRoundN", { n: g.round })}</td><td>${g.opp ? (g.opp_elo ? `<a href="#giocatore-e${g.opp_elo}">${esc(g.opp)}</a>` : esc(g.opp)) : ""}</td><td class="bancell">${g.opp_list ? `${bannerOf(g.opp_list, 18)}#${g.opp_list} ${esc(listName(LISTS[g.opp_list]))}` : ""}</td><td>${res(g.res)}</td></tr>`).join("")}</tbody></table></div>`).join("") : `<p class="mut">${T("pcNoTours")}</p>`}</div>`;
 }
 
+// "prepara la partita": l'avversario è solo il numero della lista (non la sua lista vera); le unità si aggiungono a mano come sempre
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-coopp]"); if (!b) return;
+  const st = coState(); const id = +b.dataset.coopp; if (!LISTS[id]) return;
+  st.opp = { list: id, mode: "typ", hand: null, gq: null }; st.tab = "plan"; coSave();
+  location.hash = "#partita"; toast(T("pcPrepToast", { a: `#${id} ${listName(LISTS[id])}` }));
+});
 // ---------- 4. avvisi: nuovi abbinamenti e fine turno (con la pagina aperta o l'app installata) ----------
 const FOLLOW_KEY = "adlg-follow";
 const follows = () => { try { return JSON.parse(localStorage.getItem(FOLLOW_KEY) || "{}"); } catch (e) { return {}; } };

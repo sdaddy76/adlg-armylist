@@ -762,3 +762,4 @@ a.plink{color:inherit;text-decoration:none;border-bottom:1px dotted currentColor
 .cntpips i{width:12px;height:12px}
 .cntbtns .cntrally{background:#2f6b3a;color:#fff;border:1px solid #1f4a26}
 .rsbtns{display:flex;flex-direction:column;gap:8px}.rsbtns button{min-height:46px;font-size:15px}button.danger{background:#b3261e;color:#fff;border-color:#7e1a14}
+.pcprep{display:flex;flex-direction:column;align-items:flex-start;gap:4px}button.big{font-size:17px;padding:12px 20px}

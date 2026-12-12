@@ -70,8 +70,8 @@ Deno.serve(async (req) => {
     const r = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({ model, max_tokens: 1200, system: SYSTEM, messages: [{ role: "user", content: userMsg }] }),
-      signal: AbortSignal.timeout(60000),
+      body: JSON.stringify({ model, max_tokens: Number(Deno.env.get("COACH_MAX_TOKENS") || 6000), system: SYSTEM, messages: [{ role: "user", content: userMsg }] }),
+      signal: AbortSignal.timeout(110000),
     });
     const d = await r.json();
     if (!r.ok) {
@@ -80,7 +80,8 @@ Deno.serve(async (req) => {
     }
     const text = (d.content || []).filter((c: { type: string }) => c.type === "text").map((c: { text: string }) => c.text).join("\n").trim();
     await admin.from("coach_usage").insert({ user_id: u.user.id, mode, tokens_in: d.usage?.input_tokens ?? null, tokens_out: d.usage?.output_tokens ?? null });
-    return json({ status: "ok", text, left: Math.max(0, limit - (count || 0) - 1) });
+    // max_tokens comprende anche il ragionamento interno del modello: se si esaurisce, la risposta resta a metà
+    return json({ status: "ok", text, truncated: d.stop_reason === "max_tokens", left: Math.max(0, limit - (count || 0) - 1) });
   } catch (e) {
     return json({ status: "error", error: String((e as Error)?.message || e).slice(0, 200) });
   }

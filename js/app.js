@@ -2390,7 +2390,7 @@ function coWireAi(box, mode, before) {
       const r = await sb.functions.invoke("coach", { body: { mode, lang: LANG, question: q, context: coContext(mode) } });
       const d = r.data || {};
       let html;
-      if (d.status === "ok") html = `<div class="coanswer">${coMd(d.text || "")}</div><p class="mut small">${T("coAiLeft", { n: d.left ?? "?" })}</p>`;
+      if (d.status === "ok") html = `<div class="coanswer">${coMd(d.text || "")}${d.truncated ? `<p class="mut">${T("coAiCut")}</p>` : ""}</div><p class="mut small">${T("coAiLeft", { n: d.left ?? "?" })}</p>`;
       else if (d.status === "not_configured") html = `<p class="msg warn">${T("coAiOff")}${d.similar && d.similar.length ? " " + T("coAiSimilar", { n: esc(d.similar.join(", ")) }) : ""}</p>`;
       else if (d.status === "limit") html = `<p class="msg warn">${T("coAiLimit", { n: d.limit || "" })}</p>`;
       else html = `<p class="msg warn">${T("coAiFail", { e: esc(d.error || (r.error && r.error.message) || "?") })}</p>`;

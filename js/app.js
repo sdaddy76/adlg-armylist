@@ -613,8 +613,10 @@ function loadCaptcha() {
   if (window.turnstile) return draw();
   const s = document.createElement("script"); s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"; s.async = true; s.onload = draw; document.head.appendChild(s);
 }
-function openAuth(mode) { authMode = mode || "login"; $("authMsg").textContent = ""; paintAuth(); $("authDlg").showModal(); authOpenedAt = Date.now(); capToken = ""; loadCaptcha(); }
+let authBusy0 = () => false;
+function openAuth(mode) { authMode = mode || "login"; $("authMsg").textContent = ""; $("aSubmit").disabled = false; paintAuth(); $("authDlg").showModal(); authOpenedAt = Date.now(); capToken = ""; loadCaptcha(); }
 function paintAuth() {
+  if (!authBusy0()) $("aSubmit").disabled = false;
   $("fName").hidden = authMode !== "register"; $("fPass").hidden = authMode === "forgot";
   $("aFirst").required = $("aLast").required = authMode === "register";
   $("aPass").required = authMode !== "forgot";
@@ -630,8 +632,32 @@ function wireAuth() {
   $("aCancel").onclick = () => $("authDlg").close();
   $("aSwitch").onclick = (e) => { e.preventDefault(); authMode = authMode === "login" ? "register" : "login"; paintAuth(); };
   $("aForgot").onclick = (e) => { e.preventDefault(); authMode = "forgot"; paintAuth(); };
+  let authBusy = false; authBusy0 = () => authBusy;
+  // messaggi chiari per gli errori più comuni di accesso e registrazione
+  const authErr = (er) => {
+    const c = er.code || "", m = er.message || "";
+    if (c === "over_email_send_rate_limit" || /only request this after/i.test(m)) return T("authRate");
+    if (c === "over_request_rate_limit") return T("authRate");
+    if (c === "user_already_exists" || /already registered/i.test(m)) return T("authExists");
+    if (c === "email_not_confirmed" || /not confirmed/i.test(m)) return T("authNotConfirmed");
+    if (c === "invalid_credentials" || /invalid login credentials/i.test(m)) return T("authBadCreds");
+    if (c === "weak_password" || /password should/i.test(m)) return T("authWeak");
+    if (c === "email_address_invalid" || /email address .* invalid/i.test(m)) return T("authBadEmail");
+    if (/captcha/i.test(c + m)) return T("captchaNeeded");
+    return T("error", { e: m });
+  };
+  const resendLink = (email) => {
+    $("authMsg").insertAdjacentHTML("beforeend", ` <a href="#" id="aResend">${T("authResend")}</a>`);
+    $("aResend").onclick = async (ev) => {
+      ev.preventDefault(); if (CAP_KEY && !capToken) { $("authMsg").textContent = T("captchaNeeded"); return; }
+      const r = await sb.auth.resend({ type: "signup", email, options: { emailRedirectTo: location.origin + location.pathname, captchaToken: capToken || undefined } });
+      if (CAP_KEY && window.turnstile && capId !== null) { window.turnstile.reset(capId); capToken = ""; }
+      $("authMsg").textContent = r.error ? authErr(r.error) : T("authResent", { e: email });
+    };
+  };
   $("authForm").onsubmit = async (e) => {
-    e.preventDefault(); const email = $("aEmail").value.trim(), pw = $("aPass").value;
+    e.preventDefault(); if (authBusy) return; // niente doppio invio: il secondo clic faceva scattare il limite di email
+    const email = $("aEmail").value.trim(), pw = $("aPass").value;
     if (authMode === "register") {
       if (pw !== $("aPass2").value) { $("authMsg").textContent = T("pwMismatch"); $("aPass2").focus(); return; }
       // trappole per i bot: campo invisibile compilato o modulo inviato in meno di 3 secondi
@@ -640,14 +666,25 @@ function wireAuth() {
     if (CAP_KEY && !capToken) { $("authMsg").textContent = T("captchaNeeded"); return; }
     $("authMsg").textContent = T("loading");
     const captchaToken = capToken || undefined;
+    authBusy = true; $("aSubmit").disabled = true;
     let r;
+    try {
     if (authMode === "login") r = await sb.auth.signInWithPassword({ email, password: pw, options: { captchaToken } });
     else if (authMode === "register") r = await sb.auth.signUp({ email, password: pw, options: { data: { first_name: $("aFirst").value.trim(), last_name: $("aLast").value.trim(), display_name: [$("aFirst").value.trim(), $("aLast").value.trim()].filter(Boolean).join(" ") || email.split("@")[0] }, emailRedirectTo: location.origin + location.pathname, captchaToken } });
     else r = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname, captchaToken });
+    } catch (ex) { r = { error: { message: String(ex.message || ex) } }; }
+    finally { authBusy = false; $("aSubmit").disabled = false; }
     if (CAP_KEY && window.turnstile && capId !== null) { window.turnstile.reset(capId); capToken = ""; } // ogni token vale una volta sola
-    if (r.error) { $("authMsg").textContent = T("error", { e: r.error.message }); return; }
+    if (r.error) {
+      $("authMsg").textContent = authErr(r.error);
+      if (/not confirmed/i.test(r.error.code + r.error.message) || (authMode === "register" && /rate_limit|only request/i.test(r.error.code + r.error.message))) resendLink(email);
+      return;
+    }
     if (authMode === "login") { $("authDlg").close(); }
-    else if (authMode === "register") { if (r.data.session) $("authDlg").close(); else $("authMsg").textContent = T("signupDone"); }
+    else if (authMode === "register") {
+      if (r.data.session) $("authDlg").close();
+      else { $("authMsg").textContent = T("signupDone"); $("aSubmit").disabled = true; resendLink(email); } // registrazione riuscita: si aspetta l'email
+    }
     else $("authMsg").textContent = T("resetSent");
   };
   $("pwForm").onsubmit = async (e) => { e.preventDefault(); const r = await sb.auth.updateUser({ password: $("pwNew").value }); if (r.error) toast(T("error", { e: r.error.message })); else { $("pwDlg").close(); toast(T("passwordSet")); } };

@@ -622,8 +622,6 @@ function aEloSuggest() {
   const hit = [...ELO.values()].filter((r) => pnorm(r.last_name) === ln || (ln.length >= 4 && pnorm(r.last_name).startsWith(ln)))
     .sort((a, b) => (pnorm(b.first_name) === fn) - (pnorm(a.first_name) === fn) || (pnorm(b.first_name).startsWith(fn.slice(0, 3)) - pnorm(a.first_name).startsWith(fn.slice(0, 3))) || (b.elo - a.elo)).slice(0, 4);
   box.innerHTML = hit.length ? `<span class="mut small">${T("aEloSug")}</span> ` + hit.map((r) => `<button type="button" class="chip" data-aelo="${r.player_no}">ID <b>${r.player_no}</b> · ${esc(eloFullName(r))}${r.club ? ` · ${esc(r.club)}` : ""}${r.country ? ` · ${esc(r.country)}` : ""}</button>`).join("") : "";
-  const one = hit.filter((r) => pnorm(r.last_name) === ln && fn && pnorm(r.first_name) === fn);
-  if (one.length === 1 && !$("aElo").value) aEloPick(one[0].player_no);
 }
 const idLabel = (r) => (r ? `${r.player_no} – ${eloFullName(r)}${r.club ? " (" + r.club + ")" : ""}` : "");
 function aIdDatalist() {
@@ -645,6 +643,23 @@ async function aEloPick(no) {
 document.addEventListener("input", (e) => { if (e.target && (e.target.id === "aLast" || e.target.id === "aFirst")) aEloSuggest(); });
 document.addEventListener("click", (e) => { const b = e.target.closest("[data-aelo]"); if (!b || !ELO) return; aEloPick(+b.dataset.aelo); });
 document.addEventListener("change", (e) => { if (e.target && e.target.id === "aElo") { const no = eloParse(e.target.value); if (no && ELO && ELO.get(no)) aEloPick(no); else $("aEloNow").innerHTML = e.target.value.trim() ? `<span class="bad small">${T("aEloUnknown")}</span>` : ""; } });
+// giocatore registrato senza ID: quando nel ranking compare un giocatore con il suo nome glielo si propone
+async function eloAskPaint() {
+  let box = $("eloAsk");
+  if (!session || !profile || profile.elo_no || !profile.elo_suggest) { if (box) box.remove(); return; }
+  await eloLoad(); const r = ELO && profile && ELO.get(profile.elo_suggest); if (!r || !session || profile.elo_no) return;
+  box = $("eloAsk");
+  if (!box) { box = document.createElement("div"); box.id = "eloAsk"; box.className = "eloask wrap"; const v0 = document.querySelector("section.view, .view"); v0.parentNode.insertBefore(box, v0); }
+  box.innerHTML = `<div class="card"><p>🎖 ${T("eloAskQ")}</p><p class="eloaskwho"><b>ID ${r.player_no}</b> · ${esc(eloFullName(r))}${r.club ? ` · ${esc(r.club)}` : ""}${r.country ? ` · ${esc(r.country)}` : ""} · ELO <b>${r.elo}</b></p>
+    <div class="row"><button class="pri" data-eloans="1">${T("eloAskYes")}</button><button data-eloans="0">${T("eloAskNo")}</button></div></div>`;
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-eloans]"); if (!b) return;
+  const yes = b.dataset.eloans === "1"; b.disabled = true;
+  const { error } = await sb.rpc("adlg_elo_answer", { p_accept: yes }); if (error) { b.disabled = false; return toast(T("error", { e: error.message })); }
+  const { data } = await sb.from("profiles").select("*").eq("id", session.user.id).maybeSingle(); profile = data || profile;
+  toast(yes ? T("eloAskDone", { id: profile.elo_no }) : T("eloAskSkip")); SW = null; eloAskPaint();
+});
 function openAuth(mode) { authMode = mode || "login"; $("authMsg").textContent = ""; $("aSubmit").disabled = false; paintAuth(); $("authDlg").showModal(); authOpenedAt = Date.now(); capToken = ""; loadCaptcha(); }
 function paintAuth() {
   if (!authBusy0()) $("aSubmit").disabled = false;
@@ -736,6 +751,7 @@ async function onSession() {
   $("who").innerHTML = (/federazione italiana wargame/i.test(whoName) ? `<img class="fiw" src="img/logo-fiw.png" alt="" width="26" height="26">` : "") + esc(whoName);
   // chi non ha ancora nome e cognome viene invitato a completarli
   if (session && profile && !profile.first_name && !profile.last_name && !sessionStorage.getItem("adlgAskedName")) { sessionStorage.setItem("adlgAskedName", "1"); setTimeout(openProfile, 800); }
+  eloAskPaint();
   $("bAuth").textContent = session ? T("logout") : T("login");
   $("bSignup").hidden = !!session;
   $("navAdmin").hidden = !(profile && profile.is_admin);

@@ -779,3 +779,4 @@ a.plink{color:inherit;text-decoration:none;border-bottom:1px dotted currentColor
 @media (max-width:600px){.psbars .barcell{display:none}.pswdl{min-width:105px}.pchead .kpis{grid-template-columns:1fr 1fr}.pchead .kpi b{font-size:1.15em}}
 .elosug{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}.elosug .chip{font-size:.85em;padding:4px 8px;border-radius:14px;border:1px solid var(--line);background:#fff8ec;cursor:pointer}
 .elonow{margin:4px 0;font-size:.95em}
+.eloask .card{border:2px solid #c9a227;background:#fffaf0;margin-top:12px}.eloaskwho{font-size:1.05em}

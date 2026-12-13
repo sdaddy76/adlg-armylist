@@ -767,3 +767,13 @@ a.plink{color:inherit;text-decoration:none;border-bottom:1px dotted currentColor
 .coup{color:#9fc0d8}
 .tgv{font-weight:600}
 .tgsc{font-weight:700;color:var(--ink,#3a2a1a);font-size:1.05em;white-space:nowrap}
+.psbars td{padding:3px 6px}.psbars .barcell{width:30%}
+.psbar{height:10px;background:#b98a3e;border-radius:3px;min-width:2px}
+.pswdl{min-width:140px}.pswdl .oddsBar{margin:0}
+.psbig .oddsBar{height:18px}
+.psstack{display:flex;height:22px;border-radius:5px;overflow:hidden;margin:6px 0 10px;border:1px solid var(--line)}
+.psdot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
+.psmap{height:260px;border-radius:8px;margin:8px 0 12px;border:1px solid var(--line)}
+.kpis.small .kpi b{font-size:1.1em}
+.pchead .kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+@media (max-width:600px){.psbars .barcell{display:none}.pswdl{min-width:105px}.pchead .kpis{grid-template-columns:1fr 1fr}.pchead .kpi b{font-size:1.15em}}

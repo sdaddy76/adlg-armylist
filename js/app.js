@@ -2985,14 +2985,7 @@ async function renderPlayerCard(arg) {
   const { data: Er } = no ? await sb.from("adlg_elo").select("*").eq("player_no", no).maybeSingle() : { data: null };
   const name = Er ? `${Er.first_name || ""} ${titleCase(Er.last_name)}`.trim() : E[0] ? E[0].name : me && profile ? `${profile.first_name || ""} ${profile.last_name || ""}`.trim() : "—";
   const a = swAgg(E);
-  let M = me ? await swMyLists() : null;
-  if (!M && no) { // liste salvate dal giocatore: solo i totali per tipologia, le liste restano private
-    const { data: X } = await sb.rpc("adlg_player_lists", { p_elo: no });
-    if (X && X.n) { const grp = {}, kinds = {}; let units = 0;
-      Object.entries(X.types || {}).forEach(([t, q]) => { const g = KD().unitGroup(t) || "oth"; grp[g] = (grp[g] || 0) + +q; units += +q; });
-      Object.entries(X.lists || {}).forEach(([id, c]) => { const k = kindOf(+id); if (k) kinds[k] = (kinds[k] || 0) + +c; });
-      M = { n: X.n, grp, units, kinds, lists: null }; }
-  }
+  const M = me ? await swMyLists() : null; // composizione delle liste: solo le proprie, mai quelle degli altri
   const club = E.find((e) => e.club) ? E.find((e) => e.club).club : Er && Er.club;
   const res = (r) => (r === "W" ? `<b class="good">${T("pcW")}</b>` : r === "L" ? `<b class="bad">${T("pcL")}</b>` : r === "D" ? T("pcD") : "—");
   const cur = E.find((x) => x.list && LISTS[x.list]);

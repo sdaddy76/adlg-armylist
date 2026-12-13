@@ -614,10 +614,25 @@ function loadCaptcha() {
   const s = document.createElement("script"); s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"; s.async = true; s.onload = draw; document.head.appendChild(s);
 }
 let authBusy0 = () => false;
+// registrazione: suggerisce numero ELO e giocatore del ranking ufficiale in base a nome e cognome
+function aEloSuggest() {
+  const box = $("aEloSug"); if (!box || !ELO || authMode !== "register") return;
+  const ln = pnorm($("aLast").value), fn = pnorm($("aFirst").value);
+  if (ln.length < 2) { box.innerHTML = ""; return; }
+  const hit = [...ELO.values()].filter((r) => pnorm(r.last_name) === ln || (ln.length >= 4 && pnorm(r.last_name).startsWith(ln)))
+    .sort((a, b) => (pnorm(b.first_name) === fn) - (pnorm(a.first_name) === fn) || (pnorm(b.first_name).startsWith(fn.slice(0, 3)) - pnorm(a.first_name).startsWith(fn.slice(0, 3))) || (b.elo - a.elo)).slice(0, 4);
+  box.innerHTML = hit.length ? `<span class="mut small">${T("aEloSug")}</span> ` + hit.map((r) => `<button type="button" class="chip" data-aelo="${r.player_no}">#${r.player_no} ${esc(eloFullName(r))} <b>${r.elo}</b>${r.club ? ` · ${esc(r.club)}` : ""}${r.country ? ` · ${esc(r.country)}` : ""}</button>`).join("") : "";
+  const one = hit.filter((r) => pnorm(r.last_name) === ln && fn && pnorm(r.first_name) === fn);
+  if (one.length === 1 && !$("aElo").value) $("aElo").value = eloLabel(one[0]);
+}
+document.addEventListener("input", (e) => { if (e.target && (e.target.id === "aLast" || e.target.id === "aFirst")) aEloSuggest(); });
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-aelo]"); if (!b || !ELO) return; $("aElo").value = eloLabel(ELO.get(+b.dataset.aelo)); });
 function openAuth(mode) { authMode = mode || "login"; $("authMsg").textContent = ""; $("aSubmit").disabled = false; paintAuth(); $("authDlg").showModal(); authOpenedAt = Date.now(); capToken = ""; loadCaptcha(); }
 function paintAuth() {
   if (!authBusy0()) $("aSubmit").disabled = false;
   $("fName").hidden = authMode !== "register"; $("fPass").hidden = authMode === "forgot";
+  $("fElo").hidden = authMode !== "register";
+  if (authMode === "register") eloLoad().then(() => { eloDatalist(); aEloSuggest(); });
   $("aFirst").required = $("aLast").required = authMode === "register";
   $("aPass").required = authMode !== "forgot";
   $("aSubmit").textContent = authMode === "register" ? T("register") : authMode === "forgot" ? T("forgot") : T("login");
@@ -670,7 +685,7 @@ function wireAuth() {
     let r;
     try {
     if (authMode === "login") r = await sb.auth.signInWithPassword({ email, password: pw, options: { captchaToken } });
-    else if (authMode === "register") r = await sb.auth.signUp({ email, password: pw, options: { data: { first_name: $("aFirst").value.trim(), last_name: $("aLast").value.trim(), display_name: [$("aFirst").value.trim(), $("aLast").value.trim()].filter(Boolean).join(" ") || email.split("@")[0] }, emailRedirectTo: location.origin + location.pathname, captchaToken } });
+    else if (authMode === "register") r = await sb.auth.signUp({ email, password: pw, options: { data: { first_name: $("aFirst").value.trim(), last_name: $("aLast").value.trim(), elo_no: eloParse($("aElo").value) || undefined, display_name: [$("aFirst").value.trim(), $("aLast").value.trim()].filter(Boolean).join(" ") || email.split("@")[0] }, emailRedirectTo: location.origin + location.pathname, captchaToken } });
     else r = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname, captchaToken });
     } catch (ex) { r = { error: { message: String(ex.message || ex) } }; }
     finally { authBusy = false; $("aSubmit").disabled = false; }
@@ -2890,18 +2905,31 @@ function swMyListsHtml(M) {
   if (!M) return "";
   const segs = Object.entries(M.grp).sort((a, b) => b[1] - a[1]);
   const COL = { lh: "#d9a441", cv: "#b5702e", kn: "#7d3c1d", ch: "#a0522d", el: "#6b5b3e", hi: "#3f5f8a", mi: "#6c8fb8", lv: "#9aa7b4", sh: "#4f8a5b", li: "#93b874", art: "#555", oth: "#bbb" };
-  return `<div class="card"><h3>${T("psMyUnits")}</h3><p class="mut small">${T("psMyUnitsHelp", { n: M.n, u: M.units })}</p>
+  return `<div class="card"><h3>${T(M.lists ? "psMyUnits" : "psHisUnits")}</h3><p class="mut small">${T(M.lists ? "psMyUnitsHelp" : "psHisUnitsHelp", { n: M.n, u: M.units })}</p>
     <div class="psstack">${segs.map(([g, v]) => `<span style="flex:${v};background:${COL[g] || "#999"}" title="${esc(T("ug_" + g))} ${psPct(v / M.units)}"></span>`).join("")}</div>
     <table class="st psbars"><tbody>${segs.map(([g, v]) => `<tr><td><i class="psdot" style="background:${COL[g] || "#999"}"></i>${T("ug_" + g)}</td><td class="n">${v}</td><td class="n"><b>${psPct(v / M.units)}</b></td></tr>`).join("")}</tbody></table>
-    <h4>${T("psMyArmies")}</h4>${swBars(M.lists, armyLbl, true)}</div>`;
+    ${M.lists ? `<h4>${T("psMyArmies")}</h4>${swBars(M.lists, armyLbl, true)}` : ""}</div>`;
 }
 // storico ufficiale ADLG (tornei nel mondo) letto dalla pagina del giocatore sul sito ufficiale
 async function swOfficial(box, no) {
   if (!box) return;
   const r = await sb.functions.invoke("elo-player", { body: { player_no: no } }); const d = r.data || {};
   if (d.status !== "ok" || !(d.tables || []).length) { box.innerHTML = `<p class="mut small">${T("psOffNone")} <a href="${esc(d.url || `https://www.artdelaguerre.fr/adlg/v3/?/en/statistics/player/${no}`)}" target="_blank" rel="noopener">${T("pcOfficial")} ↗</a></p>`; return; }
-  const ctry = new Set(); d.tables.forEach((t) => { const ci = t.head.findIndex((h) => /countr|pays|nation|paese/i.test(h)); if (ci >= 0) t.rows.forEach((r) => r[ci] && ctry.add(r[ci])); });
-  box.innerHTML = `${ctry.size ? `<p><b>${T("psCountries", { n: ctry.size })}</b>: ${[...ctry].map(esc).join(", ")}</p>` : ""}` + d.tables.map((t) => `${t.title ? `<h4>${esc(t.title)}</h4>` : ""}<div class="wideonly"><table class="st"><thead><tr>${t.head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${t.rows.slice(0, 200).map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`).join("") +
+  const t0 = d.tables.find((t) => t.head.includes("Tournament") && t.head.includes("Ranking"));
+  if (t0) { // pagina ufficiale riconosciuta: tornei con piazzamento, giocatori ed esercito
+    const ix = (n) => t0.head.indexOf(n); const iT = ix("Tournament"), iD = ix("Date"), iR = ix("Ranking"), iP = ix("Players"), iA = ix("Army N°"), iN = ix("Army/Armies"), iS = ix("Score");
+    const R = t0.rows.map((r) => ({ name: r[iT], date: r[iD], rank: +r[iR] || null, n: +r[iP] || null, army: +r[iA] || null, armyName: r[iN], score: r[iS] })).filter((r) => r.name);
+    const fin = R.filter((r) => r.rank && r.n > 1); const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
+    const avgR = mean(fin.map((r) => r.rank)), avgP = mean(fin.map((r) => (r.rank - 1) / (r.n - 1)));
+    const armies = {}, kinds = {}, years = {}; R.forEach((r) => { if (r.army && LISTS[r.army]) { armies[r.army] = (armies[r.army] || 0) + 1; const k = kindOf(r.army); if (k) kinds[k] = (kinds[k] || 0) + 1; } const y = (r.date || "").slice(0, 4); if (y) years[y] = (years[y] || 0) + 1; });
+    const k = (v, l) => `<div class="kpi"><b>${v}</b>${l}</div>`;
+    box.innerHTML = `<div class="kpis">${k(R.length, T("pcTours"))}${k(avgR == null ? "—" : avgR.toFixed(1).replace(".", ","), T("psAvgRank"))}${k(avgP == null ? "—" : T("psTopPct", { n: Math.max(1, Math.round(avgP * 100)) }), T("psAvgPos"))}${k(fin.filter((r) => r.rank === 1).length, T("psWinsT"))}${k(fin.filter((r) => r.rank <= 3).length, T("psPodiums"))}${k(Object.keys(armies).length, T("psArmiesN"))}</div>
+      <div class="grid2"><div><h4>${T("psPlayed")}</h4>${swBars(armies, armyLbl, true)}</div><div><h4>${T("psKindsPlayed")}</h4>${swBars(kinds, kindName, true)}<h4>${T("psPerYear")}</h4>${swBars(Object.fromEntries(Object.entries(years).sort((a, b) => b[0].localeCompare(a[0]))), (y) => y, true)}</div></div>
+      <details><summary>${T("psOffList", { n: R.length })}</summary><div class="wideonly"><table class="st"><thead><tr><th>${T("psDate")}</th><th>${T("psTours")}</th><th class="n">${T("psRank")}</th><th>${T("psArmy")}</th><th class="n">${T("tgPts")}</th></tr></thead><tbody>${R.map((r) => `<tr><td>${esc(r.date || "")}</td><td>${esc(r.name)}</td><td class="n">${r.rank ? `${r.rank === 1 ? "🥇" : r.rank === 2 ? "🥈" : r.rank === 3 ? "🥉" : ""}${r.rank}°${r.n ? ` / ${r.n}` : ""}` : ""}</td><td class="bancell">${r.army && LISTS[r.army] ? `${bannerOf(r.army, 18)}#${r.army} ${esc(listName(LISTS[r.army]))}` : esc(r.armyName || "")}</td><td class="n">${esc(r.score || "")}</td></tr>`).join("")}</tbody></table></div></details>
+      <p class="mut small">${T("psOffSrc")} <a href="${esc(d.url)}" target="_blank" rel="noopener">artdelaguerre.fr ↗</a></p>`;
+    return;
+  }
+  box.innerHTML = d.tables.map((t) => `${t.title ? `<h4>${esc(t.title)}</h4>` : ""}<div class="wideonly"><table class="st"><thead><tr>${t.head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${t.rows.slice(0, 200).map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`).join("") +
     `<p class="mut small">${T("psOffSrc")} <a href="${esc(d.url)}" target="_blank" rel="noopener">artdelaguerre.fr ↗</a></p>`;
 }
 async function renderPlayerCard(arg) {
@@ -2923,7 +2951,14 @@ async function renderPlayerCard(arg) {
   const { data: Er } = no ? await sb.from("adlg_elo").select("*").eq("player_no", no).maybeSingle() : { data: null };
   const name = Er ? `${Er.first_name || ""} ${titleCase(Er.last_name)}`.trim() : E[0] ? E[0].name : me && profile ? `${profile.first_name || ""} ${profile.last_name || ""}`.trim() : "—";
   const a = swAgg(E);
-  const M = me ? await swMyLists() : null;
+  let M = me ? await swMyLists() : null;
+  if (!M && no) { // liste salvate dal giocatore: solo i totali per tipologia, le liste restano private
+    const { data: X } = await sb.rpc("adlg_player_lists", { p_elo: no });
+    if (X && X.n) { const grp = {}, kinds = {}; let units = 0;
+      Object.entries(X.types || {}).forEach(([t, q]) => { const g = KD().unitGroup(t) || "oth"; grp[g] = (grp[g] || 0) + +q; units += +q; });
+      Object.entries(X.lists || {}).forEach(([id, c]) => { const k = kindOf(+id); if (k) kinds[k] = (kinds[k] || 0) + +c; });
+      M = { n: X.n, grp, units, kinds, lists: null }; }
+  }
   const club = E.find((e) => e.club) ? E.find((e) => e.club).club : Er && Er.club;
   const res = (r) => (r === "W" ? `<b class="good">${T("pcW")}</b>` : r === "L" ? `<b class="bad">${T("pcL")}</b>` : r === "D" ? T("pcD") : "—");
   const cur = E.find((x) => x.list && LISTS[x.list]);

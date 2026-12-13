@@ -2856,14 +2856,14 @@ function coHandArmy(listId, points, hand) {
     Object.entries(hc.units || {}).forEach(([key, q]) => {
       q = Math.max(0, Math.min(40, Math.round(+q || 0))); if (!q) return;
       const [slot, item, ...up] = key.split("|"); const x = A.slotById(L, slot); if (!x || !x.slot.items[+item]) return;
-      const upName = up.join("|"); // variante di qualità (es. "Promuovi ad élite")
-      if (upName && !A.upgradesFor(x.slot, +item).some((u) => u.name === upName)) return;
+      // aggiornamenti della variante (es. "Agg. armatura", "Promuovi ad élite")
+      if (up.some((n) => !A.upgradesFor(x.slot, +item).some((u) => u.name === n))) return;
       if (x.section && x.section.optional) (allyL ? own : secs).add(x.si);
-      c.units.push({ slot, item: +item, qty: q, upgrades: upName ? [upName] : [] });
+      c.units.push({ slot, item: +item, qty: q, upgrades: up });
     });
     if (c.ally) c.ally.options = [...own];
     // generale incluso in un'unità (solo voci della lista marcate come possibile generale)
-    if (hc.inc) { const idx = c.units.findIndex((u) => [u.slot, u.item].concat(u.upgrades.length ? [u.upgrades[0]] : []).join("|") === hc.inc); if (idx >= 0) { c.general.included = true; c.general.includedIn = idx; } }
+    if (hc.inc) { const idx = c.units.findIndex((u) => [u.slot, u.item].concat(u.upgrades).join("|") === hc.inc); if (idx >= 0) { c.general.included = true; c.general.includedIn = idx; } }
   });
   a.options = [...secs];
   return a;
@@ -2876,13 +2876,19 @@ function coHandRows(L, ally) {
     if (/^(fortificaz|ostacol)/i.test(it.troop || "")) return;
     if (ally && /^(campo|accampamento)/i.test(it.troop || "")) return;
     rows.push({ key: sl.id + "|" + ii, it, opt: !!S.optional, sec: S.title || "", slot: sl, ii });
-    // varianti di qualità permesse dalla lista: élite, mediocre (o ordinario per chi nasce élite/mediocre)
-    if (it.type) A.upgradesFor(sl, ii).forEach((u) => {
-      const q = /élite|elite/i.test(u.name) ? "E" : /mediocre/i.test(u.name) ? "M" : /ordinari/i.test(u.name) ? "O" : null;
-      if (!q || q === (it.quality || "O")) return;
-      const cond = (/\(([^)]+)\)/.exec(u.name) || [])[1] || (/ (prima|dopo|dal|fino|se) .*/i.exec(u.name) || [""])[0].trim();
-      rows.push({ key: sl.id + "|" + ii + "|" + u.name, it, opt: !!S.optional, sec: S.title || "", slot: sl, ii, q, cond, variant: true });
-    });
+    // varianti permesse dalla lista: qualità (élite, mediocre…) e altri aggiornamenti (armatura…), anche combinati a due a due
+    if (it.type) {
+      const qOf = (n) => /élite|elite/i.test(n) ? "E" : /mediocre/i.test(n) ? "M" : /ordinari/i.test(n) ? "O" : null;
+      const ups = A.upgradesFor(sl, ii).filter((u) => { const q = qOf(u.name); return !q || q !== (it.quality || "O"); });
+      const combos = ups.map((u) => [u]);
+      ups.forEach((u, j) => ups.slice(j + 1).forEach((v) => { if (!(qOf(u.name) && qOf(v.name))) combos.push([u, v]); }));
+      combos.forEach((cb) => {
+        const qu = cb.find((u) => qOf(u.name)); const q = qu ? qOf(qu.name) : null;
+        const extra = cb.filter((u) => !qOf(u.name)).map((u) => upName(u.name) + (u.cost ? ` (+${u.cost})` : ""));
+        const cond = cb.map((u) => (/\(([^)]+)\)/.exec(u.name) || [])[1] || (/ (prima|dopo|dal|fino|se) .*/i.exec(u.name) || [""])[0].trim()).filter(Boolean).join("; ");
+        rows.push({ key: sl.id + "|" + ii + "|" + cb.map((u) => u.name).join("|"), it, opt: !!S.optional, sec: S.title || "", slot: sl, ii, q, extra, cond, variant: true });
+      });
+    }
   })));
   return rows;
 }
@@ -2905,7 +2911,7 @@ function coHandDefault(listId, points) {
   coMins(L, points, false).forEach((m) => { for (let j = 0; j < m.qty; j++) { const c = corps[k++ % n]; c.units[m.key] = (c.units[m.key] || 0) + 1; } });
   return { v: 2, corps };
 }
-function coCountsOf(a) { const h = {}; a.corps.forEach((c) => c.units.forEach((u) => { const k = u.slot + "|" + u.item + ((u.upgrades || []).length === 1 ? "|" + u.upgrades[0] : ""); h[k] = (h[k] || 0) + u.qty; })); return h; }
+function coCountsOf(a) { const h = {}; a.corps.forEach((c) => c.units.forEach((u) => { const k = u.slot + "|" + u.item + ((u.upgrades || []).length ? "|" + u.upgrades.join("|") : ""); h[k] = (h[k] || 0) + u.qty; })); return h; }
 
 async function renderPartita() {
   const st = coState(); const box = $("partitaBody"); if (!box) return;
@@ -2992,7 +2998,7 @@ async function coDrawHand() {
   const cName = (i) => (i === 0 ? T("corpsCiC") : T("corps", { n: i + 1 }));
   const qtyIn = (ci, key) => `<input type="number" min="0" max="40" value="${H.corps[ci].units[key] || ""}" placeholder="0" data-coq="${ci}" data-cok="${esc(key)}" aria-label="${esc(cName(ci))}">`;
   const rowsHtml = (Lx, ally, cols) => coHandRows(Lx, ally).map((r) => { const tot = cols.reduce((a, ci) => a + (+H.corps[ci].units[r.key] || 0), 0);
-    if (r.variant) return `<tr class="covar${tot ? " cohas" : ""}"><td></td><td>↳ <span class="coq coq${r.q}">${T(r.q === "E" ? "elite" : r.q === "M" ? "mediocre" : "Ordinario")}</span>${r.cond ? ` <span class="mut">(${esc(r.cond)})</span>` : ""}</td>
+    if (r.variant) return `<tr class="covar${tot ? " cohas" : ""}"><td></td><td>↳ ${r.q ? `<span class="coq coq${r.q}">${T(r.q === "E" ? "elite" : r.q === "M" ? "mediocre" : "Ordinario")}</span>` : ""}${r.extra && r.extra.length ? `${r.q ? " + " : ""}<span class="coup">${esc(r.extra.join(" + "))}</span>` : ""}${r.cond ? ` <span class="mut">(${esc(r.cond)})</span>` : ""}</td>
       ${cols.map((ci) => `<td class="n">${qtyIn(ci, r.key)}</td>`).join("")}${cols.length > 1 ? `<td class="n"><b>${tot || ""}</b></td>` : ""}</tr>`;
     return `<tr class="${r.opt ? "coopt" : ""}${tot ? " cohas" : ""}"><td>${r.it.type ? G.glyph(r.it, "#b9b2a0", 26, 0, "", Lx) : ""}</td><td>${esc(labelName(r.it))}${r.it.general ? ` <span class="costar" title="${esc(T("included"))}">*</span>` : ""}${r.it.quality && r.it.quality !== "O" ? ` <span class="coq coq${r.it.quality}">${T(r.it.quality === "E" ? "elite" : "mediocre")}</span>` : ""}${r.it.label ? `<div class="mut">${esc(troopName(r.it))}</div>` : ""}${r.opt ? `<div class="mut">${esc(r.sec)}</div>` : ""}</td>
       ${cols.map((ci) => `<td class="n">${qtyIn(ci, r.key)}</td>`).join("")}${cols.length > 1 ? `<td class="n"><b>${tot || ""}</b></td>` : ""}</tr>`; }).join("");
@@ -3001,7 +3007,7 @@ async function coDrawHand() {
       <label>${T("coGen")} <select data-cogq="${i}">${QN.filter((q) => !c.ally || q !== "Stratega").map((q) => `<option value="${q}" ${(c.gq || "Ordinario") === q ? "selected" : ""}>${T(q)}</option>`).join("")}</select></label>
       ${i > 0 ? (c.ally ? `<span class="mut small">${T("unreliable")} (${T("coAllyAuto")})</span>` : `<label class="chk"><input type="checkbox" data-counr="${i}" ${c.unr ? "checked" : ""}> ${T("unreliable")}</label>`) : ""}
       ${(() => { const Lx = c.ally ? LISTS[c.ally] : L; const have = Object.keys(c.units).filter((k) => c.units[k] > 0);
-        const nm = (k) => { const [sl, it] = k.split("|"); const x = A.slotById(Lx, sl); const I = x && x.slot.items[+it]; return I && I.general ? labelName(I) + (k.split("|").length > 2 ? " (" + k.split("|").slice(2).join("|") + ")" : "") : null; };
+        const nm = (k) => { const [sl, it] = k.split("|"); const x = A.slotById(Lx, sl); const I = x && x.slot.items[+it]; return I && I.general ? labelName(I) + (k.split("|").length > 2 ? " (" + k.split("|").slice(2).join(", ") + ")" : "") : null; };
         const opts = have.map((k) => ({ k, n: nm(k) })).filter((o) => o.n);
         // anche le voci con * non ancora inserite: scegliendole si aggiunge 1 unità
         const more = []; A.allSlots(Lx).forEach((x) => x.slot.items.forEach((I, ii) => { const k = x.slot.id + "|" + ii; if (I.general && !opts.some((o) => o.k.split("|").slice(0, 2).join("|") === k) && !more.some((m) => m.k === k)) more.push({ k, n: labelName(I), t: troopName(I) }); }));

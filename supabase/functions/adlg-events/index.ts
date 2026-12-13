@@ -1,5 +1,6 @@
 // Tornei ufficiali ADLG (artdelaguerre.fr → statistics/events) con la loro posizione sulla mappa.
 //  { sync: true }        → riscarica l'elenco dei tornei (al più ogni 6 giorni, o sempre dal cron settimanale)
+//  { batch: true }       → cerca la posizione dei prossimi tornei che ancora non ce l'hanno (cron ogni 10 minuti)
 //  { ids: [1200, …] }    → restituisce quei tornei e, se manca, ne cerca la posizione
 //                          con Open-Meteo dal nome del torneo e dal paese; se non trova la città usa il centro del paese)
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -76,18 +77,23 @@ Deno.serve(async (req) => {
       out.synced = rows.length;
     } else out.sync_error = `HTTP ${r.status}`;
   }
-  // posizioni dei tornei chiesti
-  const ids = (Array.isArray(b.ids) ? b.ids : []).map((x: unknown) => parseInt(String(x), 10)).filter(Boolean).slice(0, 400);
+  // posizioni dei tornei chiesti (o, con { batch: true }, dei prossimi tornei ancora senza posizione)
+  let ids = (Array.isArray(b.ids) ? b.ids : []).map((x: unknown) => parseInt(String(x), 10)).filter(Boolean).slice(0, 400);
+  if (b.batch && !ids.length) {
+    const { data: todo } = await admin.from("adlg_events").select("trn_id").is("lat", null).is("geo_at", null).order("date", { ascending: false }).limit(60);
+    ids = (todo || []).map((x) => x.trn_id);
+    if (!ids.length) return json({ status: "ok", ...out, pending: 0 });
+  }
   if (ids.length) {
     const { data: ev } = await admin.from("adlg_events").select("*").in("trn_id", ids);
-    let budget = 120; const t0 = Date.now();
+    let budget = 150; const t0 = Date.now();
     for (const e of (ev || []).filter((x) => x.lat == null && !x.geo_at)) {
       if (budget <= 0 || Date.now() - t0 > 45000) break;
       let hit: { lat: number; lng: number; type: string } | null = null, q = "", exact = false;
       const w = words(e.name);
       const tries = [...w.slice(0, 3), w.slice(0, 2).join(" ")].filter((x, i, a) => x && a.indexOf(x) === i);
       for (const t of tries) {
-        if (budget-- <= 0) break; q = t; hit = await city(t, e.country || ""); await sleep(250);
+        if (budget-- <= 0) break; q = t; hit = await city(t, e.country || ""); await sleep(200);
         if (hit) { exact = true; break; }
       }
       const cc = e.country ? CENTER[String(e.country).toLowerCase().trim()] || CENTER[cn(e.country)] : null;
@@ -95,7 +101,7 @@ Deno.serve(async (req) => {
       const upd = { lat: hit ? hit.lat : null, lng: hit ? hit.lng : null, geo_q: q || null, geo_exact: exact, geo_at: new Date().toISOString() };
       await admin.from("adlg_events").update(upd).eq("trn_id", e.trn_id); Object.assign(e, upd);
     }
-    out.events = ev || [];
+    if (!b.batch) out.events = ev || [];
     out.pending = (ev || []).filter((x) => x.lat == null && !x.geo_at).length;
   }
   return json({ status: "ok", ...out });

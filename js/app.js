@@ -1177,7 +1177,37 @@ function renderTourMap(list) {
   if (pts.length === 1) TMAP.setView([pts[0].lat, pts[0].lng], 9, { animate: false });
   else if (pts.length > 1) TMAP.fitBounds(L.latLngBounds(pts.map((t) => [t.lat, t.lng])), { padding: [40, 40], maxZoom: 9, animate: false });
   $("tourMapNote").hidden = !!pts.length;
+  tmOfficial(TMAP);
   const me = TMAP; setTimeout(() => { if (TMAP === me) TMAP.invalidateSize({ animate: false }); }, 60);
+}
+// tornei ufficiali ADLG nel mondo (dal sito artdelaguerre.fr) sulla mappa dei tornei
+let TM_OFF = null, TM_EV = null;
+async function tmOfficial(map) {
+  if (!map || !$("tmOff")) return;
+  if (!TM_EV) {
+    TM_EV = [];
+    for (let i = 0; i < 5000; i += 1000) { const { data, error } = await sb.from("adlg_events").select("trn_id,name,country,date,players,lat,lng,geo_exact").not("lat", "is", null).order("date", { ascending: false }).range(i, i + 999); if (error || !data) break; TM_EV.push(...data); if (data.length < 1000) break; }
+    sb.functions.invoke("adlg-events", { body: { batch: true } }).catch(() => {}); // completa in sottofondo le posizioni che mancano
+  }
+  if (map !== TMAP) return;
+  const draw = () => {
+    if (TM_OFF) { TM_OFF.remove(); TM_OFF = null; }
+    const on = $("tmOff") && $("tmOff").checked, y = $("tmOffY") ? $("tmOffY").value : "";
+    if (!on) { $("tmOffN").textContent = ""; return; }
+    TM_OFF = L.layerGroup().addTo(map);
+    const ev = TM_EV.filter((e) => !y || String(e.date || "").startsWith(y));
+    const G = {}; ev.forEach((e) => { const k = e.lat.toFixed(2) + "," + e.lng.toFixed(2); (G[k] = G[k] || []).push(e); });
+    Object.values(G).forEach((g) => {
+      const e = g[0], n = g.length, r = Math.min(14, 5 + Math.sqrt(n) * 2);
+      L.circleMarker([e.lat, e.lng], { radius: r, color: "#1d4f80", weight: 1, fillColor: e.geo_exact ? "#2f6fae" : "#8fb3d6", fillOpacity: 0.75 }).addTo(TM_OFF)
+        .bindTooltip(`${esc(e.name)}${n > 1 ? ` +${n - 1}` : ""}`)
+        .bindPopup(`<div class="tpop tmoffpop"><b>🌍 ${esc(e.country || "")}</b> · ${T("tmOffN", { n })}${g.slice(0, 15).map((x) => `<div><a href="https://www.artdelaguerre.fr/adlg/v3/?/en/statistics/event/${x.trn_id}" target="_blank" rel="noopener">${esc(x.name)}</a><br><span class="mut">${esc(x.date || "")}${x.players ? ` · ${T("tmOffPl", { n: x.players })}` : ""}</span></div>`).join("")}${n > 15 ? `<div class="mut">… +${n - 15}</div>` : ""}${e.geo_exact ? "" : `<small class="mut">${T("psMapApprox")}</small>`}</div>`, { maxHeight: 300 });
+    });
+    $("tmOffN").textContent = T("tmOffCount", { n: ev.length });
+  };
+  draw();
+  $("tmOff").onchange = () => { localStorage.setItem("adlg-tm-off", $("tmOff").checked ? "1" : "0"); draw(); };
+  $("tmOffY").onchange = () => { localStorage.setItem("adlg-tm-y", $("tmOffY").value); draw(); };
 }
 document.addEventListener("click", (e) => {
   const a = e.target.closest("[data-tmap]"); if (a && TMAP && TMARK[a.dataset.tmap]) { $("tourMap").scrollIntoView({ behavior: "smooth" }); TMAP.setView(TMARK[a.dataset.tmap].getLatLng(), 11); TMARK[a.dataset.tmap].openPopup(); return; }
@@ -1210,7 +1240,7 @@ function renderTournaments(arg) {
   if (arg) list = list.filter((t) => t.id === arg);
   const head = (arg ? "" : `<div class="row guidebar"><a class="btn" href="#guida">📖 ${T("guideBtn")}</a><span class="mut">${T("guideBtnHelp")}</span></div>`) + (arg ? "" : myToursHtml());
   if (!list.length) { B.innerHTML = head + `<p class="mut">${T("noTournaments")}</p>`; wireMyTours(); return; }
-  B.innerHTML = head + `<h3 class="maph">${T("mapTitle")}</h3><div id="tourMap" class="tmap" role="region" aria-label="${esc(T("mapTitle"))}"></div><p id="tourMapNote" class="mut" hidden>${T("mapNone")}</p>` + list.map((t) => `<div class="tcard" id="tc-${t.id}">
+  B.innerHTML = head + `<h3 class="maph">${T("mapTitle")}</h3><div class="row tmapf"><label><input type="checkbox" id="tmOff" ${localStorage.getItem("adlg-tm-off") === "0" ? "" : "checked"}> 🌍 ${T("tmOffShow")}</label><select id="tmOffY"><option value="">${T("tmOffAllY")}</option>${Array.from({ length: 12 }, (_, i) => new Date().getFullYear() - i).map((y) => `<option value="${y}" ${localStorage.getItem("adlg-tm-y") === String(y) ? "selected" : ""}>${y}</option>`).join("")}</select><span class="mut small" id="tmOffN"></span></div><div id="tourMap" class="tmap" role="region" aria-label="${esc(T("mapTitle"))}"></div><p id="tourMapNote" class="mut" hidden>${T("mapNone")}</p>` + list.map((t) => `<div class="tcard" id="tc-${t.id}">
     <h3>${esc(t.name)}</h3>
     <div class="row mut"><span>📅 ${esc(tourDates(t, true))}</span><span>📍 ${esc(t.location || "?")}${t.address ? ` – ${esc(t.address)}` : ""}</span><span>${t.points} pt</span>${t.lat != null ? `<button class="lnk" data-tmap="${t.id}">${T("showOnMap")}</button>` : ""}</div>
     ${staffHtml(t)}

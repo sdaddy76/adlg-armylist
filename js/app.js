@@ -8,7 +8,16 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const AUTH_HASH = new URLSearchParams(location.hash.slice(1));
 const AUTH_LINK = AUTH_HASH.get("error_code") ? "error" : AUTH_HASH.get("type") === "signup" && AUTH_HASH.get("access_token") ? "confirmed" : null;
 if (AUTH_HASH.get("error_code") || AUTH_HASH.get("access_token")) history.replaceState(null, "", location.pathname + location.search);
-const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey);
+// "Ricordami": la sessione resta salvata nel browser (accesso automatico alle visite successive);
+// senza la spunta vale solo finché la scheda/il browser resta aperto.
+const REMEMBER_KEY = "adlg-remember";
+const rememberOn = () => { try { return localStorage.getItem(REMEMBER_KEY) !== "0"; } catch (e) { return true; } };
+const authStore = {
+  getItem: (k) => { try { return (rememberOn() ? localStorage : sessionStorage).getItem(k) ?? (rememberOn() ? null : localStorage.getItem(k)); } catch (e) { return null; } },
+  setItem: (k, v) => { try { if (rememberOn()) { localStorage.setItem(k, v); sessionStorage.removeItem(k); } else { sessionStorage.setItem(k, v); localStorage.removeItem(k); } } catch (e) {} },
+  removeItem: (k) => { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch (e) {} },
+};
+const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { storage: authStore, persistSession: true, autoRefreshToken: true } });
 
 // ---------- stato ----------
 let LANG = (() => { try { return localStorage.getItem("adlg-lang") || (navigator.language || "it").slice(0, 2); } catch (e) { return "it"; } })();
@@ -664,6 +673,7 @@ function openAuth(mode) { authMode = mode || "login"; $("authMsg").textContent =
 function paintAuth() {
   if (!authBusy0()) $("aSubmit").disabled = false;
   $("fName").hidden = authMode !== "register"; $("fPass").hidden = authMode === "forgot";
+  $("fRemember").hidden = authMode === "forgot"; $("aRemember").checked = rememberOn();
   $("fElo").hidden = authMode !== "register";
   if (authMode === "register") eloLoad().then(() => { aIdDatalist(); aEloSuggest(); });
   $("aFirst").required = $("aLast").required = authMode === "register";
@@ -717,6 +727,7 @@ function wireAuth() {
     authBusy = true; $("aSubmit").disabled = true;
     let r;
     try {
+    if (authMode !== "forgot") { try { localStorage.setItem(REMEMBER_KEY, $("aRemember").checked ? "1" : "0"); } catch (e) {} }
     if (authMode === "login") r = await sb.auth.signInWithPassword({ email, password: pw, options: { captchaToken } });
     else if (authMode === "register") r = await sb.auth.signUp({ email, password: pw, options: { data: { first_name: $("aFirst").value.trim(), last_name: $("aLast").value.trim(), elo_no: eloParse($("aElo").value) || undefined, display_name: [$("aFirst").value.trim(), $("aLast").value.trim()].filter(Boolean).join(" ") || email.split("@")[0] }, emailRedirectTo: location.origin + location.pathname, captchaToken } });
     else r = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname, captchaToken });

@@ -1187,7 +1187,11 @@ async function tmOfficial(map) {
   if (!TM_EV) {
     TM_EV = [];
     for (let i = 0; i < 5000; i += 1000) { const { data, error } = await sb.from("adlg_events").select("trn_id,name,country,date,players,lat,lng,geo_exact").not("lat", "is", null).order("date", { ascending: false }).range(i, i + 999); if (error || !data) break; TM_EV.push(...data); if (data.length < 1000) break; }
-    sb.functions.invoke("adlg-events", { body: { batch: true } }).catch(() => {}); // completa in sottofondo le posizioni che mancano
+    // completa in sottofondo le posizioni che mancano (pochi tornei per chiamata, finché la pagina è aperta)
+    (async () => { for (let k = 0; k < 8; k++) {
+      const { count } = await sb.from("adlg_events").select("trn_id", { count: "exact", head: true }).is("lat", null).is("geo_at", null);
+      if (!count || location.hash.indexOf("#tournaments") !== 0) break;
+      try { await sb.functions.invoke("adlg-events", { body: { batch: true } }); } catch (e) { break; } } })();
   }
   if (map !== TMAP) return;
   const draw = () => {

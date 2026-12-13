@@ -1538,6 +1538,7 @@ async function renderAdmin() {
     <h3>${T("vwTitle")}</h3><div id="adViews">${T("loading")}</div>
     <h3>🤖 ${T("aiUseTitle")}</h3><div id="adAI">${T("loading")}</div>
     <details class="adban"><summary><b>🚩 ${T("bnTitle")}</b></summary><div id="adBan">${T("loading")}</div></details>
+    <h3>💬 ${T("waAdminT")}</h3><div id="adWa">${T("loading")}</div>
     <h3>📥 ${T("xiCheckTitle")}</h3><div id="adImp">${T("loading")}</div>
     <h3>${T("adUsersTitle")}</h3><div id="adUsers">${T("loading")}</div>
     <h3>${T("adminTour")}</h3>
@@ -1558,6 +1559,7 @@ async function renderAdmin() {
   renderAdminAI($("adAI"));
   const adb = document.querySelector(".adban"); if (adb) adb.addEventListener("toggle", () => { if (adb.open && !adb.dataset.done) { adb.dataset.done = 1; renderAdminBanners($("adBan")); } });
   renderAdminImports($("adImp"));
+  renderAdminWa($("adWa"));
   renderAdminUsers($("adUsers"));
   $("adCur").onclick = async () => { await loadXlsx(); const rows = Object.values(NAMES).map((n) => ({ type_key: n.type_key, EN: n.en || "", IT: n.it || "", FR: n.fr || "", ES: n.es || "", DE: n.de || "" }));
     const ws = XLSX.utils.json_to_sheet(rows); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Unit names"); XLSX.writeFile(wb, "ADLG_nomi_unita_attuali.xlsx"); };
@@ -2059,8 +2061,10 @@ function tgRounds(P) {
         <td class="n"><b>${pts(g, 1)}</b></td><td class="n"><b>${pts(g, 2)}</b></td></tr>
         ${org ? tgReportRows(g, nCols) : ""}
         ${org && iss.length && g.r1 ? `<tr class="warnrow"><td></td><td colspan="20"><small class="bad">${iss.map((k) => T("tgIss_" + k)).join(" · ")}</small></td></tr>` : ""}`; }).join("") + `</tbody></table></div>`;
+  if (TG.org) h += waFreeButtons(R) + `<div id="waBox"></div>`;
   P.innerHTML = h;
   if (!TG.org) return;
+  waPanel($("waBox"), R);
   P.querySelectorAll("tr[data-gid] [data-gk]").forEach((el) => (el.onchange = async () => {
     const id = el.closest("tr").dataset.gid, k = el.dataset.gk;
     let v = el.type === "checkbox" ? el.checked : el.value;
@@ -2070,6 +2074,7 @@ function tgRounds(P) {
     const { error } = await sb.from("tournament_games").update({ [k]: v, updated_at: new Date().toISOString() }).eq("id", id);
     if (error) return toast(T("error", { e: error.message }));
     const g = TG.games.find((x) => x.id === id); if (g) g[k] = v; tgRounds(P);
+    if (k === "r1" && v && TG.games.filter((x) => x.round === R && x.p2).every((x) => x.r1)) waAuto("standings", R); // turno completo: classifica
   }));
   if ($("tgUnpair")) $("tgUnpair").onclick = async () => {
     if (!confirm(T("tgUnpairQ", { n: R }))) return;
@@ -2123,7 +2128,7 @@ function tgDraftDraw() {
     let k = 0; const rows = TG.draft.map((g) => ({ tournament_id: TG.t.id, round: R, table_no: g.p2 ? ++k : null, p1: g.p1, p2: g.p2 || null }));
     const { error } = await sb.from("tournament_games").insert(rows);
     if (error) return toast(T("error", { e: error.message }));
-    TG.draft = null; toast(T("tgPairSaved")); await tgLoad(TG.t.id); tgDraw();
+    TG.draft = null; toast(T("tgPairSaved")); await tgLoad(TG.t.id); tgDraw(); waAuto("pairings", R);
   };
 }
 // segnalazioni dei giocatori per una partita, con convalida
@@ -3058,6 +3063,129 @@ async function renderClub(arg) {
   swTourMap("clMap", E);
 }
 
+// =====================================================================
+// WHATSAPP: (1) gratis, l'organizzatore invia con un tocco nel gruppo del torneo (wa.me);
+// (2) automatico a pagamento (WhatsApp Business di Meta) a ogni giocatore che ha dato numero e consenso,
+//     solo per i tornei autorizzati dall'admin info@fiw.it (funzione wa-send).
+// =====================================================================
+const waLink = (text) => "https://wa.me/?text=" + encodeURIComponent(text);
+const waSite = (t) => location.origin + location.pathname + "#tgame-" + t.id;
+const waArmy = (id) => (id && LISTS[id] ? `#${id} ${listName(LISTS[id])}` : "");
+function waStandRows() { const o = tgOpts(TG.t); return TY().standings(TG.players, TG.games, { mode: o.mode, byePts: o.byePts }); }
+function waTexts(kind, R, sub) {
+  const t = TG.t;
+  if (kind === "pairings") {
+    const rg = TG.games.filter((g) => g.round === R).sort((a, b) => (a.table_no || 999) - (b.table_no || 999));
+    return `🏆 ${t.name} – ${T("tgRoundN", { n: R })}\n` + rg.map((g) => g.p2 ? `${T("tgTable")} ${g.table_no}: ${pName(g.p1)}${waArmy((pById(g.p1) || {}).list_id) ? ` (${waArmy(pById(g.p1).list_id)})` : ""} – ${pName(g.p2)}${waArmy((pById(g.p2) || {}).list_id) ? ` (${waArmy(pById(g.p2).list_id)})` : ""}` : `${T("tgByeRow")}: ${pName(g.p1)}`).join("\n") + `\n\n${waSite(t)}`;
+  }
+  if (kind === "standings") {
+    const rows = waStandRows();
+    return `🏆 ${t.name} – ${T("waStandAfter", { n: R })}\n` + rows.filter((r) => !r.p.dropped).slice(0, 40).map((r) => `${r.rank}. ${r.p.name} – ${r.total} ${T("tgPts").toLowerCase()}`).join("\n") + `\n\n${waSite(t)}`;
+  }
+  return `⏱ ${t.name} – ${T("tgRoundN", { n: R })}: ${sub === "0" ? T("waTimeUp") : T("wa15")}. ${T("waDefender")}`;
+}
+// parametri dei modelli Meta per ogni giocatore
+function waMessages(kind, R, sub) {
+  const t = TG.t, link = waSite(t);
+  if (kind === "pairings") return TG.games.filter((g) => g.round === R).flatMap((g) => [g.p1, g.p2].filter(Boolean).map((pid) => {
+    const op = g.p2 ? (pid === g.p1 ? g.p2 : g.p1) : null; const P = pById(op) || {};
+    return { player_id: pid, params: [t.name, String(R), g.p2 ? String(g.table_no || "-") : "-", op ? pName(op) : T("tgByeRow"), op ? waArmy(P.list_id) || "-" : "-", link] };
+  }));
+  if (kind === "standings") return waStandRows().filter((r) => !r.p.dropped).map((r) => ({ player_id: r.p.id, params: [t.name, String(R), String(r.rank), String(r.total), link] }));
+  return TG.players.filter((p) => !p.dropped).map((p) => ({ player_id: p.id, params: [t.name, String(R), sub === "0" ? T("waTimeUp") : T("wa15")] }));
+}
+const waOn = (kind) => { const w = (TG.t && TG.t.pairing && TG.t.pairing.wa) || {}; return TG.t && TG.t.wa_status === "approved" && w[kind] !== false; };
+async function waSend(kind, R, sub, manual) {
+  if (!TG.t || TG.t.wa_status !== "approved") return;
+  const r = await sb.functions.invoke("wa-send", { body: { tournament_id: TG.t.id, kind, round: R, sub: sub || "", messages: waMessages(kind, R, sub) } });
+  const d = r.data || {};
+  if (d.status === "done") { if (manual || d.sent) toast(T("waDone", { s: d.sent, k: d.skipped, d: d.dup }) + (d.failed && d.failed.length ? " · " + d.failed.join("; ") : "")); }
+  else if (manual) toast(d.status === "not_configured" ? T("waNotConf") : d.status === "not_approved" ? T("waNotAppr") : T("error", { e: d.error || (r.error && r.error.message) || "?" }));
+}
+const waAuto = (kind, R, sub) => { if (TG.org && waOn(kind)) waSend(kind, R, sub, false); };
+// pulsanti gratuiti (gruppo WhatsApp) e pannello del servizio automatico, nella pagina dei turni
+function waFreeButtons(R) {
+  const tm = TG.t.pairing && TG.t.pairing.timer && TG.t.pairing.timer.round === R;
+  return `<div class="row wafree"><span class="mut small">🟢 ${T("waFree")}:</span><a class="btnlink wa" target="_blank" rel="noopener" href="${esc(waLink(waTexts("pairings", R)))}">${T("waPairings")}</a>
+    <a class="btnlink wa" target="_blank" rel="noopener" href="${esc(waLink(waTexts("standings", R)))}">${T("waStandings")}</a>
+    ${tm ? `<a class="btnlink wa" target="_blank" rel="noopener" href="${esc(waLink(waTexts("timer", R, "15")))}">⏱ ${T("wa15")}</a><a class="btnlink wa" target="_blank" rel="noopener" href="${esc(waLink(waTexts("timer", R, "0")))}">⏱ ${T("waTimeUp")}</a>` : ""}</div>`;
+}
+async function waPanel(box, R) {
+  if (!box || !TG.org) return;
+  const { data: t } = await sb.from("tournaments").select("id,wa_status,pairing").eq("id", TG.t.id).maybeSingle();
+  if (t) { TG.t.wa_status = t.wa_status; TG.t.pairing = t.pairing || TG.t.pairing; }
+  const st = TG.t.wa_status, w = (TG.t.pairing && TG.t.pairing.wa) || {};
+  const reach = st === "approved" || st === "requested" ? (await sb.rpc("adlg_wa_reach", { p_tournament: TG.t.id })).data || {} : null;
+  box.innerHTML = `<details class="wapaid" ${st === "approved" ? "open" : ""}><summary>💬 ${T("waPaidT")} — <b>${T("waSt_" + (st || "none"))}</b></summary>
+    <p class="mut small">${T("waPaidHelp")}</p>
+    ${reach ? `<p>${T("waReach", { r: reach.reach || 0, n: reach.players || 0 })}${reach.sent ? ` · ${T("waSentN", { n: reach.sent })}` : ""}</p>` : ""}
+    ${!st ? `<button class="pri" data-wareq="1">${T("waRequest")}</button>` : st === "requested" ? `<button data-wareq="0">${T("waWithdraw")}</button>` : ""}
+    ${st === "approved" ? `<div class="row">${["pairings", "standings", "timer"].map((k) => `<label class="chk"><input type="checkbox" data-waauto="${k}" ${w[k] !== false ? "checked" : ""}> ${T("waAuto_" + k)}</label>`).join("")}</div>
+      <div class="row"><button data-wanow="pairings">📤 ${T("waPairings")}</button><button data-wanow="standings">📤 ${T("waStandings")}</button></div>` : ""}</details>`;
+  box.querySelectorAll("[data-wareq]").forEach((b) => (b.onclick = async () => {
+    const { error } = await sb.rpc("adlg_wa_request", { p_tournament: TG.t.id, p_on: b.dataset.wareq === "1" });
+    if (error) return toast(T("error", { e: error.message })); toast(T(b.dataset.wareq === "1" ? "waRequested" : "waWithdrawn")); waPanel(box, R);
+  }));
+  box.querySelectorAll("[data-waauto]").forEach((c) => (c.onchange = async () => {
+    const pairing = { ...(TG.t.pairing || {}) }; pairing.wa = { ...(pairing.wa || {}), [c.dataset.waauto]: c.checked };
+    const { error } = await sb.from("tournaments").update({ pairing }).eq("id", TG.t.id); if (error) return toast(T("error", { e: error.message })); TG.t.pairing = pairing;
+  }));
+  box.querySelectorAll("[data-wanow]").forEach((b) => (b.onclick = async () => { b.disabled = true; await waSend(b.dataset.wanow, R, "", true); b.disabled = false; waPanel(box, R); }));
+}
+// fine turno: con la pagina dei turni aperta dall'organizzatore gli avvisi partono a 15 minuti e allo scadere
+const WA_TM = {};
+setInterval(() => {
+  if (!TG.org || !TG.t || TG.t.wa_status !== "approved" || location.hash.indexOf("#tgame-") !== 0) return;
+  const tm = TG.t.pairing && TG.t.pairing.timer; if (!tm || !tm.ends_at) return;
+  const ms = new Date(tm.ends_at) - Date.now(), key = TG.t.id + tm.ends_at;
+  if (ms <= 15 * 60000 && ms > 10 * 60000 && !WA_TM[key + "15"]) { WA_TM[key + "15"] = 1; waAuto("timer", tm.round, "15"); }
+  if (ms <= 0 && ms > -5 * 60000 && !WA_TM[key + "0"]) { WA_TM[key + "0"] = 1; waAuto("timer", tm.round, "0"); }
+}, 20000);
+// numero e consenso nel profilo del giocatore
+async function waProfileLoad() {
+  if (!session || !$("pPhone")) return;
+  const { data } = await sb.from("adlg_wa_contacts").select("phone,optin").eq("user_id", session.user.id).maybeSingle();
+  $("pPhone").value = (data && data.phone) || ""; $("pWa").checked = !!(data && data.optin);
+}
+async function waProfileSave() {
+  if (!session || !$("pPhone")) return true;
+  let ph = $("pPhone").value.replace(/[\s.()-]/g, "");
+  if (ph && !ph.startsWith("+")) ph = (ph.startsWith("00") ? "+" + ph.slice(2) : "+39" + ph);
+  if (ph && !/^\+[1-9][0-9]{6,14}$/.test(ph)) { toast(T("waPhoneBad")); return false; }
+  const optin = !!ph && $("pWa").checked;
+  const { error } = await sb.from("adlg_wa_contacts").upsert({ user_id: session.user.id, phone: ph || null, optin, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
+  if (error) { toast(T("error", { e: error.message })); return false; }
+  return true;
+}
+// pannello dell'admin: autorizzazioni per torneo, messaggi inviati e costo stimato
+const WA_PRICE = 0.0248; // € per messaggio "utility" in Italia (tariffa Meta da ottobre 2026)
+async function renderAdminWa(box) {
+  if (!box) return;
+  const [a, c] = await Promise.all([sb.rpc("adlg_wa_admin"), sb.functions.invoke("wa-send", { body: { check: true } })]);
+  if (a.error) { box.innerHTML = `<p class="msg err">${esc(a.error.message)}</p>`; return; }
+  const d = a.data || {}, conf = c.data && c.data.status === "configured", ok = d.approver;
+  box.innerHTML = `<p>${conf ? `✅ ${T("waConfOk")}` : `⚠️ ${T("waConfNo")}`} · ${T("waOptinN", { n: d.optin || 0 })}</p>
+    ${ok ? "" : `<p class="msg warn">${T("waOnlyFiw")}</p>`}
+    ${(d.tours || []).length ? `<table class="st"><thead><tr><th>${T("psTours")}</th><th>${T("waStatus")}</th><th class="n">${T("waSentCol")}</th><th></th></tr></thead><tbody>${d.tours.map((t) => `<tr><td><b>${esc(t.name)}</b><br><small class="mut">${t.date ? esc(new Date(t.date).toLocaleDateString(LANG)) : ""}${t.organizer ? " · " + esc(t.organizer) : ""}</small></td>
+      <td>${T("waSt_" + t.status)}</td><td class="n">${t.sent} <small class="mut">(≈ € ${(t.sent * WA_PRICE).toFixed(2)})</small></td>
+      <td class="acts"><div class="row">${ok && t.status !== "approved" ? `<button class="pri" data-wadec="${t.id}|approved">✅ ${T("waApprove")}</button>` : ""}${ok && t.status === "requested" ? `<button data-wadec="${t.id}|denied">${T("waDeny")}</button>` : ""}${ok && t.status === "approved" ? `<button data-wadec="${t.id}|denied">⛔ ${T("waRevoke")}</button>` : ""}</div></td></tr>`).join("")}</tbody></table>` : `<p class="mut">${T("waNoReq")}</p>`}
+    ${(d.months || []).length ? `<h4>${T("waMonths")}</h4><table class="st"><tbody>${d.months.map((m) => `<tr><td>${esc(m.month)}</td><td class="n">${m.sent}</td><td class="n">≈ € ${(m.sent * WA_PRICE).toFixed(2)}</td><td class="n">${m.failed ? `<span class="bad">${T("waFailedN", { n: m.failed })}</span>` : ""}</td></tr>`).join("")}</tbody></table>` : ""}
+    <details><summary>${T("waSetupT")}</summary><div class="wasetup">${T("waSetupHelp")}
+      <pre>adlg_abbinamento
+ADLG – {{1}}: turno {{2}}. Giochi al tavolo {{3}} contro {{4}} ({{5}}). Abbinamenti: {{6}} . Buona partita!
+
+adlg_classifica
+ADLG – {{1}}: classifica dopo il turno {{2}}. Sei {{3}}° con {{4}} punti. Classifica completa: {{5}} . Buon proseguimento!
+
+adlg_fine_turno
+ADLG – {{1}}: turno {{2}}, {{3}}. La partita si chiude alla fine del turno del difensore.</pre></div></details>`;
+  box.querySelectorAll("[data-wadec]").forEach((b) => (b.onclick = async () => {
+    const [id, s] = b.dataset.wadec.split("|"); if (s === "approved" && !confirm(T("waApproveQ"))) return;
+    const { error } = await sb.rpc("adlg_wa_decide", { p_tournament: id, p_status: s }); if (error) return toast(T("error", { e: error.message }));
+    toast(T("waDecided")); renderAdminWa(box);
+  }));
+}
+
 function route() {
   const h = (location.hash || "#home").slice(1);
   const i = h.indexOf("-"); const view = i < 0 ? h : h.slice(0, i); const arg = i < 0 ? null : h.slice(i + 1);
@@ -3895,6 +4023,7 @@ function openProfile() {
   $("pLast").value = (profile && profile.last_name) || (profile && !profile.first_name ? dn.slice(1).join(" ") : "");
   $("pClub").value = (profile && profile.club) || "";
   $("pElo").value = ""; eloLoad().then(() => { eloDatalist(); $("pElo").value = eloLabel(ELO.get(profile && profile.elo_no)); });
+  waProfileLoad();
   $("profDlg").showModal();
 }
 $("who").onclick = openProfile;
@@ -3904,6 +4033,7 @@ $("profForm").onsubmit = async (e) => {
   const first_name = $("pFirst").value.trim(), last_name = $("pLast").value.trim(), club = $("pClub").value.trim() || null;
   const ev = $("pElo").value.trim(), eno = eloParse(ev);
   if (ev && (!ELO || !eno || !ELO.get(eno))) { toast(T("eloBad")); return; }
+  if (!(await waProfileSave())) return;
   const upd = { first_name, last_name, club };
   if ((eno || null) !== ((profile && profile.elo_no) || null)) Object.assign(upd, { elo_no: eno, elo_manual: !!ev }); // vuoto = torna all'abbinamento automatico
   const { data, error } = await sb.from("profiles").update(upd).eq("id", session.user.id).select().maybeSingle();

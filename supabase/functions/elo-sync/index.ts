@@ -1,6 +1,7 @@
 // Aggiorna la tabella adlg_elo dal ranking ufficiale ADLG (artdelaguerre.fr → statistics/players)
 // e riabbina i giocatori dei tornei e gli utenti non scelti a mano.
-// Chiunque può chiederlo, ma si scarica davvero solo se l'ultimo aggiornamento ha più di 20 ore;
+// Chiunque può chiederlo, ma si scarica davvero solo se l'ultimo aggiornamento ha più di 20 ore
+// (1 ora se si chiede l'ELO di un giocatore che si sta registrando: { player_no });
 // un admin (token nell'header Authorization) può forzarlo con { force: true }.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -38,8 +39,8 @@ function parse(html: string) {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-  let force = false;
-  try { force = !!(await req.json()).force; } catch (_) { /* corpo vuoto */ }
+  let force = false, playerNo = 0;
+  try { const b = await req.json(); force = !!b.force; playerNo = parseInt(b.player_no, 10) || 0; } catch (_) { /* corpo vuoto */ }
   if (force) {
     const jwt = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
     const { data: u } = await admin.auth.getUser(jwt);
@@ -48,7 +49,13 @@ Deno.serve(async (req) => {
   }
   const { data: last } = await admin.from("adlg_elo").select("updated_at").order("updated_at", { ascending: false }).limit(1).maybeSingle();
   const age = last ? Date.now() - new Date(last.updated_at).getTime() : Infinity;
-  if (!force && age < 20 * 3600e3) return json({ status: "fresh", updated_at: last?.updated_at });
+  // un giocatore che si registra e sceglie il suo numero: ELO riscaricato se più vecchio di un'ora
+  const one = async (extra: Record<string, unknown>) => {
+    if (!playerNo) return json(extra);
+    const { data: p } = await admin.from("adlg_elo").select("player_no, elo, first_name, last_name, club, country, games, updated_at").eq("player_no", playerNo).maybeSingle();
+    return json({ ...extra, player: p });
+  };
+  if (!force && age < (playerNo ? 3600e3 : 20 * 3600e3)) return one({ status: "fresh", updated_at: last?.updated_at });
 
   const r = await fetch(SRC, { headers: { "User-Agent": "adlg-armylist (ELO sync)" } });
   if (!r.ok) return json({ status: "error", error: `HTTP ${r.status}` }, 502);
@@ -61,5 +68,5 @@ Deno.serve(async (req) => {
     if (error) return json({ status: "error", error: error.message }, 500);
   }
   const { data: rematched, error: e2 } = await admin.rpc("adlg_elo_rematch");
-  return json({ status: "ok", players: rows.length, rematched, error: e2?.message, updated_at: now });
+  return one({ status: "ok", players: rows.length, rematched, error: e2?.message, updated_at: now });
 });

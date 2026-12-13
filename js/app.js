@@ -621,18 +621,36 @@ function aEloSuggest() {
   if (ln.length < 2) { box.innerHTML = ""; return; }
   const hit = [...ELO.values()].filter((r) => pnorm(r.last_name) === ln || (ln.length >= 4 && pnorm(r.last_name).startsWith(ln)))
     .sort((a, b) => (pnorm(b.first_name) === fn) - (pnorm(a.first_name) === fn) || (pnorm(b.first_name).startsWith(fn.slice(0, 3)) - pnorm(a.first_name).startsWith(fn.slice(0, 3))) || (b.elo - a.elo)).slice(0, 4);
-  box.innerHTML = hit.length ? `<span class="mut small">${T("aEloSug")}</span> ` + hit.map((r) => `<button type="button" class="chip" data-aelo="${r.player_no}">#${r.player_no} ${esc(eloFullName(r))} <b>${r.elo}</b>${r.club ? ` · ${esc(r.club)}` : ""}${r.country ? ` · ${esc(r.country)}` : ""}</button>`).join("") : "";
+  box.innerHTML = hit.length ? `<span class="mut small">${T("aEloSug")}</span> ` + hit.map((r) => `<button type="button" class="chip" data-aelo="${r.player_no}">ID <b>${r.player_no}</b> · ${esc(eloFullName(r))}${r.club ? ` · ${esc(r.club)}` : ""}${r.country ? ` · ${esc(r.country)}` : ""}</button>`).join("") : "";
   const one = hit.filter((r) => pnorm(r.last_name) === ln && fn && pnorm(r.first_name) === fn);
-  if (one.length === 1 && !$("aElo").value) $("aElo").value = eloLabel(one[0]);
+  if (one.length === 1 && !$("aElo").value) aEloPick(one[0].player_no);
+}
+const idLabel = (r) => (r ? `${r.player_no} – ${eloFullName(r)}${r.club ? " (" + r.club + ")" : ""}` : "");
+function aIdDatalist() {
+  if ($("eloIdDL") || !ELO) return;
+  const d = document.createElement("datalist"); d.id = "eloIdDL";
+  d.innerHTML = [...ELO.values()].sort((a, b) => (a.last_name || "").localeCompare(b.last_name || "")).map((r) => `<option value="${esc(idLabel(r))}"></option>`).join("");
+  document.body.appendChild(d);
+}
+// scelto l'ID: scarica l'ELO aggiornato di quel giocatore dal ranking ufficiale
+let aEloSeq = 0;
+async function aEloPick(no) {
+  const r = ELO && ELO.get(no); const box = $("aEloNow"); if (!r || !box) return;
+  $("aElo").value = idLabel(r); const seq = ++aEloSeq;
+  box.innerHTML = `<span class="mut small">${T("aEloLoading")}</span>`;
+  let p = r; try { const x = await sb.functions.invoke("elo-sync", { body: { player_no: no } }); if (x.data && x.data.player) { p = { ...r, ...x.data.player }; ELO.set(no, p); } } catch (e) {}
+  if (seq !== aEloSeq) return;
+  box.innerHTML = `✅ ${T("aEloNow", { id: no, n: esc(eloFullName(p)), e: p.elo })}${p.updated_at ? ` <small class="mut">(${esc(new Date(p.updated_at).toLocaleDateString(LANG))})</small>` : ""}`;
 }
 document.addEventListener("input", (e) => { if (e.target && (e.target.id === "aLast" || e.target.id === "aFirst")) aEloSuggest(); });
-document.addEventListener("click", (e) => { const b = e.target.closest("[data-aelo]"); if (!b || !ELO) return; $("aElo").value = eloLabel(ELO.get(+b.dataset.aelo)); });
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-aelo]"); if (!b || !ELO) return; aEloPick(+b.dataset.aelo); });
+document.addEventListener("change", (e) => { if (e.target && e.target.id === "aElo") { const no = eloParse(e.target.value); if (no && ELO && ELO.get(no)) aEloPick(no); else $("aEloNow").innerHTML = e.target.value.trim() ? `<span class="bad small">${T("aEloUnknown")}</span>` : ""; } });
 function openAuth(mode) { authMode = mode || "login"; $("authMsg").textContent = ""; $("aSubmit").disabled = false; paintAuth(); $("authDlg").showModal(); authOpenedAt = Date.now(); capToken = ""; loadCaptcha(); }
 function paintAuth() {
   if (!authBusy0()) $("aSubmit").disabled = false;
   $("fName").hidden = authMode !== "register"; $("fPass").hidden = authMode === "forgot";
   $("fElo").hidden = authMode !== "register";
-  if (authMode === "register") eloLoad().then(() => { eloDatalist(); aEloSuggest(); });
+  if (authMode === "register") eloLoad().then(() => { aIdDatalist(); aEloSuggest(); });
   $("aFirst").required = $("aLast").required = authMode === "register";
   $("aPass").required = authMode !== "forgot";
   $("aSubmit").textContent = authMode === "register" ? T("register") : authMode === "forgot" ? T("forgot") : T("login");

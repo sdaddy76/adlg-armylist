@@ -2912,16 +2912,51 @@ function swDetail(a, opts) {
   if (Object.keys(a.eraFaced).length) h += card(T("psEras"), `<div class="grid2"><div><h4>${T("psEraPlayed")}</h4>${swBars(a.eraPlayed, (k) => T("metaEra_" + k))}</div><div><h4>${T("psEraFaced")}</h4>${swBars(a.eraFaced, (k) => T("metaEra_" + k))}</div></div>`);
   return h;
 }
-function swTourMap(boxId, E) {
-  const box = $(boxId); if (!box || typeof L === "undefined") return;
+// mappa interattiva dei tornei: quelli del sito (posizione esatta) e quelli ufficiali nel mondo (città o paese)
+function swTourMap(boxId, E, keep) {
+  const box = $(boxId); if (!box || typeof L === "undefined") return null;
   const seen = {}; const pts = E.filter((e) => e.tour.t.lat != null && e.tour.t.lng != null && !seen[e.tour.t.id] && (seen[e.tour.t.id] = 1));
-  if (!pts.length) { box.remove(); return; }
-  const m = L.map(box, { scrollWheelZoom: false }).setView([42.5, 12.5], 5); OSM().addTo(m);
-  pts.forEach((e) => L.marker([e.tour.t.lat, e.tour.t.lng], { icon: PIN(false), title: e.tour.t.name }).addTo(m).bindPopup(`<b>${esc(e.tour.t.name)}</b><br>${esc(e.tour.t.location || "")}<br>${e.tour.done && e.rank ? `${e.rank}° / ${e.N}` : ""}`));
-  if (pts.length === 1) m.setView([pts[0].tour.t.lat, pts[0].tour.t.lng], 8, { animate: false });
-  else m.fitBounds(L.latLngBounds(pts.map((e) => [e.tour.t.lat, e.tour.t.lng])), { padding: [30, 30], maxZoom: 8, animate: false });
-  setTimeout(() => m.invalidateSize({ animate: false }), 80);
+  if (!pts.length && !keep) { box.remove(); return null; }
+  const m = L.map(box, { scrollWheelZoom: false, worldCopyJump: true }).setView([46, 8], 4); OSM().addTo(m);
+  const M = { m, site: L.layerGroup().addTo(m), off: L.layerGroup().addTo(m), all: [] };
+  pts.forEach((e) => { M.all.push([e.tour.t.lat, e.tour.t.lng]); L.marker([e.tour.t.lat, e.tour.t.lng], { icon: PIN(false), title: e.tour.t.name }).addTo(M.site)
+    .bindPopup(`<b><a href="#tgame-${e.tour.t.id}">${esc(e.tour.t.name)}</a></b><br>${esc(e.tour.t.location || "")}${e.tour.t.event_date ? " · " + esc(new Date(e.tour.t.event_date).toLocaleDateString(LANG)) : ""}<br>${e.tour.done && e.rank ? `<b>${e.rank}° / ${e.N}</b>` : ""}${e.list && LISTS[e.list] ? `<br>#${e.list} ${esc(listName(LISTS[e.list]))}` : ""}`); });
+  M.fit = () => { if (!M.all.length) return; if (M.all.length === 1) m.setView(M.all[0], 7, { animate: false }); else m.fitBounds(L.latLngBounds(M.all), { padding: [30, 30], maxZoom: 7, animate: false }); };
+  M.fit(); setTimeout(() => m.invalidateSize({ animate: false }), 80);
+  return M;
 }
+let PSMAP = null;
+const PIN_OFF = (exact) => L.divIcon({ className: "tpin off" + (exact ? "" : " approx"), iconSize: [22, 30], iconAnchor: [11, 29], popupAnchor: [0, -26],
+  html: `<svg viewBox="0 0 28 38" width="22" height="30"><path d="M14 1C6.8 1 1.5 6.4 1.5 13.3 1.5 23 14 37 14 37s12.5-14 12.5-23.7C26.5 6.4 21.2 1 14 1z" fill="currentColor" stroke="#1d2b3a" stroke-width="1.4"/><circle cx="14" cy="13.5" r="5" fill="#fff" stroke="#1d2b3a" stroke-width="1"/></svg>` });
+async function swOfficialMap(R, M) {
+  if (!M || M !== PSMAP || !R.length) return;
+  const ids = [...new Set(R.map((r) => r.id).filter(Boolean))];
+  const read = async () => { const out = []; for (let i = 0; i < ids.length; i += 200) { const { data } = await sb.from("adlg_events").select("trn_id,name,country,date,lat,lng,geo_exact,geo_at").in("trn_id", ids.slice(i, i + 200)); out.push(...(data || [])); } return out; };
+  let ev = await read();
+  if (!ev.length || ev.some((e) => e.lat == null && !e.geo_at) || ev.length < ids.length) {
+    const note = $("psMapNote"); if (note) note.textContent = T("psMapLoading");
+    for (let k = 0; k < 4; k++) { const r = await sb.functions.invoke("adlg-events", { body: { ids } }); if (!r.data || !r.data.pending) break; }
+    ev = await read(); if (note) note.textContent = "";
+  }
+  if (M !== PSMAP) return;
+  const byId = {}; ev.forEach((e) => (byId[e.trn_id] = e));
+  const groups = {}; R.forEach((r) => { const e = byId[r.id]; if (!e || e.lat == null) return; const k = e.lat.toFixed(3) + "," + e.lng.toFixed(3); (groups[k] = groups[k] || { e, rows: [] }).rows.push(r); });
+  Object.values(groups).forEach(({ e, rows }) => {
+    M.all.push([e.lat, e.lng]);
+    L.marker([e.lat, e.lng], { icon: PIN_OFF(e.geo_exact), title: rows.map((r) => r.name).join(", ") }).addTo(M.off).bindPopup(`<div class="tpop">${rows.slice(0, 12).map((r) => `<b>${esc(r.name)}</b><br><span class="mut">${esc(r.date || "")}${byId[r.id].country ? " · " + esc(byId[r.id].country) : ""}</span><br>${r.rank ? `${r.rank === 1 ? "🥇" : r.rank === 2 ? "🥈" : r.rank === 3 ? "🥉" : ""}<b>${r.rank}°</b>${r.n ? " / " + r.n : ""}` : ""}${r.army && LISTS[r.army] ? ` · #${r.army} ${esc(listName(LISTS[r.army]))}` : r.armyName ? " · " + esc(r.armyName) : ""}`).join("<hr>")}${rows.length > 12 ? `<br>… +${rows.length - 12}` : ""}${e.geo_exact ? "" : `<br><small class="mut">${T("psMapApprox")}</small>`}</div>`);
+  });
+  if (M !== PSMAP) return;
+  M.fit();
+  const ctry = [...new Set(ev.map((e) => e.country).filter(Boolean))];
+  const cbox = $("psCountries"); if (cbox && ctry.length) cbox.innerHTML = `<b>${T("psCountries", { n: ctry.length })}</b>: ${ctry.map(esc).join(", ")}`;
+  const f = $("psMapFilter"); if (f) f.hidden = false;
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-psmf]"); if (!b || !PSMAP) return;
+  const v = b.dataset.psmf; const M = PSMAP;
+  [["site", M.site], ["off", M.off]].forEach(([k, g]) => { if (v === "all" || v === k) { if (!M.m.hasLayer(g)) g.addTo(M.m); } else M.m.removeLayer(g); });
+  b.parentNode.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+});
 // composizione delle proprie liste (solo per chi guarda le sue statistiche)
 async function swMyLists() {
   if (!session) return null;
@@ -2946,13 +2981,13 @@ function swMyListsHtml(M) {
 }
 // storico ufficiale ADLG (tornei nel mondo) letto dalla pagina del giocatore sul sito ufficiale
 async function swOfficial(box, no) {
-  if (!box) return;
+  if (!box) return; const M0 = PSMAP;
   const r = await sb.functions.invoke("elo-player", { body: { player_no: no } }); const d = r.data || {};
   if (d.status !== "ok" || !(d.tables || []).length) { box.innerHTML = `<p class="mut small">${T("psOffNone")} <a href="${esc(d.url || `https://www.artdelaguerre.fr/adlg/v3/?/en/statistics/player/${no}`)}" target="_blank" rel="noopener">${T("pcOfficial")} ↗</a></p>`; return; }
   const t0 = d.tables.find((t) => t.head.includes("Tournament") && t.head.includes("Ranking"));
   if (t0) { // pagina ufficiale riconosciuta: tornei con piazzamento, giocatori ed esercito
     const ix = (n) => t0.head.indexOf(n); const iT = ix("Tournament"), iD = ix("Date"), iR = ix("Ranking"), iP = ix("Players"), iA = ix("Army N°"), iN = ix("Army/Armies"), iS = ix("Score");
-    const R = t0.rows.map((r) => ({ name: r[iT], date: r[iD], rank: +r[iR] || null, n: +r[iP] || null, army: +r[iA] || null, armyName: r[iN], score: r[iS] })).filter((r) => r.name);
+    const iI = ix("TRN_ID"); const R = t0.rows.map((r) => ({ id: iI >= 0 ? +r[iI] || null : null, name: r[iT], date: r[iD], rank: +r[iR] || null, n: +r[iP] || null, army: +r[iA] || null, armyName: r[iN], score: r[iS] })).filter((r) => r.name);
     const fin = R.filter((r) => r.rank && r.n > 1); const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
     const avgR = mean(fin.map((r) => r.rank)), avgP = mean(fin.map((r) => (r.rank - 1) / (r.n - 1)));
     const armies = {}, kinds = {}, years = {}; R.forEach((r) => { if (r.army && LISTS[r.army]) { armies[r.army] = (armies[r.army] || 0) + 1; const k = kindOf(r.army); if (k) kinds[k] = (kinds[k] || 0) + 1; } const y = (r.date || "").slice(0, 4); if (y) years[y] = (years[y] || 0) + 1; });
@@ -2961,6 +2996,7 @@ async function swOfficial(box, no) {
       <div class="grid2"><div><h4>${T("psPlayed")}</h4>${swBars(armies, armyLbl, true)}</div><div><h4>${T("psKindsPlayed")}</h4>${swBars(kinds, kindName, true)}<h4>${T("psPerYear")}</h4>${swBars(Object.fromEntries(Object.entries(years).sort((a, b) => b[0].localeCompare(a[0]))), (y) => y, true)}</div></div>
       <details><summary>${T("psOffList", { n: R.length })}</summary><div class="wideonly"><table class="st"><thead><tr><th>${T("psDate")}</th><th>${T("psTours")}</th><th class="n">${T("psRank")}</th><th>${T("psArmy")}</th><th class="n">${T("tgPts")}</th></tr></thead><tbody>${R.map((r) => `<tr><td>${esc(r.date || "")}</td><td>${esc(r.name)}</td><td class="n">${r.rank ? `${r.rank === 1 ? "🥇" : r.rank === 2 ? "🥈" : r.rank === 3 ? "🥉" : ""}${r.rank}°${r.n ? ` / ${r.n}` : ""}` : ""}</td><td class="bancell">${r.army && LISTS[r.army] ? `${bannerOf(r.army, 18)}#${r.army} ${esc(listName(LISTS[r.army]))}` : esc(r.armyName || "")}</td><td class="n">${esc(r.score || "")}</td></tr>`).join("")}</tbody></table></div></details>
       <p class="mut small">${T("psOffSrc")} <a href="${esc(d.url)}" target="_blank" rel="noopener">artdelaguerre.fr ↗</a></p>`;
+    swOfficialMap(R, M0);
     return;
   }
   box.innerHTML = d.tables.map((t) => `${t.title ? `<h4>${esc(t.title)}</h4>` : ""}<div class="wideonly"><table class="st"><thead><tr>${t.head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${t.rows.slice(0, 200).map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`).join("") +
@@ -3000,13 +3036,17 @@ async function renderPlayerCard(arg) {
     ${swMyListsHtml(M)}
     ${swDetail(a, { kindsCreated: M ? M.kinds : null })}
     ${oppsTop.length ? `<div class="card"><h3>${T("pcOpps")}</h3><table class="st"><thead><tr><th>${T("player")}</th><th class="n">${T("pcGames")}</th><th>${T("pcWDL")}</th></tr></thead><tbody>${oppsTop.map(([k, o]) => `<tr><td>${oppName(k)}</td><td class="n">${o.n}</td><td class="pswdl">${psWdl(o)}</td></tr>`).join("")}</tbody></table></div>` : ""}
-    <div class="card"><h3>${T("psTours")}</h3>${a.places.length ? `<p class="mut">${T("psPlaces", { n: a.places.length })}: ${a.places.map(esc).join(", ")}</p>` : ""}<div id="psMap" class="psmap"></div>
+    <div class="card"><h3>🗺 ${T("psMapT")}</h3><p class="mut small">${T(no ? "psMapHelp" : "psMapHelpSite")}</p>
+      <div class="row" id="psMapFilter" hidden><button class="on" data-psmf="all">${T("psMapAll")}</button><button data-psmf="site">📍 ${T("psMapSite")}</button><button data-psmf="off">🌍 ${T("psMapOff")}</button></div>
+      <div id="psMap" class="psmap psmapbig"></div><p class="mut small" id="psMapNote"></p><p id="psCountries"></p></div>
+    <div class="card"><h3>${T("psTours")}</h3>${a.places.length ? `<p class="mut">${T("psPlaces", { n: a.places.length })}: ${a.places.map(esc).join(", ")}</p>` : ""}
       ${E.length ? E.map((x) => `<div class="pctour"><h4><a href="#tgame-${x.tour.t.id}">${esc(x.tour.t.name)}</a> <span class="mut">${x.tour.t.event_date ? esc(new Date(x.tour.t.event_date).toLocaleDateString(LANG)) : ""}${x.tour.t.location ? " · " + esc(x.tour.t.location) : ""}</span>
           ${x.tour.done && !x.dropped ? `<span class="badge ${x.rank <= 3 ? "good" : ""}">${x.rank === 1 ? "🥇" : x.rank === 2 ? "🥈" : x.rank === 3 ? "🥉" : ""} ${x.rank}° / ${x.N}</span>` : `<span class="badge">${T("psRunning")}</span>`} <small class="mut">${x.total} ${T("tgPts").toLowerCase()}</small></h4>
         <p>${x.list && LISTS[x.list] ? `${bannerOf(x.list, 22)} #${x.list} ${esc(listName(LISTS[x.list]))}${me ? "" : ` <button class="lnk" data-coopp="${x.list}">🎯 ${T("pcPrepShort")}</button>`}` : ""}</p>
         <table class="st"><tbody>${x.games.map((g) => `<tr><td class="n">${T("tgRoundN", { n: g.round })}</td>${g.bye ? `<td colspan="3" class="mut">${T("tgByeRow")}</td>` : `<td>${g.oppKey && g.oppKey[0] === "e" ? `<a href="#giocatore-${g.oppKey}">${esc(g.opp || "")}</a>` : esc(g.opp || "")}</td><td class="bancell">${g.oppList && LISTS[g.oppList] ? `${bannerOf(g.oppList, 18)}#${g.oppList} ${esc(listName(LISTS[g.oppList]))}` : ""}</td><td>${res(g.res)}</td>`}<td class="n">${g.pts ?? ""}</td></tr>`).join("")}</tbody></table></div>`).join("") : `<p class="mut">${T("pcNoTours")}</p>`}</div>
     ${no ? `<div class="card"><h3>🌍 ${T("psWorld")}</h3><p class="mut small">${T("psWorldHelp")}</p><div id="psOff">${T("loading")}</div></div>` : ""}`;
-  swTourMap("psMap", E);
+  PSMAP = swTourMap("psMap", E, !!no);
+  if (!PSMAP && !no) { const c = $("psMapFilter"); if (c) c.closest(".card").remove(); }
   if (no) swOfficial($("psOff"), no);
 }
 // classifica dei giocatori e dei club/città di tutti i tornei del sito

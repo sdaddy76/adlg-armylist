@@ -2858,7 +2858,8 @@ async function swLoad() {
 const kindOf = (id) => (LISTS[id] ? KD().armyKind(LISTS[id]) : null);
 function swAgg(E) {
   const G = E.flatMap((e) => e.games.filter((g) => g.res).map((g) => ({ ...g, list: e.list, e })));
-  const cnt = (arr) => ({ n: arr.length, w: arr.filter((g) => g.res === "W").length, d: arr.filter((g) => g.res === "D").length, l: arr.filter((g) => g.res === "L").length });
+  const cnt = (arr) => ({ n: arr.length, w: arr.filter((g) => g.res === "W").length, d: arr.filter((g) => g.res === "D").length, l: arr.filter((g) => g.res === "L").length,
+    pf: arr.reduce((a, g) => a + (+g.pts || 0), 0), pa: arr.reduce((a, g) => a + (+g.ptsA || 0), 0) });
   const by = (f) => { const m = {}; G.forEach((g) => { const k = f(g); if (k == null) return; (m[k] = m[k] || []).push(g); }); const r = {}; Object.keys(m).forEach((k) => (r[k] = cnt(m[k]))); return r; };
   const fin = E.filter((e) => e.tour.done && !e.dropped && e.N > 1);
   const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
@@ -3003,14 +3004,14 @@ async function renderPlayerCard(arg) {
     ${me && !E.length ? `<div class="card"><p class="mut">${profile && profile.elo_no ? T("pcNoTours") : T("psMeHow")}</p></div>` : ""}
     ${swMyListsHtml(M)}
     ${swDetail(a, { kindsCreated: M ? M.kinds : null })}
-    ${oppsTop.length ? `<div class="card"><h3>${T("pcOpps")}</h3><table class="st"><thead><tr><th>${T("player")}</th><th class="n">${T("pcGames")}</th><th>${T("pcWDL")}</th></tr></thead><tbody>${oppsTop.map(([k, o]) => `<tr><td>${oppName(k)}</td><td class="n">${o.n}</td><td class="pswdl">${psWdl(o)}</td></tr>`).join("")}</tbody></table></div>` : ""}
+    ${oppsTop.length ? `<div class="card"><h3>${T("pcOpps")}</h3><div class="wideonly"><table class="st"><thead><tr><th>${T("player")}</th><th class="n">${T("pcGames")}</th><th>${T("pcWDL")}</th><th class="n">${T("psPtsFor")}</th><th class="n">${T("psPtsAg")}</th><th class="n">${T("psPtsAvgG")}</th></tr></thead><tbody>${oppsTop.map(([k, o]) => `<tr><td>${oppName(k)}</td><td class="n">${o.n}</td><td class="pswdl">${psWdl(o)}</td><td class="n"><b>${o.pf}</b></td><td class="n">${o.pa}</td><td class="n">${o.n ? `${Math.round(o.pf / o.n)} – ${Math.round(o.pa / o.n)}` : ""}</td></tr>`).join("")}</tbody></table></div></div>` : ""}
     <div class="card psmapcard"><h3>🗺 ${T("psMapT")}</h3><p class="mut small">${T("psMapHelpSite")}</p>
       <div id="psMap" class="psmap psmapbig"></div></div>
     <div class="card"><h3>${T("psTours")}</h3>${a.places.length ? `<p class="mut">${T("psPlaces", { n: a.places.length })}: ${a.places.map(esc).join(", ")}</p>` : ""}
       ${E.length ? E.map((x) => `<div class="pctour"><h4><a href="#tgame-${x.tour.t.id}">${esc(x.tour.t.name)}</a> <span class="mut">${x.tour.t.event_date ? esc(new Date(x.tour.t.event_date).toLocaleDateString(LANG)) : ""}${x.tour.t.location ? " · " + esc(x.tour.t.location) : ""}</span>
           ${x.tour.done && !x.dropped ? `<span class="badge ${x.rank <= 3 ? "good" : ""}">${x.rank === 1 ? "🥇" : x.rank === 2 ? "🥈" : x.rank === 3 ? "🥉" : ""} ${x.rank}° / ${x.N}</span>` : `<span class="badge">${T("psRunning")}</span>`} <small class="mut">${x.total} ${T("tgPts").toLowerCase()}</small></h4>
         <p>${x.list && LISTS[x.list] ? `${bannerOf(x.list, 22)} #${x.list} ${esc(listName(LISTS[x.list]))}${me ? "" : ` <button class="lnk" data-coopp="${x.list}">🎯 ${T("pcPrepShort")}</button>`}` : ""}</p>
-        <table class="st"><tbody>${x.games.map((g) => `<tr><td class="n">${T("tgRoundN", { n: g.round })}</td>${g.bye ? `<td colspan="3" class="mut">${T("tgByeRow")}</td>` : `<td>${g.oppKey && g.oppKey[0] === "e" ? `<a href="#giocatore-${g.oppKey}">${esc(g.opp || "")}</a>` : esc(g.opp || "")}</td><td class="bancell">${g.oppList && LISTS[g.oppList] ? `${bannerOf(g.oppList, 18)}#${g.oppList} ${esc(listName(LISTS[g.oppList]))}` : ""}</td><td>${res(g.res)}</td>`}<td class="n">${g.pts ?? ""}</td></tr>`).join("")}</tbody></table></div>`).join("") : `<p class="mut">${T("pcNoTours")}</p>`}</div>
+        <table class="st"><tbody>${x.games.map((g) => `<tr><td class="n">${T("tgRoundN", { n: g.round })}</td>${g.bye ? `<td colspan="3" class="mut">${T("tgByeRow")}</td>` : `<td>${g.oppKey && g.oppKey[0] === "e" ? `<a href="#giocatore-${g.oppKey}">${esc(g.opp || "")}</a>` : esc(g.opp || "")}</td><td class="bancell">${g.oppList && LISTS[g.oppList] ? `${bannerOf(g.oppList, 18)}#${g.oppList} ${esc(listName(LISTS[g.oppList]))}` : ""}</td><td>${res(g.res)}</td>`}<td class="n psscore">${g.bye ? (g.pts ?? "") : g.pts != null ? `<b>${g.pts}</b> – ${g.ptsA ?? ""}` : ""}</td></tr>`).join("")}</tbody></table></div>`).join("") : `<p class="mut">${T("pcNoTours")}</p>`}</div>
     ${no ? `<div class="card"><h3>🌍 ${T("psWorld")}</h3><p class="mut small">${T("psWorldHelp")}</p><div id="psOff">${T("loading")}</div></div>` : ""}`;
   PSMAP = swTourMap("psMap", E);
   if (!PSMAP) { const c = document.querySelector(".psmapcard"); if (c) c.remove(); }

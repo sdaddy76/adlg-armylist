@@ -1934,20 +1934,22 @@ function tgDraw() {
 }
 // menu di condivisione: condivisione del telefono, copia del link, WhatsApp, email
 function shareMenu(anchor, items) {
-  document.querySelectorAll(".shmenu").forEach((x) => x.remove());
+  document.querySelectorAll(".shmenu, .shbg").forEach((x) => x.remove());
   const m = document.createElement("div"); m.className = "shmenu card";
   m.innerHTML = items.map((it, i) => `<div class="shitem"><b>${esc(it.label)}</b><small class="mut">${esc(it.url.replace(/^https?:\/\//, ""))}</small>
     <div class="row">${navigator.share ? `<button data-shnat="${i}">📤 ${T("shSend")}</button>` : ""}<button data-shcopy="${i}">📋 ${T("shCopy")}</button>
     <a class="btnlink wa" target="_blank" rel="noopener" href="${esc("https://wa.me/?text=" + encodeURIComponent(it.text + "\n" + it.url))}">WhatsApp</a>
     <a class="btnlink" href="${esc("mailto:?subject=" + encodeURIComponent(it.text) + "&body=" + encodeURIComponent(it.url))}">✉️ Email</a></div></div>`).join("") + `<button class="shclose" aria-label="${esc(T("close"))}">✕</button>`;
-  anchor.insertAdjacentElement("afterend", m);
+  m.setAttribute("role", "dialog"); document.body.appendChild(m);
+  const bg = document.createElement("div"); bg.className = "shbg"; document.body.appendChild(bg); bg.onclick = () => { m.remove(); bg.remove(); };
+  const close = () => { m.remove(); bg.remove(); };
   m.onclick = async (e) => {
     const n = e.target.closest("[data-shnat]"), c = e.target.closest("[data-shcopy]");
-    if (e.target.closest(".shclose")) { m.remove(); return; }
+    if (e.target.closest(".shclose")) { close(); return; }
     if (n) { const it = items[+n.dataset.shnat]; try { await navigator.share({ title: it.text, text: it.text, url: it.url }); } catch (err) {} }
     if (c) { const it = items[+c.dataset.shcopy]; try { await navigator.clipboard.writeText(it.url); toast(T("shCopied")); } catch (err) { prompt(T("shCopy"), it.url); } }
   };
-  setTimeout(() => document.addEventListener("click", function off(e) { if (!m.contains(e.target) && e.target !== anchor) { m.remove(); document.removeEventListener("click", off); } }), 0);
+  document.addEventListener("keydown", function esc1(e) { if (e.key === "Escape") { close(); document.removeEventListener("keydown", esc1); } });
 }
 document.addEventListener("click", (e) => { const b = e.target.closest("[data-tgtab]"); if (!b) return; TG.tab = b.dataset.tgtab; tgDraw(); });
 

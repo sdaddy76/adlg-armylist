@@ -1215,6 +1215,13 @@ function staffHtml(t) {
   const parts = [[T("tOrganizer"), t.organizer_name], [T("tRefereeL"), t.referee_name], [T("tCheckerL"), t.checker_name]].filter(([, v]) => v);
   return parts.length ? `<div class="row staff">${parts.map(([k, v]) => `<span><b>${k}:</b> ${esc(v)}</span>`).join("")}</div>` : "";
 }
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-tshare]"); if (!b) return; const t = TOURS.find((x) => x.id === b.dataset.tshare); if (!t) return;
+  const base = location.origin + location.pathname;
+  shareMenu(b, [{ label: T("shTour"), url: base + "#tournaments-" + t.id, text: t.name },
+    { label: T("shStand"), url: base + "#tgame-" + t.id + "/classifica", text: `${t.name} – ${T("tg_standings")}` },
+    { label: T("shRoundsAll"), url: base + "#tgame-" + t.id + "/turni", text: `${t.name} – ${T("tg_rounds")}` }]);
+});
 function renderTournaments(arg) {
   const B = $("tourBody");
   let list = TOURS.filter((t) => t.published);
@@ -1232,7 +1239,7 @@ function renderTournaments(arg) {
     <div><b>${T("tAllies")}:</b> ${alliesTxt(t)}</div>
     ${(t.rules || []).length ? `<div><b>${T("tRules")}:</b><ul>${tourRulesHtml(t)}</ul></div>` : ""}
     ${t.entries_public ? `<div><b>${T("entriesTitle")}:</b> <div id="ent-${t.id}" class="mut">${T("loading")}</div></div>` : ""}
-    <div class="row"><a class="btnlink" href="#tgame-${t.id}">🏆 ${T("tgOpen")}</a></div>
+    <div class="row"><a class="btnlink" href="#tgame-${t.id}">🏆 ${T("tgOpen")}</a><a class="btnlink" href="#tgame-${t.id}/classifica">📊 ${T("tg_standings")}</a><button data-tshare="${t.id}">🔗 ${T("shShare")}</button></div>
     <div class="row treg" id="reg-${t.id}"></div>
     ${deadlinePassed(t) ? "" : `<div class="row"><button class="pri" data-tbuild="${t.id}">${T("createForT")}</button></div>`}
   </div>`).join("");
@@ -1878,8 +1885,13 @@ async function tgLoad(id) {
   TG.players = p.data || []; TG.games = g.data || []; TG.reports = r.data || [];
   return p.error || g.error;
 }
+// link condivisibili: #tgame-<id> (torneo), #tgame-<id>/classifica, #tgame-<id>/turno-3, #tgame-<id>/abbinamenti
+const TG_SUB = { classifica: "standings", standings: "standings", turni: "rounds", rounds: "rounds", turno: "rounds", matchup: "matchup" };
+function tgPath() { if (!TG.t) return ""; const sub = TG.tab === "standings" ? "/classifica" : TG.tab === "rounds" && TG.round ? "/turno-" + TG.round : TG.tab === "matchup" ? "/matchup" : ""; return "#tgame-" + TG.t.id + sub; }
+function tgSyncHash() { const h = tgPath(); if (h && location.hash !== h) history.replaceState(null, "", location.pathname + location.search + h); }
 async function renderTGame(arg) {
   const B = $("tgameBody");
+  const sp = String(arg || "").split("/"); arg = sp[0]; const sub = (sp[1] || "").toLowerCase();
   if (session && !(CHECKER_TOURS || []).some((x) => x.id === arg)) await loadCheckerTours();
   const t = (CHECKER_TOURS || []).find((x) => x.id === arg) || TOURS.find((x) => x.id === arg);
   if (!t) { B.innerHTML = `<p class="mut">${T("noTournaments")}</p>`; return; }
@@ -1893,6 +1905,7 @@ async function renderTGame(arg) {
   if (!TG.org && !t.published) { B.innerHTML = `<p class="mut">${T("tgNotPublic")}</p>`; return; }
   const maxR = Math.max(0, ...TG.games.map((g) => g.round));
   if (TG.round == null) TG.round = Math.max(1, maxR);
+  if (sub) { const m = /^turno-(\d+)$/.exec(sub); if (m) { TG.tab = "rounds"; TG.round = Math.min(Math.max(1, +m[1]), Math.max(1, maxR)); } else if (TG_SUB[sub]) TG.tab = TG_SUB[sub]; }
   await eloLoad(); eloDatalist();
   tgDraw();
 }
@@ -1900,7 +1913,7 @@ function tgDraw() {
   const t = TG.t, o = tgOpts(t), B = $("tgameBody");
   const tabs = (TG.org ? ["players", "rounds", "standings", "matchup", "settings"] : ["rounds", "standings", "matchup"]);
   if (!tabs.includes(TG.tab)) TG.tab = tabs[0];
-  B.innerHTML = `<div class="row tgtools"><a href="#tournaments-${t.id}">← ${esc(t.name)}</a><button id="tgFollow" class="${follows()[t.id] ? "on" : ""}">🔔 ${T(follows()[t.id] ? "ntFollowing" : "ntFollow")}</button><a class="btnlink" href="#podio-${t.id}">🥇 ${T("pdOpen")}</a></div>
+  B.innerHTML = `<div class="row tgtools"><a href="#tournaments-${t.id}">← ${esc(t.name)}</a><button id="tgFollow" class="${follows()[t.id] ? "on" : ""}">🔔 ${T(follows()[t.id] ? "ntFollowing" : "ntFollow")}</button><a class="btnlink" href="#podio-${t.id}">🥇 ${T("pdOpen")}</a><button id="tgShare">🔗 ${T("shShare")}</button></div>
     <div class="tabs" role="tablist">${tabs.map((k) => `<button role="tab" aria-selected="${TG.tab === k}" class="${TG.tab === k ? "on" : ""}" data-tgtab="${k}">${T("tg_" + k)}</button>`).join("")}</div>
     <div id="tgPane"></div>`;
   const P = $("tgPane");
@@ -1910,6 +1923,31 @@ function tgDraw() {
   if (TG.tab === "settings") tgSettings(P);
   if (TG.tab === "matchup") tgMatchup(P);
   $("tgFollow").onclick = async () => { await followToggle(t); tgDraw(); };
+  tgSyncHash();
+  $("tgShare").onclick = () => shareMenu($("tgShare"), [
+    { label: TG.tab === "standings" ? T("shThisStand") : TG.tab === "rounds" ? T("shThisRound", { n: TG.round }) : T("shThisPage"), url: location.origin + location.pathname + tgPath(),
+      text: `${t.name} – ${TG.tab === "standings" ? T("tg_standings") : TG.tab === "rounds" ? T("tgRoundN", { n: TG.round }) : T("tg_" + TG.tab)}` },
+    { label: T("shStand"), url: location.origin + location.pathname + "#tgame-" + t.id + "/classifica", text: `${t.name} – ${T("tg_standings")}` },
+    { label: T("shRounds"), url: location.origin + location.pathname + "#tgame-" + t.id + "/turno-" + TG.round, text: `${t.name} – ${T("tgRoundN", { n: TG.round })}` },
+    { label: T("shTour"), url: location.origin + location.pathname + "#tournaments-" + t.id, text: t.name },
+  ]);
+}
+// menu di condivisione: condivisione del telefono, copia del link, WhatsApp, email
+function shareMenu(anchor, items) {
+  document.querySelectorAll(".shmenu").forEach((x) => x.remove());
+  const m = document.createElement("div"); m.className = "shmenu card";
+  m.innerHTML = items.map((it, i) => `<div class="shitem"><b>${esc(it.label)}</b><small class="mut">${esc(it.url.replace(/^https?:\/\//, ""))}</small>
+    <div class="row">${navigator.share ? `<button data-shnat="${i}">📤 ${T("shSend")}</button>` : ""}<button data-shcopy="${i}">📋 ${T("shCopy")}</button>
+    <a class="btnlink wa" target="_blank" rel="noopener" href="${esc("https://wa.me/?text=" + encodeURIComponent(it.text + "\n" + it.url))}">WhatsApp</a>
+    <a class="btnlink" href="${esc("mailto:?subject=" + encodeURIComponent(it.text) + "&body=" + encodeURIComponent(it.url))}">✉️ Email</a></div></div>`).join("") + `<button class="shclose" aria-label="${esc(T("close"))}">✕</button>`;
+  anchor.insertAdjacentElement("afterend", m);
+  m.onclick = async (e) => {
+    const n = e.target.closest("[data-shnat]"), c = e.target.closest("[data-shcopy]");
+    if (e.target.closest(".shclose")) { m.remove(); return; }
+    if (n) { const it = items[+n.dataset.shnat]; try { await navigator.share({ title: it.text, text: it.text, url: it.url }); } catch (err) {} }
+    if (c) { const it = items[+c.dataset.shcopy]; try { await navigator.clipboard.writeText(it.url); toast(T("shCopied")); } catch (err) { prompt(T("shCopy"), it.url); } }
+  };
+  setTimeout(() => document.addEventListener("click", function off(e) { if (!m.contains(e.target) && e.target !== anchor) { m.remove(); document.removeEventListener("click", off); } }), 0);
 }
 document.addEventListener("click", (e) => { const b = e.target.closest("[data-tgtab]"); if (!b) return; TG.tab = b.dataset.tgtab; tgDraw(); });
 

@@ -2085,6 +2085,7 @@ function tgRounds(P) {
   const resTxt = (g) => !g.r1 ? `<span class="mut">—</span>` : `<b>${g.r1 === "W" ? T("tgWin1") : g.r1 === "L" ? T("tgWin2") : T("oddsDraw")}</b><div class="tgsc">${pts(g, 1)} – ${pts(g, 2)}</div>`;
   const pend = TG.org ? TG.reports.filter((x) => rg.some((g) => g.id === x.game_id)) : [];
   h += `<div class="row tgtools">${timerHtml(t, R)}${TG.org ? `<label>${T("tmMinutes")} <input type="number" id="tmMin" min="10" max="300" step="5" value="${(t.pairing && t.pairing.timer && t.pairing.timer.minutes) || 150}" style="width:5em"></label>
+    <label class="chk tmvar" title="${esc(T("tmVarHelp"))}"><input type="checkbox" id="tmVar" ${t.pairing && t.pairing.timer && t.pairing.timer.variable ? "checked" : ""}> 🎲 ${T("tmVar")}</label>
     <button id="tmStart">⏱ ${T("tmStart")}</button>${t.pairing && t.pairing.timer ? `<button id="tmStop">${T("tmStop")}</button>` : ""}<button id="tgNotify">✉ ${T("ntBtn")}</button>` : ""}</div>`;
   h += `<div class="row">${TG.org ? `<button id="tgQr">▦ ${T("tbQrBtn")}</button>${pend.length ? `<span class="badge warn">📩 ${T("tbPending", { n: pend.length })}</span>` : ""}<button id="tgPrint">${T("tgPrint")}</button>${rg.every((g) => !g.r1) ? `<button id="tgUnpair">${T("tgUnpair")}</button>` : ""}` : ""}<span class="mut">${org ? T("tgResHelp") : ""}</span></div>
     <div class="wideonly"><table class="st tgr"><thead><tr><th class="n">${T("tgTable")}</th><th>${T("player")} 1</th><th>${T("tgResult")}</th><th>${T("player")} 2</th>
@@ -2127,7 +2128,12 @@ function tgRounds(P) {
   if ($("tgQr")) $("tgQr").onclick = tgQrSheet;
   const saveTimer = async (timer) => { const pairing = { ...(t.pairing || {}) }; if (timer) pairing.timer = timer; else delete pairing.timer;
     const { error } = await sb.from("tournaments").update({ pairing }).eq("id", t.id); if (error) return toast(T("error", { e: error.message })); t.pairing = pairing; tgRounds(P); };
-  if ($("tmStart")) $("tmStart").onclick = () => { const m = Math.max(10, Math.min(300, +$("tmMin").value || 150)); saveTimer({ round: R, minutes: m, ends_at: new Date(Date.now() + m * 60000).toISOString() }); };
+  if ($("tmStart")) $("tmStart").onclick = () => {
+    const m = Math.max(10, Math.min(300, +$("tmMin").value || 150)); const tm = { round: R, minutes: m, ends_at: new Date(Date.now() + m * 60000).toISOString() };
+    // durata variabile: ogni partita ha un extra time casuale da 5 a 15 minuti, svelato allo scadere del tempo base
+    if ($("tmVar") && $("tmVar").checked) { tm.variable = true; tm.extra = {}; TG.games.filter((g) => g.round === R && g.p2).forEach((g) => { tm.extra[g.table_no] = 5 + Math.floor(Math.random() * 11); }); }
+    saveTimer(tm);
+  };
   if ($("tmStop")) $("tmStop").onclick = () => saveTimer(null);
   if ($("tgNotify")) $("tgNotify").onclick = async () => {
     const b = $("tgNotify"); if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "✓? " + T("ntConfirm", { n: R }); return; }
@@ -2226,16 +2232,30 @@ function tgStandings(P) {
 // ---------- timer del turno (tournaments.pairing.timer = { round, minutes, ends_at }) ----------
 function timerHtml(t, round) {
   const tm = t && t.pairing && t.pairing.timer; if (!tm || !tm.ends_at || (round && tm.round !== round)) return "";
-  return `<span class="tmbox" data-tmend="${esc(tm.ends_at)}">⏱ ${T("tmRound", { n: tm.round })}: <b class="tmleft">--:--</b></span>`;
+  return timerFrom(tm);
 }
-const timerFrom = (tm) => (tm && tm.ends_at ? `<span class="tmbox" data-tmend="${esc(tm.ends_at)}">⏱ ${T("tmRound", { n: tm.round })}: <b class="tmleft">--:--</b></span>` : "");
+// tb: numero del tavolo (pagina del tavolo) → mostra solo il suo extra time; senza tb → tutti i tavoli
+const timerFrom = (tm, tb) => {
+  if (!tm || !tm.ends_at) return "";
+  const ex = tm.variable && tm.extra ? (tb != null ? (tm.extra[tb] != null ? { [tb]: tm.extra[tb] } : {}) : tm.extra) : null;
+  return `<span class="tmbox${ex ? " tmv" : ""}" data-tmend="${esc(tm.ends_at)}"${ex ? ` data-tmx="${esc(JSON.stringify(ex))}"` : ""}>⏱ ${T("tmRound", { n: tm.round })}: <b class="tmleft">--:--</b>${ex ? ` <small class="tmvnote">🎲 ${T("tmVarNote")}</small><span class="tmext"></span>` : ""}</span>`;
+};
+const mmss = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(ss).padStart(2, "0"); };
 setInterval(() => {
   document.querySelectorAll("[data-tmend]").forEach((el) => {
-    const ms = new Date(el.dataset.tmend) - Date.now(); const b = el.querySelector(".tmleft"); if (!b) return;
-    if (ms <= 0) { b.textContent = T("tmOver"); el.classList.add("over"); return; }
-    const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60;
-    b.textContent = (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(ss).padStart(2, "0");
-    el.classList.toggle("warn", ms < 15 * 60000); el.classList.remove("over");
+    const end = new Date(el.dataset.tmend), ms = end - Date.now(); const b = el.querySelector(".tmleft"); if (!b) return;
+    let ex = null; try { ex = el.dataset.tmx ? JSON.parse(el.dataset.tmx) : null; } catch (e) {}
+    if (ms > 0) { b.textContent = mmss(ms); el.classList.toggle("warn", ms < 15 * 60000); el.classList.remove("over", "extra"); return; }
+    const keys = ex ? Object.keys(ex) : [];
+    if (!keys.length) { b.textContent = T("tmOver"); el.classList.add("over"); return; }
+    // tempo base finito: extra time di ogni tavolo
+    const left = keys.map((k) => ({ k, m: ex[k], ms: end.getTime() + ex[k] * 60000 - Date.now() }));
+    const allOver = left.every((x) => x.ms <= 0);
+    el.classList.toggle("over", allOver); el.classList.toggle("extra", !allOver); el.classList.remove("warn");
+    const ext = el.querySelector(".tmext"), note = el.querySelector(".tmvnote"); if (note) note.hidden = true;
+    if (keys.length === 1) { const x = left[0]; b.textContent = x.ms > 0 ? `${T("tmExtra", { n: x.m })} ${mmss(x.ms)}` : T("tmOver"); if (ext) ext.textContent = ""; return; }
+    b.textContent = allOver ? T("tmOver") : T("tmBaseOver");
+    if (ext) ext.innerHTML = left.sort((p, q) => +p.k - +q.k).map((x) => `<span class="tmx ${x.ms <= 0 ? "done" : ""}">${T("tgTable")} ${esc(x.k)}: +${x.m}′ ${x.ms > 0 ? mmss(x.ms) : "✓"}</span>`).join("");
   });
 }, 1000);
 
@@ -2388,7 +2408,7 @@ async function renderTable(token) {
       <label class="chk"><input type="checkbox" name="camp${k}"> ${T("tbCampLost")}</label></fieldset>`;
   const oppL = isMe ? (g.p1.me ? g.p2 : g.p1).list_id : null;
   h += liveBox(data, g);
-  h += `${data.timer ? `<p>${timerFrom(data.timer)}</p>` : ""}${oppL && LISTS[oppL] ? `<p><button type="button" id="tbCoach">🎯 ${T("coVsBtn", { a: esc(listName(LISTS[oppL])) })}</button></p>` : ""}${data.reports ? `<p class="mut">${T("tbAlready", { n: data.reports })}</p>` : ""}
+  h += `${data.timer && (!data.timer.round || data.timer.round === (g && g.round)) ? `<p>${timerFrom(data.timer, data.table_no)}</p>` : data.timer ? `<p>${timerFrom(data.timer)}</p>` : ""}${oppL && LISTS[oppL] ? `<p><button type="button" id="tbCoach">🎯 ${T("coVsBtn", { a: esc(listName(LISTS[oppL])) })}</button></p>` : ""}${data.reports ? `<p class="mut">${T("tbAlready", { n: data.reports })}</p>` : ""}
     <form id="tbForm" class="tbform">
       <fieldset><legend>${T("tgResult")}</legend>
         <label class="chk"><input type="radio" name="r1" value="W" required> ${T("tbWins", { n: esc(g.p1.name) })}</label>
@@ -2537,7 +2557,7 @@ async function followPoll() {
         const left = (new Date(tm.ends_at).getTime() - Date.now()) / 60000;
         const key = tm.round + "|" + tm.ends_at;
         if (left > 0 && left <= 15 && st.timerNote !== key + "|15") { st.timerNote = key + "|15"; notify(t.name, T("ntTimer15", { n: tm.round || R }), "t" + id); }
-        else if (left <= 0 && left > -10 && st.timerNote !== key + "|0") { st.timerNote = key + "|0"; notify(t.name, T("ntTimerEnd", { n: tm.round || R }), "t" + id); }
+        else if (left <= 0 && left > -10 && st.timerNote !== key + "|0") { st.timerNote = key + "|0"; notify(t.name, T(tm.variable ? "ntTimerExtra" : "ntTimerEnd", { n: tm.round || R }), "t" + id); }
       }
     } catch (e) {}
   }
@@ -3124,7 +3144,8 @@ function waTexts(kind, R, sub) {
     const rows = waStandRows();
     return `🏆 ${t.name} – ${T("waStandAfter", { n: R })}\n` + rows.filter((r) => !r.p.dropped).slice(0, 40).map((r) => `${r.rank}. ${r.p.name} – ${r.total} ${T("tgPts").toLowerCase()}`).join("\n") + `\n\n${waSite(t)}`;
   }
-  return `⏱ ${t.name} – ${T("tgRoundN", { n: R })}: ${sub === "0" ? T("waTimeUp") : T("wa15")}. ${T("waDefender")}`;
+  const vr = t.pairing && t.pairing.timer && t.pairing.timer.variable;
+  return `⏱ ${t.name} – ${T("tgRoundN", { n: R })}: ${sub === "0" ? (vr ? T("waExtraStart") : T("waTimeUp")) : T("wa15")}. ${T("waDefender")}`;
 }
 // parametri dei modelli Meta per ogni giocatore
 function waMessages(kind, R, sub) {
@@ -3134,7 +3155,9 @@ function waMessages(kind, R, sub) {
     return { player_id: pid, params: [t.name, String(R), g.p2 ? String(g.table_no || "-") : "-", op ? pName(op) : T("tgByeRow"), op ? waArmy(P.list_id) || "-" : "-", link] };
   }));
   if (kind === "standings") return waStandRows().filter((r) => !r.p.dropped).map((r) => ({ player_id: r.p.id, params: [t.name, String(R), String(r.rank), String(r.total), link] }));
-  return TG.players.filter((p) => !p.dropped).map((p) => ({ player_id: p.id, params: [t.name, String(R), sub === "0" ? T("waTimeUp") : T("wa15")] }));
+  const tmr = t.pairing && t.pairing.timer, gOf = (pid) => TG.games.find((g) => g.round === R && (g.p1 === pid || g.p2 === pid));
+  return TG.players.filter((p) => !p.dropped).map((p) => { const g = gOf(p.id); const x = tmr && tmr.variable && tmr.extra && g ? tmr.extra[g.table_no] : null;
+    return { player_id: p.id, params: [t.name, String(R), sub === "0" ? (x ? T("waExtraN", { n: x }) : T("waTimeUp")) : T("wa15")] }; });
 }
 const waOn = (kind) => { const w = (TG.t && TG.t.pairing && TG.t.pairing.wa) || {}; return TG.t && TG.t.wa_status === "approved" && w[kind] !== false; };
 async function waSend(kind, R, sub, manual) {

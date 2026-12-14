@@ -44,12 +44,14 @@
     if (Math.max(0, ...games.map((g) => g.round)) > 6) warn.push("rounds > 6");
     setCell(doc, "B3", t.name || ""); setCell(doc, "E3", t.event_date || ""); setCell(doc, "H3", list.length);
     setCell(doc, "B4", t.location || ""); setCell(doc, "E4", "Italy"); setCell(doc, "H4", Math.max(3, rounds));
-    // identificativi: N101, N102… (giocatori senza ID della federazione, come dicono le istruzioni del foglio)
-    const idOf = new Map(list.map((p, i) => [p.id, "N" + (101 + i)]));
+    // identificativi: l'ID ADLG del giocatore (ranking ufficiale) se c'è; altrimenti N101, N102… come dicono le istruzioni del foglio
+    let nNext = 101;
+    const idOf = new Map(list.map((p) => [p.id, p.elo_no ? +p.elo_no : "N" + nNext++]));
     list.forEach((p, i) => {
       const r = 8 + i; const parts = String(p.name || "").trim().split(/\s+/);
       setCell(doc, "A" + r, idOf.get(p.id));
-      setCell(doc, "B" + r, parts.length > 1 ? parts.slice(1).join(" ") : parts[0] || ""); setCell(doc, "C" + r, parts.length > 1 ? parts[0] : "");
+      const sur = p.last_name || (parts.length > 1 ? parts.slice(1).join(" ") : parts[0] || ""), fst = p.last_name ? p.first_name || "" : parts.length > 1 ? parts[0] : "";
+      setCell(doc, "B" + r, sur); setCell(doc, "C" + r, fst);
       setCell(doc, "D" + r, p.club || ""); setCell(doc, "F" + r, p.list_id || ""); setCell(doc, "H" + r, p.units || "");
       let adj = +p.adjust || 0;
       for (let k = 1; k <= rounds; k++) {

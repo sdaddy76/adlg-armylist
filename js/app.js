@@ -676,6 +676,7 @@ function openAuth(mode) { authMode = mode || "login"; $("authMsg").textContent =
 function paintAuth() {
   if (!authBusy0()) $("aSubmit").disabled = false;
   $("fName").hidden = authMode !== "register"; $("fPass").hidden = authMode === "forgot";
+  $("fShowPw").hidden = authMode === "forgot";
   $("fRemember").hidden = authMode === "forgot"; $("aRemember").checked = rememberOn();
   $("fElo").hidden = authMode !== "register";
   if (authMode === "register") eloLoad().then(() => { aIdDatalist(); aEloSuggest(); });
@@ -749,6 +750,8 @@ function wireAuth() {
     }
     else $("authMsg").textContent = T("resetSent");
   };
+  // "Mostra password": la spunta rende leggibile il campo collegato (login, registrazione, nuova password)
+  document.querySelectorAll("input.showpw").forEach((c) => { c.onchange = () => { $(c.dataset.for).type = c.checked ? "text" : "password"; }; });
   $("pwForm").onsubmit = async (e) => { e.preventDefault(); const r = await sb.auth.updateUser({ password: $("pwNew").value }); if (r.error) toast(T("error", { e: r.error.message })); else { $("pwDlg").close(); toast(T("passwordSet")); } };
   sb.auth.onAuthStateChange((ev, s) => { session = s; if (ev === "PASSWORD_RECOVERY" && !$("pwDlg").open) $("pwDlg").showModal(); setTimeout(onSession, 0); });
   // link ricevuto via email (recupero password, conferma): l'indirizzo è già stato ripulito all'avvio,

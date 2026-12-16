@@ -85,12 +85,12 @@
   }
   // "Sostituisci tutti/tutta/tutte …" con limiti propri (es. Sanniti: tutta la cavalleria 2-6): la voce prende il posto
   // di quella sostituita, con i suoi minimi e massimi; le sostituzioni parziali ("alcuni …") passano a lei.
-  function replAllOwn(slot) { return !!(slot && slot.replaces && slot.max !== "all" && /sostituisci\s+tutt/i.test(((slot.items || [])[0] || {}).label || "")); }
+  function replAllOwn(slot) { return !!(slot && slot.replaces && slot.max !== "all" && (slot.allOrNone || /sostituisci\s+tutt/i.test(((slot.items || [])[0] || {}).label || ""))); }
   function isReplAll(slot) { return !!(slot && slot.replaces && (slot.max === "all" || replAllOwn(slot))); }
   // sostituzione totale attiva per la voce baseId: opzione scelta, oppure (fuori da un'opzione) se ne è presa almeno una unità
   // con una condizione di data ("A partire dal 275 a.C. sostituisci tutti…") la sostituzione è una scelta: vale solo se la si prende
   const replDated = (slot) => { const l = ((slot.items || [])[0] || {}).label || ""; return /\b\d{3,4}\b|[ad]\.\s?C\./i.test(l) || /^(a partire|prima|dopo|fino|dal|nel|tra)\b/i.test(l.trim()); };
-  const replAuto = (y) => y.section.optional && !replDated(y.slot);
+  const replAuto = (y) => y.section.optional && !replDated(y.slot) && !y.slot.allOrNone; // "tutti o nessuno": vale solo se lo si prende
   function activeReplAll(list, enabled, cnt, baseId) {
     return allSlots(list).find((y) => y.slot.replaces === baseId && isReplAll(y.slot) && sectionEnabled(y.section, y.si, enabled) && (replAuto(y) || cnt(y.slot.id) > 0));
   }
@@ -293,16 +293,18 @@
       else if (own > lim.max && (!slot.replaces || ownAll)) push("err", T("slotMax",{w:where,n:name,max:lim.max,have:own}));
       if (slot.replaces && !ownAll) {
         if (own > lim.max) push("err", T("replMax",{w:where,n:name,max:lim.max,have:own}));
-        if (slot.minFrac) { // "sostituisci almeno metà": quota minima sul totale dello slot sostituito
+        if (slot.minFrac || slot.maxFrac) { // "sostituisci almeno metà" / "da 1/3 a 2/3": quote sul totale dello slot sostituito
           const tg = replTarget(list, enabled, cnt, slot);
           const all = cnt(tg) + (replacers[tg] || []).reduce((a, r) => a + cnt(r.id), 0);
-          const need = Math.ceil(all * slot.minFrac);
-          if (own < need) push("err", T("replMinFrac",{w:where,n:name,r:LB(slotById(list, tg).slot.items[0]),min:need,have:own}));
+          const rn = LB(slotById(list, tg).slot.items[0]);
+          const need = Math.ceil(all * (slot.minFrac || 0) - 1e-9), cap = slot.maxFrac ? Math.floor(all * slot.maxFrac + 1e-9) : all;
+          if (slot.minFrac && own < need) push("err", T("replMinFrac",{w:where,n:name,r:rn,min:need,have:own}));
+          if (slot.maxFrac && own > cap) push("err", T("replMaxFrac",{w:where,n:name,r:rn,max:cap,have:own}));
         }
       } else {
         if (tot > lim.max && lim.max > 0) push("err", T("slotReplMax",{w:where,n:name,max:lim.max,have:tot}));
         // voce datata del libro ("Elefanti (a partire dal 1043)"): il minimo vale solo se l'esercito è di quel periodo
-        if (tot < lim.min) { if (tot === 0 && !section.optional && replDated(slot)) push("warn", T("slotMinDated",{w:where,n:name,min:lim.min})); else push("err", T("slotMin",{w:where,n:name,min:lim.min,have:tot})); }
+        if (tot < lim.min) { if (tot === 0 && !section.optional && replDated(slot) && slot.items.every((it) => !it.label || it.label === slot.items[0].label)) push("warn", T("slotMinDated",{w:where,n:name,min:lim.min})); else push("err", T("slotMin",{w:where,n:name,min:lim.min,have:tot})); }
       }
       if (mode === "ally") {
         if (slot.min === 0 && own > 0) haveMinZeroPick = true;

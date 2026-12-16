@@ -343,7 +343,8 @@ function renderRef() {
   let html = `<div class="row noprint"><label>${T("addTo")} <select id="addTo">${targets}</select></label></div>`;
   const shown = [{ L: LISTS[army.list], opts: army.options, ally: false }];
   army.corps.forEach((c) => { if (c.ally && !shown.some((s) => s.ally && s.L.id === c.ally.list)) shown.push({ L: LISTS[c.ally.list], opts: c.ally.options, ally: true }); });
-  shown.forEach(({ L, opts, ally }) => {
+  shown.forEach(({ L: L0, opts, ally }) => {
+    const L = A.withOptLimits(L0, opts); // limiti cambiati dalle opzioni scelte
     if (ally) { const k = army.corps.findIndex((c) => c.ally && c.ally.list === L.id);
       html += L.virtual ? `<h3 id="allyTable" style="margin-top:18px">${esc(listName(L))} – ${T("corps", { n: k + 1 })} <span class="mut">${T("allyBookHelp", { p: esc(L.parentName || "") })}</span></h3>`
         : `<h3 id="allyTable" style="margin-top:18px">${T("allyHeader", { id: L.id, l: esc(listName(L)), k: k + 1 })} <span class="mut">${T("allyHeaderHelp")}</span></h3>`;

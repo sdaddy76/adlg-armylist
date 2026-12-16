@@ -198,7 +198,22 @@
   }
 
   // ---- validazione di un insieme di unità contro una lista ----
+  // limiti che cambiano con un'opzione (es. "Dario III a Gaugamela: guardia obbligatoria, max 2 mercenari")
+  // list.optLimits = [{ s: indiceSezione, slot: id, min?, max? }] — valori del libro, scalati come gli altri
+  const OL_CACHE = new WeakMap();
+  function withOptLimits(list, enabled) {
+    const ol = list && list.optLimits; if (!ol || !ol.length) return list;
+    const act = ol.filter((o) => (enabled || []).includes(o.s)); if (!act.length) return list;
+    const key = act.map((o) => ol.indexOf(o)).join(",");
+    let m = OL_CACHE.get(list); if (!m) OL_CACHE.set(list, (m = {})); if (m[key]) return m[key];
+    const c = Object.assign({}, list, { sections: list.sections.map((sec) => Object.assign({}, sec, { slots: sec.slots.map((sl) => {
+      const o = act.filter((x) => x.slot === sl.id); if (!o.length) return sl;
+      const n = Object.assign({}, sl); o.forEach((x) => { if (x.min != null) n.min = x.min; if (x.max != null) n.max = x.max; if (n.max === 0) n.min = 0; }); return n; }) })) });
+    Object.defineProperty(c, "base", { value: list, enumerable: false });
+    return (m[key] = c);
+  }
   function validateTroops(list, units, enabled, mode, points, push, where) {
+    list = withOptLimits(list, enabled);
     // mode: "main" | "ally"
     const counts = {}; // per slot
     const itemCounts = {}; // slot|item
@@ -427,6 +442,7 @@
   }
   function slotCount(units, id) { return units.filter((u) => u.slot === id).reduce((a, u) => a + (u.qty || 1), 0); }
   function canAdd(list, units, enabled, mode, points, slotId, itemIdx, upgradeName) {
+    list = withOptLimits(list, enabled);
     if (mode === "ally" && list.allyRaw) mode = "raw";
     const x = slotById(list, slotId); if (!x) return T("unknownUnit",{w:"",s:slotId});
     const slot = x.slot, it = slot.items[itemIdx];
@@ -549,6 +565,6 @@
     };
   }
 
-  const api = { registerAllyTables, optGroupErrors, optToggle, initiative, commandInfo, generalChoices, baseCost, tournamentAllows, tournamentCheck, tournamentCanAdd, typeCount, upFor, setI18n, T, canAdd, GEN_COST, GEN_VALUE, QUALITIES, corpsCount, commandFor, scaleMain, scaleAlly, allSlots, slotById, unitCost, unitLabel, upgradesFor, generalCost, armyCost, cohesion, cohesionKind, validate, newArmy, isFort, sectionEnabled };
+  const api = { withOptLimits, registerAllyTables, optGroupErrors, optToggle, initiative, commandInfo, generalChoices, baseCost, tournamentAllows, tournamentCheck, tournamentCanAdd, typeCount, upFor, setI18n, T, canAdd, GEN_COST, GEN_VALUE, QUALITIES, corpsCount, commandFor, scaleMain, scaleAlly, allSlots, slotById, unitCost, unitLabel, upgradesFor, generalCost, armyCost, cohesion, cohesionKind, validate, newArmy, isFort, sectionEnabled };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.ADLG = api;
 })(typeof window !== "undefined" ? window : globalThis);

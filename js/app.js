@@ -166,7 +166,7 @@ function render() {
     $("msgs").innerHTML = `<div class="msg info">${T("emptyTitle")}</div>`; $("summary").innerHTML = "";
     saveLocal(); return;
   }
-  $("listInfo").innerHTML = `<b>#${L.id} ${esc(L.name)}</b>${L.name_en ? ` <i>(${esc(L.name_en)})</i>` : ""} · ${esc(L.dates)}${subPeriod(L.id) ? ` · ${T(subPeriod(L.id)[0])}` : ""} · ${T("colTerr")}: ${esc(listTerr(L))} · ${T("command")} +${L.command}` +
+  $("listInfo").innerHTML = `<b>#${L.id} ${esc(L.name)}</b>${L.name_en ? ` <i>(${esc(L.name_en)})</i>` : ""} · ${esc(L.dates)}${subPeriod(L.id) ? ` · ${T(subPeriod(L.id)[0])}` : ""} · ${T("colTerr")}: ${esc(listTerr(L))} · ${T("command")} +${L.command}${L.commandAlt ? ` (+${L.commandAlt.value} ${esc(L.commandAlt.cond)})` : ""}` +
     (army.points !== 200 ? " " + T("cmdAt", { p: army.points, c: A.commandFor(L.command, army.points) }) : "") +
     (L.strategists.length ? ` · ${T("strategist")}: ${esc(L.strategists.join(", "))}` : "");
   $("optBox").innerHTML = optionBoxes(L, army.options, "main");

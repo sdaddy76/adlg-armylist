@@ -25,8 +25,15 @@
     return cmd;
   }
   // valore di comando dell'esercito: massimo dalla lista (scalato ai punti) e somma dei valori dei generali
+  // valore di comando della lista: alcune liste lo cambiano con un'opzione o in un periodo ("Comando +3 o +4 se Sparta")
+  // commandAlt = { value, cond, s?: [opzioni] } — con s vale solo se l'opzione è attiva; senza s è ammesso ma va controllato
+  function listCommand(L, options) {
+    const a = L && L.commandAlt; if (!a) return { cmd: L ? L.command : 0, cond: null };
+    if (a.s) return { cmd: a.s.some((si) => (options || []).includes(si)) ? a.value : L.command, cond: null };
+    return { cmd: Math.max(L.command, a.value), base: L.command, cond: a.cond };
+  }
   function commandInfo(army, lists) {
-    const L = lists[army.list]; const max = L ? commandFor(L.command, army.points) : 0;
+    const L = lists[army.list]; const max = L ? commandFor(listCommand(L, army.options).cmd, army.points) : 0;
     const used = (army.corps || []).reduce((a, c) => a + (GEN_VALUE[c.general && c.general.quality] || 0), 0);
     return { max, used, left: max - used };
   }
@@ -294,7 +301,8 @@
         }
       } else {
         if (tot > lim.max && lim.max > 0) push("err", T("slotReplMax",{w:where,n:name,max:lim.max,have:tot}));
-        if (tot < lim.min) push("err", T("slotMin",{w:where,n:name,min:lim.min,have:tot}));
+        // voce datata del libro ("Elefanti (a partire dal 1043)"): il minimo vale solo se l'esercito è di quel periodo
+        if (tot < lim.min) { if (tot === 0 && !section.optional && replDated(slot)) push("warn", T("slotMinDated",{w:where,n:name,min:lim.min})); else push("err", T("slotMin",{w:where,n:name,min:lim.min,have:tot})); }
       }
       if (mode === "ally") {
         if (slot.min === 0 && own > 0) haveMinZeroPick = true;
@@ -368,7 +376,7 @@
     else if (cost.total < pts) push("info", T("leftPoints",{n:pts - cost.total}));
 
     // generali
-    const cmd = commandFor(main.command, pts);
+    const lc = listCommand(main, army.options); const cmd = commandFor(lc.cmd, pts);
     let used = 0;
     army.corps.forEach((c, i) => {
       const g = c.general; const name = T("corps",{n:i + 1});
@@ -389,6 +397,7 @@
       if (!(c.units || []).length) push("err", T("corpsEmpty",{w:name}));
     });
     if (used > cmd) push("err", T("command",{u:used,c:cmd}));
+    else if (lc.cond && used > commandFor(lc.base, pts)) push("warn", T("commandCond",{c:cmd,cond:lc.cond}));
 
     // opzioni alternative / obbligatorie (es. "Scegli tra: …", "Deve essere scelta una delle opzioni")
     optGroupErrors(main, army.options).forEach((t) => push("err", t));
@@ -565,6 +574,6 @@
     };
   }
 
-  const api = { withOptLimits, registerAllyTables, optGroupErrors, optToggle, initiative, commandInfo, generalChoices, baseCost, tournamentAllows, tournamentCheck, tournamentCanAdd, typeCount, upFor, setI18n, T, canAdd, GEN_COST, GEN_VALUE, QUALITIES, corpsCount, commandFor, scaleMain, scaleAlly, allSlots, slotById, unitCost, unitLabel, upgradesFor, generalCost, armyCost, cohesion, cohesionKind, validate, newArmy, isFort, sectionEnabled };
+  const api = { listCommand, withOptLimits, registerAllyTables, optGroupErrors, optToggle, initiative, commandInfo, generalChoices, baseCost, tournamentAllows, tournamentCheck, tournamentCanAdd, typeCount, upFor, setI18n, T, canAdd, GEN_COST, GEN_VALUE, QUALITIES, corpsCount, commandFor, scaleMain, scaleAlly, allSlots, slotById, unitCost, unitLabel, upgradesFor, generalCost, armyCost, cohesion, cohesionKind, validate, newArmy, isFort, sectionEnabled };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.ADLG = api;
 })(typeof window !== "undefined" ? window : globalThis);

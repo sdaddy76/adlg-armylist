@@ -68,7 +68,7 @@ function applyI18n() {
 // ---------- dati ----------
 async function loadData() {
   const [l, c, n] = await Promise.all(["data/lists.json", "data/catalog.json", "data/unit_names.json"].map((u) => fetch(u).then((r) => r.json())));
-  LISTS = l; CATALOG = c; ids = Object.keys(LISTS).map(Number).sort((a, b) => a - b);
+  LISTS = A.registerAllyTables(l); CATALOG = c; ids = Object.keys(LISTS).map(Number).sort((a, b) => a - b);
   n.forEach((r) => (NAMES[r.type_key.trim()] = r));
 }
 async function loadDbNames() { // nomi caricati dall'admin (sovrascrivono i predefiniti)
@@ -277,17 +277,17 @@ function renderAllyBox(L) {
   let h = `<b>${T("allies")}</b> <span class="mut">${T("alliesHelp", { n: maxA, p: army.points })}</span>`;
   if (!allowed.length) { $("allyBox").innerHTML = h + `<div class="mut">${T("noAllies")}</div>`; return; }
   current.forEach(({ c, ci }) => { const a = allowed.find((x) => x.list === c.ally.list);
-    h += `<div class="row"><span class="badge">${T("corps", { n: ci + 1 })}</span> #${c.ally.list} ${esc(listName(LISTS[c.ally.list]))}${a && a.condition ? ` <span class="mut">– ${esc(a.condition)}</span>` : ""} <button data-allyrm="${ci}">${T("removeAlly")}</button></div>`; });
+    h += `<div class="row"><span class="badge">${T("corps", { n: ci + 1 })}</span> ${LISTS[c.ally.list] && LISTS[c.ally.list].virtual ? "" : `#${c.ally.list} `}${esc(listName(LISTS[c.ally.list]))}${a && a.condition ? ` <span class="mut">– ${esc(a.condition)}</span>` : ""} <button data-allyrm="${ci}">${T("removeAlly")}</button></div>`; });
   const free = army.corps.map((c, ci) => ({ c, ci })).filter((x) => x.ci > 0 && !x.c.ally);
   if (current.length < maxA && free.length) {
-    h += `<div class="row"><label>${T("addAlly")} <select id="allySel">${allowed.map((a) => `<option value="${a.list}">#${a.list} ${esc(listName(LISTS[a.list]))}${a.condition ? " – " + esc(a.condition) : ""}</option>`).join("")}</select></label>
+    h += `<div class="row"><label>${T("addAlly")} <select id="allySel">${allowed.map((a) => `<option value="${a.list}">${a.internal ? "" : `#${a.list} `}${esc(listName(LISTS[a.list]))}${a.condition ? " – " + esc(a.condition) : ""}</option>`).join("")}</select></label>
       <label>${T("as")} <select id="allyCorps">${free.map((x) => `<option value="${x.ci}">${T("corps", { n: x.ci + 1 })}${x.c.units.length ? " " + T("willEmpty") : ""}</option>`).join("")}</select></label>
       <button class="pri" id="allyAdd">${T("add")}</button></div>`;
   }
   $("allyBox").innerHTML = h;
 }
 function optionBoxes(L, opts, key) {
-  return (L.sections || []).map((s, si) => s.optional ? `<label><input type="checkbox" data-opt="${key}" data-si="${si}" ${opts.includes(si) ? "checked" : ""}> ${esc(s.title)}</label>` : "").join(" ");
+  return (L.sections || []).map((s, si) => s.optional && !s.allyTable ? `<label><input type="checkbox" data-opt="${key}" data-si="${si}" ${opts.includes(si) ? "checked" : ""}> ${esc(s.title)}</label>` : "").join(" ");
 }
 
 function renderCorps() {
@@ -345,17 +345,19 @@ function renderRef() {
   army.corps.forEach((c) => { if (c.ally && !shown.some((s) => s.ally && s.L.id === c.ally.list)) shown.push({ L: LISTS[c.ally.list], opts: c.ally.options, ally: true }); });
   shown.forEach(({ L, opts, ally }) => {
     if (ally) { const k = army.corps.findIndex((c) => c.ally && c.ally.list === L.id);
-      html += `<h3 id="allyTable" style="margin-top:18px">${T("allyHeader", { id: L.id, l: esc(listName(L)), k: k + 1 })} <span class="mut">${T("allyHeaderHelp")}</span></h3>`;
+      html += L.virtual ? `<h3 id="allyTable" style="margin-top:18px">${esc(listName(L))} – ${T("corps", { n: k + 1 })} <span class="mut">${T("allyBookHelp", { p: esc(L.parentName || "") })}</span></h3>`
+        : `<h3 id="allyTable" style="margin-top:18px">${T("allyHeader", { id: L.id, l: esc(listName(L)), k: k + 1 })} <span class="mut">${T("allyHeaderHelp")}</span></h3>`;
       const oc = optionBoxes(L, army.corps[k].ally.options, k); if (oc.trim()) html += `<div class="row mut">${T("allyOptions")} ${oc}</div>`; }
     const optKey = ally ? army.corps.findIndex((c) => c.ally && c.ally.list === L.id) : "main";
     const pool = ally ? army.corps.filter((c) => c.ally && c.ally.list === L.id).flatMap((c) => c.units || []) : army.corps.filter((c) => !c.ally).flatMap((c) => c.units || []);
     const cnt = (f) => pool.filter(f).reduce((a, u) => a + (u.qty || 1), 0);
     html += `<table class="ref"><thead><tr><th>${T("colTroop")}</th><th>${T("colPts")}</th><th>${T("colUnits")}</th><th class="noprint">${T("colTaken")}</th><th class="noprint"></th></tr></thead><tbody>`;
     L.sections.forEach((s, si) => {
+      if (s.allyTable) return; // tabella alleata del libro: si sceglie come alleato, sotto "Alleati"
       const on = A.sectionEnabled(s, si, opts);
       if (s.title) html += `<tr class="sec ${on ? "" : "off"}"${s.optional ? ` data-togsec="${optKey}|${si}" style="cursor:pointer" title="${esc(T("toggleOpt"))}"` : ""}><td colspan="5">${s.optional ? (on ? "☑ " : "☐ ") : ""}${esc(s.title)}${s.optional ? (on ? "" : " " + T("optOff")) : ""}</td></tr>`;
       s.slots.forEach((sl) => {
-        const mm = sl.min === "all" ? T("all") : ally ? (() => { const a = A.scaleAlly(sl.min, sl.max); return `${a.min}-${a.max}`; })() : `${A.scaleMain(sl.min, army.points, sl.items[0].troop)}-${A.scaleMain(sl.max, army.points, sl.items[0].troop)}`;
+        const mm = sl.min === "all" ? T("all") : ally && L.allyRaw ? `${sl.min}-${sl.max}` : ally ? (() => { const a = A.scaleAlly(sl.min, sl.max); return `${a.min}-${a.max}`; })() : `${A.scaleMain(sl.min, army.points, sl.items[0].troop)}-${A.scaleMain(sl.max, army.points, sl.items[0].troop)}`;
         // ordine delle righe come nel libro: ogni miglioria sotto l'ultima truppa a cui si applica, quelle di tutto il blocco in fondo
         const ups = (sl.upgrades || []).map((p, pi) => ({ p, pi, after: p.appliesTo && p.appliesTo.length ? Math.max(...p.appliesTo) : sl.items.length - 1 }));
         const rows = [];
@@ -458,8 +460,8 @@ function setUpgrade(c, ui, name, on) {
 function sheetUpgrade(spec, on) {
   const [lid, slot, pi, isAlly] = spec.split("|");
   const sel = +$("addTo").value;
-  const corps = army.corps.map((c, ci) => ({ c, ci })).filter(({ c }) => +isAlly ? (c.ally && c.ally.list === +lid) : !c.ally).sort((a, b) => (b.ci === sel) - (a.ci === sel));
-  const L = LISTS[+lid]; const x = A.slotById(L, slot); const p = x.slot.upgrades[+pi];
+  const corps = army.corps.map((c, ci) => ({ c, ci })).filter(({ c }) => +isAlly ? (c.ally && String(c.ally.list) === lid) : !c.ally).sort((a, b) => (b.ci === sel) - (a.ci === sel));
+  const L = LISTS[/:/.test(lid) ? lid : +lid]; const x = A.slotById(L, slot); const p = x.slot.upgrades[+pi];
   const applies = (u) => u.slot === slot && (!p.appliesTo || p.appliesTo.includes(u.item));
   let lastWhy = null;
   for (const { c } of corps) {
@@ -506,7 +508,7 @@ let LOCKED = false;
 document.addEventListener("change", (e) => { if (LOCKED && e.target.closest("#corps,#optBox,#allyBox")) { e.stopImmediatePropagation(); render(); } }, true);
 document.addEventListener("click", async (e) => {
   const sec = e.target.closest("[data-togsec]");
-  if (sec) { const [k, si] = sec.dataset.togsec.split("|"); const arr = k === "main" ? army.options : army.corps[+k].ally.options; const i = arr.indexOf(+si); if (i < 0) arr.push(+si); else arr.splice(i, 1); render(); return; }
+  if (sec) { const [k, si] = sec.dataset.togsec.split("|"); const host = k === "main" ? army : army.corps[+k].ally; const Lx = LISTS[k === "main" ? army.list : host.list]; const arr = host.options; const i = arr.indexOf(+si); if (i < 0) host.options = A.optToggle(Lx, arr, +si); else arr.splice(i, 1); render(); return; }
   const t = e.target.closest("button,a,[data-goto]"); if (!t) return;
   if (t.dataset.goto) { e.preventDefault(); location.hash = "#builder"; openList(+t.dataset.goto); window.scrollTo(0, 0); return; }
   if (LOCKED && t.closest("#refCard,#corps,#optBox,#allyBox")) { toast($("lockBox").textContent); return; }
@@ -519,13 +521,13 @@ document.addEventListener("click", async (e) => {
     render(); return; }
   if (t.id === "allyAdd" && tourOf() && tourOf().allies_allowed === false && !tourOf().allies_required) { toast(T("tNoAllies")); return; }
   if (t.id === "allyAdd") { const ci = +$("allyCorps").value; const c = army.corps[ci];
-    c.ally = { list: +$("allySel").value, options: [] }; c.units = []; c.general.included = false; c.general.includedIn = null; c.general.unreliable = false; if (c.general.quality === "Stratega") c.general.quality = "Ordinario";
+    const av = $("allySel").value; c.ally = { list: /:/.test(av) ? av : +av, options: [] }; c.units = []; c.general.included = false; c.general.includedIn = null; c.general.unreliable = false; if (c.general.quality === "Stratega") c.general.quality = "Ordinario";
     render(); const ar = $("allyTable"); if (ar) ar.scrollIntoView({ behavior: "smooth" }); toast(T("allyAdded", { n: ci + 1 })); return; }
   if (t.dataset.allyrm !== undefined) { const c = army.corps[+t.dataset.allyrm]; c.ally = null; c.units = []; c.general.included = false; c.general.includedIn = null; render(); return; }
   if (t.dataset.rem) {
     const [lid, slot, item, isAlly] = t.dataset.rem.split("|");
     const sel = +$("addTo").value;
-    const eligible = army.corps.map((c, ci) => ({ c, ci })).filter(({ c }) => +isAlly ? (c.ally && c.ally.list === +lid) : !c.ally).sort((a, b) => (b.ci === sel) - (a.ci === sel));
+    const eligible = army.corps.map((c, ci) => ({ c, ci })).filter(({ c }) => +isAlly ? (c.ally && String(c.ally.list) === lid) : !c.ally).sort((a, b) => (b.ci === sel) - (a.ci === sel));
     for (const { c } of eligible) {
       const idxs = c.units.map((u, i) => i).filter((i) => c.units[i].slot === slot && c.units[i].item === +item); if (!idxs.length) continue;
       idxs.sort((a, b) => c.units[a].upgrades.length - c.units[b].upgrades.length);
@@ -537,10 +539,10 @@ document.addEventListener("click", async (e) => {
   }
   if (t.dataset.add) { const [lid, slot, item, isAlly] = t.dataset.add.split("|");
     let ci = +$("addTo").value;
-    if (+isAlly) { const k = army.corps.findIndex((c) => c.ally && c.ally.list === +lid); if (k >= 0) ci = k; }
+    if (+isAlly) { const k = army.corps.findIndex((c) => c.ally && String(c.ally.list) === lid); if (k >= 0) ci = k; }
     else if (army.corps[ci].ally) { const k = army.corps.findIndex((c) => !c.ally); ci = k; toast(T("troopsAddedTo", { n: k + 1 })); }
     const c = army.corps[ci];
-    if (listOf(c).id !== +lid) { toast(T("wrongCorps", { l: listName(listOf(c)) })); return; }
+    if (String(listOf(c).id) !== lid) { toast(T("wrongCorps", { l: listName(listOf(c)) })); return; }
     const why = checkAdd(c, slot, +item); if (why) { toast(T("cannotAdd", { r: why })); return; }
     const ex = c.units.find((u) => u.slot === slot && u.item === +item && !u.upgrades.length);
     if (ex) ex.qty++; else c.units.push({ slot, item: +item, qty: 1, upgrades: [] });
@@ -549,9 +551,9 @@ document.addEventListener("click", async (e) => {
 document.addEventListener("change", (e) => {
   const t = e.target;
   if (t.dataset.opt !== undefined) {
-    const arr = t.dataset.opt === "main" ? army.options : army.corps[+t.dataset.opt].ally.options;
+    const host = t.dataset.opt === "main" ? army : army.corps[+t.dataset.opt].ally; const arr = host.options;
     const si = +t.dataset.si; const i = arr.indexOf(si);
-    if (t.checked && i < 0) arr.push(si); if (!t.checked && i >= 0) arr.splice(i, 1);
+    if (t.checked && i < 0) host.options = A.optToggle(LISTS[t.dataset.opt === "main" ? army.list : host.list], arr, si); if (!t.checked && i >= 0) arr.splice(i, 1);
     render(); return;
   }
   if (t.dataset.c === undefined) return;

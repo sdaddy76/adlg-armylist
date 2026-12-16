@@ -304,7 +304,7 @@
       } else {
         if (tot > lim.max && lim.max > 0) push("err", T("slotReplMax",{w:where,n:name,max:lim.max,have:tot}));
         // voce datata del libro ("Elefanti (a partire dal 1043)"): il minimo vale solo se l'esercito è di quel periodo
-        if (tot < lim.min) { if (tot === 0 && replDated(slot) && slot.items.every((it) => !it.label || it.label === slot.items[0].label)) push("warn", T("slotMinDated",{w:where,n:name,min:lim.min})); else push("err", T("slotMin",{w:where,n:name,min:lim.min,have:tot})); }
+        if (tot < lim.min) { if (tot === 0 && (slot.softMin || replDated(slot) && slot.items.every((it) => !it.label || it.label === slot.items[0].label))) push("warn", T("slotMinDated",{w:where,n:name,min:lim.min})); else push("err", T("slotMin",{w:where,n:name,min:lim.min,have:tot})); }
       }
       if (mode === "ally") {
         if (slot.min === 0 && own > 0) haveMinZeroPick = true;

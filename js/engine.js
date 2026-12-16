@@ -66,6 +66,23 @@
   }
   function slotById(list, id) { return allSlots(list).find((x) => x.slot.id === id); }
   function sectionEnabled(sec, si, enabled) { return !sec.optional || (enabled || []).includes(si); }
+  // "Sostituisci tutti/tutta/tutte …" con limiti propri (es. Sanniti: tutta la cavalleria 2-6): la voce prende il posto
+  // di quella sostituita, con i suoi minimi e massimi; le sostituzioni parziali ("alcuni …") passano a lei.
+  function replAllOwn(slot) { return !!(slot && slot.replaces && slot.max !== "all" && /sostituisci\s+tutt/i.test(((slot.items || [])[0] || {}).label || "")); }
+  function isReplAll(slot) { return !!(slot && slot.replaces && (slot.max === "all" || replAllOwn(slot))); }
+  // sostituzione totale attiva per la voce baseId: opzione scelta, oppure (fuori da un'opzione) se ne è presa almeno una unità
+  // con una condizione di data ("A partire dal 275 a.C. sostituisci tutti…") la sostituzione è una scelta: vale solo se la si prende
+  const replDated = (slot) => { const l = ((slot.items || [])[0] || {}).label || ""; return /\b\d{3,4}\b|[ad]\.\s?C\./i.test(l) || /^(a partire|prima|dopo|fino|dal|nel|tra)\b/i.test(l.trim()); };
+  const replAuto = (y) => y.section.optional && !replDated(y.slot);
+  function activeReplAll(list, enabled, cnt, baseId) {
+    return allSlots(list).find((y) => y.slot.replaces === baseId && isReplAll(y.slot) && sectionEnabled(y.section, y.si, enabled) && (replAuto(y) || cnt(y.slot.id) > 0));
+  }
+  // voce a cui conta una sostituzione parziale: quella sostituita, o chi l'ha sostituita del tutto
+  function replTarget(list, enabled, cnt, slot) {
+    if (!slot.replaces || isReplAll(slot)) return slot.replaces;
+    const ra = activeReplAll(list, enabled, cnt, slot.replaces);
+    return ra && replAllOwn(ra.slot) ? ra.slot.id : slot.replaces;
+  }
 
   // la miglioria con quel nome che si applica a quella truppa (due riquadri dello stesso blocco possono avere migliorie omonime)
   function upFor(slot, itemIdx, name) {
@@ -200,8 +217,9 @@
     const slots = allSlots(list);
     // sostituzioni
     const replacers = {}; // id sostituito -> [slot sostituti attivi]
+    const cnt = (id) => counts[id] || 0;
     slots.forEach(({ slot, section, si }) => {
-      if (slot.replaces && sectionEnabled(section, si, enabled)) (replacers[slot.replaces] = replacers[slot.replaces] || []).push(slot);
+      if (slot.replaces && sectionEnabled(section, si, enabled)) { const tg = replTarget(list, enabled, cnt, slot); (replacers[tg] = replacers[tg] || []).push(slot); }
     });
 
     const minMax = (slot) => {
@@ -219,28 +237,27 @@
       if (slot.max === "all") {
         // sostituisce tutti: usa i limiti dello slot sostituito (fuori da un'opzione è facoltativo: vale solo se lo si prende)
         const rep = slotById(list, slot.replaces);
-        if (rep && (section.optional || own > 0)) {
+        if (rep && (replAuto({ slot, section }) || own > 0)) {
           const lim = minMax(rep.slot);
           if (own < lim.min || own > lim.max) push("err", T("replAllRange",{w:where,n:name,r:LB(rep.slot.items[0]),min:lim.min,max:lim.max,have:own}));
         }
         return;
       }
       const lim = minMax(slot);
-      const reps = replacers[slot.id] || [];
-      const repAll = reps.find((r) => {
-        if (r.max !== "all") return false;
-        const rx = slotById(list, r.id);
-        return (rx && rx.section.optional) || (counts[r.id] || 0) > 0;
-      });
+      const reps = (replacers[slot.id] || []).filter((r) => !isReplAll(r));
+      const repAll = activeReplAll(list, enabled, cnt, slot.id);
       if (repAll) {
         if (own > 0) push("err", T("mustReplaceAll",{w:where,n:name}));
         return;
       }
+      // sostituzione totale con limiti propri: vale come voce a sé (solo se attiva)
+      const ownAll = replAllOwn(slot);
+      if (ownAll && !(replAuto({ slot, section }) || own > 0)) return;
       const repCount = reps.reduce((a, r) => a + (counts[r.id] || 0), 0);
       const tot = own + repCount;
       if (lim.max === 0 && own > 0) push("err", T("maxZero",{w:where,n:name}));
-      else if (own > lim.max && !slot.replaces) push("err", T("slotMax",{w:where,n:name,max:lim.max,have:own}));
-      if (slot.replaces) {
+      else if (own > lim.max && (!slot.replaces || ownAll)) push("err", T("slotMax",{w:where,n:name,max:lim.max,have:own}));
+      if (slot.replaces && !ownAll) {
         if (own > lim.max) push("err", T("replMax",{w:where,n:name,max:lim.max,have:own}));
       } else {
         if (tot > lim.max && lim.max > 0) push("err", T("slotReplMax",{w:where,n:name,max:lim.max,have:tot}));
@@ -378,7 +395,9 @@
     if (!sectionEnabled(x.section, x.si, enabled)) return T("enableOption",{o:x.section.title});
     if (mode === "ally" && isFort(it.troop)) return T("allyNoFortGeneric");
     const name = LB(it);
-    const replacersOf = (id) => allSlots(list).filter((y) => y.slot.replaces === id && sectionEnabled(y.section, y.si, enabled)).map((y) => y.slot);
+    const cntU = (id) => slotCount(units, id);
+    // sostituzioni parziali che contano verso la voce id (anche quelle rivolte a una voce che id ha sostituito del tutto)
+    const replacersOf = (id) => allSlots(list).filter((y) => y.slot.replaces && !isReplAll(y.slot) && sectionEnabled(y.section, y.si, enabled) && replTarget(list, enabled, cntU, y.slot) === id).map((y) => y.slot);
     if (upgradeName) {
       const up = upFor(slot, itemIdx, upgradeName); if (!up) return null;
       const mine = units.filter((u) => u.slot === slotId && appliesTo(up, u.item));
@@ -394,7 +413,8 @@
     const own = slotCount(units, slotId);
     // alleati: le truppe con minimo 0 solo dopo aver preso quelle con minimo 1 o più
     if (mode === "ally" && slot.min === 0 && !slot.replaces) {
-      const missing = allSlots(list).filter((y) => sectionEnabled(y.section, y.si, enabled) && !y.slot.replaces && typeof y.slot.min === "number" && y.slot.min >= 1)
+      const missing = allSlots(list).filter((y) => sectionEnabled(y.section, y.si, enabled) && typeof y.slot.min === "number" && y.slot.min >= 1
+          && (y.slot.replaces ? replAllOwn(y.slot) && (replAuto(y) || cntU(y.slot.id) > 0) : !activeReplAll(list, enabled, cntU, y.slot.id)))
         .filter((y) => {
           const need = y.slot.min === 1 ? 1 : Math.floor(y.slot.min / 2);
           const have = slotCount(units, y.slot.id) + replacersOf(y.slot.id).reduce((a, r) => a + slotCount(units, r.id), 0);
@@ -410,15 +430,14 @@
     } else {
       const lim = limitsOf(slot, mode, points);
       if (own + 1 > lim.max) return T("addSlotMax",{n:name,max:lim.max,have:own});
-      if (!slot.replaces) {
+      if (!slot.replaces || replAllOwn(slot)) {
+        if (activeReplAll(list, enabled, cntU, slotId)) return T("addAllReplaced",{n:name});
         const tot = own + replacersOf(slotId).reduce((a, r) => a + slotCount(units, r.id), 0);
         if (tot + 1 > lim.max) return T("addSlotRepl",{n:name,max:lim.max,have:tot});
-        if (replacersOf(slotId).some((r) => r.max === "all" && (slotById(list, r.id).section.optional || slotCount(units, r.id) > 0)))
-          return T("addAllReplaced",{n:name});
       }
     }
-    if (slot.replaces) {
-      const rep = slotById(list, slot.replaces);
+    if (slot.replaces && !isReplAll(slot)) {
+      const rep = slotById(list, replTarget(list, enabled, cntU, slot));
       if (rep && rep.slot.max !== "all") {
         const lim = limitsOf(rep.slot, mode, points);
         const tot = slotCount(units, rep.slot.id) + replacersOf(rep.slot.id).reduce((a, r) => a + slotCount(units, r.id), 0);

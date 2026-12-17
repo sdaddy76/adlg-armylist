@@ -124,6 +124,9 @@
   const MARK_BY_ID = { 231: ["cross", "#f2eee2", "#b3261e"], 220: ["cross", "#222", "#f2eee2"], 253: ["cross", "#222", "#f2eee2"], 195: ["cross", "#b3261e", "#f2eee2"], 196: ["cross", "#b3261e", "#f2eee2"], 263: ["cross", "#f2eee2", "#b3261e"], 236: ["cross", "#b3261e", "#f2eee2"], 242: ["saltire", "#b3261e", "#f2eee2"], 246: ["saltire", "#b3261e", "#f2eee2"], 255: ["chalice", "#b3261e", "#2a2a2a"] };
   const HER = ["#b3261e", "#1f4f9a", "#2f6b3a", "#d9b13a", "#f2eee2", "#2a2a2a", "#6b2f6e"];
   const STY = {};
+  const blend = (a, b, k) => { const x = hex(a), y = hex(b); return "#" + x.map((v, i) => Math.round(v + (y[i] - v) * k).toString(16).padStart(2, "0")).join(""); };
+  // emblemi dello stendardo che si leggono anche in piccolo sugli scudi
+  const DEVICE = new Set(["eagle", "eagle2", "raven", "lion", "dragon", "boar", "wolf", "falcon", "fleur", "tanit", "tower", "trident", "axe", "anchor", "cross", "fullcross", "saltire", "nordic", "crescent", "crescentstar", "crescentdisc", "sun", "star8", "disc", "triskele", "chakra", "tomoe", "hinomaru", "rose", "rings3", "chirho", "lions3", "fleurs3", "lilies", "jerus", "chequy"]);
   // aspetto di una lista: cultura + piccola variazione propria dell'esercito (così due liste vicine non sono identiche)
   function styleFor(L) {
     if (!L) return null; if (STY[L.id]) return STY[L.id];
@@ -134,6 +137,17 @@
     } else {
       const sh = (R() - .5) * .3; st.tunic = mix(base.tunic, sh); st.shield = mix(base.shield, (R() - .5) * .25);
       if (R() > .65) st.pat = ["rim", "boss", base.pat, "stripe"][Math.floor(R() * 4)];
+    }
+    // colori e insegna dell'esercito: vesti e scudi riprendono lo stendardo, lo scudo grande porta il suo emblema
+    const B = root.BANNERS && root.BANNERS.specFor ? root.BANNERS.specFor(L) : null;
+    if (B) {
+      const [, field, em, ec] = B; const pale = (c) => !c || /^#(f2eee2|e9e6dc|efe6d0)$/i.test(c);
+      const main = !pale(field) ? field : !pale(ec) && ec !== "#d9b13a" ? ec : null;
+      if (main && base.pat !== "heraldry") st.tunic = blend(st.tunic || main, main, .6);
+      else if (main) st.tunic = main;
+      if (main) st.alt = pale(field) ? (ec || st.alt) : (ec || st.alt);
+      if (DEVICE.has(em) && st.big && st.big !== "crescent") { st.pat = "device"; st.dev = em; st.devC = ec || "#d9b13a"; st.shield = pale(field) ? (field || "#efe6d0") : field || st.shield; st.devAlt = B[4]; }
+      else if (main) st.shield = blend(st.shield || main, main, .5);
     }
     const mk = MARK_BY_ID[L.id]; if (mk) { st.mark = mk[0]; st.markC = mk[1]; st.tunic = mk[2]; }
     return (STY[L.id] = st);
@@ -182,6 +196,7 @@
         case "wicker": return `<path d="M${cx - r * .7} ${cy - r * .3} h${r * 1.4} M${cx - r * .7} ${cy + r * .2} h${r * 1.4}" stroke="${mix(c, -.25)}" stroke-width=".14"/>`;
         case "tiger": return `<circle cx="${cx}" cy="${cy}" r="${r * .4}" fill="#b3261e"/><circle cx="${cx}" cy="${cy}" r="${r * .15}" fill="#e2c25a"/>`;
         case "feather": return `<circle cx="${cx}" cy="${cy}" r="${r * .72}" fill="none" stroke="${a}" stroke-width=".3"/><circle cx="${cx}" cy="${cy}" r="${r * .4}" fill="none" stroke="#b3261e" stroke-width=".25"/>`;
+        case "device": return root.BANNERS ? root.BANNERS.emblem(P.dev, cx - r * .78, cy - r * .78, r * 1.56, r * 1.56, P.devC, c, P.devAlt) : "";
         case "stripe": return `<rect x="${cx - r * .8}" y="${cy - r * .16}" width="${r * 1.6}" height="${r * .32}" fill="${a}"/>`;
         case "heraldry": {
           const h = P.her; const st = `stroke="${a}" stroke-width="${r * .34}"`;
@@ -332,7 +347,7 @@
     const S = styleFor(L);
     const BN = L && root.BANNERS ? root.BANNERS.colorsFor(L) : null;
     const gun = /handgun/i.test((it && it.type) || "");
-    const P = S ? { gun, cult: S.key, ban: BN, mark: S.mark, markC: S.markC, r: rng(seed), tunic: S.tunic, alt: S.alt, shield: S.shield, pat: S.pat, big: S.big, helm: S.helm, head: S.head, metal: S.metal, crest: S.crest, hair: S.hair, her: S.her, skin: S.skin, medium: /^medium/i.test((it && it.type) || "") }
+    const P = S ? { gun, cult: S.key, ban: BN, mark: S.mark, markC: S.markC, r: rng(seed), tunic: S.tunic, alt: S.alt, shield: S.shield, pat: S.pat, big: S.big, helm: S.helm, head: S.head, metal: S.metal, crest: S.crest, hair: S.hair, her: S.her, skin: S.skin, dev: S.dev, devC: S.devC, devAlt: S.devAlt, medium: /^medium/i.test((it && it.type) || "") }
       : { gun, r: rng(seed), tunic: c, shield: mix(c, -.35), medium: /^medium/i.test((it && it.type) || "") };
     const small = w <= 34; const H = small ? (h || w / 2) : Math.round(w * D / 40);
     return `<svg class="glyph${small ? " sm" : ""}" width="${small ? Math.round(Math.min(w, H * 40 / D)) : w}" height="${H}" viewBox="0 0 40 ${D}" role="img" aria-label="${title || f}">${title ? `<title>${title}</title>` : ""}` +

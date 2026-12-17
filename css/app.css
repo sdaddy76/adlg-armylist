@@ -814,3 +814,11 @@ tr.rnrow td{background:#fdf1ee}tr.rnedit textarea{width:100%;margin:4px 0}
 .tshead{align-items:center;gap:8px}.tsdesc{margin:6px 0;color:#4a4033}.tpast{margin-top:16px}.tpast summary{cursor:pointer;padding:6px 0}
 
 .wdreqs{border:2px solid #d39e00;background:#fff8e1}.wdreqs li{margin:4px 0}tr.wdrow td{background:#fff8e1}
+
+.armycoverbox{position:relative;height:150px;border-radius:8px;overflow:hidden;margin:8px 0;border:1px solid var(--line);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.armycoverbox svg{display:block;width:100%;height:100%}
+.covertitle{position:absolute;left:14px;bottom:12px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.8);display:flex;flex-direction:column;line-height:1.2}
+.covertitle b{font-size:20px;font-variant:small-caps;letter-spacing:.4px}.covertitle span{font-size:13px;opacity:.95}
+#view-builder.themed .card h2,#view-builder.themed h2{color:var(--acc)}
+#view-builder.themed .card{border-top:3px solid var(--acc)}
+@media(max-width:600px){.armycoverbox{height:110px}.covertitle b{font-size:16px}}

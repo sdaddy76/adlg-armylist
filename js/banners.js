@@ -75,27 +75,40 @@
   }
 
   // ---------- forme dell'insegna ----------
-  function draw(sp) {
+  // varianti per esercito: nastri, frange e puntale cambiano da lista a lista (due eserciti con la stessa insegna storica restano distinguibili)
+  const RIB = [RED, BLUE, GOLD, WHITE, GREEN, PURPLE, BLACK, SAFFRON, TEAL, MURREY];
+  function draw(sp, v) {
     const [kind, field, em, ec, alt, fieldEm, fieldEc] = sp;
+    v = v || { rib: -1, fringe: false, fin: "spear" };
     let s = "";
     const pole = (top = 2, x = 6) => `<line x1="${x}" y1="${top}" x2="${x}" y2="47" stroke="${POLE}" stroke-width="1.6" stroke-linecap="round"/>`;
-    const finial = (x = 6, y = 2) => `<path d="M${x - 1.2} ${y + 1.6}L${x} ${y - 1.5}L${x + 1.2} ${y + 1.6}z" fill="${GOLD}" stroke="${OUT}" stroke-width=".25"/>`;
+    const finial = (x = 6, y = 2) => {
+      const st = `fill="${GOLD}" stroke="${OUT}" stroke-width=".25"`;
+      let f = v.fin === "cross" ? `<path d="M${x} ${y - 2}V${y + 1.6}M${x - 1.3} ${y - .7}H${x + 1.3}" stroke="${GOLD}" stroke-width=".8"/>`
+        : v.fin === "crescent" ? `<path d="M${x - 1.5} ${y - 1.6}a1.6 1.6 0 1 0 3 0a1.2 1.2 0 1 1 -3 0z" ${st}/><line x1="${x}" y1="${y}" x2="${x}" y2="${y + 1.6}" stroke="${GOLD}" stroke-width=".7"/>`
+        : v.fin === "ball" ? `<circle cx="${x}" cy="${y}" r="1.3" ${st}/>`
+        : `<path d="M${x - 1.2} ${y + 1.6}L${x} ${y - 1.5}L${x + 1.2} ${y + 1.6}z" ${st}/>`;
+      if (v.rib >= 0) { const c = RIB[v.rib % RIB.length], c2 = RIB[(v.rib + 3) % RIB.length];
+        f = `<path d="M${x} ${y + 1.8}q-2.2 3 -1.2 6.5l.6-.4q-.6-3 1.1-5.4z" fill="${c}" stroke="${OUT}" stroke-width=".2"/><path d="M${x} ${y + 1.8}q-3.4 2.4 -3.6 5.4l.7-.1q.4-2.6 3-4.6z" fill="${c2}" stroke="${OUT}" stroke-width=".2"/>` + f; }
+      return f; };
+    const fringe = (x1, x2, y) => v.fringe ? `<g stroke="${GOLD}" stroke-width=".55">${Array.from({ length: Math.floor((x2 - x1) / 1.3) }, (_, i) => `<line x1="${(x1 + .6 + i * 1.3).toFixed(1)}" y1="${y}" x2="${(x1 + .6 + i * 1.3).toFixed(1)}" y2="${y + 1.6}"/>`).join("")}</g><line x1="${x1}" y1="${y + .2}" x2="${x2}" y2="${y + .2}" stroke="${GOLD}" stroke-width=".7"/>` : "";
     const cloth = (d, bx, by, bw, bh) => `<path d="${d}" fill="${field}" stroke="${OUT}" stroke-width=".4"/>` +
-      `<clipPath id="bc${++UID}"><path d="${d}"/></clipPath><g clip-path="url(#bc${UID})">${fieldEm ? emblem(fieldEm, bx - 4, by - 4, bw + 8, bh + 8, fieldEc || WHITE, field) : ""}${emblem(em, bx, by, bw, bh, ec, field, alt)}</g>` +
+      `<clipPath id="bc${++UID}"><path d="${d}"/></clipPath><g clip-path="url(#bc${UID})">${fieldEm ? emblem(fieldEm, bx - 4, by - 4, bw + 8, bh + 8, fieldEc || WHITE, field) : ""}${emblem(em, bx, by, bw, bh, ec, field, alt)}${v.rib >= 0 ? `<path d="${d}" fill="none" stroke="${RIB[(v.rib + 1) % RIB.length] === field ? RIB[(v.rib + 2) % RIB.length] : RIB[(v.rib + 1) % RIB.length]}" stroke-width="2.4"/>` : ""}<rect x="0" y="0" width="40" height="48" fill="url(#bn-folds)"/></g>` +
       `<path d="${d}" fill="url(#bn-sheen)"/>`;
     switch (kind) {
-      case "flag": s += pole(1) + finial(6, 2) + cloth("M7 4H38V25H7z", 9, 5.5, 27, 18); break;
-      case "swallow": s += pole(1) + finial(6, 2) + cloth("M7 4H38L32 14.5L38 25H7z", 9, 6, 20, 17); break;
-      case "pennon": s += pole(1) + finial(6, 2) + cloth("M7 4L38 12L7 21z", 8.5, 6.5, 14, 12); break;
+      case "flag": s += pole(1) + cloth("M7 4Q15 2.6 22.5 4T38 4.2V25Q30.5 26.6 22.5 25T7 25z", 9, 5.5, 27, 18) + fringe(7, 38, 25.4) + finial(6, 2); break;
+      case "swallow": s += pole(1) + cloth("M7 4Q15 2.6 22.5 4T38 4.2L32 14.5L38 25Q30.5 26.6 22.5 25T7 25z", 9, 6, 20, 17) + finial(6, 2); break;
+      case "pennon": s += pole(1) + cloth("M7 4Q22 6.5 38 12Q22 16 7 21z", 8.5, 6.5, 14, 12) + finial(6, 2); break;
       case "gonf": s += pole(1) + finial(6, 2) + `<line x1="5" y1="5" x2="34" y2="5" stroke="${POLE}" stroke-width="1.1"/>` + cloth("M7 5H33V24L29 31L25 24L21 31L17 24L13 31L9 24H7z", 9, 7, 22, 16); break;
       case "vex": { const top = alt === "aquila" ? 11 : 7;
         s += `<line x1="20" y1="${top - 4}" x2="20" y2="47" stroke="${POLE}" stroke-width="1.6"/><line x1="8" y1="${top}" x2="32" y2="${top}" stroke="${POLE}" stroke-width="1.1"/>`;
         s += cloth(`M9 ${top}H31V${top + 20}H9z`, 11, top + 2, 18, 16);
         for (let i = 9.8; i < 31; i += 1.6) s += `<line x1="${i}" y1="${top + 20}" x2="${i}" y2="${top + 22.5}" stroke="${GOLD}" stroke-width=".6"/>`;
+        if (v.rib >= 0) { const c = RIB[v.rib % RIB.length]; s += [8, 32].map((x) => `<path d="M${x} ${top}q${x < 20 ? -1.5 : 1.5} 6 0 12l.7.1q1.3-6 0-12z" fill="${c}" stroke="${OUT}" stroke-width=".2"/>`).join(""); }
         s += alt === "aquila" ? path("eagle", 13, 0, 14, 10, GOLD) : finial(20, top - 4); break; }
       case "labarum": s += `<line x1="20" y1="9" x2="20" y2="47" stroke="${POLE}" stroke-width="1.6"/><line x1="9" y1="12" x2="31" y2="12" stroke="${POLE}" stroke-width="1.1"/>` + `<circle cx="20" cy="5" r="4" fill="none" stroke="${GOLD}" stroke-width="1"/>` + emblem("chirho", 16.5, 1.5, 7, 7, GOLD) + cloth("M10 12H30V32H10z", 12, 14, 16, 16); break;
       case "nobori": s += `<line x1="9" y1="1" x2="9" y2="47" stroke="${POLE}" stroke-width="1.4"/><line x1="9" y1="3" x2="25" y2="3" stroke="${POLE}" stroke-width="1"/>` + cloth("M10 3H25V40H10z", 11, 6, 13, 13); break;
-      case "pole": s += pole(18, 20) + `<rect x="17" y="17" width="6" height="2" rx=".6" fill="${GOLD}"/>` + emblem(em, 3, -1, 34, 19, ec, field || "#efe6d0", alt); break;
+      case "pole": s += pole(18, 20) + (v.rib >= 0 ? `<path d="M20 19q-2.6 4 -1.6 9l.7-.3q-.8-4.3 1.3-7.8zM20 19q2.6 4 1.6 9l-.7-.3q.8-4.3-1.3-7.8z" fill="${RIB[v.rib % RIB.length]}" stroke="${OUT}" stroke-width=".2"/>` : "") + `<rect x="17" y="17" width="6" height="2" rx=".6" fill="${GOLD}"/>` + emblem(em, 3, -1, 34, 19, ec, field || "#efe6d0", alt); break;
       case "fan": s += pole(14, 20) + `<path d="M20 15L8 6A13 13 0 0 1 32 6z" fill="${field}" stroke="${OUT}" stroke-width=".4"/>` + [10, 14, 18, 22, 26, 30].map((x) => `<line x1="20" y1="15" x2="${x}" y2="3.5" stroke="${ec}" stroke-width=".6"/>`).join("") + `<circle cx="20" cy="15" r="1.6" fill="${GOLD}"/>`; break;
       case "draco": s += pole(9, 8) + `<path d="M5 8q0-5 4-5.5l5 .5 1.3 1.6-1.3 1.2-4.2.5z" fill="${GOLD}" stroke="${OUT}" stroke-width=".35"/><circle cx="10" cy="4.6" r=".6" fill="${RED}"/>` +
         `<path d="M13.5 3.6q6 -.5 10 3t10 2.5q-4 3-10 .5t-10 -1.4z" fill="${field}" stroke="${OUT}" stroke-width=".35"/><path d="M14 4.5q6 .5 10 3t9 2" fill="none" stroke="${ec}" stroke-width=".7"/>`; break;
@@ -154,6 +167,20 @@
   // insegne di ripiego per cultura (liste non elencate sopra)
   const BY_CULT = { meso: ["pole", null, "disc", GOLD], egypt: ["fan", WHITE, "none", GOLD], africa: ["feather", WHITE, "none", RED], levant: ["pole", null, "crescentdisc", GOLD], greek: ["pole", WHITE, "aspis", RED], maced: ["vex", RED, "sun", GOLD], italic: ["pennon", RED, "none", WHITE], carth: ["pole", null, "tanit", GOLD], roman: ["vex", RED, "spqr", GOLD, "aquila"], lroman: ["labarum", PURPLE, "none", GOLD], celt: ["pole", null, "boar", BRONZE], german: ["gonf", RED, "cross", GOLD], iberia: ["pole", null, "boar", BRONZE], thrace: ["pennon", BROWN, "none", GOLD], persia: ["pole", null, "falcon", GOLD], steppe: ["tug", BLACK, "none", RED, 5], arab: ["flag", GREEN, "script", WHITE], ottoman: ["swallow", RED, "crescent", WHITE], india: ["pennon", SAFFRON, "none", RED], china: ["flag", RED, "border", YELLOW], japan: ["nobori", WHITE, "tomoe", BLACK], seasia: ["parasol", WHITE, "none", GOLD], feudal: ["gonf", RED, "cross", GOLD], late: ["flag", WHITE, "fullcross", RED], byz: ["flag", RED, "tetragram", GOLD], americas: ["feather", GREEN, "none", RED] };
 
+  const FIN = { feudal: "cross", late: "cross", byz: "cross", lroman: "cross", german: "spear", arab: "crescent", ottoman: "crescent", china: "ball", japan: "ball", seasia: "ball", india: "ball" };
+  const GROUP = {}; // firma dell'insegna → id delle liste che la condividono
+  function registerLists(lists) {
+    Object.keys(GROUP).forEach((k) => delete GROUP[k]);
+    Object.keys(lists).map(Number).filter((n) => n > 0).sort((a, b) => a - b).forEach((id) => { const k = JSON.stringify(specFor(lists[id])); (GROUP[k] = GROUP[k] || []).push(id); });
+  }
+  function variantFor(L) {
+    const G = root.GLYPHS; const c = G && G.cultOf ? G.cultOf(L) : "feudal";
+    const k = JSON.stringify(specFor(L)); const grp = GROUP[k]; const i = grp ? grp.indexOf(L.id) : -1;
+    const h = (L.id * 2654435761) >>> 0;
+    // la prima lista di un gruppo resta "pulita"; le altre ricevono nastri di colore diverso, frange e puntali alternati
+    const n = i >= 0 ? i : h % 7;
+    return { rib: n === 0 ? -1 : (n - 1) % RIB.length, fringe: n % 2 === 1 || (h >> 3) % 3 === 0, fin: n >= 4 && n % 2 === 0 ? "ball" : FIN[c] || "spear" };
+  }
   function specFor(L) {
     if (!L) return null;
     const sp = BY_ID[L.id];
@@ -167,10 +194,12 @@
     const sp = specFor(L); if (!sp) return "";
     const w = Math.round(h * 40 / 48);
     const t = title || (L.name || "");
-    return `<svg class="armyban" width="${w}" height="${h}" viewBox="0 0 40 48" role="img" aria-label="${String(t).replace(/"/g, "&quot;")}"><title>${String(t).replace(/</g, "&lt;")}</title>${draw(sp)}</svg>`;
+    return `<svg class="armyban" width="${w}" height="${h}" viewBox="0 0 40 48" role="img" aria-label="${String(t).replace(/"/g, "&quot;")}"><title>${String(t).replace(/</g, "&lt;")}</title>${draw(sp, variantFor(L))}</svg>`;
   }
   function defs() {
-    return `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="bn-sheen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset=".7" stop-color="#000" stop-opacity=".08"/><stop offset="1" stop-color="#000" stop-opacity=".18"/></linearGradient></defs></svg>`;
+    return `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="bn-sheen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset=".7" stop-color="#000" stop-opacity=".08"/><stop offset="1" stop-color="#000" stop-opacity=".18"/></linearGradient><linearGradient id="bn-folds" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset=".3" stop-color="#000" stop-opacity=".13"/><stop offset=".45" stop-color="#fff" stop-opacity=".1"/><stop offset=".62" stop-color="#000" stop-opacity=".12"/><stop offset=".8" stop-color="#fff" stop-opacity=".08"/><stop offset="1" stop-color="#000" stop-opacity=".1"/></linearGradient></defs></svg>`;
   }
-  root.BANNERS = { banner, specFor, colorsFor, defs, emblem };
+  // disegno dell'insegna dentro un altro SVG (coordinate 40×48)
+  const inner = (L) => { const sp = specFor(L); return sp ? draw(sp, variantFor(L)) : ""; };
+  root.BANNERS = { banner, specFor, colorsFor, defs, emblem, registerLists, variantFor, inner };
 })(typeof window !== "undefined" ? window : globalThis);

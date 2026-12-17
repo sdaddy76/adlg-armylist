@@ -71,7 +71,7 @@ function applyI18n() {
 // ---------- dati ----------
 async function loadData() {
   const [l, c, n] = await Promise.all(["data/lists.json", "data/catalog.json", "data/unit_names.json"].map((u) => fetch(u).then((r) => r.json())));
-  LISTS = A.registerAllyTables(l); CATALOG = c; ids = Object.keys(LISTS).map(Number).sort((a, b) => a - b);
+  LISTS = A.registerAllyTables(l); if (window.BANNERS && BANNERS.registerLists) BANNERS.registerLists(LISTS); CATALOG = c; ids = Object.keys(LISTS).map(Number).sort((a, b) => a - b);
   n.forEach((r) => (NAMES[r.type_key.trim()] = r));
 }
 async function loadDbNames() { // nomi caricati dall'admin (sovrascrivono i predefiniti)
@@ -146,6 +146,15 @@ function openList(id) { const tl = tourOf(); if (tl && lockState(tl).s !== "open
   openList0(id); }
 function openList0(id) { const t = tourOf(); army = A.newArmy(id, t ? t.points : army ? army.points : 200, LISTS); if (t) army.tournament = t.id; armyName = ""; currentId = null; $("selList").value = id; $("armyName").value = ""; render(); }
 
+// illustrazione e colori dell'esercito scelto nel costruttore
+let LOOK_ID = null;
+function armyLook(L) {
+  const box = $("armyCover"), V = $("view-builder"); if (!box || !V) return;
+  if (!L || !window.ARMYART) { box.hidden = true; box.innerHTML = ""; LOOK_ID = null; ["--acc", "--acc2", "--accsoft"].forEach((k) => V.style.removeProperty(k)); V.classList.remove("themed"); return; }
+  if (LOOK_ID === L.id) return; LOOK_ID = L.id;
+  box.innerHTML = ARMYART.cover(L, { title: listName(L) }); box.hidden = false;
+  const th = ARMYART.theme(L); V.style.setProperty("--acc", th.acc); V.style.setProperty("--acc2", th.acc2); V.style.setProperty("--accsoft", th.soft); V.classList.add("themed");
+}
 function render() {
   const L = LISTS[army.list];
   $("selList").value = army.list; $("selPts").value = army.points; $("armyName").value = armyName;
@@ -175,11 +184,12 @@ function render() {
   $("bXlsx").disabled = $("bMail").disabled = $("bOdds").disabled = empty;
   ["bSave", "bSaveAs", "bExport", "bSend"].forEach((id) => { if (empty) $(id).disabled = true; else if (id !== "bSend" && id !== "bSave") $(id).disabled = false; });
   if (empty) {
-    $("selList").value = ""; $("listInfo").innerHTML = ""; $("optBox").innerHTML = ""; $("allyBox").innerHTML = ""; $("tot").textContent = "0";
+    $("selList").value = ""; $("listInfo").innerHTML = ""; armyLook(null); $("optBox").innerHTML = ""; $("allyBox").innerHTML = ""; $("tot").textContent = "0";
     $("emptyHint").innerHTML = `<b>${T("emptyTitle")}</b><br>${T("emptyHelp")}`;
     $("msgs").innerHTML = `<div class="msg info">${T("emptyTitle")}</div>`; $("summary").innerHTML = "";
     saveLocal(); return;
   }
+  armyLook(L);
   $("listInfo").innerHTML = `<b>#${L.id} ${esc(L.name)}</b>${L.name_en ? ` <i>(${esc(L.name_en)})</i>` : ""} · ${esc(L.dates)}${subPeriod(L.id) ? ` · ${T(subPeriod(L.id)[0])}` : ""} · ${T("colTerr")}: ${esc(listTerr(L))} · ${T("command")} +${L.command}${L.commandAlt ? ` (+${L.commandAlt.value} ${esc(L.commandAlt.cond)})` : ""}` +
     (army.points !== 200 ? " " + T("cmdAt", { p: army.points, c: A.commandFor(L.command, army.points) }) : "") +
     (L.strategists.length ? ` · ${T("strategist")}: ${esc(L.strategists.join(", "))}` : "");

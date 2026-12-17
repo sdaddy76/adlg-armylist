@@ -1271,29 +1271,53 @@ document.addEventListener("change", async (e) => {
   if (error) return toast(T("error", { e: error.message })); i.classList.add("saved"); setTimeout(() => i.classList.remove("saved"), 800);
 });
 // ===== classifica annuale dei giocatori e dei club, dai tornei conclusi registrati sul sito =====
+// nome della nazione nel ranking ELO → codice della bandiera
+const NAT_CODES = { "great britain": "gb", "united kingdom": "gb", england: "gb", scotland: "gb-sct", usa: "us", "united states": "us", italia: "it", italy: "it", france: "fr", spain: "es", "españa": "es", germany: "de", deutschland: "de",
+  portugal: "pt", greece: "gr", ireland: "ie", "new zealand": "nz", canada: "ca", belgium: "be", switzerland: "ch", australia: "au", finland: "fi", norway: "no", netherlands: "nl", sweden: "se", denmark: "dk", austria: "at", poland: "pl", argentina: "ar", brazil: "br", mexico: "mx" };
+function natCode(c) { const k = String(c || "").trim().toLowerCase(); if (!k) return ""; if (NAT_CODES[k]) return NAT_CODES[k];
+  try { const dn = new Intl.DisplayNames(["en"], { type: "region" }); for (let a = 65; a < 91; a++) for (let b = 65; b < 91; b++) { const cc = String.fromCharCode(a, b); if ((dn.of(cc) || "").toLowerCase() === k) return (NAT_CODES[k] = cc.toLowerCase()); } } catch (e) {}
+  return ""; }
 async function renderRanking(arg) {
   const B = $("rankBody"); B.textContent = T("loading");
   const W = await swLoad();
   const yr = (e) => (e.tour.t.event_date || "").slice(0, 4);
   const done = W.entries.filter((e) => e.tour.done && !e.dropped && e.rank && e.N);
   const years = [...new Set(done.map(yr))].filter(Boolean).sort().reverse();
-  const Y = arg && years.includes(arg) ? arg : years[0];
-  const E = done.filter((e) => yr(e) === Y);
+  const [aY, aC] = String(arg || "").split("/");
+  const Y = aY && years.includes(aY) ? aY : years[0];
+  const E0 = done.filter((e) => yr(e) === Y);
+  // nazione di ogni giocatore: dal ranking ELO internazionale (chi non è nel ranking resta senza nazione)
+  const nos = [...new Set(E0.map((e) => e.elo_no).filter(Boolean))]; const NAT = {};
+  for (let i = 0; i < nos.length; i += 200) { const { data } = await sb.from("adlg_elo").select("player_no,country").in("player_no", nos.slice(i, i + 200)); (data || []).forEach((r) => (NAT[r.player_no] = natCode(r.country))); }
+  const natOf = (e) => (e.elo_no && NAT[e.elo_no]) || "";
+  const CC = aC || ""; const natT = (e) => e.tour.t.national_ranking && e.tour.t.country;
+  const E = CC ? E0.filter((e) => natT(e) === CC) : E0;
   const pts = (e) => Math.round(100 * (e.N - e.rank + 1) / e.N);
-  const P = {}; E.forEach((e) => { const x = P[e.key] = P[e.key] || { key: e.key, name: e.name, club: e.club, res: [] }; if (e.club) x.club = e.club; x.res.push({ p: pts(e), t: e.tour.t.name, r: e.rank, N: e.N }); });
+  const P = {}; E.forEach((e) => { const x = P[e.key] = P[e.key] || { key: e.key, name: e.name, club: e.club, cc: natOf(e), res: [] }; if (e.club) x.club = e.club; x.res.push({ p: pts(e), t: e.tour.t.name, r: e.rank, N: e.N }); });
   const pl = Object.values(P).map((x) => { const best = [...x.res].sort((a, b) => b.p - a.p).slice(0, 5); return { ...x, tot: best.reduce((a, r) => a + r.p, 0), n: x.res.length }; })
     .sort((a, b) => b.tot - a.tot || b.n - a.n).map((x, i) => ({ ...x, rank: i + 1 }));
   const C = {}; pl.forEach((x) => { if (!x.club) return; const k = x.club.trim().toLowerCase(); const c = C[k] = C[k] || { name: x.club, tot: 0, players: 0 }; c.tot += x.tot; c.players++; });
   const cl = Object.values(C).sort((a, b) => b.tot - a.tot).map((x, i) => ({ ...x, rank: i + 1 }));
+  // classifiche nazionali: una per ogni nazione con tornei validi nell'anno
+  const NT = {}; E0.forEach((e) => { const cc = natT(e); if (!cc) return; const x = NT[cc] = NT[cc] || { cc, tours: new Set(), players: new Set() }; x.tours.add(e.tour.t.id); x.players.add(e.key); });
+  const nat = Object.values(NT).map((x) => ({ cc: x.cc, tours: x.tours.size, players: x.players.size })).sort((a, b) => b.tours - a.tours || b.players - a.players);
+  const nname = (cc) => `${flagImg(cc)} ${esc(countryName(cc))}`;
   const link = (x) => x.key && x.key[0] === "e" ? `<a href="#giocatore-${x.key}">${esc(x.name)}</a>` : esc(x.name);
   B.innerHTML = `<div class="card"><h2>🏅 ${T("rkTitle")}</h2><p class="mut">${T("rkLead")}</p>
-      <div class="row"><label>${T("rkYear")} <select id="rkY">${years.map((y) => `<option ${y === Y ? "selected" : ""}>${y}</option>`).join("")}</select></label><a class="btnlink" href="#giocatori">👥 ${T("psAll")}</a></div></div>
+      <div class="row"><label>${T("rkYear")} <select id="rkY">${years.map((y) => `<option ${y === Y ? "selected" : ""}>${y}</option>`).join("")}</select></label>
+        <label>${T("rkNation")} <select id="rkC"><option value="">${T("rkAllNations")}</option>${[...new Set([...nat.map((x) => x.cc), ...(CC ? [CC] : [])])].sort((a, b) => countryName(a).localeCompare(countryName(b))).map((cc) => `<option value="${cc}" ${cc === CC ? "selected" : ""}>${esc(countryName(cc))}</option>`).join("")}</select></label>
+        <a class="btnlink" href="#giocatori">👥 ${T("psAll")}</a></div>
+      ${CC ? `<h3 class="rknat">${nname(CC)} · ${Y}</h3>` : ""}</div>
+    ${!CC ? `<div class="card"><h3>🌍 ${T("rkNations")}</h3>${nat.length ? `<table class="st"><thead><tr><th>${T("rkNation")}</th><th class="n">${T("rkTours")}</th><th class="n">${T("rkPlayersN")}</th><th></th></tr></thead><tbody>${nat.map((x) =>
+      `<tr><td>${nname(x.cc)}</td><td class="n">${x.tours}</td><td class="n">${x.players}</td><td><a href="#ranking-${Y}/${x.cc}">${T("rkNatOpen")} →</a></td></tr>`).join("")}</tbody></table>` : `<p class="mut">${T("rkNatNone")}</p>`}
+      <p class="mut small">${T("rkNatHow")}</p></div>` : `<p class="mut small">${T("rkNatHowOne", { n: nat.find((x) => x.cc === CC) ? nat.find((x) => x.cc === CC).tours : 0 })}</p>`}
     ${pl.length ? `<div class="cmpgrid"><div class="card"><h3>${T("rkPlayers")}</h3><table class="st"><thead><tr><th class="n">#</th><th>${T("player")}</th><th>${T("tgClubCol")}</th><th class="n">${T("rkTours")}</th><th class="n">${T("rkPts")}</th></tr></thead><tbody>${pl.slice(0, 100).map((x) =>
-      `<tr><td class="n">${x.rank === 1 ? "🥇" : x.rank === 2 ? "🥈" : x.rank === 3 ? "🥉" : x.rank}</td><td>${link(x)}</td><td>${x.club ? `<a href="#club-${encodeURIComponent(x.club)}">${esc(x.club)}</a>` : ""}</td><td class="n" title="${esc(x.res.map((r) => `${r.t}: ${r.r}°/${r.N} = ${r.p}`).join("\n"))}">${x.n}</td><td class="n"><b>${x.tot}</b></td></tr>`).join("")}</tbody></table></div>
+      `<tr><td class="n">${x.rank === 1 ? "🥇" : x.rank === 2 ? "🥈" : x.rank === 3 ? "🥉" : x.rank}</td><td>${x.cc ? flagImg(x.cc) + " " : ""}${link(x)}</td><td>${x.club ? `<a href="#club-${encodeURIComponent(x.club)}">${esc(x.club)}</a>` : ""}</td><td class="n" title="${esc(x.res.map((r) => `${r.t}: ${r.r}°/${r.N} = ${r.p}`).join("\n"))}">${x.n}</td><td class="n"><b>${x.tot}</b></td></tr>`).join("")}</tbody></table></div>
       <div class="card"><h3>${T("rkClubs")}</h3><table class="st"><thead><tr><th class="n">#</th><th>Club</th><th class="n">${T("rkPlayersN")}</th><th class="n">${T("rkPts")}</th></tr></thead><tbody>${cl.map((x) =>
       `<tr><td class="n">${x.rank}</td><td><a href="#club-${encodeURIComponent(x.name)}">${esc(x.name)}</a></td><td class="n">${x.players}</td><td class="n"><b>${x.tot}</b></td></tr>`).join("")}</tbody></table></div></div>` : `<p class="mut">${T("rkNone")}</p>`}
     <p class="mut small">${T("rkHow")}</p>`;
-  if ($("rkY")) $("rkY").onchange = (e) => { location.hash = "#ranking-" + e.target.value; };
+  if ($("rkY")) $("rkY").onchange = (e) => { location.hash = "#ranking-" + e.target.value + (CC ? "/" + CC : ""); };
+  if ($("rkC")) $("rkC").onchange = (e) => { location.hash = "#ranking-" + Y + (e.target.value ? "/" + e.target.value : ""); };
 }
 async function loadShared(tok) {
   const { data, error } = await sb.rpc("adlg_get_shared", { p_token: tok });
@@ -1668,6 +1692,7 @@ function renderTournaments(arg) {
     <div><b>${T("tAllies")}:</b> ${alliesTxt(t)}</div>
     ${(t.rules || []).length ? `<div><b>${T("tRules")}:</b><ul>${tourRulesHtml(t)}</ul></div>` : ""}
     ${t.entries_public ? `<div><b>${T("entriesTitle")}:</b> <div id="ent-${t.id}" class="mut">${T("loading")}</div></div>` : ""}
+    ${t.country && t.national_ranking ? `<p class="tfeeinfo">🏅 <a href="#ranking-${(t.event_date || "").slice(0, 4)}/${t.country}">${T("tNatYes", { c: esc(countryName(t.country)) })}</a></p>` : ""}
     ${t.fee != null || t.team_size ? `<p class="tfeeinfo">${t.fee != null ? `💶 ${T("feeInfo", { f: feeTxt(t.fee) })}${t.fee_note ? ` · <span class="mut">${esc(t.fee_note)}</span>` : ""}` : ""}${t.team_size ? ` ${t.fee != null ? "· " : ""}👥 ${T("teamInfo", { n: t.team_size })}` : ""}</p>` : ""}
     <div class="row"><a class="btnlink" href="#tgame-${t.id}">🏆 ${T("tgOpen")}</a><a class="btnlink" href="#tgame-${t.id}/classifica">📊 ${T("tg_standings")}</a><a class="btnlink" href="#proiettore-${t.id}" target="_blank" rel="noopener">📺 ${T("liveBtn")}</a><button data-tshare="${t.id}">🔗 ${T("shShare")}</button>${t.event_date ? `<button data-tcal="${t.id}">📅 ${T("calBtn")}</button>` : ""}</div>
     <div class="row treg" id="reg-${t.id}"></div>
@@ -1745,6 +1770,13 @@ let TF_HOST = "adTourForm";
 const tfBox = () => $(TF_HOST) || $("adTourForm") || $("myTourForm");
 // le nuove colonne (quota, squadre, promemoria) esistono solo dopo l'aggiornamento del database
 const NEWCOLS = () => TOURS.some((x) => "fee" in x);
+// elenco delle nazioni per il modulo torneo (nomi nella lingua del sito)
+const countryName = (cc) => cc === "gb-sct" ? "Scotland" : regionName(String(cc).toUpperCase());
+function countryOpts(sel) {
+  const codes = ["it", "fr", "es", "pt", "gb", "gb-sct", "ie", "de", "at", "ch", "be", "nl", "lu", "dk", "se", "no", "fi", "pl", "cz", "sk", "hu", "si", "hr", "gr", "cy", "mt", "ro", "bg", "rs", "us", "ca", "mx", "ar", "br", "cl", "au", "nz", "za", "jp"];
+  if (sel && !codes.includes(sel)) codes.push(sel);
+  return codes.map((c) => ({ c, n: countryName(c) })).sort((a, b) => a.n.localeCompare(b.n)).map((x) => `<option value="${x.c}" ${x.c === sel ? "selected" : ""}>${esc(x.n)}</option>`).join("");
+}
 async function tourForm(t) {
   TF_HOST = !$("view-admin").hidden && tfBox() ? "adTourForm" : "myTourForm";
   t = t || { name: "", location: "", event_date: "", end_date: "", address: "", lat: null, lng: null, schedule: [], description: "", points: 200, list_mode: "all", allowed_lists: [], period_from: null, period_to: null, allies_allowed: true, rules: [], published: true };
@@ -1776,6 +1808,9 @@ async function tourForm(t) {
       <div class="staffpick" id="spReferee"></div>
       <label>${T("tAllies")}<select id="tfAllies"><option value="yes" ${t.allies_allowed && !t.allies_required ? "selected" : ""}>${T("alliesYes")}</option><option value="no" ${!t.allies_allowed ? "selected" : ""}>${T("alliesNo")}</option><option value="req" ${t.allies_required ? "selected" : ""}>${T("alliesReq")}</option></select></label>
       <label><span style="display:none"></span><span><input type="checkbox" id="tfPub" ${t.published ? "checked" : ""}> ${T("published")}</span></label>
+      <label>${T("tCountry")} *<select id="tfCountry" required><option value="">—</option>${countryOpts(t.country || (!t.id && profile && profile.country ? String(profile.country).toLowerCase() : ""))}</select></label>
+      <fieldset class="tfnat"><legend>${T("tNatQ")} *</legend><label><input type="radio" name="tfNat" value="1" ${t.national_ranking === true ? "checked" : ""}> ${T("tNatY")}</label><label><input type="radio" name="tfNat" value="0" ${t.national_ranking === false ? "checked" : ""}> ${T("tNatN")}</label>
+        <span class="mut small" id="tfNatHelp"></span></fieldset>
       <label>${T("tFee")}<input type="number" id="tfFee" min="0" step="0.5" value="${t.fee != null ? esc(t.fee) : ""}" placeholder="25"></label>
       <label>${T("tFeeLink")}<input type="url" id="tfFeeLink" maxlength="300" value="${esc(t.fee_link || "")}" placeholder="https://paypal.me/…"></label>
       <label>${T("tFeeNote")}<input type="text" id="tfFeeNote" maxlength="200" value="${esc(t.fee_note || "")}" placeholder="${esc(T("tFeeNotePh"))}"></label>
@@ -1811,10 +1846,13 @@ async function tourForm(t) {
     else mk.setLatLng([pos.lat, pos.lng]); };
   fm.on("click", (e) => { pos = { lat: e.latlng.lat, lng: e.latlng.lng }; showPos(); }); showPos(); setTimeout(() => fm.invalidateSize(), 80);
   $("tfClr").onclick = () => { pos = null; showPos(); };
+  const natHelp = () => { const c = $("tfCountry").value; $("tfNatHelp").textContent = c ? T("tNatHelp", { c: countryName(c) }) : ""; };
+  $("tfCountry").onchange = natHelp; natHelp();
   $("tfGeo").onclick = async () => {
     const q = [$("tfAddr").value.trim(), $("tfLoc").value.trim()].filter(Boolean).join(", "); if (!q) return;
-    try { const r = await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=" + LANG + "&q=" + encodeURIComponent(q)); const j = await r.json();
+    try { const r = await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&addressdetails=1&accept-language=" + LANG + "&q=" + encodeURIComponent(q)); const j = await r.json();
       if (!j.length) { toast(T("geoNotFound")); return; } pos = { lat: +j[0].lat, lng: +j[0].lon }; showPos(); fm.setView([pos.lat, pos.lng], 15);
+      const cc = j[0].address && j[0].address.country_code; if (cc && !$("tfCountry").value && $("tfCountry").querySelector(`option[value="${cc}"]`)) { $("tfCountry").value = cc; natHelp(); }
     } catch (e) { toast(T("geoNotFound")); } };
   // programma: un riquadro per ogni giorno tra inizio e fine
   const schedNow = () => [...$("tfSched").querySelectorAll(".sday")].map((d) => ({ date: d.dataset.date, games: [...d.querySelectorAll("input[type=time]")].map((i) => ({ time: i.value })) }));
@@ -1861,6 +1899,10 @@ async function tourForm(t) {
         .concat($("tfYearReq").checked ? [{ kind: "yearRequired" }] : []) };
     // periodo per l'anno dell'esercito: se il modo liste non usa già il periodo, vale quello indicato qui
     if (!(row.list_mode === "period" || row.list_mode === "mixed")) { row.period_from = readYear("tfYFrom"); row.period_to = readYear("tfYTo"); }
+    { const nr = document.querySelector("input[name=tfNat]:checked");
+      if (!$("tfCountry").value) { toast(T("tCountryNeeded")); $("tfCountry").focus(); return; }
+      if (!nr) { toast(T("tNatNeeded")); document.querySelector("input[name=tfNat]").focus(); return; }
+      row.country = $("tfCountry").value; row.national_ranking = nr.value === "1"; }
     if (NEWCOLS() || "fee" in t) { const fl = $("tfFeeLink").value.trim(); if (fl && !/^https:\/\//i.test(fl)) { toast(T("tFeeLinkBad")); $("tfFeeLink").focus(); return; }
       Object.assign(row, { fee: $("tfFee").value === "" ? null : Math.max(0, +$("tfFee").value), fee_link: fl || null, fee_note: $("tfFeeNote").value.trim() || null,
         team_size: +$("tfTeam").value >= 2 ? Math.min(8, +$("tfTeam").value) : null, reminder_days: +$("tfRemind").value }); }
@@ -3548,7 +3590,7 @@ async function swLoad() {
   if (SW && Date.now() - SW_AT < 300000) return SW;
   if (SW_P) return SW_P;
   SW_P = (async () => {
-    const { data: ts } = await sb.from("tournaments").select("id,name,location,address,event_date,end_date,lat,lng,pairing,points,published").eq("published", true);
+    const { data: ts } = await sb.from("tournaments").select("id,name,location,address,event_date,end_date,lat,lng,pairing,points,published,country,national_ranking").eq("published", true);
     const tours = (ts || []).filter((t) => !/^test/i.test(t.name || ""));
     const out = { tours: [], entries: [] };
     await Promise.all(tours.map(async (t) => {

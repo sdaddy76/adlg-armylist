@@ -880,3 +880,4 @@ tr.rnrow td{background:#fdf1ee}tr.rnedit textarea{width:100%;margin:4px 0}
 .skip{position:absolute;left:-9999px;top:0;z-index:10000;background:#fff;color:#000;padding:8px 12px;border:2px solid #1d4ed8}.skip:focus{left:8px;top:8px}
 :focus-visible{outline:3px solid #1d4ed8;outline-offset:2px}.dbase:focus-visible svg{outline:3px solid #ffd54a;outline-offset:-1px}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+.rknat{margin:8px 0 0;display:flex;align-items:center;gap:8px}.rknat .cflag{height:20px}

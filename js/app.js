@@ -245,7 +245,8 @@ function renderDeploy(cost, shrink = 1, pass = 0, ar = army, host = $("deploy"))
       const f = G.family(it); const name = troopName(it) + (u.upgrades.length ? " + " + u.upgrades.map(upName).join(", ") : "");
       const si = CL.sections.flatMap((S) => S.slots).findIndex((sl) => sl.id === u.slot);
       const k = f === "camp" ? "camp" : f === "fort" || f === "obst" ? "terr" : f === "lh" || f === "lcamel" ? "lh" : MOUNTED.has(f) ? "cav" : f === "li" ? "li" : "foot";
-      for (let i = 0; i < u.qty; i++) g[k].push({ it, name, d: G.depthOf(f), si: si * 100 + u.item, ui }); });
+      const pr = unitProf(it, u);
+      for (let i = 0; i < u.qty; i++) g[k].push({ it, name, d: G.depthOf(f), si: si * 100 + u.item, ui, u, pr }); });
     g.foot.sort((p, q) => p.si - q.si);
     // le truppe leggere stanno nella fascia avanzata (fino a 7 UD), il resto nella linea principale (entro 5 UD)
     return { ci, c, CL, col, side, g, n: g.cav.length + g.foot.length, l2: [] };
@@ -277,7 +278,9 @@ function renderDeploy(cost, shrink = 1, pass = 0, ar = army, host = $("deploy"))
   const GAP = HF ? Math.round(bw * 1.2) : 0; // distanza tra la fascia delle leggere (7 UD) e la linea principale (5 UD), in scala
   const L1 = C.map(line), H1 = Math.max(0, ...L1.map(hOf)), H2 = Math.max(0, ...C.map((x) => hOf(x.l2))), HT = Math.max(0, ...C.map((x) => hOf(x.g.terr)));
   const drag = host.id === "deploy" && ar === army && !LOCKED; // nel costruttore le basette si spostano da un corpo all'altro
-  const base = (b, col, CL, ci) => drag && ci != null ? `<span class="dbase" data-ci="${ci}" data-ui="${b.ui}" title="${esc(b.name)} – ${esc(T("dragMove"))}">${G.glyph(b.it, col, bw, 0, esc(b.name), CL)}</span>` : G.glyph(b.it, col, bw, 0, esc(b.name), CL);
+  const tips = []; host._tips = tips; // dati di ogni basetta per la finestra informativa
+  const base = (b, col, CL, ci) => { const k = tips.push({ b, CL, ci, ar }) - 1; const q = b.pr ? { q: b.pr.q, arm: b.pr.armour } : null;
+    return `<span class="dbase${drag && ci != null ? " drag" : ""}" data-tip="${k}" ${drag && ci != null ? `data-ci="${ci}" data-ui="${b.ui}"` : ""}>${G.glyph(b.it, col, bw, 0, "", CL, q)}</span>`; };
   const cols = C.map((x, i) => `<div class="dcorps" data-ci="${x.ci}" style="--cc:${x.col}">
       ${HF ? `<div class="dl dfront" style="height:${HF}px;margin-bottom:${GAP}px">${LF[i].map((b) => base(b, x.col, x.CL, x.ci)).join("")}</div>` : ""}
       ${HT ? `<div class="dl dterr" style="height:${HT}px">${x.g.terr.map((b) => base(b, x.col, x.CL, x.ci)).join("")}</div>` : ""}
@@ -290,12 +293,55 @@ function renderDeploy(cost, shrink = 1, pass = 0, ar = army, host = $("deploy"))
   const zones = HF ? `<div class="dzone" style="top:${26 + HF + Math.round(GAP / 2)}px" title="${esc(T("zoneLight") + " · " + T("zoneHeavy"))}"></div>` : "";
   host.innerHTML = `<div class="dtable">${bannerOf(ar.list, 58, "dbanner")}${zones}<div class="dline">${cols}</div>${camps ? `<div class="dcamp">${camps}</div>` : ""}</div>${drag && N > 1 ? `<p class="mut small dhint">✋ ${T("dragHint")}</p>` : ""}`;
   if (drag) wireDeployDrag(host);
+  wireUnitTips(host);
   // controllo finale: se qualcosa esce dal tavolo, si rimpiccioliscono le basette
   const tb = host.querySelector(".dtable"), dl = host.querySelector(".dline");
   if (tb && dl && tb.clientWidth && pass < 4) { const over = dl.scrollWidth - (tb.clientWidth - 36);
     if (over > 2) renderDeploy(cost, shrink * Math.max(0.6, (tb.clientWidth - 36) / dl.scrollWidth) * 0.98, pass + 1, ar, host); }
 }
 
+// profilo di gioco di un'unità (qualità, armatura, coesione, tiro, abilità) dal simulatore
+function unitProf(it, u) {
+  const S = window.ADLG_SIM; if (!S || !it || !it.type) return null;
+  let q = it.quality || "O"; const mods = [];
+  (u && u.upgrades || []).forEach((n) => { const e = S.upgradeEffect(n); if (e.quality) q = e.quality; if (e.mod) mods.push(e.mod); });
+  return S.profile(it.type, q, mods);
+}
+// finestra con dati e informazioni dell'unità: si apre passando sopra la basetta (o toccandola)
+let TIP_EL = null;
+function hideUnitTip() { if (TIP_EL) TIP_EL.hidden = true; }
+function unitTipHtml(x) {
+  const { b, CL, ci, ar } = x; const p = b.pr; const S = window.ADLG_SIM;
+  const c = ar.corps[ci]; const gen = c && c.general && c.general.included && c.general.includedIn === b.ui;
+  const cost = b.u ? A.unitCost(CL, b.u, ar.points) : null;
+  const row = (k, v) => v === "" || v == null ? "" : `<tr><th>${k}</th><td>${v}</td></tr>`;
+  const skills = p ? ["impact", "imp", "a2m", "polearm", "support", "pavise", "stakes", "expendable"].filter((k) => p[k]).map((k) => T("sk_" + k)).join(", ") : "";
+  const cfF = p && S ? S.cf(p, S.profile("Medium swordsmen", "O", []), true) : null, cfM = p && S ? S.cf(p, S.profile("Medium cavalry", "O", []), true) : null;
+  const label = b.it.label && b.it.label !== b.it.troop ? b.it.label : "";
+  return `<div class="uthead">${G.glyph(b.it, corpsColor(c, ci), 54, 0, "", CL, p ? { q: p.q, arm: p.armour } : null)}<div><b>${esc(troopName(b.it))}</b>${label ? `<div class="mut">${esc(label)}</div>` : ""}
+    <div class="utbadges">${p ? `<span class="ub q${p.q}">${T("tipQ_" + p.q)}</span>` : ""}${p && p.armour ? `<span class="ub arm">${T("tipArm" + p.armour)}</span>` : p ? `<span class="ub">${T("tipArm0")}</span>` : ""}${gen ? `<span class="ub gen">★ ${T("tipGen")}</span>` : ""}</div></div></div>
+    <table class="uttab">${row(T("tipCat"), p ? T("cat_" + p.cat) : "")}${row(T("tipCost"), cost != null ? cost + " pt" : "")}${row(T("tipUpg"), b.u && b.u.upgrades.length ? esc(b.u.upgrades.map(upName).join(", ")) : "")}
+    ${row(T("tipCoh"), p ? p.coh : "")}${row(T("tipShoot"), p && p.shoot ? T("sh_" + p.shoot) : "")}${row(T("tipSkills"), skills)}
+    ${row(T("tipCf"), p ? `+${cfF} ${T("tipVsFoot")} · +${cfM} ${T("tipVsMnt")}` : "")}
+    ${row(T("tipCorps"), ci === 0 ? T("corpsCiC") : T("corps", { n: ci + 1 }))}</table>`;
+}
+function showUnitTip(el, host) {
+  const x = host._tips && host._tips[+el.dataset.tip]; if (!x) return;
+  if (!TIP_EL) { TIP_EL = document.createElement("div"); TIP_EL.className = "unittip"; TIP_EL.setAttribute("role", "tooltip"); document.body.appendChild(TIP_EL);
+    document.addEventListener("pointerdown", (e) => { if (!e.target.closest(".dbase,.unittip")) hideUnitTip(); }); window.addEventListener("scroll", hideUnitTip, { passive: true }); }
+  TIP_EL.innerHTML = unitTipHtml(x); TIP_EL.hidden = false;
+  const r = el.getBoundingClientRect(), tw = TIP_EL.offsetWidth, th = TIP_EL.offsetHeight;
+  let left = Math.min(window.innerWidth - tw - 8, Math.max(8, r.left + r.width / 2 - tw / 2));
+  let top = r.top - th - 8; if (top < 8) top = r.bottom + 8;
+  TIP_EL.style.left = left + "px"; TIP_EL.style.top = top + "px";
+}
+function wireUnitTips(host) {
+  host.querySelectorAll(".dbase").forEach((el) => {
+    el.addEventListener("mouseenter", () => showUnitTip(el, host));
+    el.addEventListener("mouseleave", hideUnitTip);
+    if (!el.classList.contains("drag")) el.addEventListener("click", () => showUnitTip(el, host));
+  });
+}
 // trascina una basetta da un corpo all'altro (mouse e dito): si sposta 1 unità e si ricalcolano punti e coesione
 function moveUnitTo(from, ui, to) {
   const A1 = army.corps[from], B1 = army.corps[to]; if (!A1 || !B1 || from === to) return false;
@@ -309,13 +355,14 @@ function moveUnitTo(from, ui, to) {
   return true;
 }
 function wireDeployDrag(host) {
-  host.querySelectorAll(".dbase").forEach((el) => {
+  host.querySelectorAll(".dbase.drag").forEach((el) => {
     el.onpointerdown = (e) => {
       if (e.button > 0) return; e.preventDefault();
       const from = +el.dataset.ci, ui = +el.dataset.ui; const r0 = el.getBoundingClientRect(); const sx = e.clientX, sy = e.clientY;
       let ghost = null, over = null;
       const move = (ev) => {
         if (!ghost && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) return;
+        hideUnitTip();
         if (!ghost) { ghost = el.cloneNode(true); ghost.className = "dghost"; ghost.style.width = r0.width + "px"; document.body.appendChild(ghost); el.classList.add("dragging"); }
         ghost.style.left = ev.clientX - r0.width / 2 + "px"; ghost.style.top = ev.clientY - r0.height / 2 + "px";
         ghost.hidden = true; const t = document.elementFromPoint(ev.clientX, ev.clientY); ghost.hidden = false;
@@ -323,6 +370,7 @@ function wireDeployDrag(host) {
       };
       const up = () => {
         window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up);
+        if (!ghost && e.pointerType !== "mouse") showUnitTip(el, host); // tocco senza trascinare: apre la scheda dell'unità
         if (ghost) ghost.remove(); el.classList.remove("dragging"); if (over) over.classList.remove("dover");
         if (ghost && over && +over.dataset.ci !== from && moveUnitTo(from, ui, +over.dataset.ci)) { render(); toast(T("dragDone", { c: +over.dataset.ci === 0 ? T("corpsCiC") : T("corps", { n: +over.dataset.ci + 1 }) })); }
       };

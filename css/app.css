@@ -827,3 +827,8 @@ tr.rnrow td{background:#fdf1ee}tr.rnedit textarea{width:100%;margin:4px 0}
 .dbase.dragging{opacity:.35}.dghost{position:fixed;z-index:9999;pointer-events:none;opacity:.9;transform:scale(1.08);filter:drop-shadow(0 4px 6px rgba(0,0,0,.45));line-height:0}
 .dcorps.dover{background:rgba(255,255,255,.16);outline:2px dashed rgba(255,255,255,.75);outline-offset:2px;border-radius:6px}
 .dhint{margin:4px 2px 0}
+
+.unittip{position:fixed;z-index:9998;max-width:320px;background:#fffdf6;border:1px solid #b9a77a;border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.25);padding:8px 10px;font-size:13px;pointer-events:none}
+.uthead{display:flex;gap:8px;align-items:flex-start}.uthead svg{flex:none}.utbadges{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.ub{font-size:11px;padding:1px 6px;border-radius:10px;background:#ece6d6;border:1px solid #d8ccae}.ub.qE{background:#f7e3a1;border-color:#d4ad2e}.ub.qM{background:#ddd;border-color:#aaa}.ub.arm{background:#dfe4ea;border-color:#9aa3ab}.ub.gen{background:#f3d2cf;border-color:#c0392b}
+.uttab{margin-top:6px;border-collapse:collapse;width:100%}.uttab th{text-align:left;font-weight:600;color:#6a5a3a;padding:1px 8px 1px 0;white-space:nowrap;vertical-align:top}.uttab td{padding:1px 0}

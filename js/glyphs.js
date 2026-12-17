@@ -339,7 +339,19 @@
   // basetta color sabbia come nel regolamento, triangolo nero sul fronte; l'altezza segue la profondità reale
   // L (facoltativo) = la lista dell'esercito: le figure prendono i colori e gli scudi della sua cultura,
   // il colore del corpo resta sulla fascia posteriore della basetta
-  function glyph(it, color, w = 34, h, title, L) {
+  // q = { q: "E"|"O"|"M", arm: 0|1|2 } → contrassegni di qualità e armatura sulla basetta
+  function marks(q, D) {
+    if (!q) return "";
+    let s = "";
+    if (q.q === "M") s += `<rect x=".35" y=".35" width="39.3" height="${D - .7}" fill="#6b6b6b" opacity=".38"/>` +
+      `<g transform="translate(2.2 2.2)"><rect width="6" height="5.2" rx="1" fill="#5d5d5d" stroke="#222" stroke-width=".35"/><path d="M1.2 1.6 L3 3.6 L4.8 1.6" fill="none" stroke="#fff" stroke-width=".9"/></g>`;
+    if (q.q === "E") s += `<rect x="1" y="1" width="38" height="${D - 2}" fill="none" stroke="#e2b93b" stroke-width="1.3"/>` +
+      `<path d="M5 1.6 L6.1 4 L8.7 4.2 L6.7 5.8 L7.4 8.3 L5 6.9 L2.6 8.3 L3.3 5.8 L1.3 4.2 L3.9 4z" fill="#f2c94c" stroke="#6b4e00" stroke-width=".35"/>`;
+    if (q.arm) { const pl = (x) => `<path d="M${x} 1.6 h4.6 v2.6 q0 2.4 -2.3 3.4 q-2.3 -1 -2.3 -3.4z" fill="url(#gl-steel)" stroke="#2c2f33" stroke-width=".35"/>`;
+      s += pl(33.6) + (q.arm > 1 ? pl(28.4) : ""); }
+    return s;
+  }
+  function glyph(it, color, w = 34, h, title, L, q) {
     const f = family(it), D = depthOf(f);
     const c = color || "#8a8f84";
     const seedStr = f + "|" + ((it && it.troop) || "") + "|" + ((it && it.label) || "") + "|" + (L ? L.id : "");
@@ -354,7 +366,7 @@
       `<rect x=".35" y=".35" width="39.3" height="${D - .7}" fill="url(#gl-sand)" stroke="#3a3020" stroke-width=".7"/>` +
       figures(f, P, D) +
       (S && color ? `<rect x=".35" y="${D - 2.6}" width="39.3" height="2.25" fill="${c}" stroke="#3a3020" stroke-width=".35"/>` : "") +
-      `<path d="M18 3.6 L20 .9 L22 3.6 Z" fill="#111"/>` +
+      `<path d="M18 3.6 L20 .9 L22 3.6 Z" fill="#111"/>` + marks(q, D) +
       `<rect x=".35" y=".35" width="39.3" height="${D - .7}" fill="url(#gl-sheen)"/></svg>`;
   }
 
@@ -363,6 +375,7 @@
     const speck = (cols, n, seed) => { const R = rng(seed); let s = ""; for (let i = 0; i < n; i++) s += `<circle cx="${(R() * 12).toFixed(2)}" cy="${(R() * 12).toFixed(2)}" r="${(.2 + R() * .35).toFixed(2)}" fill="${cols[i % cols.length]}"/>`; return s; };
     return `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
       <linearGradient id="gl-sheen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".12"/></linearGradient>
+      <linearGradient id="gl-steel" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#eef1f4"/><stop offset=".5" stop-color="#9aa3ab"/><stop offset="1" stop-color="#5d666e"/></linearGradient>
       <pattern id="gl-sand" width="12" height="12" patternUnits="userSpaceOnUse"><rect width="12" height="12" fill="#dcc157"/>${speck(["#e6cd6a", "#cdb04a", "#e9d47c", "#c9ab44"], 18, 11)}</pattern>
     </defs></svg>`;
   }

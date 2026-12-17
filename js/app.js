@@ -222,6 +222,8 @@ const MOUNTED = new Set(["lh", "cav", "knight", "camel", "lcamel", "chariot", "l
 let _rsz = null; window.addEventListener("resize", () => { clearTimeout(_rsz); _rsz = setTimeout(() => { if (army && army.list && !$("view-builder").hidden) renderDeploy(A.armyCost(army, LISTS)); }, 150); });
 function deployOrder(ar = army) {
   const N = ar.corps.length;
+  // ordine scelto col pulsante "Ordina i comandi" (stesso numero di comandi), altrimenti fisso: 2 a sinistra, 1 al centro, 3 a destra
+  const L0 = ar.layout; if (Array.isArray(L0) && L0.length === N && [...L0].sort((a, b) => a - b).every((v, i) => v === i)) return { order: [...L0], mid: Math.floor((N - 1) / 2) };
   if (N) { const order = N === 1 ? [0] : [1, 0, ...[...Array(N).keys()].slice(2)]; return { order, mid: order.indexOf(0) }; }
   const footShare = (c) => { const CL = LISTS[c.ally ? c.ally.list : ar.list]; let f = 0, n = 0;
     (c.units || []).forEach((u, ui) => { const x = A.slotById(CL, u.slot); const it = x && x.slot.items[u.item]; if (!it) return;
@@ -296,7 +298,7 @@ function renderDeploy(cost, shrink = 1, pass = 0, ar = army, host = $("deploy"))
   if (drag) wireDeployDrag(host);
   wireUnitTips(host);
   const ab = host.querySelector("#autoArr"); if (ab) ab.onclick = () => { const r = autoArrange(); if (r) { render(); toast(T("autoArrDone")); } else toast(T("autoArrNone")); };
-  const ub = host.querySelector("#autoArrUndo"); if (ub) ub.onclick = () => { if (!ARR_UNDO) return; army.corps = JSON.parse(ARR_UNDO.corps); ARR_UNDO = null; render(); };
+  const ub = host.querySelector("#autoArrUndo"); if (ub) ub.onclick = () => { if (!ARR_UNDO) return; if (ARR_UNDO.layout) army.layout = ARR_UNDO.layout; else delete army.layout; ARR_UNDO = null; render(); };
   // controllo finale: se qualcosa esce dal tavolo, si rimpiccioliscono le basette
   const tb = host.querySelector(".dtable"), dl = host.querySelector(".dline");
   if (tb && dl && tb.clientWidth && pass < 4) { const over = dl.scrollWidth - (tb.clientWidth - 36);
@@ -346,37 +348,22 @@ function wireUnitTips(host) {
   });
 }
 // trascina una basetta da un corpo all'altro (mouse e dito): si sposta 1 unità e si ricalcolano punti e coesione
-// ordina i corpi dell'esercito principale: pesanti al centro (corpo 1), leggeri e cavalleria alle ali (corpi 2, 3…)
+// ordina i comandi sul tavolo senza toccarne la composizione: quello con più truppe pesanti al centro, gli altri sui fianchi
 let ARR_UNDO = null;
+function heavyScore(c, ar = army) {
+  const CL = LISTS[c.ally ? c.ally.list : ar.list]; let h = 0, n = 0;
+  (c.units || []).forEach((u) => { const x = A.slotById(CL, u.slot); const it = x && x.slot.items[u.item]; if (!it) return;
+    const f = G.family(it); if (f === "camp" || f === "fort" || f === "obst") return; n += u.qty;
+    if (!(f === "li" || f === "lh" || f === "lcamel" || MOUNTED.has(f))) h += u.qty; });
+  return h * 1000 + (n ? Math.round(h / n * 999) : 0);
+}
 function autoArrange() {
-  const M = army.corps.map((c, ci) => ({ c, ci })).filter((x) => !x.c.ally); // i corpi alleati non si toccano
-  if (M.length < 2 || M[0].ci !== 0) return false;
-  const CL = LISTS[army.list]; const before = JSON.stringify(army.corps);
-  const sig = (u) => u.slot + "|" + u.item + "|" + JSON.stringify([...(u.upgrades || [])].sort());
-  const CENTER = new Set(["eleph", "art", "wagon"]);
-  const bases = []; const keep = M.map(() => []);
-  M.forEach((x, k) => { const inc = x.c.general.included && x.c.general.includedIn != null ? x.c.units[x.c.general.includedIn] : null;
-    x.c.units.forEach((u) => { const it = (A.slotById(CL, u.slot) || {}).slot; const item = it && it.items[u.item]; const f = item ? G.family(item) : "foot";
-      for (let i = 0; i < u.qty; i++) { const b = { u, s: sig(u), cost: A.unitCost(CL, { ...u, qty: 1 }, army.points), f,
-          wing: !CENTER.has(f) && (f === "li" || f === "lh" || f === "lcamel" || MOUNTED.has(f)), fixed: f === "camp" || f === "fort" || f === "obst" };
-        if (u === inc && i === 0) keep[k].push(b); else if (b.fixed) keep[k].push(b); else bases.push(b); } }); });
-  const W = M.length - 1; const out = M.map((_, k) => [...keep[k]]);
-  const pts = (k) => out[k].reduce((a, b) => a + b.cost, 0);
-  const wings = bases.filter((b) => b.wing).sort((a, b) => b.cost - a.cost), heavy = bases.filter((b) => !b.wing);
-  heavy.forEach((b) => out[0].push(b));
-  wings.forEach((b) => { let best = 1; for (let k = 2; k <= W; k++) if (pts(k) < pts(best)) best = k; out[best].push(b); });
-  // nessun corpo resta vuoto: se mancano truppe adatte, si prendono dal corpo più grande quelle più leggere
-  const real = (k) => out[k].filter((b) => !b.fixed).length;
-  for (let k = 0; k <= W; k++) while (real(k) === 0) { let src = -1; for (let j = 0; j <= W; j++) if (j !== k && real(j) > 1 && (src < 0 || real(j) > real(src))) src = j;
-    if (src < 0) break; const cand = out[src].map((b, i) => ({ b, i })).filter((x) => !x.b.fixed && !keep[src].includes(x.b)).sort((p, q) => (k === 0 ? q.b.cost - p.b.cost : p.b.cost - q.b.cost))[0];
-    if (!cand) break; out[k].push(out[src].splice(cand.i, 1)[0]); }
-  M.forEach((x, k) => { const inc = keep[k].find((b) => !b.fixed && b.u === (x.c.general.included && x.c.general.includedIn != null ? x.c.units[x.c.general.includedIn] : null));
-    const units = []; let incIdx = null;
-    out[k].forEach((b) => { let t = units.find((u) => sig(u) === b.s); if (!t) { t = { slot: b.u.slot, item: b.u.item, upgrades: [...(b.u.upgrades || [])], qty: 0 }; units.push(t); }
-      t.qty++; if (b === inc) incIdx = units.indexOf(t); });
-    x.c.units = units; if (x.c.general.included) x.c.general.includedIn = incIdx; });
-  if (JSON.stringify(army.corps) === before) return false;
-  ARR_UNDO = { list: army.list, corps: before }; return true;
+  const N = army.corps.length; if (N < 2) return false;
+  const ranked = [...Array(N).keys()].sort((a, b) => heavyScore(army.corps[b]) - heavyScore(army.corps[a]) || a - b);
+  const order = [ranked[0]]; ranked.slice(1).forEach((ci, i) => (i % 2 ? order.push(ci) : order.unshift(ci)));
+  const prev = deployOrder().order;
+  if (JSON.stringify(prev) === JSON.stringify(order)) return false;
+  ARR_UNDO = { list: army.list, layout: army.layout || null }; army.layout = order; return true;
 }
 function moveUnitTo(from, ui, to) {
   const A1 = army.corps[from], B1 = army.corps[to]; if (!A1 || !B1 || from === to) return false;

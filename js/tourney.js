@@ -79,6 +79,7 @@
 
   // players: iscritti; games: partite dei turni precedenti; round: turno da abbinare
   // opts.avoidClub: true se in questo turno non devono giocare tra loro giocatori dello stesso club/città
+  // opts.clubFreeTop: i primi N della classifica sono esenti (possono incontrare uno del proprio club)
   function pair(players, games, round, opts) {
     opts = opts || {};
     const active = players.filter((p) => !p.dropped);
@@ -91,6 +92,8 @@
     let bye = null;
     if (order.length % 2) { for (let i = order.length - 1; i >= 0; i--) if (!hadBye.has(order[i].id)) { bye = order[i]; break; } if (!bye) bye = order[order.length - 1]; order = order.filter((p) => p !== bye); }
     const sameClub = (a, b) => norm(a.club) && norm(a.club) === norm(b.club);
+    const top = new Set(round > 1 && opts.clubFreeTop ? order.slice(0, opts.clubFreeTop).map((p) => p.id) : []);
+    const clubBlock = (a, b) => sameClub(a, b) && !(top.has(a.id) && top.has(b.id)); // esenti solo se entrambi tra i primi N
     let steps = 0;
     function solve(list, clubStrict, allowRematch) {
       if (!list.length) return [];
@@ -99,7 +102,7 @@
       for (let k = 1; k < list.length; k++) {
         const b = list[k];
         if (!allowRematch && met.has(a.id + "|" + b.id)) continue;
-        if (clubStrict && sameClub(a, b)) continue;
+        if (clubStrict && clubBlock(a, b)) continue;
         const rest = list.slice(1, k).concat(list.slice(k + 1));
         const sub = solve(rest, clubStrict, allowRematch);
         if (sub) return [[a, b]].concat(sub);

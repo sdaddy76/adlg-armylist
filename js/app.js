@@ -149,6 +149,11 @@ function openList0(id) { const t = tourOf(); army = A.newArmy(id, t ? t.points :
 function render() {
   const L = LISTS[army.list];
   $("selList").value = army.list; $("selPts").value = army.points; $("armyName").value = armyName;
+  { const L0 = LISTS[army.list]; const y = army.year; $("armyYear").value = y == null ? "" : Math.abs(y);
+    $("armyYearE").options[0].text = T("bc"); $("armyYearE").options[1].text = T("ad");
+    $("armyYearE").value = y != null ? (y < 0 ? "bc" : "ad") : (L0 && L0.years && L0.years[1] < 0 ? "bc" : "ad");
+    const yr = tourOf() && (tourOf().rules || []).some((r) => r.kind === "yearRequired"); $("armyYear").required = !!yr;
+    $("armyYear").placeholder = L0 && L0.years ? `${Math.abs(L0.years[0])}–${Math.abs(L0.years[1])}` : ""; }
   const tt = tourOf(); $("selTour").value = tt ? tt.id : ""; $("selPts").disabled = !!tt;
   $("tourInfo").hidden = !tt; if (tt) $("tourInfo").innerHTML = tourInfoHtml(tt);
   $("bSend").hidden = !tt;
@@ -411,7 +416,7 @@ function renderRef() {
 
 function validate() {
   const cost = A.armyCost(army, LISTS); $("tot").textContent = cost.total;
-  const msgs = A.tournamentCheck(army, LISTS, tourOf(), typeName).concat(A.validate(army, LISTS));
+  const msgs = A.tournamentCheck(army, LISTS, tourOf(), typeName).concat(A.yearCheck(army, LISTS), A.validate(army, LISTS));
   const errs = msgs.filter((m) => m.level === "err").length;
   $("msgs").innerHTML = (errs === 0 ? `<div class="msg ok">${T("valid")}</div>` : `<div class="msg err"><b>${T("problems", { n: errs })}</b></div>`) + msgs.map((m) => `<div class="msg ${m.level}">${esc(m.text)}</div>`).join("");
   const coh = A.cohesion(army, LISTS);
@@ -428,6 +433,7 @@ function exportText() {
   if (!army.list) return T("emptyTitle");
   const L = LISTS[army.list]; const cost = A.armyCost(army, LISTS);
   let s = `${armyName ? armyName + "\n" : ""}ADLG V4 – #${L.id} ${listName(L)} (${army.points} pt)\n`;
+  if (army.year != null) s += `${T("exportYear")}: ${Math.abs(army.year)} ${army.year < 0 ? T("bc") : T("ad")}\n`;
   const opts = army.options.map((si) => L.sections[si].title); if (opts.length) s += `${T("exportOpts")}: ${opts.join(", ")}\n`;
   army.corps.forEach((c, ci) => {
     const CL = listOf(c); const g = c.general;
@@ -592,6 +598,9 @@ function wireBuilder() {
   $("selList").onchange = () => { if ($("selList").value) openList(+$("selList").value); };
   $("selPts").onchange = () => { if (!army.list) { army.points = +$("selPts").value; render(); return; } const old = army; army = A.newArmy(old.list, +$("selPts").value, LISTS); army.options = old.options; army.corps.forEach((c, i) => { if (old.corps[i]) Object.assign(c, old.corps[i]); }); render(); };
   $("armyName").oninput = (e) => { armyName = e.target.value; saveLocal(); };
+  // anno esatto dell'esercito (negativo = a.C.)
+  const yearIn = () => { const v = $("armyYear").value; army.year = v === "" ? null : ($("armyYearE").value === "bc" ? -Math.abs(+v) : Math.abs(+v)); saveLocal(); validate(); };
+  $("armyYear").oninput = yearIn; $("armyYearE").onchange = yearIn;
   $("bNew").onclick = () => { const b = $("bNew"); if (b.dataset.sure) { delete b.dataset.sure; b.textContent = T("newArmy"); army = emptyArmy(army.points, army.tournament); armyName = ""; currentId = null; $("q").value = ""; render(); }
     else { b.dataset.sure = "1"; b.textContent = T("confirmNew"); setTimeout(() => { delete b.dataset.sure; b.textContent = T("newArmy"); }, 4000); } };
   // azzera tutte le unità prese (resta l'esercito con opzioni, generali e alleati); serve un secondo clic
@@ -1197,7 +1206,7 @@ function tourListsHtml(t) {
 }
 const alliesTxt = (t) => t.allies_required ? T("alliesReq") : t.allies_allowed ? T("alliesYes") : T("alliesNo");
 function tourRulesHtml(t) {
-  const r = (t.rules || []).map((x) => x.kind === "mountedPts" ? T("ruleMounted", { n: x.n }) : x.kind === "allyOnly" ? T("ruleAllyOnly", { l: compactNums(x.lists) }) : x.kind === "alliesInList" ? T("ruleAlliesIn")
+  const r = (t.rules || []).map((x) => x.kind === "mountedPts" ? T("ruleMounted", { n: x.n }) : x.kind === "allyOnly" ? T("ruleAllyOnly", { l: compactNums(x.lists) }) : x.kind === "alliesInList" ? T("ruleAlliesIn") : x.kind === "yearRequired" ? T("ruleYear", { p: t.period_from != null || t.period_to != null ? ` (${[t.period_from, t.period_to].map((y) => y == null ? "…" : Math.abs(y) + " " + (y < 0 ? T("bc") : T("ad"))).join(" – ")})` : "" })
     : x.kind === "exclude" ? T("ruleExclude", { u: typeName(x.type) }) : T(x.kind === "min" ? "ruleMin" : "ruleMax", { n: x.n, u: typeName(x.type) }));
   return r.length ? r.map((x) => `<li>${esc(x)}</li>`).join("") : "";
 }
@@ -1399,8 +1408,10 @@ async function tourForm(t) {
     <div id="tfPeriodBox" class="row" ${t.list_mode === "period" || t.list_mode === "mixed" ? "" : "hidden"}>${T("tFrom")} ${yearFields("tfFrom", t.period_from)} ${T("tTo")} ${yearFields("tfTo", t.period_to)}</div>
     <div id="tfCount" class="mut"></div>
     <div class="row"><label>${T("tfAllyOnly")} <input type="text" id="tfAllyOnly" style="width:16em" value="${esc(compactNums(((t.rules || []).find((r) => r.kind === "allyOnly") || {}).lists))}" placeholder="144, 159, 161"></label><span class="mut">${T("tfAllyOnlyHelp")}</span></div>
+    <label class="chk"><input type="checkbox" id="tfYearReq" ${(t.rules || []).some((r) => r.kind === "yearRequired") ? "checked" : ""}> ${T("tfYearReq")} <span class="mut">${T("tfYearReqHelp")}</span></label>
+    <div class="row" id="tfYearBox">${T("tFrom")} ${yearFields("tfYFrom", t.period_from)} ${T("tTo")} ${yearFields("tfYTo", t.period_to)}</div>
     <label class="chk"><input type="checkbox" id="tfAlliesIn" ${(t.rules || []).some((r) => r.kind === "alliesInList") ? "checked" : ""}> ${T("tfAlliesIn")}</label>
-    <h3>${T("tRules")}</h3><div id="tfRules">${(t.rules || []).filter((r) => r.kind !== "allyOnly" && r.kind !== "alliesInList").map(ruleRow).join("")}</div><button type="button" id="tfAddRule">${T("addRule")}</button>
+    <h3>${T("tRules")}</h3><div id="tfRules">${(t.rules || []).filter((r) => r.kind !== "allyOnly" && r.kind !== "alliesInList" && r.kind !== "yearRequired").map(ruleRow).join("")}</div><button type="button" id="tfAddRule">${T("addRule")}</button>
     <div class="row" style="margin-top:12px"><button class="pri" id="tfSave">${T("saveT")}</button><button id="tfCancel">${T("cancel")}</button></div></div>`;
   staffPicker("spChecker", "checker", STAFF, "tfChkName");
   staffPicker("spReferee", "referee", STAFF, "tfRefName");
@@ -1441,7 +1452,8 @@ async function tourForm(t) {
   drawSched();
   const tmp = () => ({ allies_required: $("tfAllies").value === "req", list_mode: $("tfMode").value, allowed_lists: parseListNums($("tfLists").value), period_from: readYear("tfFrom"), period_to: readYear("tfTo"), rules: parseListNums($("tfAllyOnly").value).length ? [{ kind: "allyOnly", lists: parseListNums($("tfAllyOnly").value) }] : [] });
   const count = () => { const x = tmp(); const n = ids.filter((i) => A.tournamentAllows(LISTS[i], x)).length; $("tfCount").textContent = `${T("tLists")}: ${n}`; };
-  $("tfMode").onchange = () => { const m = $("tfMode").value; $("tfListsBox").hidden = !(m === "lists" || m === "mixed"); $("tfPeriodBox").hidden = !(m === "period" || m === "mixed"); $("tfMixedHelp").hidden = m !== "mixed"; count(); };
+  $("tfMode").onchange = () => { const m = $("tfMode").value; $("tfListsBox").hidden = !(m === "lists" || m === "mixed"); $("tfPeriodBox").hidden = !(m === "period" || m === "mixed"); $("tfMixedHelp").hidden = m !== "mixed"; $("tfYearBox").hidden = m === "period" || m === "mixed"; count(); };
+  $("tfYearBox").hidden = $("tfMode").value === "period" || $("tfMode").value === "mixed";
   $("tfAllies").onchange = count;
   ["tfLists", "tfAllyOnly", "tfFromN", "tfFromE", "tfToN", "tfToE"].forEach((id) => { $(id).oninput = count; $(id).onchange = count; }); count();
   $("tfAddRule").onclick = () => { $("tfRules").insertAdjacentHTML("beforeend", ruleRow({ kind: "max", n: 1, type: types[0] && types[0].k })); };
@@ -1458,7 +1470,10 @@ async function tourForm(t) {
       points: +$("tfPts").value, allies_allowed: $("tfAllies").value !== "no", published: $("tfPub").checked, ...tmp(),
       rules: [...$("tfRules").querySelectorAll(".rulerow")].map((r) => { const k = r.querySelector(".rk").value; return k === "mountedPts" ? { kind: k, n: +r.querySelector(".rn").value || 0 } : { kind: k, type: r.querySelector(".rt").value, n: +r.querySelector(".rn").value || 0 }; })
         .concat(parseListNums($("tfAllyOnly").value).length ? [{ kind: "allyOnly", lists: parseListNums($("tfAllyOnly").value) }] : [])
-        .concat($("tfAlliesIn").checked ? [{ kind: "alliesInList" }] : []) };
+        .concat($("tfAlliesIn").checked ? [{ kind: "alliesInList" }] : [])
+        .concat($("tfYearReq").checked ? [{ kind: "yearRequired" }] : []) };
+    // periodo per l'anno dell'esercito: se il modo liste non usa già il periodo, vale quello indicato qui
+    if (!(row.list_mode === "period" || row.list_mode === "mixed")) { row.period_from = readYear("tfYFrom"); row.period_to = readYear("tfYTo"); }
     if (!row.name) { toast(T("tName") + "?"); return; }
     if (!row.lists_deadline) { toast(T("tDeadlineNeeded")); $("tfDead").focus(); return; }
     if (row.end_date && row.event_date && row.end_date < row.event_date) { toast(T("tEnd") + "?"); return; }
@@ -1921,10 +1936,12 @@ document.addEventListener("click", (e) => { const a = e.target.closest("[data-tg
 // =====================================================================
 var TG = { t: null, org: false, players: [], games: [], reports: [], tab: "rounds", round: 1, draft: null };
 const TY = () => window.ADLG_TOURNEY;
-function tgOpts(t) { const p = (t && t.pairing) || {}; return { mode: p.mode || "fixed", byePts: p.bye == null ? 60 : +p.bye, rounds: +p.rounds || tgDefaultRounds(t), club: p.club || "day1", public: !!p.public }; }
+function tgOpts(t) { const p = (t && t.pairing) || {}; return { mode: p.mode || "fixed", byePts: p.bye == null ? 60 : +p.bye, rounds: +p.rounds || tgDefaultRounds(t), club: p.club || "day1", clubUntil: +p.clubUntil || 4, clubTop: p.clubTop == null ? 20 : +p.clubTop, public: !!p.public }; }
 function tgDefaultRounds(t) { const n = (t.schedule || []).reduce((a, d) => a + (d.games || []).length, 0); return n || 5; }
 function tgDay1(t) { const d = (t.schedule || []).filter((x) => (x.games || []).length).sort((a, b) => String(a.date).localeCompare(String(b.date)))[0]; return d ? d.games.length : 3; }
-function tgAvoidClub(t, round) { const o = tgOpts(t); return o.club === "always" || (o.club === "day1" && round <= tgDay1(t)); }
+function tgAvoidClub(t, round) { const o = tgOpts(t); return o.club === "always" || o.club === "custom" || (o.club === "day1" && round <= tgDay1(t)); }
+// regola "a turni": fino al turno N nessuno incontra il proprio club; dopo, solo i primi M della classifica sono esenti
+function tgClubFreeTop(t, round) { const o = tgOpts(t); return o.club === "custom" && round > o.clubUntil ? o.clubTop : 0; }
 // ---------- ELO (ranking ufficiale ADLG, tabella adlg_elo aggiornata dalla funzione elo-sync) ----------
 let ELO = null, ELO_P = null;
 function eloLoad() {
@@ -2069,14 +2086,18 @@ function tgSettings(P) {
   P.innerHTML = `<form id="tgSet" class="tgform">
     <label>${T("tgMode")}<select name="mode"><option value="fixed" ${o.mode === "fixed" ? "selected" : ""}>${T("tgFixed")}</option><option value="variable" ${o.mode === "variable" ? "selected" : ""}>${T("tgVariable")}</option></select></label>
     <label>${T("tgRounds")}<input type="number" name="rounds" min="1" max="12" value="${o.rounds}"></label>
-    <label>${T("tgClub")}<select name="club"><option value="never" ${o.club === "never" ? "selected" : ""}>${T("tgClubNever")}</option><option value="day1" ${o.club === "day1" ? "selected" : ""}>${T("tgClubDay1", { n: tgDay1(t) })}</option><option value="always" ${o.club === "always" ? "selected" : ""}>${T("tgClubAlways")}</option></select></label>
+    <label>${T("tgClub")}<select name="club"><option value="never" ${o.club === "never" ? "selected" : ""}>${T("tgClubNever")}</option><option value="day1" ${o.club === "day1" ? "selected" : ""}>${T("tgClubDay1", { n: tgDay1(t) })}</option><option value="always" ${o.club === "always" ? "selected" : ""}>${T("tgClubAlways")}</option><option value="custom" ${o.club === "custom" ? "selected" : ""}>${T("tgClubCustom")}</option></select></label>
+    <div class="row" id="tgClubCustom" ${o.club === "custom" ? "" : "hidden"}><label>${T("tgClubUntil")} <input type="number" name="clubUntil" min="1" max="12" value="${o.clubUntil}" style="width:5em"></label>
+      <label>${T("tgClubTop")} <input type="number" name="clubTop" min="0" max="200" value="${o.clubTop}" style="width:5em"></label><small class="mut">${T("tgClubCustomHelp")}</small></div>
     <label>${T("tgBye")}<input type="number" name="bye" min="0" max="200" value="${o.byePts}"><small class="mut">${T("tgByeHelp")}</small></label>
     <p class="mut">${T("tgPublicNote")}</p>
     <p class="mut">${T("tgSetHelp")}</p>
     <div class="row"><button class="pri" type="submit">${T("saveProfile")}</button></div></form>`;
+  $("tgSet").club.onchange = () => { $("tgClubCustom").hidden = $("tgSet").club.value !== "custom"; };
   $("tgSet").onsubmit = async (e) => {
     e.preventDefault(); const f = e.target;
-    const pairing = { mode: f.mode.value, rounds: +f.rounds.value || 5, club: f.club.value, bye: +f.bye.value };
+    const pairing = { ...(t.pairing || {}), mode: f.mode.value, rounds: +f.rounds.value || 5, club: f.club.value, bye: +f.bye.value };
+    if (f.club.value === "custom") { pairing.clubUntil = Math.max(1, +f.clubUntil.value || 4); pairing.clubTop = Math.max(0, +f.clubTop.value || 0); }
     const { error } = await sb.rpc("adlg_set_pairing", { p_tournament: t.id, p_pairing: pairing });
     if (error) return toast(T("error", { e: error.message }));
     t.pairing = pairing; toast(T("tgSaved")); tgDraw();
@@ -2171,13 +2192,13 @@ function tgRounds(P) {
     if (!TG.org) { P.innerHTML = h + `<p class="mut">${T("tgNoPairings")}</p>`; return; }
     const prevDone = R === 1 || TG.games.filter((g) => g.round === R - 1 && g.p2).every((g) => g.r1);
     const canPair = R === 1 || TG.games.some((g) => g.round === R - 1);
-    h += canPair ? `<p>${tgAvoidClub(t, R) ? T("tgAvoidOn") : T("tgAvoidOff")}</p>${prevDone ? "" : `<p class="msg warn">${T("tgPrevOpen")}</p>`}
+    h += canPair ? `<p>${tgAvoidClub(t, R) ? (tgClubFreeTop(t, R) ? T("tgAvoidTop", { n: tgClubFreeTop(t, R) }) : T("tgAvoidOn")) : T("tgAvoidOff")}</p>${prevDone ? "" : `<p class="msg warn">${T("tgPrevOpen")}</p>`}
       <div class="row"><button class="pri" id="tgPair">${T("tgPairBtn", { n: R })}</button></div><div id="tgDraft"></div>` : `<p class="mut">${T("tgPairPrev")}</p>`;
     P.innerHTML = h;
     if ($("tgPair")) $("tgPair").onclick = () => {
       const active = TG.players.filter((p) => !p.dropped);
       if (active.length < 2) return toast(T("tgFewPlayers"));
-      const r = TY().pair(TG.players, TG.games, R, { avoidClub: tgAvoidClub(t, R), byePts: o.byePts, mode: o.mode });
+      const r = TY().pair(TG.players, TG.games, R, { avoidClub: tgAvoidClub(t, R), clubFreeTop: tgClubFreeTop(t, R), byePts: o.byePts, mode: o.mode });
       TG.draft = r.games.map((g) => ({ ...g })); TG.draftRelaxed = r.relaxed; tgDraftDraw();
     };
     if (TG.draft && TG.draft.round === R) tgDraftDraw();

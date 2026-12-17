@@ -223,7 +223,7 @@ let _rsz = null; window.addEventListener("resize", () => { clearTimeout(_rsz); _
 function deployOrder(ar = army) {
   const N = ar.corps.length;
   const footShare = (c) => { const CL = LISTS[c.ally ? c.ally.list : ar.list]; let f = 0, n = 0;
-    (c.units || []).forEach((u) => { const x = A.slotById(CL, u.slot); const it = x && x.slot.items[u.item]; if (!it) return;
+    (c.units || []).forEach((u, ui) => { const x = A.slotById(CL, u.slot); const it = x && x.slot.items[u.item]; if (!it) return;
       const k = G.family(it); if (k === "camp" || k === "fort" || k === "obst") return; n += u.qty; if (!MOUNTED.has(k) && k !== "lh" && k !== "lcamel") f += u.qty; });
     return n ? f / n + n / 1000 : -1; };
   const ranked = [...Array(N).keys()].sort((a, b) => footShare(ar.corps[b]) - footShare(ar.corps[a]) || a - b);
@@ -241,11 +241,11 @@ function renderDeploy(cost, shrink = 1, pass = 0, ar = army, host = $("deploy"))
     const c = ar.corps[ci]; const CL = LISTS[c.ally ? c.ally.list : ar.list]; const col = corpsColor(c, ci);
     const side = pos < mid ? -1 : pos > mid ? 1 : 0;
     const g = { lh: [], cav: [], li: [], foot: [], terr: [], camp: [] };
-    (c.units || []).forEach((u) => { const x = A.slotById(CL, u.slot); const it = x && x.slot.items[u.item]; if (!it) return;
+    (c.units || []).forEach((u, ui) => { const x = A.slotById(CL, u.slot); const it = x && x.slot.items[u.item]; if (!it) return;
       const f = G.family(it); const name = troopName(it) + (u.upgrades.length ? " + " + u.upgrades.map(upName).join(", ") : "");
       const si = CL.sections.flatMap((S) => S.slots).findIndex((sl) => sl.id === u.slot);
       const k = f === "camp" ? "camp" : f === "fort" || f === "obst" ? "terr" : f === "lh" || f === "lcamel" ? "lh" : MOUNTED.has(f) ? "cav" : f === "li" ? "li" : "foot";
-      for (let i = 0; i < u.qty; i++) g[k].push({ it, name, d: G.depthOf(f), si: si * 100 + u.item }); });
+      for (let i = 0; i < u.qty; i++) g[k].push({ it, name, d: G.depthOf(f), si: si * 100 + u.item, ui }); });
     g.foot.sort((p, q) => p.si - q.si);
     // le truppe leggere stanno nella fascia avanzata (fino a 7 UD), il resto nella linea principale (entro 5 UD)
     return { ci, c, CL, col, side, g, n: g.cav.length + g.foot.length, l2: [] };
@@ -276,24 +276,60 @@ function renderDeploy(cost, shrink = 1, pass = 0, ar = army, host = $("deploy"))
   const LF = C.map(lightOf), HF = Math.max(0, ...LF.map(hOf));
   const GAP = HF ? Math.round(bw * 1.2) : 0; // distanza tra la fascia delle leggere (7 UD) e la linea principale (5 UD), in scala
   const L1 = C.map(line), H1 = Math.max(0, ...L1.map(hOf)), H2 = Math.max(0, ...C.map((x) => hOf(x.l2))), HT = Math.max(0, ...C.map((x) => hOf(x.g.terr)));
-  const base = (b, col, CL) => G.glyph(b.it, col, bw, 0, esc(b.name), CL);
-  const cols = C.map((x, i) => `<div class="dcorps" style="--cc:${x.col}">
-      ${HF ? `<div class="dl dfront" style="height:${HF}px;margin-bottom:${GAP}px">${LF[i].map((b) => base(b, x.col, x.CL)).join("")}</div>` : ""}
-      ${HT ? `<div class="dl dterr" style="height:${HT}px">${x.g.terr.map((b) => base(b, x.col, x.CL)).join("")}</div>` : ""}
-      <div class="dl d1" style="height:${Math.max(H1, 20)}px">${L1[i].map((b) => base(b, x.col, x.CL)).join("") || `<span class="fempty">${T("noUnits")}</span>`}</div>
-      ${H2 ? `<div class="dl d2" style="height:${H2}px">${x.l2.map((b) => base(b, x.col, x.CL)).join("")}</div>` : ""}
+  const drag = host.id === "deploy" && ar === army && !LOCKED; // nel costruttore le basette si spostano da un corpo all'altro
+  const base = (b, col, CL, ci) => drag && ci != null ? `<span class="dbase" data-ci="${ci}" data-ui="${b.ui}" title="${esc(b.name)} – ${esc(T("dragMove"))}">${G.glyph(b.it, col, bw, 0, esc(b.name), CL)}</span>` : G.glyph(b.it, col, bw, 0, esc(b.name), CL);
+  const cols = C.map((x, i) => `<div class="dcorps" data-ci="${x.ci}" style="--cc:${x.col}">
+      ${HF ? `<div class="dl dfront" style="height:${HF}px;margin-bottom:${GAP}px">${LF[i].map((b) => base(b, x.col, x.CL, x.ci)).join("")}</div>` : ""}
+      ${HT ? `<div class="dl dterr" style="height:${HT}px">${x.g.terr.map((b) => base(b, x.col, x.CL, x.ci)).join("")}</div>` : ""}
+      <div class="dl d1" style="height:${Math.max(H1, 20)}px">${L1[i].map((b) => base(b, x.col, x.CL, x.ci)).join("") || `<span class="fempty">${T(drag ? "dragHere" : "noUnits")}</span>`}</div>
+      ${H2 ? `<div class="dl d2" style="height:${H2}px">${x.l2.map((b) => base(b, x.col, x.CL, x.ci)).join("")}</div>` : ""}
       <div class="dlabel"><span class="flag" style="background:${x.col}"></span><b>${x.ci === 0 ? T("corpsCiC") : T("corps", { n: x.ci + 1 })}</b>
       <span>${T(x.c.general.quality)}${x.c.ally ? " · " + esc(listName(x.CL)) : ""} · ${cost.perCorps[x.ci]} pt</span></div></div>`).join("");
-  const camps = C.flatMap((x) => x.g.camp.map((b) => base(b, x.col, x.CL))).join("");
+  const camps = C.flatMap((x) => x.g.camp.map((b) => base(b, x.col, x.CL, x.ci))).join("");
   // linea tratteggiata che separa le due zone di schieramento (reg. pag. 78)
   const zones = HF ? `<div class="dzone" style="top:${26 + HF + Math.round(GAP / 2)}px" title="${esc(T("zoneLight") + " · " + T("zoneHeavy"))}"></div>` : "";
-  host.innerHTML = `<div class="dtable">${bannerOf(ar.list, 58, "dbanner")}${zones}<div class="dline">${cols}</div>${camps ? `<div class="dcamp">${camps}</div>` : ""}</div>`;
+  host.innerHTML = `<div class="dtable">${bannerOf(ar.list, 58, "dbanner")}${zones}<div class="dline">${cols}</div>${camps ? `<div class="dcamp">${camps}</div>` : ""}</div>${drag && N > 1 ? `<p class="mut small dhint">✋ ${T("dragHint")}</p>` : ""}`;
+  if (drag) wireDeployDrag(host);
   // controllo finale: se qualcosa esce dal tavolo, si rimpiccioliscono le basette
   const tb = host.querySelector(".dtable"), dl = host.querySelector(".dline");
   if (tb && dl && tb.clientWidth && pass < 4) { const over = dl.scrollWidth - (tb.clientWidth - 36);
     if (over > 2) renderDeploy(cost, shrink * Math.max(0.6, (tb.clientWidth - 36) / dl.scrollWidth) * 0.98, pass + 1, ar, host); }
 }
 
+// trascina una basetta da un corpo all'altro (mouse e dito): si sposta 1 unità e si ricalcolano punti e coesione
+function moveUnitTo(from, ui, to) {
+  const A1 = army.corps[from], B1 = army.corps[to]; if (!A1 || !B1 || from === to) return false;
+  const la = A1.ally ? String(A1.ally.list) : "main", lb = B1.ally ? String(B1.ally.list) : "main";
+  if (la !== lb) { toast(T("dragAllyNo")); return false; }
+  const u = A1.units[ui]; if (!u) return false;
+  const same = (x) => x.slot === u.slot && x.item === u.item && JSON.stringify([...(x.upgrades || [])].sort()) === JSON.stringify([...(u.upgrades || [])].sort());
+  const dst = B1.units.find(same); if (dst) dst.qty += 1; else B1.units.push({ ...u, upgrades: [...(u.upgrades || [])], qty: 1 });
+  u.qty -= 1;
+  if (u.qty <= 0) { A1.units.splice(ui, 1); if (A1.general.includedIn === ui) A1.general.includedIn = null; else if (A1.general.includedIn > ui) A1.general.includedIn--; }
+  return true;
+}
+function wireDeployDrag(host) {
+  host.querySelectorAll(".dbase").forEach((el) => {
+    el.onpointerdown = (e) => {
+      if (e.button > 0) return; e.preventDefault();
+      const from = +el.dataset.ci, ui = +el.dataset.ui; const r0 = el.getBoundingClientRect(); const sx = e.clientX, sy = e.clientY;
+      let ghost = null, over = null;
+      const move = (ev) => {
+        if (!ghost && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) return;
+        if (!ghost) { ghost = el.cloneNode(true); ghost.className = "dghost"; ghost.style.width = r0.width + "px"; document.body.appendChild(ghost); el.classList.add("dragging"); }
+        ghost.style.left = ev.clientX - r0.width / 2 + "px"; ghost.style.top = ev.clientY - r0.height / 2 + "px";
+        ghost.hidden = true; const t = document.elementFromPoint(ev.clientX, ev.clientY); ghost.hidden = false;
+        const c = t && t.closest(".dcorps"); if (over && over !== c) over.classList.remove("dover"); over = c && host.contains(c) ? c : null; if (over) over.classList.add("dover");
+      };
+      const up = () => {
+        window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up);
+        if (ghost) ghost.remove(); el.classList.remove("dragging"); if (over) over.classList.remove("dover");
+        if (ghost && over && +over.dataset.ci !== from && moveUnitTo(from, ui, +over.dataset.ci)) { render(); toast(T("dragDone", { c: +over.dataset.ci === 0 ? T("corpsCiC") : T("corps", { n: +over.dataset.ci + 1 }) })); }
+      };
+      window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
+    };
+  });
+}
 function renderAllyBox(L) {
   const allowed = (L.allies || []).filter((a) => a.list && LISTS[a.list] && A.tournamentAllyOk(a.list, tourOf()));
   const maxA = army.points === 300 ? 2 : 1;

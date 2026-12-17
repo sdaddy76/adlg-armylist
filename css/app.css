@@ -822,3 +822,8 @@ tr.rnrow td{background:#fdf1ee}tr.rnedit textarea{width:100%;margin:4px 0}
 #view-builder.themed .card h2,#view-builder.themed h2{color:var(--acc)}
 #view-builder.themed .card{border-top:3px solid var(--acc)}
 @media(max-width:600px){.armycoverbox{height:110px}.covertitle b{font-size:16px}}
+
+.dbase{display:inline-block;cursor:grab;touch-action:none;line-height:0}.dbase:hover svg{outline:2px solid rgba(255,255,255,.7);outline-offset:-1px}
+.dbase.dragging{opacity:.35}.dghost{position:fixed;z-index:9999;pointer-events:none;opacity:.9;transform:scale(1.08);filter:drop-shadow(0 4px 6px rgba(0,0,0,.45));line-height:0}
+.dcorps.dover{background:rgba(255,255,255,.16);outline:2px dashed rgba(255,255,255,.75);outline-offset:2px;border-radius:6px}
+.dhint{margin:4px 2px 0}

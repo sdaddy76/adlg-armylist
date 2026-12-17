@@ -1,5 +1,5 @@
 import json
-exec(open('/tmp/tco4.py').read().split("with sync_playwright() as p:")[0])
+exec(open(__import__('os').path.join(__import__('os').path.dirname(__file__), '_tco4.py')).read().split("with sync_playwright() as p:")[0])
 from playwright.sync_api import sync_playwright
 with sync_playwright() as p:
     b=p.chromium.launch(); pg=b.new_page(viewport={"width":1300,"height":1400}, locale="it-IT")

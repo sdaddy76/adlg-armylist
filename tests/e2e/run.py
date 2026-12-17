@@ -15,7 +15,7 @@ if not up():
 bad = []
 for f in sorted(glob.glob(os.path.join(here, "t*.py"))):
     name = os.path.basename(f)
-    try: out = subprocess.run([sys.executable, f], capture_output=True, text=True, timeout=300).stdout + ""
+    try: out = subprocess.run([sys.executable, f], capture_output=True, text=True, timeout=300); out = out.stdout + out.stderr
     except subprocess.TimeoutExpired: bad.append((name, "timeout")); continue
     errs = [l for l in out.splitlines() if l.startswith("errs ")]
     ok = errs and all(l.strip() == "errs []" for l in errs)

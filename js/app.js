@@ -3439,6 +3439,7 @@ async function renderPartita() {
             ${mine.map((m) => `<option value="${m.id}" ${st.mine === m.id ? "selected" : ""}>${esc(m.name || "")} (#${m.list_id}, ${m.points} pt)</option>`).join("")}</select>
           ${!hasBuilder && !mine.length ? `<p class="msg warn">${T("coNoArmy")}</p>` : ""}
           ${!session ? `<p class="mut">${T("coLoginLists")}</p>` : ""}
+          ${myArmy ? `<h4 class="codeptitle">${T("coMyCorps")}</h4><section class="deploy codeploy" id="coMyDeploy" aria-label="${esc(T("coMyCorps"))}"></section>` : ""}
           <div id="coMineSum" class="cosum"></div></div>
         <div><h3>${T("coOpp")}</h3>
           <select id="coOppList">${ids.map((i) => `<option value="${i}" ${i === st.opp.list ? "selected" : ""}>#${i} ${esc(listName(LISTS[i]))}</option>`).join("")}</select>
@@ -3465,6 +3466,7 @@ async function renderPartita() {
   }));
   await coDrawHand();
   coSum($("coMineSum"), myArmy);
+  if (myArmy) renderDeploy(A.armyCost(myArmy, LISTS), 1, 0, myArmy, $("coMyDeploy")); // il proprio esercito schierato, come quello avversario
   if (COX && myArmy && COX.armyA.list === myArmy.list) coDrawOut();
 }
 function coMyArmy() {

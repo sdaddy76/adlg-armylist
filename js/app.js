@@ -3051,6 +3051,48 @@ function printArmy() {
   w.document.open(); w.document.write(html); w.document.close();
 }
 const glyphHtml = (it, L) => G.glyph(it, "#9a3b2b", 30, 0, "", L);
+// regole CSS del tavolo di schieramento, copiate nelle pagine da stampare
+function deployCss() { const out = [];
+  const keep = (sel) => /\.(dtable|dline|dcorps|dl|dlabel|dzone|dcamp|dbanner|dbase|fempty|dfront|dterr|d1|d2|flag)\b|:root/.test(sel);
+  [...document.styleSheets].forEach((sh) => { let rules; try { rules = sh.cssRules; } catch (_) { return; }
+    [...(rules || [])].forEach((r) => { if (r.selectorText && keep(r.selectorText)) out.push(r.cssText); }); });
+  return out.join("\n"); }
+// scheda da tavolo: schieramento disegnato, schede delle unità e caselle per segnare le perdite di ogni comando
+function printTableSheet() {
+  if (!army.list) return toast(T("emptyTitle"));
+  const L = LISTS[army.list]; const cost = A.armyCost(army, LISTS), k = A.cohesion(army, LISTS); const S = window.ADLG_SIM;
+  const dep = $("deploy") && $("deploy").querySelector(".dtable") ? $("deploy").querySelector(".dtable").outerHTML : "";
+  const boxes = (n) => `<span class="bx">${Array.from({ length: n }, () => "☐").join(" ")}</span>`;
+  const corps = army.corps.map((c, ci) => { const CL = listOf(c); const ck = k.perCorps[ci] || { units: 0, cohesion: 0 };
+    const rows = c.units.map((u, ui) => { const x = A.slotById(CL, u.slot); const it = x && x.slot.items[u.item]; if (!it) return ""; const p = unitProf(it, u);
+      const skills = p ? ["impact", "imp", "a2m", "polearm", "support", "pavise", "stakes", "expendable"].filter((q) => p[q]).map((q) => T("sk_" + q)).join(", ") : "";
+      const cfF = p && S ? S.cf(p, S.profile("Medium swordsmen", "O", []), true) : "", cfM = p && S ? S.cf(p, S.profile("Medium cavalry", "O", []), true) : "";
+      return `<tr><td class="n"><b>${u.qty}</b></td><td>${G.glyph(it, corpsColor(c, ci), 44, 0, "", CL, p ? { q: p.q, arm: p.armour } : null)}</td>
+        <td><b>${esc(troopName(it))}</b>${it.label ? `<br><span class="m">${esc(it.label)}</span>` : ""}${u.upgrades.length ? `<br><span class="m">${esc(u.upgrades.map(upName).join(", "))}</span>` : ""}${c.general.included && c.general.includedIn === ui ? ` <b>★ ${T("tipGen")}</b>` : ""}</td>
+        <td>${p ? T("tipQ_" + p.q) + (p.armour ? " · " + T("tipArm" + p.armour) : "") : ""}</td><td class="n">${p ? p.coh : ""}</td><td>${p && p.shoot ? T("sh_" + p.shoot) : ""}</td>
+        <td class="n">${p ? `+${cfF} / +${cfM}` : ""}</td><td>${esc(skills)}</td><td>${boxes(u.qty)}</td></tr>`; }).join("");
+    return `<section class="pc"><h3><span class="sw" style="background:${corpsColor(c, ci)}"></span>${ci === 0 ? T("corpsCiC") : T("corps", { n: ci + 1 })}${c.ally ? " – " + esc(listName(CL)) : ""}
+      <span class="m">· ${T("exportGen")} ${T(c.general.quality)} · ${cost.perCorps[ci]} pt</span></h3>
+      <p class="brk">${T("tsCorpsBreak", { n: ck.cohesion })} ${boxes(ck.cohesion)}</p>
+      <table><thead><tr><th>${T("qtyShort")}</th><th></th><th>${T("colTroop")}</th><th>${T("tsQual")}</th><th>${T("tipCoh")}</th><th>${T("tipShoot")}</th><th>${T("tsCf")}</th><th>${T("tipSkills")}</th><th>${T("tsLost")}</th></tr></thead><tbody>${rows}</tbody></table></section>`; }).join("");
+  const html = `<!DOCTYPE html><html lang="${LANG}"><head><meta charset="utf-8"><title>${esc(T("tsTitle"))} – ${esc(armyName || listName(L))}</title>
+    <style>${deployCss()}</style>
+    <style>@page{size:A4 landscape;margin:9mm}body{font:10pt/1.3 Georgia,serif;color:#222;margin:0;background:#fff}
+    .hd{display:flex;gap:12px;align-items:center;border-bottom:2px solid #8a2a2a;padding-bottom:6px;margin-bottom:8px}.hd h1{margin:0;font-size:18pt;color:#6b1f1f}
+    .kp{display:flex;gap:8px;flex-wrap:wrap}.kp div{border:1px solid #c9b48a;border-radius:6px;padding:2px 8px;text-align:center}.kp b{display:block;font-size:14pt}
+    h3{margin:10px 0 2px;font-size:12pt;display:flex;align-items:center;gap:6px}.sw{display:inline-block;width:12px;height:12px;border-radius:2px}.m{color:#666;font-weight:normal;font-size:9pt}
+    table{width:100%;border-collapse:collapse;font-size:9pt}th,td{border-bottom:1px solid #ccc;padding:2px 4px;text-align:left;vertical-align:middle}th{background:#efe7d3}.n{text-align:center}
+    .bx{letter-spacing:1px;font-size:11pt}.brk{margin:2px 0 4px}.pc{break-inside:avoid}.dep{break-inside:avoid;margin-bottom:6px}.dep .dtable{max-width:100%}
+    .dhint,.darr{display:none!important}svg.glyph{vertical-align:middle}</style></head><body>${G.defs()}${window.BANNERS ? window.BANNERS.defs() : ""}
+    <div class="hd">${bannerOf(army.list, 70)}<div><h1>${esc(armyName || listName(L))}</h1><div>#${L.id} ${esc(listName(L))} · ${cost.total}/${army.points} pt</div></div>
+      <div class="kp" style="margin-left:auto"><div><b>${k.units}</b>${T("unitsWord")}</div><div><b>${k.breakPoint}</b>${T("armyBreak")}</div><div><b>${A.initiative(army, LISTS).total}</b>${T("initiative")}</div></div></div>
+    <p class="brk"><b>${T("tsArmyBreak", { n: k.breakPoint })}</b> ${boxes(k.breakPoint)}</p>
+    ${dep ? `<div class="dep">${dep}</div>` : ""}${corps}
+    <p class="m">${T("tsCfNote")}</p>
+    <script>setTimeout(function(){window.print()},700)<\/script></body></html>`;
+  const w = window.open("", "_blank"); if (!w) return toast(T("prPopup"));
+  w.document.open(); w.document.write(html); w.document.close();
+}
 
 // ---------- 9. contapunti durante la partita ----------
 // Ogni unità ha i suoi punti di coesione (PC) secondo il tipo (tabella dei tipi di truppa, pag. 22):
@@ -4381,6 +4423,7 @@ async function openOdds() {
 }
 $("bOdds").onclick = openOdds;
 $("bPrint").onclick = printArmy;
+$("bTableSheet").onclick = printTableSheet;
 $("bInstall").onclick = installApp;
 if (/iphone|ipad|ipod/i.test(navigator.userAgent) && !navigator.standalone) $("bInstall").hidden = false;
 $("oddsClose").onclick = () => $("oddsDlg").close();

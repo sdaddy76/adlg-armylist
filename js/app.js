@@ -475,7 +475,10 @@ function upRef(p) {
 function renderRef() {
   const targets = army.corps.map((c, ci) => `<option value="${ci}">${ci === 0 ? T("corps1") : T("corps", { n: ci + 1 })}${c.ally ? " – " + esc(listName(LISTS[c.ally.list])) : ""}</option>`).join("");
   const prev = $("addTo") ? $("addTo").value : "0";
-  let html = `<div class="row noprint"><label>${T("addTo")} <select id="addTo">${targets}</select></label></div>`;
+  const pc = A.armyCost(army, LISTS).perCorps || [];
+  const chips = army.corps.map((c, ci) => { const nU = (c.units || []).reduce((a, u) => a + u.qty, 0);
+    return `<button type="button" class="cchip" data-addto="${ci}" style="--cc:${corpsColor(c, ci)}"><span class="ccsw"></span><span><b>${ci === 0 ? T("corps1") : T("corps", { n: ci + 1 })}</b>${c.ally ? `<small>${esc(listName(LISTS[c.ally.list]))}</small>` : ""}<small>${T("chipInfo", { u: nU, p: pc[ci] || 0 })}</small></span></button>`; }).join("");
+  let html = `<div class="cpick noprint"><span class="cplab">➕ ${T("addTo")}</span><div class="cchips">${chips}</div><select id="addTo" hidden>${targets}</select></div>`;
   const shown = [{ L: LISTS[army.list], opts: army.options, ally: false }];
   army.corps.forEach((c) => { if (c.ally && !shown.some((s) => s.ally && s.L.id === c.ally.list)) shown.push({ L: LISTS[c.ally.list], opts: c.ally.options, ally: true }); });
   shown.forEach(({ L: L0, opts, ally }) => {
@@ -530,11 +533,17 @@ function renderRef() {
   });
   $("refTable").innerHTML = html;
   if ([...$("addTo").options].some((o) => o.value === prev)) $("addTo").value = prev;
+  paintAddTo();
   const ML = LISTS[army.list];
   $("refNotes").innerHTML = (ML.notes || []).map((n) => `<li>${esc(n)}</li>`).join("") +
     ((ML.allies || []).length ? `<li><b>${T("allies")}:</b> ${ML.allies.map((a) => LISTS[a.list] ? `<a href="#" data-goto="${a.list}">#${a.list} ${esc(listName(LISTS[a.list]))}</a>` : `${a.list ? "#" + a.list : ""} ${esc(a.name)}`).join(" · ")}</li>` : "");
 }
 
+// corpo scelto per le nuove unità: pulsanti colorati al posto del menu a tendina
+function paintAddTo() { const v = $("addTo") ? $("addTo").value : "0";
+  document.querySelectorAll(".cchip").forEach((b) => { const on = b.dataset.addto === v; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); }); }
+document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest(".cchip"); if (!b || !$("addTo")) return;
+  $("addTo").value = b.dataset.addto; paintAddTo(); });
 function validate() {
   const cost = A.armyCost(army, LISTS); $("tot").textContent = cost.total;
   const msgs = A.tournamentCheck(army, LISTS, tourOf(), typeName).concat(A.yearCheck(army, LISTS), A.validate(army, LISTS));
@@ -683,7 +692,7 @@ document.addEventListener("click", async (e) => {
     const why = checkAdd(c, slot, +item); if (why) { toast(T("cannotAdd", { r: why })); return; }
     const ex = c.units.find((u) => u.slot === slot && u.item === +item && !u.upgrades.length);
     if (ex) ex.qty++; else c.units.push({ slot, item: +item, qty: 1, upgrades: [] });
-    render(); return; }
+    render(); const ch = document.querySelector(`.cchip[data-addto="${ci}"]`); if (ch) { ch.classList.remove("pulse"); void ch.offsetWidth; ch.classList.add("pulse"); } return; }
 });
 document.addEventListener("change", (e) => {
   const t = e.target;

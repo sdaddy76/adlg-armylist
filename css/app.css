@@ -835,3 +835,17 @@ tr.rnrow td{background:#fdf1ee}tr.rnedit textarea{width:100%;margin:4px 0}
 
 .dbase{-webkit-user-select:none;user-select:none;-webkit-user-drag:none}.dbase svg{pointer-events:none}
 .darr{margin-top:6px;gap:8px;align-items:center;flex-wrap:wrap}
+
+.cpick{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:6px 0 10px;padding:8px 10px;background:#fbf7ea;border:1px solid #d8ccae;border-radius:8px;box-shadow:0 2px 6px rgba(0,0,0,.08)}
+.cplab{font-weight:600;font-size:14px}
+.cchips{display:flex;flex-wrap:wrap;gap:8px}
+.cchip{display:flex;align-items:center;gap:8px;padding:6px 12px 6px 8px;border:2px solid #d8ccae;border-radius:8px;background:#fff;cursor:pointer;text-align:left;line-height:1.15;font:inherit;color:inherit}
+.cchip small{display:block;font-size:11px;color:#6a5a3a}
+.cchip .ccsw{width:14px;height:28px;border-radius:3px;background:var(--cc);flex:none}
+.cchip:hover{border-color:var(--cc)}
+.cchip.on{border-color:var(--cc);background:color-mix(in srgb,var(--cc) 16%,#fff);box-shadow:0 0 0 2px var(--cc)}
+.cchip.on b::after{content:" ✓";color:var(--cc)}
+.cchip:focus-visible{outline:3px solid #1d4ed8;outline-offset:2px}
+.cchip.pulse{animation:ccpulse .6s}
+@keyframes ccpulse{0%{transform:scale(1)}40%{transform:scale(1.07)}100%{transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){.cchip.pulse{animation:none}}

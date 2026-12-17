@@ -1,0 +1,21 @@
+from playwright.sync_api import sync_playwright
+with sync_playwright() as p:
+    b=p.chromium.launch(); pg=b.new_page(viewport={"width":1300,"height":1000}, locale="it-IT"); errs=[]; pg.on('pageerror', lambda e: errs.append(str(e)))
+    pg.route('**/rest/v1/**', lambda r: r.fulfill(status=200, content_type='application/json', body='[]'))
+    pg.route('**/auth/v1/**', lambda r: r.fulfill(status=401, content_type='application/json', body='{}'))
+    pg.route('**/functions/v1/**', lambda r: r.fulfill(status=200, content_type='application/json', body='{}'))
+    pg.goto('http://localhost:8771/?test=1'); pg.evaluate("()=>{localStorage.clear();localStorage.setItem('adlg-lang','it')}")
+    pg.goto('http://localhost:8771/?test=1#home'); pg.wait_for_timeout(1200)
+    pg.evaluate("""()=>{ADLG_TEST.setArmy(58); const a=ADLG_TEST.army(); const us=a.corps.flatMap(c=>c.units);
+      console.log(JSON.stringify(us.map(u=>[u.slot,u.upgrades])));}""")
+    pg.on('console', lambda m: print('console', m.text[:600]))
+    pg.evaluate("()=>{const a=ADLG_TEST.army(); console.log(JSON.stringify(a.corps.flatMap(c=>c.units.map(u=>u.slot+':'+u.upgrades.join('|')))))}")
+    pg.evaluate("""()=>{const a=ADLG_TEST.army(); const c=a.corps[0]; c.units.forEach(u=>{ if(u.slot==='opliti-mercenari'){u.upgrades=['Aggiungi armatura (prima del 460)'];} if(u.slot==='libici'){u.upgrades=['Degrada a mediocre']} if(u.slot==='carri-libici'){u.upgrades=['Promuovi ad élite']} }); a.corps[1].units.forEach(u=>{ if(u.slot==='thureophoroi'){u.upgrades=['Promuovi ad élite','Aggiungi armatura']}});}""")
+    pg.goto('http://localhost:8771/?test=1#builder'); pg.wait_for_timeout(1500)
+    pg.locator('#deploy').scroll_into_view_if_needed(); pg.wait_for_timeout(300)
+    n=pg.locator('#deploy .dbase').count(); print('bases', n)
+    pg.locator('#deploy').screenshot(path='/tmp/tip0.png')
+    pg.locator('#deploy .dbase').nth(4).hover(); pg.wait_for_timeout(300)
+    print('tip', pg.inner_text('.unittip').replace('\n',' | '))
+    pg.locator('.unittip').screenshot(path='/tmp/tip1.png')
+    print('errs', errs); b.close()

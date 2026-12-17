@@ -284,7 +284,8 @@ function renderDeploy(cost, shrink = 1, pass = 0, ar = army, host = $("deploy"))
   const drag = host.id === "deploy" && ar === army && !LOCKED; // nel costruttore le basette si spostano da un corpo all'altro
   const tips = []; host._tips = tips; // dati di ogni basetta per la finestra informativa
   const base = (b, col, CL, ci) => { const k = tips.push({ b, CL, ci, ar }) - 1; const q = b.pr ? { q: b.pr.q, arm: b.pr.armour } : null;
-    return `<span class="dbase${drag && ci != null ? " drag" : ""}" data-tip="${k}" ${drag && ci != null ? `data-ci="${ci}" data-ui="${b.ui}"` : ""}>${G.glyph(b.it, col, bw, 0, "", CL, q)}</span>`; };
+    const al = `${b.name}${b.pr ? " – " + T("tipQ_" + b.pr.q) + (b.pr.armour ? ", " + T("tipArm" + b.pr.armour) : "") : ""}`;
+    return `<span class="dbase${drag && ci != null ? " drag" : ""}" data-tip="${k}" tabindex="0" role="button" aria-label="${esc(al)}${drag && ci != null ? esc(" – " + T("a11yMove")) : ""}" ${drag && ci != null ? `data-ci="${ci}" data-ui="${b.ui}"` : ""}>${G.glyph(b.it, col, bw, 0, "", CL, q)}</span>`; };
   const cols = C.map((x, i) => `<div class="dcorps" data-ci="${x.ci}" style="--cc:${x.col}">
       ${HF ? `<div class="dl dfront" style="height:${HF}px;margin-bottom:${GAP}px">${LF[i].map((b) => base(b, x.col, x.CL, x.ci)).join("")}</div>` : ""}
       ${HT ? `<div class="dl dterr" style="height:${HT}px">${x.g.terr.map((b) => base(b, x.col, x.CL, x.ci)).join("")}</div>` : ""}
@@ -433,6 +434,14 @@ function showUnitTip(el, host) {
 }
 function wireUnitTips(host) {
   host.querySelectorAll(".dbase").forEach((el) => {
+    el.addEventListener("focus", () => setTimeout(() => { if (document.activeElement === el) showUnitTip(el, host); }, 150)); // dopo lo scorrimento della pagina el.addEventListener("blur", hideUnitTip);
+    el.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { hideUnitTip(); return; }
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); showUnitTip(el, host); return; }
+      // nel costruttore: i tasti 1-4 spostano la basetta nel comando con quel numero
+      if (el.classList.contains("drag") && /^[1-9]$/.test(e.key)) { const to = +e.key - 1, from = +el.dataset.ci;
+        if (to !== from && army.corps[to] && moveUnitTo(from, +el.dataset.ui, to)) { render(); toast(T("dragDone", { c: to === 0 ? T("corpsCiC") : T("corps", { n: to + 1 }) }));
+          const f = document.querySelector(`#deploy .dcorps[data-ci="${to}"] .dbase`); if (f) f.focus(); } } });
     el.addEventListener("mouseenter", () => showUnitTip(el, host));
     el.addEventListener("mouseleave", hideUnitTip);
     if (!el.classList.contains("drag")) el.addEventListener("click", () => showUnitTip(el, host));
@@ -609,7 +618,7 @@ function renderRef() {
             html += `<tr class="${cls}${full ? " full" : ""}"${full ? ` title="${esc(why)}"` : ""}><td class="trpc"><div class="trp">${G.glyph(it, ally ? G.ALLY : "#b9b2a0", 30, 15, "", L)}<div>${newBox ? `<div class="lbl">${esc(it.label)}${it.general ? " *" : ""}</div>` : ""}${esc(troopName(it))}${it.max != null ? ` <b>(max ${esc(it.max)})</b>` : ""}</div></div></td>
               <td>${A.baseCost(it, army.points)}${costCheck(it)}</td>${first ? unitsCell : ""}
               <td class="noprint tk">${n ? `<b>${n}</b>` : `<span class="mut">0</span>`}</td>
-              <td class="noprint pm"><button class="add" data-rem="${L.id}|${esc(sl.id)}|${ii}|${ally ? 1 : 0}" title="${T("removeOne")}" ${n ? "" : "disabled"}>−</button><button class="add" data-add="${L.id}|${esc(sl.id)}|${ii}|${ally ? 1 : 0}" title="${full ? esc(why) : T("addOne")}" ${can && !full ? "" : "disabled"}>+</button></td></tr>`;
+              <td class="noprint pm"><button class="add" data-rem="${L.id}|${esc(sl.id)}|${ii}|${ally ? 1 : 0}" title="${T("removeOne")}" aria-label="${esc(T("removeOne") + ": " + troopName(it))}" ${n ? "" : "disabled"}>−</button><button class="add" data-add="${L.id}|${esc(sl.id)}|${ii}|${ally ? 1 : 0}" title="${full ? esc(why) : T("addOne")}" ${can && !full ? "" : "disabled"}>+</button></td></tr>`;
           } else {
             const { p } = r;
             const n = cnt((u) => u.slot === sl.id && (!p.appliesTo || p.appliesTo.includes(u.item)) && (u.upgrades || []).includes(p.name));
@@ -1070,16 +1079,41 @@ async function onSession() {
   await loadTours(); await loadUnlocks(); setupBuilder(); render();
   await loadCheckerTours(); $("navChecker").hidden = !CHECKER_TOURS.length;
   MYREG = null; route(); followPoll();
+  offBadge(); flushPending();
 }
 
+// ---------- salvataggi in attesa di connessione ----------
+const PEND_KEY = "adlg-pending";
+const pendGet = () => { try { return JSON.parse(localStorage.getItem(PEND_KEY) || "[]"); } catch (e) { return []; } };
+const pendSet = (a) => { try { if (a.length) localStorage.setItem(PEND_KEY, JSON.stringify(a)); else localStorage.removeItem(PEND_KEY); } catch (e) {} offBadge(); };
+function queueSave(row, id) { const a = pendGet().filter((x) => !(id && x.id === id)); a.push({ row, id, at: Date.now(), owner: session && session.user.id }); pendSet(a); }
+let FLUSHING = false;
+async function flushPending() {
+  if (FLUSHING || !session || !navigator.onLine) return; const a = pendGet(); if (!a.length) return; FLUSHING = true; const left = []; let ok = 0;
+  for (const x of a) { if (x.owner && x.owner !== session.user.id) { left.push(x); continue; }
+    try { let r = x.id ? await sb.from("armylists").update(x.row).eq("id", x.id).select("id").maybeSingle() : null;
+      if (!r || !r.data) r = await sb.from("armylists").insert(x.row).select("id").single();
+      if (r.error) left.push(x); else { ok++; if (!x.id && !currentId && army && army.list === x.row.list_id) currentId = r.data.id; } } catch (e) { left.push(x); } }
+  pendSet(left); FLUSHING = false; if (ok) { toast(T("offSynced", { n: ok })); saveLocal(); if (location.hash.startsWith("#mine")) renderMine(); }
+}
+function offBadge() { let b = $("offBadge"); const n = pendGet().length, off = !navigator.onLine;
+  if (!b) { b = document.createElement("div"); b.id = "offBadge"; b.setAttribute("role", "status"); b.setAttribute("aria-live", "polite"); document.body.appendChild(b); }
+  b.hidden = !off && !n; b.textContent = off ? "📴 " + T("offNow") + (n ? " · " + T("offPend", { n }) : "") : n ? "⏳ " + T("offPend", { n }) : ""; }
+window.addEventListener("online", () => { offBadge(); flushPending(); });
+window.addEventListener("offline", offBadge);
 async function saveArmy(asNew) {
   if (!session) { toast(T("saveLogin")); openAuth("login"); return; }
   if (!army.list) { toast(T("emptyTitle")); return; }
   const v = validate();
   const row = { name: armyName || `#${army.list} ${LISTS[army.list].name}`, list_id: army.list, points: army.points, total: v.total, valid: v.valid, data: { army }, summary: summaryOf(), tournament_id: army.tournament || null };
   let r;
-  if (currentId && !asNew) r = await sb.from("armylists").update(row).eq("id", currentId).select("id").maybeSingle();
-  if (!r || !r.data) r = await sb.from("armylists").insert(row).select("id").single();
+  // senza connessione: la lista resta in coda sul dispositivo e si salva da sola quando torna la rete
+  if (!navigator.onLine) { queueSave(row, asNew ? null : currentId); saveLocal(); toast(T("offQueued")); return; }
+  try {
+    if (currentId && !asNew) r = await sb.from("armylists").update(row).eq("id", currentId).select("id").maybeSingle();
+    if (!r || !r.data) r = await sb.from("armylists").insert(row).select("id").single();
+  } catch (e) { queueSave(row, asNew ? null : currentId); saveLocal(); toast(T("offQueued")); return; }
+  if (r.error && /fetch|network/i.test(r.error.message || "")) { queueSave(row, asNew ? null : currentId); saveLocal(); toast(T("offQueued")); return; }
   if (r.error) { toast(T("error", { e: r.error.message })); return; }
   currentId = r.data.id; if (!armyName) { armyName = row.name; $("armyName").value = armyName; }
   saveLocal(); toast(T("savedAs", { n: row.name }));
@@ -1130,7 +1164,11 @@ async function renderMine() {
   if (!session) { B.innerHTML = `<p>${T("saveLogin")}</p><button class="pri" id="mLogin">${T("login")}</button>`; $("mLogin").onclick = () => openAuth("login"); return; }
   B.textContent = T("loading");
   const { data, error } = await sb.from("armylists").select("id,name,list_id,points,total,valid,share_token,updated_at,tournament_id,is_public").eq("owner", session.user.id).order("updated_at", { ascending: false });
-  if (error) { B.textContent = T("error", { e: error.message }); return; }
+  if (error) { // senza rete: l'ultimo elenco visto su questo dispositivo
+    let c = null; try { c = JSON.parse(localStorage.getItem("adlg-mine-cache") || "null"); } catch (e) {}
+    if (c && c.owner === session.user.id && c.rows.length) { B.innerHTML = `<p class="msg warn">📴 ${T("offMine", { d: new Date(c.at).toLocaleString("it-IT", DTNUM) })}</p><table class="st"><tbody>${c.rows.map((r) => `<tr><td>${bannerOf(r.list_id, 22)} <b>${esc(r.name)}</b></td><td>#${r.list_id} ${LISTS[r.list_id] ? esc(listName(LISTS[r.list_id])) : ""}</td><td class="n">${r.total}/${r.points}</td></tr>`).join("")}</tbody></table>`; return; }
+    B.textContent = T("error", { e: error.message }); return; }
+  try { localStorage.setItem("adlg-mine-cache", JSON.stringify({ owner: session.user.id, at: Date.now(), rows: data.map((r) => ({ name: r.name, list_id: r.list_id, total: r.total, points: r.points })) })); } catch (e) {}
   if (!data.length) { B.innerHTML = `<p class="mut">${T("noSaved")}</p>`; return; }
   const { data: subs } = await sb.from("submissions").select("armylist_id,review_status,review_note,created_at,tournament_id").eq("user_id", session.user.id).order("created_at", { ascending: false });
   const lastSub = {}; (subs || []).forEach((x) => { if (x.armylist_id && !lastSub[x.armylist_id]) lastSub[x.armylist_id] = x; });
@@ -4741,3 +4779,6 @@ sb.auth.getSession().then(({ data }) => { session = data.session; onSession();
   if (invite && !session) { openAuth("register"); $("aEmail").value = invite; $("authMsg").textContent = T("inviteWelcome"); }
 });
 })();
+// salto al contenuto per chi usa la tastiera (senza cambiare la pagina aperta)
+document.addEventListener("click", (e) => { const a = e.target.closest("[data-skip]"); if (!a) return; e.preventDefault();
+  const v = document.querySelector(".view:not([hidden])"); if (v) { v.tabIndex = -1; v.focus(); } });

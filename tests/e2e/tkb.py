@@ -1,0 +1,16 @@
+from playwright.sync_api import sync_playwright
+with sync_playwright() as p:
+    b=p.chromium.launch(); ctx=b.new_context(viewport={"width":1300,"height":1000}, locale="it-IT"); pg=ctx.new_page(); errs=[]; pg.on('pageerror', lambda e: errs.append(str(e)))
+    ctx.route('**/rest/v1/**', lambda r: r.fulfill(status=200, content_type='application/json', body='[]'))
+    ctx.route('**/auth/v1/**', lambda r: r.fulfill(status=401, content_type='application/json', body='{}'))
+    pg.goto('http://localhost:8771/?test=1#home'); pg.wait_for_timeout(1200)
+    pg.evaluate("()=>ADLG_TEST.setArmy(58)")
+    pg.goto('http://localhost:8771/?test=1#builder'); pg.wait_for_timeout(1500)
+    c=lambda: pg.evaluate("()=>ADLG_TEST.army().corps.map(c=>c.units.reduce((a,u)=>a+u.qty,0))")
+    print('before', c())
+    el=pg.locator('#deploy .dcorps[data-ci="0"] .dbase').first; el.focus(); pg.wait_for_timeout(300); print('tipfocus', pg.is_visible('.unittip'))
+    pg.keyboard.press('3'); pg.wait_for_timeout(300); print('after', c())
+    print('focused', pg.evaluate("()=>document.activeElement.closest('.dcorps')?.dataset.ci"))
+    ctx.set_offline(True); pg.wait_for_timeout(200); print('badge', pg.inner_text('#offBadge') if pg.locator('#offBadge').count() else None)
+    pg.keyboard.press('Tab'); pg.keyboard.press('Shift+Tab')
+    print('errs', errs); b.close()

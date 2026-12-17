@@ -874,3 +874,9 @@ tr.rnrow td{background:#fdf1ee}tr.rnedit textarea{width:100%;margin:4px 0}
 .libgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}.libcard{display:flex;flex-direction:column;gap:6px}
 .libhead{display:flex;gap:10px;align-items:flex-start}.libnote{margin:0;font-style:italic}.libres{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.libnoteed input{width:100%}
 .trend{width:100%;max-width:620px;height:auto}.trend .tmid{stroke:#c9bca2;stroke-dasharray:4 4}.trend .tl{font-size:10px;fill:#6a5a3a}
+
+#offBadge{position:fixed;left:12px;bottom:12px;z-index:9000;background:#3b3324;color:#fff;padding:6px 12px;border-radius:16px;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+
+.skip{position:absolute;left:-9999px;top:0;z-index:10000;background:#fff;color:#000;padding:8px 12px;border:2px solid #1d4ed8}.skip:focus{left:8px;top:8px}
+:focus-visible{outline:3px solid #1d4ed8;outline-offset:2px}.dbase:focus-visible svg{outline:3px solid #ffd54a;outline-offset:-1px}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}

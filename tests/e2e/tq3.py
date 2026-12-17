@@ -1,0 +1,20 @@
+import json
+exec(open('/tmp/tco4.py').read().split("with sync_playwright() as p:")[0])
+from playwright.sync_api import sync_playwright
+with sync_playwright() as p:
+    b=p.chromium.launch(); pg=b.new_page(viewport={"width":1300,"height":1400}, locale="it-IT")
+    errs=[]; pg.on('pageerror', lambda e: errs.append(str(e)))
+    pg.route('**/rest/v1/**', handle); pg.route('**/functions/v1/**', fn)
+    pg.route('**/auth/v1/**', lambda r: r.fulfill(status=200, content_type='application/json', body=json.dumps(sess["user"])))
+    pg.goto('http://localhost:8771/?test=1'); pg.evaluate("s=>{localStorage.setItem('sb-zqhyoxayjeffffbxesww-auth-token', s);localStorage.removeItem('adlg-coach');localStorage.setItem('adlg-lang','it')}", json.dumps(sess))
+    pg.goto('http://localhost:8771/?test=1#home'); pg.wait_for_timeout(1500); pg.evaluate("() => ADLG_TEST.setArmy(53)")
+    pg.goto('http://localhost:8771/?test=1#partita'); pg.wait_for_selector('#coOppList', timeout=15000)
+    pg.select_option('#coOppList', '89'); pg.wait_for_timeout(300)
+    pg.check('[name=coMode][value=hand]'); pg.wait_for_selector('.cohand')
+    print('variants', pg.locator('tr.covar').count())
+    before=pg.inner_text('#coHandPts .copt')
+    inp=pg.locator('tr.covar').first.locator('input').first; inp.fill('2'); inp.dispatch_event('input')
+    print('pts', pg.inner_text('#coHandPts')); pg.locator('#coHandPts').screenshot(path='/tmp/pts.png')
+    print('sum', pg.inner_text('#coOppSum')[:300])
+    pg.locator('#coHand').screenshot(path='/tmp/q.png'); pg.check('[name=coMode][value=typ]'); pg.wait_for_timeout(1500); pg.locator('#coHand').screenshot(path='/tmp/q2.png')
+    print('errs', errs); b.close()

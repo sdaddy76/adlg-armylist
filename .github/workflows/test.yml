@@ -1,0 +1,30 @@
+# Prove automatiche a ogni modifica: regole delle liste (Node) e pagine del sito nel browser (Playwright, dati finti).
+name: Prove
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Sintassi JavaScript
+        run: for f in js/*.js sw.js; do node --check "$f"; done
+      - name: Regole delle liste
+        run: |
+          node tests/selectable.js
+          node tests/replace_all.js
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Playwright
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Pagine del sito nel browser
+        run: python tests/e2e/run.py

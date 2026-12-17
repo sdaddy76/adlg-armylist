@@ -1,0 +1,17 @@
+from playwright.sync_api import sync_playwright
+with sync_playwright() as p:
+    b=p.chromium.launch(); pg=b.new_page(viewport={"width":1300,"height":900}, locale="it-IT"); errs=[]; pg.on('pageerror', lambda e: errs.append(str(e)))
+    pg.route('**/rest/v1/**', lambda r: r.fulfill(status=200, content_type='application/json', body='[]'))
+    pg.route('**/auth/v1/**', lambda r: r.fulfill(status=401, content_type='application/json', body='{}'))
+    pg.goto('http://localhost:8771/?test=1#home'); pg.wait_for_timeout(1200)
+    pg.evaluate("()=>ADLG_TEST.setArmy(58)")
+    pg.goto('http://localhost:8771/?test=1#builder'); pg.wait_for_timeout(1500)
+    pg.click('.cchip[data-addto="2"]'); print('sel', pg.eval_on_selector('#addTo','e=>e.value'))
+    before=pg.evaluate("()=>ADLG_TEST.army().corps[2].units.reduce((a,u)=>a+u.qty,0)")
+    btn=pg.locator('button[data-add]:not([disabled])').nth(3); btn.scroll_into_view_if_needed(); btn.click(); pg.wait_for_timeout(300)
+    print('corps3', before, '->', pg.evaluate("()=>ADLG_TEST.army().corps[2].units.reduce((a,u)=>a+u.qty,0)"), 'still', pg.eval_on_selector('#addTo','e=>e.value'))
+    pg.mouse.wheel(0,600); pg.wait_for_timeout(300)
+    r=pg.locator('.cpick').bounding_box(); print('cpick top', r['y'])
+    hdr=pg.evaluate("()=>{const h=document.querySelector('header'); return h? [getComputedStyle(h).position, h.getBoundingClientRect().bottom]:null}"); print('header', hdr)
+    pg.screenshot(path='/tmp/chip.png', clip={'x':0,'y':0,'width':1300,'height':350})
+    print('errs', errs); b.close()

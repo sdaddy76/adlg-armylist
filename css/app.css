@@ -866,3 +866,11 @@ tr.rnrow td{background:#fdf1ee}tr.rnedit textarea{width:100%;margin:4px 0}
 .fbase{position:absolute;line-height:0;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;z-index:2}.fbase svg{pointer-events:none;filter:drop-shadow(0 2px 1px rgba(0,0,0,.4))}
 .fbase:focus-visible,.fterr:focus-visible{outline:3px solid #ffd54a;outline-offset:1px}
 .fpal{gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px}.fpal button{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;font-size:12.5px}.fpal button i{width:12px;height:12px;border-radius:3px;display:inline-block}
+
+.regfee,.regteam{margin-top:6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.tfeeinfo{margin:4px 0}
+.pjqr{display:inline-flex;align-items:center;gap:6px;margin-right:10px;vertical-align:middle}.pjqr svg{background:#fff;width:72px;height:72px}
+.pjteams{margin-top:10px}
+
+.libgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}.libcard{display:flex;flex-direction:column;gap:6px}
+.libhead{display:flex;gap:10px;align-items:flex-start}.libnote{margin:0;font-style:italic}.libres{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.libnoteed input{width:100%}
+.trend{width:100%;max-width:620px;height:auto}.trend .tmid{stroke:#c9bca2;stroke-dasharray:4 4}.trend .tl{font-size:10px;fill:#6a5a3a}

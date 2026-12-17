@@ -1129,7 +1129,7 @@ async function renderMine() {
   const B = $("mineBody");
   if (!session) { B.innerHTML = `<p>${T("saveLogin")}</p><button class="pri" id="mLogin">${T("login")}</button>`; $("mLogin").onclick = () => openAuth("login"); return; }
   B.textContent = T("loading");
-  const { data, error } = await sb.from("armylists").select("id,name,list_id,points,total,valid,share_token,updated_at,tournament_id").eq("owner", session.user.id).order("updated_at", { ascending: false });
+  const { data, error } = await sb.from("armylists").select("id,name,list_id,points,total,valid,share_token,updated_at,tournament_id,is_public").eq("owner", session.user.id).order("updated_at", { ascending: false });
   if (error) { B.textContent = T("error", { e: error.message }); return; }
   if (!data.length) { B.innerHTML = `<p class="mut">${T("noSaved")}</p>`; return; }
   const { data: subs } = await sb.from("submissions").select("armylist_id,review_status,review_note,created_at,tournament_id").eq("user_id", session.user.id).order("created_at", { ascending: false });
@@ -1143,7 +1143,9 @@ async function renderMine() {
     <td><span class="badge ${r.valid ? "ok" : "ko"}">${r.valid ? T("validShort") : T("invalidShort")}</span>${r.tournament_id && TOURS.find((x) => x.id === r.tournament_id) ? `<div class="mut">${T("tournament")}: ${esc(TOURS.find((x) => x.id === r.tournament_id).name)}</div>` : ""}${lastSub[r.id] ? `<div class="mut">${T("tSentOn", { t: esc((TOURS.find((x) => x.id === lastSub[r.id].tournament_id) || {}).name || ""), d: new Date(lastSub[r.id].created_at).toLocaleDateString("it-IT", DNUM) })} · ${T("myReview")}: <span class="badge ${lastSub[r.id].review_status === "approved" ? "ok" : lastSub[r.id].review_status === "rejected" ? "ko" : ""}">${T("rv_" + lastSub[r.id].review_status)}</span></div>` : ""}${lastSub[r.id] && lastSub[r.id].review_status === "rejected" ? `<div class="rnq small">✏️ ${lastSub[r.id].review_note ? esc(lastSub[r.id].review_note) : T("rnNoText")}</div><button class="pri small" data-fixsub="${r.id}|${lastSub[r.id].tournament_id}">🛠 ${T("rnFix")}</button>` : ""}</td><td class="mut">${new Date(r.updated_at).toLocaleString("it-IT", DTNUM)}</td>
     <td class="acts"><div class="row"><button data-mopen="${r.id}">${T("open")}</button>
       ${r.share_token ? `<button data-mcopy="${r.share_token}">${T("linkCopied").split(" ")[0]} 🔗</button><button data-munshare="${r.id}">${T("unshare")}</button>` : `<button data-mshare="${r.id}">${T("share")}</button>`}
-      <button data-mdel="${r.id}" data-name="${esc(r.name)}">${T("del")}</button></div></td></tr>`).join("")}</tbody></table>`;
+      <button data-mpub="${r.id}" data-on="${r.is_public ? 1 : 0}" title="${esc(T(r.is_public ? "libUnpubHelp" : "libPubHelp"))}">${r.is_public ? "📚 " + T("libUnpub") : "📚 " + T("libPub")}</button>
+      <button data-mdel="${r.id}" data-name="${esc(r.name)}">${T("del")}</button></div></td></tr>`).join("")}</tbody></table>
+    <p class="mut small">📚 ${T("libMineHelp")} <a href="#libreria">${T("libOpen")} →</a></p>`;
   wireMineBulk();
 }
 let MINE = [];
@@ -1187,6 +1189,74 @@ document.addEventListener("click", async (e) => {
     if (currentId === t.dataset.mdel) currentId = null; toast(T("deleted")); renderMine(); return; }
 });
 
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-mpub]"); if (!b || !session) return; const on = b.dataset.on !== "1"; b.disabled = true;
+  const { error } = await sb.from("armylists").update({ is_public: on, published_at: on ? new Date().toISOString() : null }).eq("id", b.dataset.mpub).eq("owner", session.user.id);
+  b.disabled = false; if (error) return toast(T("error", { e: error.message }));
+  toast(T(on ? "libPubDone" : "libUnpubDone")); if (location.hash.startsWith("#libreria")) renderLibrary(); else renderMine();
+});
+// ===== libreria di liste pubbliche =====
+async function renderLibrary(arg) {
+  const B = $("libBody"); B.textContent = T("loading");
+  const lid = arg && /^\d+$/.test(arg) ? +arg : null;
+  const { data, error } = await sb.rpc("adlg_public_lists", { p_list: lid, p_limit: 300 });
+  if (error) { B.innerHTML = `<p class="msg err">${esc(error.message)}</p>`; return; }
+  const rows = (data || []).filter((r) => r.data && r.data.army && LISTS[r.list_id]); LIB = rows;
+  const armies = [...new Set(rows.map((r) => r.list_id))].sort((a, b) => a - b);
+  const rec = (x) => x.reduce((a, r) => ({ w: a.w + r.w, d: a.d + r.d, l: a.l + r.l }), { w: 0, d: 0, l: 0 });
+  B.innerHTML = `<div class="card"><h2>📚 ${T("libTitle")}</h2><p class="mut">${T("libLead")}</p>
+      <div class="row"><label>${T("libFilter")} <select id="libSel"><option value="">${T("libAll")}</option>${(lid && !armies.includes(lid) ? [lid, ...armies] : armies).map((i) => `<option value="${i}" ${i === lid ? "selected" : ""}>#${i} ${esc(listName(LISTS[i]))}</option>`).join("")}</select></label>
+      <input type="search" id="libQ" placeholder="${esc(T("libSearch"))}">${session ? `<a class="btnlink" href="#mine">${T("libMine")}</a>` : ""}</div></div>
+    ${rows.length ? `<div class="libgrid">${rows.map((r, i) => { const k = rec(r.results || []); const c = A.cohesion(r.data.army, LISTS);
+      return `<article class="card libcard" data-libq="${esc((r.name + " " + r.author + " #" + r.list_id + " " + listName(LISTS[r.list_id])).toLowerCase())}">
+        <div class="libhead">${bannerOf(r.list_id, 40)}<div><b>${esc(r.name)}</b><div class="mut small">#${r.list_id} ${esc(listName(LISTS[r.list_id]))} · ${r.total}/${r.points} pt · ${c.units} ${T("unitsWord")}</div>
+          <div class="mut small">${T("libBy", { a: esc(r.author) })}${r.published_at ? " · " + new Date(r.published_at).toLocaleDateString("it-IT", DNUM) : ""}</div></div></div>
+        ${r.note ? `<p class="libnote">${esc(r.note)}</p>` : ""}
+        ${(r.results || []).length ? `<div class="libres"><span class="badge ${k.w > k.l ? "ok" : ""}">${T("libRecord", { w: k.w, d: k.d, l: k.l })}</span>${r.results.map((x) => `<span class="mut small">${esc(x.tournament)} (${x.w}-${x.d}-${x.l})</span>`).join(" · ")}</div>` : `<div class="mut small">${T("libNoRes")}</div>`}
+        ${r.mine ? `<label class="small libnoteed">${T("libNoteLbl")}<input type="text" maxlength="300" value="${esc(r.note || "")}" data-libnote="${r.id}" placeholder="${esc(T("libNotePh"))}"></label>` : ""}
+        <div class="row"><button data-libview="${i}">👁 ${T("libView")}</button><button class="pri" data-libcopy="${i}">📋 ${T("libCopy")}</button>${r.mine ? `<button data-mpub="${r.id}" data-on="1">${T("libUnpub")}</button>` : ""}</div></article>`; }).join("")}</div>`
+      : `<p class="mut">${T("libEmpty")}</p>`}`;
+  $("libSel").onchange = (e) => { location.hash = "#libreria" + (e.target.value ? "-" + e.target.value : ""); };
+  $("libQ").oninput = (e) => { const q = e.target.value.trim().toLowerCase(); B.querySelectorAll("[data-libq]").forEach((c) => (c.hidden = !!q && !c.dataset.libq.includes(q))); };
+}
+let LIB = [];
+document.addEventListener("click", (e) => {
+  const v = e.target.closest("[data-libview]"), c = e.target.closest("[data-libcopy]"); if (!v && !c) return;
+  const r = LIB[+(v || c).dataset[v ? "libview" : "libcopy"]]; if (!r) return;
+  if (v) { const keep = [army, armyName]; army = r.data.army; armyName = r.name; const txt = exportText(); [army, armyName] = keep; $("dlgText").textContent = txt; $("dlg").showModal(); return; }
+  army = JSON.parse(JSON.stringify(r.data.army)); delete army.tournament; armyName = T("libCopyName", { n: r.name }); currentId = null; saveLocal();
+  location.hash = "#builder"; toast(T("libCopied"));
+});
+document.addEventListener("change", async (e) => {
+  const i = e.target.closest && e.target.closest("[data-libnote]"); if (!i || !session) return;
+  const { error } = await sb.from("armylists").update({ public_note: i.value.trim() || null }).eq("id", i.dataset.libnote).eq("owner", session.user.id);
+  if (error) return toast(T("error", { e: error.message })); i.classList.add("saved"); setTimeout(() => i.classList.remove("saved"), 800);
+});
+// ===== classifica annuale dei giocatori e dei club, dai tornei conclusi registrati sul sito =====
+async function renderRanking(arg) {
+  const B = $("rankBody"); B.textContent = T("loading");
+  const W = await swLoad();
+  const yr = (e) => (e.tour.t.event_date || "").slice(0, 4);
+  const done = W.entries.filter((e) => e.tour.done && !e.dropped && e.rank && e.N);
+  const years = [...new Set(done.map(yr))].filter(Boolean).sort().reverse();
+  const Y = arg && years.includes(arg) ? arg : years[0];
+  const E = done.filter((e) => yr(e) === Y);
+  const pts = (e) => Math.round(100 * (e.N - e.rank + 1) / e.N);
+  const P = {}; E.forEach((e) => { const x = P[e.key] = P[e.key] || { key: e.key, name: e.name, club: e.club, res: [] }; if (e.club) x.club = e.club; x.res.push({ p: pts(e), t: e.tour.t.name, r: e.rank, N: e.N }); });
+  const pl = Object.values(P).map((x) => { const best = [...x.res].sort((a, b) => b.p - a.p).slice(0, 5); return { ...x, tot: best.reduce((a, r) => a + r.p, 0), n: x.res.length }; })
+    .sort((a, b) => b.tot - a.tot || b.n - a.n).map((x, i) => ({ ...x, rank: i + 1 }));
+  const C = {}; pl.forEach((x) => { if (!x.club) return; const k = x.club.trim().toLowerCase(); const c = C[k] = C[k] || { name: x.club, tot: 0, players: 0 }; c.tot += x.tot; c.players++; });
+  const cl = Object.values(C).sort((a, b) => b.tot - a.tot).map((x, i) => ({ ...x, rank: i + 1 }));
+  const link = (x) => x.key && x.key[0] === "e" ? `<a href="#giocatore-${x.key}">${esc(x.name)}</a>` : esc(x.name);
+  B.innerHTML = `<div class="card"><h2>🏅 ${T("rkTitle")}</h2><p class="mut">${T("rkLead")}</p>
+      <div class="row"><label>${T("rkYear")} <select id="rkY">${years.map((y) => `<option ${y === Y ? "selected" : ""}>${y}</option>`).join("")}</select></label><a class="btnlink" href="#giocatori">👥 ${T("psAll")}</a></div></div>
+    ${pl.length ? `<div class="cmpgrid"><div class="card"><h3>${T("rkPlayers")}</h3><table class="st"><thead><tr><th class="n">#</th><th>${T("player")}</th><th>${T("tgClubCol")}</th><th class="n">${T("rkTours")}</th><th class="n">${T("rkPts")}</th></tr></thead><tbody>${pl.slice(0, 100).map((x) =>
+      `<tr><td class="n">${x.rank === 1 ? "🥇" : x.rank === 2 ? "🥈" : x.rank === 3 ? "🥉" : x.rank}</td><td>${link(x)}</td><td>${x.club ? `<a href="#club-${encodeURIComponent(x.club)}">${esc(x.club)}</a>` : ""}</td><td class="n" title="${esc(x.res.map((r) => `${r.t}: ${r.r}°/${r.N} = ${r.p}`).join("\n"))}">${x.n}</td><td class="n"><b>${x.tot}</b></td></tr>`).join("")}</tbody></table></div>
+      <div class="card"><h3>${T("rkClubs")}</h3><table class="st"><thead><tr><th class="n">#</th><th>Club</th><th class="n">${T("rkPlayersN")}</th><th class="n">${T("rkPts")}</th></tr></thead><tbody>${cl.map((x) =>
+      `<tr><td class="n">${x.rank}</td><td><a href="#club-${encodeURIComponent(x.name)}">${esc(x.name)}</a></td><td class="n">${x.players}</td><td class="n"><b>${x.tot}</b></td></tr>`).join("")}</tbody></table></div></div>` : `<p class="mut">${T("rkNone")}</p>`}
+    <p class="mut small">${T("rkHow")}</p>`;
+  if ($("rkY")) $("rkY").onchange = (e) => { location.hash = "#ranking-" + e.target.value; };
+}
 async function loadShared(tok) {
   const { data, error } = await sb.rpc("adlg_get_shared", { p_token: tok });
   if (error || !data) { toast(T("sharedMissing")); return; }
@@ -1560,7 +1630,8 @@ function renderTournaments(arg) {
     <div><b>${T("tAllies")}:</b> ${alliesTxt(t)}</div>
     ${(t.rules || []).length ? `<div><b>${T("tRules")}:</b><ul>${tourRulesHtml(t)}</ul></div>` : ""}
     ${t.entries_public ? `<div><b>${T("entriesTitle")}:</b> <div id="ent-${t.id}" class="mut">${T("loading")}</div></div>` : ""}
-    <div class="row"><a class="btnlink" href="#tgame-${t.id}">🏆 ${T("tgOpen")}</a><a class="btnlink" href="#tgame-${t.id}/classifica">📊 ${T("tg_standings")}</a><button data-tshare="${t.id}">🔗 ${T("shShare")}</button></div>
+    ${t.fee != null || t.team_size ? `<p class="tfeeinfo">${t.fee != null ? `💶 ${T("feeInfo", { f: feeTxt(t.fee) })}${t.fee_note ? ` · <span class="mut">${esc(t.fee_note)}</span>` : ""}` : ""}${t.team_size ? ` ${t.fee != null ? "· " : ""}👥 ${T("teamInfo", { n: t.team_size })}` : ""}</p>` : ""}
+    <div class="row"><a class="btnlink" href="#tgame-${t.id}">🏆 ${T("tgOpen")}</a><a class="btnlink" href="#tgame-${t.id}/classifica">📊 ${T("tg_standings")}</a><a class="btnlink" href="#proiettore-${t.id}" target="_blank" rel="noopener">📺 ${T("liveBtn")}</a><button data-tshare="${t.id}">🔗 ${T("shShare")}</button>${t.event_date ? `<button data-tcal="${t.id}">📅 ${T("calBtn")}</button>` : ""}</div>
     <div class="row treg" id="reg-${t.id}"></div>
     ${deadlinePassed(t) ? "" : `<div class="row"><button class="pri" data-tbuild="${t.id}">${T("createForT")}</button></div>`}
   </div>`).join("");
@@ -1634,6 +1705,8 @@ const readYear = (id) => { const v = $(id + "N").value; if (v === "") return nul
 // il modulo torneo si apre nell'area admin o nella pagina Tornei ("I miei tornei")
 let TF_HOST = "adTourForm";
 const tfBox = () => $(TF_HOST) || $("adTourForm") || $("myTourForm");
+// le nuove colonne (quota, squadre, promemoria) esistono solo dopo l'aggiornamento del database
+const NEWCOLS = () => TOURS.some((x) => "fee" in x);
 async function tourForm(t) {
   TF_HOST = !$("view-admin").hidden && tfBox() ? "adTourForm" : "myTourForm";
   t = t || { name: "", location: "", event_date: "", end_date: "", address: "", lat: null, lng: null, schedule: [], description: "", points: 200, list_mode: "all", allowed_lists: [], period_from: null, period_to: null, allies_allowed: true, rules: [], published: true };
@@ -1665,6 +1738,11 @@ async function tourForm(t) {
       <div class="staffpick" id="spReferee"></div>
       <label>${T("tAllies")}<select id="tfAllies"><option value="yes" ${t.allies_allowed && !t.allies_required ? "selected" : ""}>${T("alliesYes")}</option><option value="no" ${!t.allies_allowed ? "selected" : ""}>${T("alliesNo")}</option><option value="req" ${t.allies_required ? "selected" : ""}>${T("alliesReq")}</option></select></label>
       <label><span style="display:none"></span><span><input type="checkbox" id="tfPub" ${t.published ? "checked" : ""}> ${T("published")}</span></label>
+      <label>${T("tFee")}<input type="number" id="tfFee" min="0" step="0.5" value="${t.fee != null ? esc(t.fee) : ""}" placeholder="25"></label>
+      <label>${T("tFeeLink")}<input type="url" id="tfFeeLink" maxlength="300" value="${esc(t.fee_link || "")}" placeholder="https://paypal.me/…"></label>
+      <label>${T("tFeeNote")}<input type="text" id="tfFeeNote" maxlength="200" value="${esc(t.fee_note || "")}" placeholder="${esc(T("tFeeNotePh"))}"></label>
+      <label>${T("tTeamSize")}<input type="number" id="tfTeam" min="2" max="8" value="${t.team_size || ""}" placeholder="${esc(T("tTeamNone"))}"></label>
+      <label>${T("tRemind")}<select id="tfRemind">${[0, 1, 2, 3, 5, 7].map((d) => `<option value="${d}" ${(t.reminder_days ?? 3) === d ? "selected" : ""}>${d ? T("tRemindN", { n: d }) : T("tRemindOff")}</option>`).join("")}</select></label>
     </div>
     <label style="display:grid;margin-top:8px">${T("tDesc")}<textarea id="tfDesc">${esc(t.description || "")}</textarea></label>
     <h3>${T("tPlace")}</h3>
@@ -1745,6 +1823,9 @@ async function tourForm(t) {
         .concat($("tfYearReq").checked ? [{ kind: "yearRequired" }] : []) };
     // periodo per l'anno dell'esercito: se il modo liste non usa già il periodo, vale quello indicato qui
     if (!(row.list_mode === "period" || row.list_mode === "mixed")) { row.period_from = readYear("tfYFrom"); row.period_to = readYear("tfYTo"); }
+    if (NEWCOLS() || "fee" in t) { const fl = $("tfFeeLink").value.trim(); if (fl && !/^https:\/\//i.test(fl)) { toast(T("tFeeLinkBad")); $("tfFeeLink").focus(); return; }
+      Object.assign(row, { fee: $("tfFee").value === "" ? null : Math.max(0, +$("tfFee").value), fee_link: fl || null, fee_note: $("tfFeeNote").value.trim() || null,
+        team_size: +$("tfTeam").value >= 2 ? Math.min(8, +$("tfTeam").value) : null, reminder_days: +$("tfRemind").value }); }
     if (!row.name) { toast(T("tName") + "?"); return; }
     if (!row.lists_deadline) { toast(T("tDeadlineNeeded")); $("tfDead").focus(); return; }
     if (row.end_date && row.event_date && row.end_date < row.event_date) { toast(T("tEnd") + "?"); return; }
@@ -2311,6 +2392,32 @@ function tgDraw() {
     { label: T("shTour"), url: location.origin + location.pathname + "#tournaments-" + t.id, text: t.name },
   ]);
 }
+// aggiungi al calendario: Google Calendar o file .ics (Outlook, Apple, qualsiasi calendario)
+function tourIcs(t) {
+  const d = (x) => x.replace(/-/g, ""); const end = new Date((t.end_date || t.event_date) + "T00:00:00Z"); end.setUTCDate(end.getUTCDate() + 1);
+  const e = (x) => String(x || "").replace(/([,;\\])/g, "\\$1").replace(/\n/g, "\\n");
+  const url = location.origin + location.pathname + "#tournaments-" + t.id;
+  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//ADLG armylist//IT", "BEGIN:VEVENT", `UID:${t.id}@adlg-armylist`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, "").slice(0, 15)}Z`,
+    `DTSTART;VALUE=DATE:${d(t.event_date)}`, `DTEND;VALUE=DATE:${end.toISOString().slice(0, 10).replace(/-/g, "")}`, `SUMMARY:${e(t.name)}`, `LOCATION:${e([t.location, t.address].filter(Boolean).join(", "))}`,
+    `DESCRIPTION:${e("L'Art de la Guerre – " + url)}`, `URL:${url}`, "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+}
+function tourGcal(t) {
+  const end = new Date((t.end_date || t.event_date) + "T00:00:00Z"); end.setUTCDate(end.getUTCDate() + 1);
+  const q = new URLSearchParams({ action: "TEMPLATE", text: t.name, dates: t.event_date.replace(/-/g, "") + "/" + end.toISOString().slice(0, 10).replace(/-/g, ""),
+    location: [t.location, t.address].filter(Boolean).join(", "), details: location.origin + location.pathname + "#tournaments-" + t.id });
+  return "https://calendar.google.com/calendar/render?" + q;
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-tcal]"); if (!b) return; const t = TOURS.find((x) => x.id === b.dataset.tcal); if (!t || !t.event_date) return;
+  document.querySelectorAll(".shmenu, .shbg").forEach((x) => x.remove());
+  const m = document.createElement("div"); m.className = "shmenu card"; m.setAttribute("role", "dialog");
+  m.innerHTML = `<div class="shitem"><b>📅 ${esc(t.name)}</b><small class="mut">${esc(tourDates(t))}</small><div class="row">
+    <a class="btnlink" target="_blank" rel="noopener" href="${esc(tourGcal(t))}">Google Calendar</a><button data-icsdl>📥 ${T("calIcs")}</button></div><p class="mut small">${T("calHelp")}</p></div><button class="shclose" aria-label="${esc(T("close"))}">✕</button>`;
+  const bg = document.createElement("div"); bg.className = "shbg"; document.body.append(m, bg); const close = () => { m.remove(); bg.remove(); }; bg.onclick = close;
+  m.querySelector(".shclose").onclick = close;
+  m.querySelector("[data-icsdl]").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([tourIcs(t)], { type: "text/calendar" }));
+    a.download = t.name.replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-") + ".ics"; document.body.appendChild(a); a.click(); a.remove(); close(); };
+});
 // pulsante generico di condivisione (scheda giocatore, club…): data-share="#pagina", data-share-text="testo"
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-share]"); if (!b) return;
@@ -2389,8 +2496,9 @@ function tgPlayers(P) {
     ${TG.players.some((p) => p.withdraw_req && !p.dropped) ? `<div class="card wdreqs"><b>⏳ ${T("wdReqTitle")}</b><ul>${TG.players.filter((p) => p.withdraw_req && !p.dropped).map((p) => `<li>${esc(p.name)} <span class="mut small">${new Date(p.withdraw_req).toLocaleString("it-IT", DTNUM)}</span>
       <button class="pri small" data-wdok="${p.id}">✓ ${T("wdApprove")}</button><button class="small" data-wdno="${p.id}">✕ ${T("wdReject")}</button></li>`).join("")}</ul><p class="mut small">${T("wdReqHelp")}</p></div>` : ""}
     <p class="mut">${T("tgPlayersHelp")}</p>
-    <div class="wideonly"><table class="st tgp"><thead><tr><th>${T("firstName")} / ${T("lastName")}</th>${TG.contacts ? `<th>${T("contactsCol")}</th>` : ""}<th>${T("tgClubCol")}</th><th>ELO</th><th>${T("listCol")}</th><th class="n">${T("tgUnits")}</th><th class="n">${T("tgAdjust")}</th><th class="n">${T("tgTie")}</th><th>${T("tgDropped")}</th><th></th></tr></thead><tbody>` +
+    <div class="wideonly"><table class="st tgp"><thead><tr><th>${T("firstName")} / ${T("lastName")}</th>${TG.contacts ? `<th>${T("contactsCol")}</th>` : ""}<th>${T("tgClubCol")}</th>${TG.t.team_size ? `<th>${T("teamCol")}</th>` : ""}${TG.t.fee != null ? `<th>${T("paidCol")}</th>` : ""}<th>ELO</th><th>${T("listCol")}</th><th class="n">${T("tgUnits")}</th><th class="n">${T("tgAdjust")}</th><th class="n">${T("tgTie")}</th><th>${T("tgDropped")}</th><th></th></tr></thead><tbody>` +
     TG.players.map((p) => `<tr data-pid="${p.id}" class="${p.withdraw_req && !p.dropped ? "wdrow" : ""}"><td class="tgname"><input name="first_name" value="${esc(p.first_name || "")}" maxlength="60" placeholder="${esc(T("firstName"))}" class="${p.first_name ? "" : "warnin"}" title="${p.first_name ? "" : esc(T("tgNameFull"))}"><input name="last_name" value="${esc(p.last_name || "")}" maxlength="60" placeholder="${esc(T("lastName"))}"></td>${TG.contacts ? `<td class="contact">${contactCell(TG.contacts.get(p.user_id))}</td>` : ""}<td><input name="club" value="${esc(p.club || "")}" maxlength="80"></td>
+      ${TG.t.team_size ? `<td><input name="team" value="${esc(p.team || "")}" maxlength="60" style="width:9em"></td>` : ""}${TG.t.fee != null ? `<td class="n"><input type="checkbox" name="paid" ${p.paid ? "checked" : ""} aria-label="${esc(T("paidCol"))}"></td>` : ""}
       <td class="elocell"><input name="elo" list="eloDL" class="eloin" value="${esc(eloLabel(ELO && ELO.get(p.elo_no)))}" placeholder="${esc(T("eloPick"))}" title="${esc(T(p.elo_manual ? "eloManual" : "eloAutoHint"))}">${p.elo_no && !p.elo_manual ? `<small class="mut">${T("eloAutoTag")}</small>` : ""}</td>
       <td class="bancell">${p.list_id ? bannerOf(p.list_id, 24) : ""}<select name="list_id"><option value="">—</option>${ids.map((i) => `<option value="${i}" ${p.list_id === i ? "selected" : ""}>${i} – ${esc(listName(LISTS[i]))}</option>`).join("")}</select></td>
       <td class="n"><input name="units" type="number" min="1" max="99" value="${p.units ?? ""}" class="num"></td><td class="n"><input name="adjust" type="number" value="${p.adjust || 0}" class="num"></td>
@@ -2430,6 +2538,9 @@ function tgPlayers(P) {
       if (upd.first_name) { const ni = tr.querySelector("[name=first_name]"); ni.value = upd.first_name; ni.classList.remove("warnin"); ni.title = ""; tr.querySelector("[name=last_name]").value = upd.last_name || ""; if (p) p.name = (upd.first_name + " " + (upd.last_name || "")).trim(); } el.value = eloLabel(ELO.get(no)); el.classList.add("saved"); setTimeout(() => el.classList.remove("saved"), 800); return;
     }
     if (["units", "adjust", "tiebreak", "list_id"].includes(k)) v = v === "" ? (k === "adjust" ? 0 : null) : +v;
+    if (k === "team") v = v || null;
+    if (k === "paid") { const { error } = await sb.from("tournament_players").update({ paid: v, paid_at: v ? new Date().toISOString() : null }).eq("id", id); if (error) return toast(T("error", { e: error.message }));
+      const p = pById(id); if (p) p.paid = v; el.classList.add("saved"); setTimeout(() => el.classList.remove("saved"), 800); return; }
     if (k === "last_name" && !v) { el.value = (pById(id) || {}).last_name || ""; return toast(T("tgNameReq")); }
     const { data: up, error } = await sb.from("tournament_players").update({ [k]: v }).eq("id", id).select("name,first_name,last_name,elo_no,elo_manual").maybeSingle();
     if (error) return toast(T("error", { e: error.message }));
@@ -2607,6 +2718,17 @@ function tgPrint(R) {
   w.document.close(); w.focus(); w.print();
 }
 
+// classifica a squadre: somma dei punti dei componenti (giocatori ritirati compresi)
+function teamRows(rows) {
+  const m = new Map(); rows.forEach((r) => { const k = (r.p.team || "").trim(); if (!k) return; const x = m.get(k) || { team: k, tot: 0, W: 0, D: 0, L: 0, n: [] };
+    x.tot += r.total || 0; x.W += r.W || 0; x.D += r.D || 0; x.L += r.L || 0; x.n.push(r.p.name); m.set(k, x); });
+  return [...m.values()].sort((a, b) => b.tot - a.tot || b.W - a.W).map((x, i) => ({ ...x, rank: i + 1 }));
+}
+function teamTable(rows) {
+  const tr = teamRows(rows); if (!tr.length) return "";
+  return `<h3>👥 ${T("teamStand")}</h3><table class="st"><thead><tr><th class="n">#</th><th>${T("teamCol")}</th><th class="n">${T("tgPts")}</th><th class="n">${T("oddsWin")[0]}</th><th class="n">${T("oddsDraw")[0]}</th><th class="n">${T("oddsLoss")[0]}</th><th>${T("teamMembers")}</th></tr></thead><tbody>${tr.map((x) =>
+    `<tr><td class="n">${x.rank}</td><td><b>${esc(x.team)}</b></td><td class="n"><b>${x.tot}</b></td><td class="n">${x.W}</td><td class="n">${x.D}</td><td class="n">${x.L}</td><td class="mut small">${esc(x.n.join(", "))}</td></tr>`).join("")}</tbody></table>`;
+}
 // ---- classifica ----
 function tgStandings(P) {
   const o = tgOpts(TG.t); const rows = TY().standings(TG.players, TG.games, { mode: o.mode, byePts: o.byePts });
@@ -2619,7 +2741,7 @@ function tgStandings(P) {
       <td class="n"><b>${r.total}</b></td><td class="n">${r.oppScore}</td><td class="n">${r.W}</td><td class="n">${r.D}</td><td class="n">${r.L}</td><td class="n">${r.genKilled}</td><td class="n">${r.campsTaken}</td>
       ${Array.from({ length: maxR }, (_, i) => { const x = r.rounds[i + 1]; return `<td class="n" data-v="${x && x.pts != null ? x.pts : ""}" title="${x && x.op ? esc(pName(x.op)) : x && x.bye ? T("tgByeRow") : ""}">${x ? (x.bye ? `${x.pts}*` : x.pending ? "…" : x.pts) : ""}</td>`; }).join("")}
       <td class="n">${r.p.adjust ? (r.p.adjust > 0 ? "+" : "") + r.p.adjust : ""}</td></tr>`).join("") + `</tbody></table></div>
-    <p class="mut">${T("tgStandNote", { b: o.byePts })}</p>`;
+    <p class="mut">${T("tgStandNote", { b: o.byePts })}</p>${teamTable(rows)}`;
   if ($("tgXls")) $("tgXls").onclick = async () => {
     const load = (src) => new Promise((ok, ko) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
     try {
@@ -2695,6 +2817,9 @@ function pjFit() {
 }
 window.addEventListener("resize", () => { if (location.hash.startsWith("#proiettore-")) pjFit(); });
 document.addEventListener("fullscreenchange", () => { if (location.hash.startsWith("#proiettore-")) setTimeout(pjFit, 150); });
+// QR per seguire la diretta dal telefono
+function pjQr() { try { const q = qrcode(0, "M"); q.addData(location.origin + location.pathname + location.hash); q.make();
+  return `<span class="pjqr" title="${esc(T("pjQrHelp"))}">${q.createSvgTag({ cellSize: 2, margin: 1 })}<small>${T("pjQrHelp")}</small></span>`; } catch (e) { return ""; } }
 async function renderProjector(id) {
   const B = $("projBody"); if (!B) return;
   clearTimeout(PJ_TIMER);
@@ -2722,7 +2847,8 @@ async function renderProjector(id) {
       <div class="pjgrid pjv-${view}">
         <section class="pjsec pjsec-p"><h2>${R ? T("tgRoundN", { n: R }) : T("tgNoPairings")}</h2><div class="pjlist">${pRows}</div></section>
         <section class="pjsec pjsec-s"><h2>${T("tg_standings")}</h2><div class="pjlist">${sRows}</div></section>
-      </div><p class="mut pjfoot">${T("pjAuto")} · ${new Date().toLocaleTimeString(DLANG(), { hour: "2-digit", minute: "2-digit" })}</p>`;
+      </div>${teamRows(rows).length ? `<section class="pjsec pjteams"><h2>👥 ${T("teamStand")}</h2><div class="pjlist">${teamRows(rows).slice(0, 10).map((x) => `<div class="pjrow pjs"><span class="n">${x.rank}</span><span>${esc(x.team)}</span><span class="n"><b>${x.tot}</b></span></div>`).join("")}</div></section>` : ""}
+      <p class="mut pjfoot">${pjQr()}${T("pjAuto")} · ${new Date().toLocaleTimeString(DLANG(), { hour: "2-digit", minute: "2-digit" })}</p>`;
     $("pjFull").onclick = () => { const el = document.documentElement; if (document.fullscreenElement) document.exitFullscreen(); else if (el.requestFullscreen) el.requestFullscreen(); };
     B.querySelectorAll("[data-pjv]").forEach((b) => (b.onclick = () => { try { localStorage.setItem("adlg-pjview", b.dataset.pjv); } catch (e) {} clearTimeout(PJ_TIMER); draw(); }));
     pjAltStart(view);
@@ -2906,8 +3032,22 @@ async function tourRegPaint(list) {
     else if (r && !r.dropped && r.withdraw_req) el.innerHTML = `<span class="msg warn regok">⏳ ${T("wdPending")}</span> <button class="lnk" data-tcancelwd="${t.id}">${T("wdCancel")}</button>`;
     else if (r && !r.dropped) el.innerHTML = `<span class="msg ok regok">✓ ${T("regDone")}${r.list_id && LISTS[r.list_id] ? ` · ${bannerOf(r.list_id, 20)} #${r.list_id} ${esc(listName(LISTS[r.list_id]))}` : ` · <span class="mut">${T("regNoList")}</span>`}</span> <button class="lnk" data-tunreg="${t.id}">${T("regWithdraw")}</button>`;
     else el.innerHTML = `<button class="pri" data-treg="${t.id}">✍ ${T("regBtn")}</button>${deadlinePassed(t) ? "" : ` <span class="mut">${T("regHelp")}</span>`}`;
+    if (r && !r.dropped && !r.withdraw_req) el.insertAdjacentHTML("beforeend", regExtras(t, r));
   });
 }
+// quota d'iscrizione (link di pagamento dell'organizzatore) e squadra del giocatore
+function regExtras(t, r) {
+  let h = "";
+  if (t.fee != null) h += `<div class="regfee">${r.paid ? `<span class="badge ok">✓ ${T("feePaid")}</span>` : `<span class="badge ko">${T("feeDue", { f: feeTxt(t.fee) })}</span>${t.fee_link ? ` <a class="btnlink pri" href="${esc(t.fee_link)}" target="_blank" rel="noopener">💳 ${T("feePay")}</a>` : ""}`}${t.fee_note ? ` <span class="mut small">${esc(t.fee_note)}</span>` : ""}${r.paid ? "" : ` <span class="mut small">${T("feeHelp")}</span>`}</div>`;
+  if (t.team_size) h += `<div class="regteam"><label>${T("teamMine", { n: t.team_size })} <input type="text" maxlength="60" value="${esc(r.team || "")}" data-myteam="${t.id}" placeholder="${esc(T("teamPh"))}"></label></div>`;
+  return h;
+}
+const feeTxt = (f) => Number(f).toLocaleString(DLANG(), { style: "currency", currency: "EUR" });
+document.addEventListener("change", async (e) => {
+  const i = e.target.closest && e.target.closest("[data-myteam]"); if (!i) return;
+  const { error } = await sb.rpc("adlg_set_my_team", { p_tournament: i.dataset.myteam, p_team: i.value }); if (error) return toast(T("error", { e: error.message }));
+  if (MYREG && MYREG[i.dataset.myteam]) MYREG[i.dataset.myteam].team = i.value.trim() || null; toast(T("teamSaved"));
+});
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-treg]"), u = e.target.closest("[data-tunreg]"); if (!b && !u) return;
   if (!session) return openAuth("login");
@@ -3517,6 +3657,19 @@ async function swOfficial(box, no) {
   box.innerHTML = d.tables.map((t) => `${t.title ? `<h4>${esc(t.title)}</h4>` : ""}<div class="wideonly"><table class="st"><thead><tr>${t.head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${t.rows.slice(0, 200).map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`).join("") +
     `<p class="mut small">${T("psOffSrc")} <a href="${esc(d.url)}" target="_blank" rel="noopener">artdelaguerre.fr ↗</a></p>`;
 }
+// andamento: piazzamento in percentuale (100 = primo) torneo dopo torneo
+function trendCard(E) {
+  const xs = E.filter((e) => e.tour.done && !e.dropped && e.rank && e.N).sort((a, b) => String(a.tour.t.event_date).localeCompare(String(b.tour.t.event_date)));
+  if (xs.length < 2) return "";
+  const W = 560, H = 120, pad = 22; const v = xs.map((e) => Math.round(100 * (e.N - e.rank + 1) / e.N));
+  const X = (i) => pad + i * (W - 2 * pad) / (xs.length - 1), Yp = (p) => H - pad - p * (H - 2 * pad) / 100;
+  const pts = v.map((p, i) => `${X(i).toFixed(1)},${Yp(p).toFixed(1)}`).join(" ");
+  return `<div class="card"><h3>📈 ${T("trendT")}</h3><svg viewBox="0 0 ${W} ${H}" class="trend" role="img" aria-label="${esc(T("trendT"))}">
+    <line x1="${pad}" x2="${W - pad}" y1="${Yp(50)}" y2="${Yp(50)}" class="tmid"/><polyline points="${pts}" fill="none" stroke="#8a2a2a" stroke-width="2.5"/>
+    ${xs.map((e, i) => `<circle cx="${X(i)}" cy="${Yp(v[i])}" r="4.5" fill="#8a2a2a"><title>${esc(e.tour.t.name)}: ${e.rank}°/${e.N}</title></circle>`).join("")}
+    <text x="4" y="${Yp(100) + 4}" class="tl">1°</text><text x="4" y="${Yp(0) + 4}" class="tl">${T("trendLast")}</text></svg>
+    <p class="mut small">${T("trendHelp")}</p></div>`;
+}
 async function renderPlayerCard(arg) {
   const B = $("playerBody"); B.textContent = T("loading");
   let me = arg === "me";
@@ -3548,6 +3701,7 @@ async function renderPlayerCard(arg) {
       ${swKpis(a)}</div>
     ${!me && cur ? `<div class="card pcprep"><button class="pri big" data-coopp="${cur.list}">🎯 ${T("pcPrep")}</button><p class="mut">${T("pcPrepHelp", { t: esc(cur.tour.t.name), a: `#${cur.list} ${esc(listName(LISTS[cur.list]))}` })}</p></div>` : ""}
     ${me && !E.length ? `<div class="card"><p class="mut">${profile && profile.elo_no ? T("pcNoTours") : T("psMeHow")}</p></div>` : ""}
+    ${trendCard(E)}
     ${swMyListsHtml(M)}
     ${swDetail(a, { kindsCreated: M ? M.kinds : null })}
     ${oppsTop.length ? `<div class="card"><h3>${T("pcOpps")}</h3><div class="wideonly"><table class="st"><thead><tr><th>${T("player")}</th><th class="n">${T("pcGames")}</th><th>${T("pcWDL")}</th><th class="n">${T("psPtsFor")}</th><th class="n">${T("psPtsAg")}</th><th class="n">${T("psPtsAvgG")}</th></tr></thead><tbody>${oppsTop.map(([k, o]) => `<tr><td>${oppName(k)}</td><td class="n">${o.n}</td><td class="pswdl">${psWdl(o)}</td><td class="n"><b>${o.pf}</b></td><td class="n">${o.pa}</td><td class="n">${o.n ? `${Math.round(o.pf / o.n)} – ${Math.round(o.pa / o.n)}` : ""}</td></tr>`).join("")}</tbody></table></div></div>` : ""}
@@ -3722,7 +3876,7 @@ ADLG – {{1}}: turno {{2}}, {{3}}. La partita si chiude alla fine del turno del
 function route() {
   const h = (location.hash || "#home").slice(1);
   const i = h.indexOf("-"); const view = i < 0 ? h : h.slice(0, i); const arg = i < 0 ? null : h.slice(i + 1);
-  const v = ["home", "builder", "mine", "tournaments", "stats", "checker", "admin", "tgame", "table", "guida", "partita", "proiettore", "giocatore", "podio", "analisi", "giocatori", "club"].includes(view) ? view : "home";
+  const v = ["home", "builder", "mine", "tournaments", "stats", "checker", "admin", "tgame", "table", "guida", "partita", "proiettore", "giocatore", "podio", "analisi", "giocatori", "club", "libreria", "ranking"].includes(view) ? view : "home";
   document.querySelectorAll(".view").forEach((s) => (s.hidden = s.id !== "view-" + v));
   document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", a.dataset.nav === v));
   if (!/[?&]test=1/.test(location.search)) trackView(v, arg);
@@ -3743,6 +3897,8 @@ function route() {
   if (v === "club") renderClub(arg);
   if (v === "podio") renderPodium(arg);
   if (v === "analisi") renderShared(arg);
+  if (v === "libreria") renderLibrary(arg);
+  if (v === "ranking") renderRanking(arg);
   document.body.classList.toggle("projector", v === "proiettore");
 }
 window.addEventListener("hashchange", route);

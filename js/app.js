@@ -1241,7 +1241,7 @@ function renderTourMap(list) {
   pts.forEach((t) => {
     const past = (t.end_date || t.event_date || "9999") < today;
     TMARK[t.id] = L.marker([t.lat, t.lng], { icon: PIN(past), title: t.name }).addTo(TMAP).bindPopup(`<div class="tpop"><b>${esc(t.name)}</b><br>${esc(tourDates(t))}<br>${esc(t.location || "")}${t.address ? `<br><span class="mut">${esc(t.address)}</span>` : ""}<br>${t.points} pt
-      <div class="row"><a href="#tc-${t.id}" data-tgo="${t.id}">${T("tSchedule")}</a>${past || deadlinePassed(t) ? "" : ` <button class="pri" data-tbuild="${t.id}">${T("createForT")}</button>`}</div></div>`);
+      <div class="row"><a href="#tournaments-${t.id}">${T("tOpenPage")} →</a>${past || deadlinePassed(t) ? "" : ` <button class="pri" data-tbuild="${t.id}">${T("createForT")}</button>`}</div></div>`);
   });
   if (pts.length === 1) TMAP.setView([pts[0].lat, pts[0].lng], 9, { animate: false });
   else if (pts.length > 1) TMAP.fitBounds(L.latLngBounds(pts.map((t) => [t.lat, t.lng])), { padding: [40, 40], maxZoom: 9, animate: false });
@@ -1302,7 +1302,8 @@ function renderTournaments(arg) {
   if (arg) list = list.filter((t) => t.id === arg);
   const head = (arg ? "" : `<div class="row guidebar"><a class="btn" href="#guida">📖 ${T("guideBtn")}</a><span class="mut">${T("guideBtnHelp")}</span></div>`) + (arg ? "" : myToursHtml());
   if (!list.length) { B.innerHTML = head + `<p class="mut">${T("noTournaments")}</p>`; wireMyTours(); return; }
-  B.innerHTML = head + `<h3 class="maph">${T("mapTitle")}</h3><div id="tourMap" class="tmap" role="region" aria-label="${esc(T("mapTitle"))}"></div><p id="tourMapNote" class="mut" hidden>${T("mapNone")}</p>` + list.map((t) => `<div class="tcard" id="tc-${t.id}">
+  if (!arg) return renderTourList(B, head, list);
+  B.innerHTML = `<div class="row"><a href="#tournaments">← ${T("tAllTours")}</a></div><h3 class="maph">${T("mapTitle")}</h3><div id="tourMap" class="tmap" role="region" aria-label="${esc(T("mapTitle"))}"></div><p id="tourMapNote" class="mut" hidden>${T("mapNone")}</p>` + list.map((t) => `<div class="tcard" id="tc-${t.id}">
     <h3>${esc(t.name)}${t.closed ? ` <span class="badge">${T("tourClosedB")}</span>` : ""}</h3>
     <div class="row mut"><span>📅 ${esc(tourDates(t, true))}</span><span>📍 ${esc(t.location || "?")}${t.address ? ` – ${esc(t.address)}` : ""}</span><span>${t.points} pt</span>${t.lat != null ? `<button class="lnk" data-tmap="${t.id}">${T("showOnMap")}</button>` : ""}</div>
     ${staffHtml(t)}
@@ -1324,6 +1325,31 @@ function renderTournaments(arg) {
     const el = $("ent-" + t.id); if (!el) return;
     el.innerHTML = (data || []).length ? `<table class="st"><tbody>${data.map((x) => `<tr><td>${esc(x.player_name || "")}</td><td>#${x.list_id} ${esc(LISTS[x.list_id] ? listName(LISTS[x.list_id]) : "")}</td><td>${x.review_status === "approved" ? `<span class="badge ok">${T("rv_approved")}</span>` : ""}</td></tr>`).join("")}</tbody></table>` : T("noEntries");
   });
+}
+// pagina generale: solo l'elenco con le informazioni principali; il pulsante porta alla pagina del torneo
+function tourShort(txt, n = 240) { const s0 = String(txt || "").split(/\n\s*\n/)[0].replace(/\s+/g, " ").trim(); return s0.length > n ? s0.slice(0, n).replace(/\s+\S*$/, "") + "…" : s0; }
+function tourStatus(t) {
+  if (t.closed) return `<span class="badge">${T("tourClosedB")}</span>`;
+  if (tourEnded(t)) return `<span class="badge">${T("tEndedB")}</span>`;
+  if (deadlinePassed(t)) return `<span class="badge ko">${T("tListsClosedB")}</span>`;
+  return `<span class="badge ok">${T("tOpenB")}</span>`;
+}
+async function renderTourList(B, head, list) {
+  const today = new Date().toISOString().slice(0, 10);
+  const up = list.filter((t) => !(tourEnded(t) || t.closed)), past = list.filter((t) => tourEnded(t) || t.closed).reverse();
+  const card = (t) => `<div class="tcard tshort" id="tc-${t.id}">
+    <div class="row tshead"><h3><a href="#tournaments-${t.id}">${esc(t.name)}</a></h3>${tourStatus(t)}<span id="regb-${t.id}"></span></div>
+    <div class="row mut"><span>📅 ${esc(tourDates(t, true))}</span><span>📍 ${esc(t.location || "?")}</span><span>${t.points} pt</span>${t.lat != null ? `<button class="lnk" data-tmap="${t.id}">${T("showOnMap")}</button>` : ""}</div>
+    ${t.description ? `<p class="tsdesc">${esc(tourShort(t.description))}</p>` : ""}
+    ${t.lists_deadline && !t.closed && !tourEnded(t) ? `<div class="small"><b>${T("tDeadline")}:</b> ${esc(dtFmt(t.lists_deadline))}</div>` : ""}
+    <div class="row"><a class="btnlink pri" href="#tournaments-${t.id}">${T(t.closed || tourEnded(t) ? "tOpenPast" : "tOpenPage")} →</a><a class="btnlink" href="#tgame-${t.id}/classifica">📊 ${T("tg_standings")}</a><button data-tshare="${t.id}">🔗 ${T("shShare")}</button></div>
+  </div>`;
+  B.innerHTML = head + `<h3 class="maph">${T("mapTitle")}</h3><div id="tourMap" class="tmap" role="region" aria-label="${esc(T("mapTitle"))}"></div><p id="tourMapNote" class="mut" hidden>${T("mapNone")}</p>`
+    + (up.length ? `<h3>${T("tUpcoming")}</h3>` + up.map(card).join("") : `<p class="mut">${T("noTournaments")}</p>`)
+    + (past.length ? `<details class="tpast"><summary><b>${T("tPast")}</b> <span class="mut">(${past.length})</span></summary>${past.map(card).join("")}</details>` : "");
+  renderTourMap(list); wireMyTours();
+  await loadMyReg();
+  list.forEach((t) => { const r = MYREG[t.id], el = $("regb-" + t.id); if (el && r && !r.dropped) el.innerHTML = `<span class="badge ok">✓ ${T("tRegistered")}</span>`; });
 }
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-tbuild]"); if (!b) return;
@@ -1924,7 +1950,7 @@ function renderHome() {
     <section><h2>${T("hFeatTitle")}</h2><div class="hfeats">${feats}</div></section>
     <section class="hcols">
       <div class="horg"><h2>${T("hOrgTitle")}</h2><p>${T("hOrg")}</p><p><a class="btn pri" href="#guida">${T("hOrgCta")}</a></p></div>
-      <div class="hnext"><h2>${T("hNextTours")}</h2>${next.length ? `<ul>${next.map((t) => `<li><a href="#tournaments" data-tgo2="${t.id}"><b>${esc(t.name)}</b></a><span>${esc(tourDates(t))} · ${esc(t.location || "")} · ${t.points} pt</span></li>`).join("")}</ul>` : `<p class="mut">${T("hNoTours")}</p>`}</div>
+      <div class="hnext"><h2>${T("hNextTours")}</h2>${next.length ? `<ul>${next.map((t) => `<li><a href="#tournaments-${t.id}"><b>${esc(t.name)}</b></a><span>${esc(tourDates(t))} · ${esc(t.location || "")} · ${t.points} pt</span></li>`).join("")}</ul>` : `<p class="mut">${T("hNoTours")}</p>`}</div>
     </section>
     <footer class="hfoot"><img src="img/logo-fiw.png" alt="" width="44" height="44"><div><b>Federazione Italiana Wargame</b><p class="mut">${T("hCredit")}</p></div></footer>
   </div>`;

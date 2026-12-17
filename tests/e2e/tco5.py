@@ -35,7 +35,7 @@ with sync_playwright() as p:
     pg.click('[data-bterr="wood"]'); pg.click('[data-bterrz="L"]')
     pg.locator('#coBoard').screenshot(path='/tmp/b1.png')
     # AI with photo + follow up
-    pg.set_input_files('#coAiImg', '/mnt/user-data/uploads/115b6ad0-image.png'); pg.wait_for_selector('.cothumb')
+    pg.set_input_files('#coAiImg', __import__('os').path.join(__import__('os').path.dirname(__file__), '..', '..', 'img', 'og.png')); pg.wait_for_selector('.cothumb')
     pg.fill('#coAiQ','come schiero?'); pg.click('#coAiGo'); pg.wait_for_selector('.comsg.ai')
     pg.fill('#coAiQ','e se attacca a sinistra?'); pg.click('#coAiGo'); pg.wait_for_function("document.querySelectorAll('.comsg.ai').length==2")
     pg.locator('.coai').screenshot(path='/tmp/b2.png')

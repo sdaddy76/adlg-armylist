@@ -25,6 +25,7 @@ with sync_playwright() as p:
     pg.goto('http://localhost:8771/?test=1#home'); pg.wait_for_timeout(1500); pg.evaluate("() => ADLG_TEST.setArmy(53)")
     pg.goto('http://localhost:8771/?test=1#partita'); pg.wait_for_selector('#coOppList', timeout=15000)
     pg.select_option('#coOppList', '89'); pg.wait_for_timeout(500)
+    pg.wait_for_function("()=>{const e=document.querySelector('#coEloMe'); return e && e.value}", timeout=20000)  # ranking ELO caricato
     print('me', pg.input_value('#coEloMe')); pg.fill('#coEloOpp','#760 VELOTTO Francesco (1587, Briganti)'); pg.dispatch_event('#coEloOpp','change')
     pg.click('#coGo'); pg.wait_for_selector('.cokeys', timeout=30000); pg.wait_for_selector('.coelobox'); pg.wait_for_selector('#coOddsElo .oddsBar'); pg.locator('#coOdds').screenshot(path='/tmp/od.png')
     pg.fill('#coOddsElo [data-eloside=opp]',''); pg.dispatch_event('#coOddsElo [data-eloside=opp]','change'); print('cleared', pg.input_value('#coEloOpp')=='' , pg.inner_text('#coEloBox')[:60])

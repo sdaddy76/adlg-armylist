@@ -849,3 +849,7 @@ tr.rnrow td{background:#fdf1ee}tr.rnedit textarea{width:100%;margin:4px 0}
 .cchip.pulse{animation:ccpulse .6s}
 @keyframes ccpulse{0%{transform:scale(1)}40%{transform:scale(1.07)}100%{transform:scale(1)}}
 @media (prefers-reduced-motion:reduce){.cchip.pulse{animation:none}}
+
+.msg.tips{background:#eef4e6;border-color:#9bb57a}.tiplist{display:flex;flex-direction:column;gap:4px;margin-top:6px}
+.tipadd{text-align:left;font-size:13px;padding:4px 8px;border:1px solid #b9cc9e;background:#fff;border-radius:6px;cursor:pointer}.tipadd:hover{border-color:#5e7f3a;background:#f6fbef}
+.cmpdiff td.dplus{color:#2f6b1f;font-weight:600}.cmpdiff td.dmin{color:#a3262c;font-weight:600}

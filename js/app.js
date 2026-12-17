@@ -544,11 +544,35 @@ function paintAddTo() { const v = $("addTo") ? $("addTo").value : "0";
   document.querySelectorAll(".cchip").forEach((b) => { const on = b.dataset.addto === v; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); }); }
 document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest(".cchip"); if (!b || !$("addTo")) return;
   $("addTo").value = b.dataset.addto; paintAddTo(); });
+// suggerimenti per spendere i punti rimasti: truppe e migliorie ammesse che costano al massimo quanto avanza
+function leftoverTips(rem) {
+  if (!army.list || rem <= 0 || LOCKED) return "";
+  const sel = $("addTo") ? +$("addTo").value : 0; const out = [], seen = new Set();
+  const corpsFor = (ally, lid) => { const cs = army.corps.map((c, ci) => ({ c, ci })).filter(({ c }) => ally ? c.ally && String(c.ally.list) === String(lid) : !c.ally);
+    return (cs.find((x) => x.ci === sel) || cs[0] || {}).c; };
+  const lists = [{ L: LISTS[army.list], ally: false }];
+  army.corps.forEach((c) => { if (c.ally && !lists.some((x) => x.ally && x.L.id === c.ally.list)) lists.push({ L: LISTS[c.ally.list], ally: true }); });
+  lists.forEach(({ L, ally }) => { const c = corpsFor(ally, L.id); if (!c) return;
+    L.sections.forEach((S) => S.slots.forEach((sl) => {
+      sl.items.forEach((it, ii) => { const k = A.baseCost(it, army.points); if (k > rem || seen.has(sl.id + ii)) return;
+        if (checkAdd(c, sl.id, ii)) return; seen.add(sl.id + ii);
+        out.push({ k, h: `<button class="tipadd" data-add="${L.id}|${esc(sl.id)}|${ii}|${ally ? 1 : 0}">+ ${esc(troopName(it))}${it.label ? ` <span class="mut">(${esc(it.label)})</span>` : ""} · ${k} pt</button>` }); });
+      (sl.upgrades || []).forEach((p, pi) => { if (p.cost <= 0 || p.cost > rem) return;
+        const u = army.corps.filter((x) => ally ? x.ally && x.ally.list === L.id : !x.ally).flatMap((x) => x.units.map((u) => ({ x, u })))
+          .find(({ x, u }) => u.slot === sl.id && (!p.appliesTo || p.appliesTo.includes(u.item)) && !(u.upgrades || []).includes(p.name) && !checkAdd(x, u.slot, u.item, p.name));
+        if (!u) return;
+        out.push({ k: p.cost, h: `<button class="tipadd" data-upadd="${L.id}|${esc(sl.id)}|${pi}|${ally ? 1 : 0}">+ ${esc(upName(p.name))} <span class="mut">(${esc(troopName(sl.items[u.u.item]))})</span> · +${p.cost} pt</button>` }); });
+    })); });
+  if (!out.length) return `<div class="msg tips"><b>${T("tipsTitle", { n: rem })}</b><div class="mut">${T("tipsNone")}</div></div>`;
+  out.sort((a, b) => b.k - a.k);
+  return `<div class="msg tips"><b>${T("tipsTitle", { n: rem })}</b><div class="tiplist">${out.slice(0, 8).map((x) => x.h).join("")}</div></div>`;
+}
 function validate() {
   const cost = A.armyCost(army, LISTS); $("tot").textContent = cost.total;
   const msgs = A.tournamentCheck(army, LISTS, tourOf(), typeName).concat(A.yearCheck(army, LISTS), A.validate(army, LISTS));
   const errs = msgs.filter((m) => m.level === "err").length;
   $("msgs").innerHTML = (errs === 0 ? `<div class="msg ok">${T("valid")}</div>` : `<div class="msg err"><b>${T("problems", { n: errs })}</b></div>`) + msgs.map((m) => `<div class="msg ${m.level}">${esc(m.text)}</div>`).join("");
+  $("msgs").insertAdjacentHTML("beforeend", leftoverTips(army.points - cost.total));
   const coh = A.cohesion(army, LISTS);
   const ini = A.initiative(army, LISTS);
   $("summary").innerHTML = `<div class="cohbox"><div><b>${coh.units}</b><span>${T("armyUnits")}</span></div><div><b>${coh.breakPoint}</b><span>${T("armyBreak")}</span></div><div><b>${ini.total}</b><span>${T("initiative")}</span></div></div>
@@ -2938,6 +2962,16 @@ async function metaTop() { if (META_TOP) return META_TOP; const { data } = await
   META_TOP = ids.length >= 6 ? ids.slice(0, 8) : [...new Set(ids.concat([53, 105, 55, 42, 109, 261, 182, 89]))].filter((i) => LISTS[i]).slice(0, 8); return META_TOP; }
 
 // 6. confronto tra due liste salvate
+// differenze truppa per truppa tra due liste salvate
+function cmpUnitDiff(x, y) {
+  const tally = (a) => { const m = new Map(); a.corps.forEach((c) => { const CL = LISTS[c.ally ? c.ally.list : a.list]; (c.units || []).forEach((u) => { const k = A.unitLabel(CL, u); m.set(k, (m.get(k) || 0) + u.qty); }); }); return m; };
+  const A1 = tally(x.data.army), B1 = tally(y.data.army); const keys = [...new Set([...A1.keys(), ...B1.keys()])].sort();
+  const rows = keys.map((k) => { const a = A1.get(k) || 0, b = B1.get(k) || 0; return { k, a, b, d: b - a }; });
+  const diff = rows.filter((r) => r.d), same = rows.filter((r) => !r.d);
+  return `<h3>${T("cmpDiffT")}</h3>${diff.length ? `<table class="st cmpdiff"><thead><tr><th>${T("colTroop")}</th><th class="n">${esc(x.name)}</th><th class="n">${esc(y.name)}</th><th class="n">Δ</th></tr></thead><tbody>${diff.map((r) =>
+    `<tr><td>${esc(r.k)}</td><td class="n">${r.a}</td><td class="n">${r.b}</td><td class="n ${r.d > 0 ? "dplus" : "dmin"}">${r.d > 0 ? "+" : ""}${r.d}</td></tr>`).join("")}</tbody></table>` : `<p class="mut">${T("cmpDiffNone")}</p>`}
+    ${same.length ? `<details><summary class="mut">${T("cmpSame", { n: same.length })}</summary><p class="mut small">${same.map((r) => `${r.a}× ${esc(r.k)}`).join(" · ")}</p></details>` : ""}`;
+}
 async function mineCompare(ids) {
   const box = $("mCompare"); box.hidden = false; box.innerHTML = `<p class="mut">${T("loading")}</p>`; box.scrollIntoView({ block: "start", behavior: "smooth" });
   const { data, error } = await sb.from("armylists").select("id,name,list_id,points,data").in("id", ids);
@@ -2950,6 +2984,7 @@ async function mineCompare(ids) {
     <div class="cmpgrid">${L2.map((x, i) => `<div class="card"><div class="cosumhead">${bannerOf(x.list_id, 48)}<div><b>${esc(x.name)}</b><br><span class="mut">#${x.list_id} ${esc(listName(LISTS[x.list_id]))}</span></div></div>
       <table class="st"><tbody>${I[i].rows.map(([k, v], j) => { const o = I[1 - i].rows[j][1]; const better = typeof v === "number" && typeof o === "number" && v !== o ? (j === 2 ? v > o : v > o) : false; return `<tr><td>${k}</td><td class="n ${better ? "good" : ""}"><b>${v}</b></td></tr>`; }).join("")}</tbody></table>
       <div id="cmpSum${i}" class="cosum"></div></div>`).join("")}</div>
+    ${cmpUnitDiff(L2[0], L2[1])}
     <h3>${T("cmpVs")}</h3><p class="mut">${T("cmpVsHelp")}</p>
     <table class="st cmpodds"><thead><tr><th>${T("cmpOpp")}</th><th>${esc(L2[0].name)}</th><th>${esc(L2[1].name)}</th></tr></thead><tbody>${opp.map((id) => `<tr><td class="bancell">${bannerOf(id, 22)}#${id} ${esc(listName(LISTS[id]))}</td><td id="co0-${id}">…</td><td id="co1-${id}">…</td></tr>`).join("")}</tbody></table>`;
   L2.forEach((x, i) => coSum($("cmpSum" + i), x.data.army));

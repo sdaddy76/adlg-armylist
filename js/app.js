@@ -113,9 +113,14 @@ function setupBuilder() {
 let UNLOCKS = [];
 async function loadUnlocks() { UNLOCKS = []; if (!session) return; const { data } = await sb.from("tournament_unlocks").select("*").eq("user_id", session.user.id).is("used_at", null); UNLOCKS = data || []; }
 const dtFmt = (x) => new Date(x).toLocaleString(DLANG(), { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
-const deadlinePassed = (t) => !!(t && t.lists_deadline && Date.now() > new Date(t.lists_deadline).getTime());
+// invio liste chiuso: torneo chiuso, chiusura a mano degli organizzatori o scadenza passata
+const deadlineReached = (t) => !!(t && t.lists_deadline && Date.now() > new Date(t.lists_deadline).getTime());
+const deadlinePassed = (t) => !!(t && (t.closed || t.lists_closed || deadlineReached(t)));
+const closeWhy = (t) => (t.closed ? "tour" : t.lists_closed ? "manual" : "deadline");
+const closedMsg = (t) => (t.closed ? T("lockedTour", { t: t.name }) : t.lists_closed ? T("lockedManual", { t: t.name }) : T("lockedClosed", { t: t.name, d: dtFmt(t.lists_deadline) }));
 function lockState(t) {
   if (!deadlinePassed(t)) return { s: "open" };
+  if (t.closed) return { s: "closed" }; // torneo chiuso: nemmeno gli sblocchi valgono
   const u = UNLOCKS.find((x) => x.tournament_id === t.id);
   return u ? { s: "unlocked", list: u.list_id } : { s: "closed" };
 }
@@ -133,7 +138,7 @@ function tourInfoHtml(t) {
   const n = ids.filter((i) => A.tournamentAllows(LISTS[i], t)).length;
   const rules = (t.rules || []).map((r) => r.kind === "exclude" ? T("ruleExclude", { u: typeName(r.type) }) : T(r.kind === "min" ? "ruleMin" : "ruleMax", { n: r.n, u: typeName(r.type) }));
   return `${T("tActive", { t: esc(t.name), d: tourDates(t), l: esc(t.location || "?"), n })}` +
-    (t.lists_deadline ? `<br>${T(deadlinePassed(t) ? "deadlineClosed" : "deadlineInfo", { d: dtFmt(t.lists_deadline) })}` : "") +
+    (deadlinePassed(t) && closeWhy(t) !== "deadline" ? `<br>${esc(closedMsg(t))}` : t.lists_deadline ? `<br>${T(deadlinePassed(t) ? "deadlineClosed" : "deadlineInfo", { d: dtFmt(t.lists_deadline) })}` : "") +
     `<br>${T("tPointsL")}: <b>${t.points}</b> · ${T("tAllies")}: <b>${alliesTxt(t)}</b>` + (rules.length ? ` · ${T("tRules")}: ${rules.map(esc).join("; ")}` : "");
 }
 function openList(id) { const tl = tourOf(); if (tl && lockState(tl).s !== "open") { toast(T(lockState(tl).s === "closed" ? "errLocked" : "errArmyLocked", { n: lockState(tl).list })); return; }
@@ -154,7 +159,7 @@ function render() {
   if (ls.s !== "open") $("selPts").disabled = true;
   $("bSend").disabled = LOCKED; $("bSave").disabled = LOCKED;
   $("lockBox").hidden = ls.s === "open";
-  if (ls.s === "closed") $("lockBox").textContent = T("lockedClosed", { t: tt.name, d: dtFmt(tt.lists_deadline) });
+  if (ls.s === "closed") $("lockBox").textContent = closedMsg(tt);
   if (ls.s === "unlocked") $("lockBox").textContent = T("lockedUnlocked", { t: tt.name, n: ls.list });
   $("lockBox").className = "lockbox " + ls.s;
   $("totMax").textContent = army.points;
@@ -671,7 +676,7 @@ async function eloAskPaint() {
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-eloans]"); if (!b) return;
   const yes = b.dataset.eloans === "1"; b.disabled = true;
-  const { error } = await sb.rpc("adlg_elo_answer", { p_accept: yes }); if (error) { b.disabled = false; return toast(T("error", { e: error.message })); }
+  const { error } = await sb.rpc("adlg_elo_answer", { p_accept: yes }); if (error) { b.disabled = false; return toast(/adlg_tour_closed/.test(error.message) ? T("regClosed") : T("error", { e: error.message })); }
   const { data } = await sb.from("profiles").select("*").eq("id", session.user.id).maybeSingle(); profile = data || profile;
   toast(yes ? T("eloAskDone", { id: profile.elo_no }) : T("eloAskSkip")); SW = null; eloAskPaint();
 });
@@ -826,7 +831,7 @@ async function sendToChecker() {
     if (!tok) { tok = crypto.randomUUID().replace(/-/g, ""); await sb.from("armylists").update({ share_token: tok }).eq("id", id); }
     const sub = { tournament_id: t.id, armylist_id: id, player_name: (profile && profile.display_name) || session.user.email, club: (profile && profile.club) || null, list_id: army.list, total: v.total, valid: v.valid, text_export: exportText(), data: { army }, share_token: tok };
     const ins = await sb.from("submissions").insert(sub).select("id").single();
-    if (ins.error) { const m = ins.error.message || ""; toast(/adlg_army_locked/.test(m) ? T("errArmyLocked", { n: ls.list }) : /adlg_locked/.test(m) ? T("errLocked") : T("error", { e: m })); await loadUnlocks(); render(); return; }
+    if (ins.error) { const m = ins.error.message || ""; toast(/adlg_army_locked/.test(m) ? T("errArmyLocked", { n: ls.list }) : /adlg_tour_closed/.test(m) ? T("lockedTour", { t: t.name }) : /adlg_locked/.test(m) ? T("errLocked") : T("error", { e: m })); await loadUnlocks(); render(); return; }
     if (ls.s === "unlocked") { await loadUnlocks(); render(); }
     const r = await sb.functions.invoke("send-list", { body: { submission_id: ins.data.id, share_url: shareUrl(tok) } });
     const st = r.data && r.data.status;
@@ -1222,12 +1227,28 @@ function myToursHtml() {
   const mine = TOURS.filter((t) => t.created_by === me);
   const staff = (CHECKER_TOURS || []).filter((t) => t.created_by !== me && !mine.some((m) => m.id === t.id) && !(profile && profile.is_admin));
   const row = (t, own) => `<tr><td><b>${esc(t.name)}</b>${t.published ? "" : ` <span class="badge">${T("draft")}</span>`}<br><small class="mut">${esc(tourDates(t))}${t.location ? " · " + esc(t.location) : ""}</small></td>
-    <td class="acts"><div class="row">${own ? `<button data-myedit="${t.id}">${T("edit")}</button><button data-mysubs="${t.id}">${T("submissionsT")}</button>` : ""}<a class="btnlink" href="#tgame-${t.id}">🏆 ${T("tgManage")}</a>${own ? `<button data-mydel="${t.id}">${T("del")}</button>` : ""}</div></td></tr>`;
+    <td class="acts"><div class="row">${own ? `<button data-myedit="${t.id}">${T("edit")}</button><button data-mysubs="${t.id}">${T("submissionsT")}</button>${tourCloseBtns(t)}` : ""}<a class="btnlink" href="#tgame-${t.id}">🏆 ${T("tgManage")}</a>${own ? `<button data-mydel="${t.id}">${T("del")}</button>` : ""}</div></td></tr>`;
   return `<div class="card mytours"><div class="row"><h3 style="margin:0">${T("myTours")}</h3><button class="pri" id="myNewTour">${T("orgNew")}</button></div>
     <p class="mut">${T("orgHelp")} <a href="#guida">${T("guideLink")}</a></p>
     ${mine.length || staff.length ? `<table class="st"><tbody>${mine.map((t) => row(t, true)).join("")}${staff.map((t) => row(t, false)).join("")}</tbody></table>` : ""}
     <div id="myTourForm"></div></div>`;
 }
+// chiusura dell'invio liste e del torneo (solo chi ha creato il torneo o l'admin: la tabella lo consente solo a loro)
+function tourCloseBtns(t) {
+  return (t.closed ? "" : t.lists_closed ? `<button data-tclose="lists:0:${t.id}">🔓 ${T("listsReopen")}</button>` : `<button data-tclose="lists:1:${t.id}">🔒 ${T("listsCloseNow")}</button>`) +
+    (t.closed ? `<button data-tclose="tour:0:${t.id}">↩ ${T("tourReopen")}</button>` : `<button data-tclose="tour:1:${t.id}">🏁 ${T("tourClose")}</button>`);
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-tclose]"); if (!b) return;
+  const [what, on, id] = b.dataset.tclose.split(":"); const t = TOURS.find((x) => x.id === id); if (!t) return;
+  const ask = { "lists:1": "listsCloseAsk", "lists:0": "listsReopenAsk", "tour:1": "tourCloseAsk", "tour:0": "tourReopenAsk" }[what + ":" + on];
+  if (!confirm(T(ask, { n: t.name }))) return;
+  const row = what === "lists" ? { lists_closed: on === "1" } : { closed: on === "1", closed_at: on === "1" ? new Date().toISOString() : null, ...(on === "1" ? { lists_closed: true } : {}) };
+  b.disabled = true; const { error } = await sb.from("tournaments").update(row).eq("id", id);
+  if (error) { b.disabled = false; return toast(T("error", { e: error.message })); }
+  toast(T({ "lists:1": "listsClosedT", "lists:0": "listsReopenedT", "tour:1": "tourClosedT", "tour:0": "tourReopenedT" }[what + ":" + on]));
+  await loadTours(); setupBuilder(); route();
+});
 function staffHtml(t) {
   const parts = [[T("tOrganizer"), t.organizer_name], [T("tRefereeL"), t.referee_name], [T("tCheckerL"), t.checker_name]].filter(([, v]) => v);
   return parts.length ? `<div class="row staff">${parts.map(([k, v]) => `<span><b>${k}:</b> ${esc(v)}</span>`).join("")}</div>` : "";
@@ -1246,11 +1267,12 @@ function renderTournaments(arg) {
   const head = (arg ? "" : `<div class="row guidebar"><a class="btn" href="#guida">📖 ${T("guideBtn")}</a><span class="mut">${T("guideBtnHelp")}</span></div>`) + (arg ? "" : myToursHtml());
   if (!list.length) { B.innerHTML = head + `<p class="mut">${T("noTournaments")}</p>`; wireMyTours(); return; }
   B.innerHTML = head + `<h3 class="maph">${T("mapTitle")}</h3><div id="tourMap" class="tmap" role="region" aria-label="${esc(T("mapTitle"))}"></div><p id="tourMapNote" class="mut" hidden>${T("mapNone")}</p>` + list.map((t) => `<div class="tcard" id="tc-${t.id}">
-    <h3>${esc(t.name)}</h3>
+    <h3>${esc(t.name)}${t.closed ? ` <span class="badge">${T("tourClosedB")}</span>` : ""}</h3>
     <div class="row mut"><span>📅 ${esc(tourDates(t, true))}</span><span>📍 ${esc(t.location || "?")}${t.address ? ` – ${esc(t.address)}` : ""}</span><span>${t.points} pt</span>${t.lat != null ? `<button class="lnk" data-tmap="${t.id}">${T("showOnMap")}</button>` : ""}</div>
     ${staffHtml(t)}
     ${t.description ? `<p>${esc(t.description)}</p>` : ""}
-    ${t.lists_deadline ? `<div><b>${T("tDeadline")}:</b> ${esc(dtFmt(t.lists_deadline))}${deadlinePassed(t) ? ` <span class="badge ko">${T("closedB")}</span>` : ""}</div>` : ""}
+    ${t.closed ? `<div class="msg tclosed">🏁 ${T("tourClosedInfo")}</div>` : ""}
+    ${t.lists_deadline || t.lists_closed ? `<div><b>${T("tDeadline")}:</b> ${t.lists_deadline ? esc(dtFmt(t.lists_deadline)) : ""}${deadlinePassed(t) && !t.closed ? ` <span class="badge ko">${T(t.lists_closed ? "closedManualB" : "closedB")}</span>` : ""}</div>` : ""}
     <div><b>${T("tSchedule")}:</b> ${schedHtml(t)}</div>
     <div><b>${T("tLists")}:</b> ${tourListsHtml(t)}</div>
     <div><b>${T("tAllies")}:</b> ${alliesTxt(t)}</div>
@@ -1327,7 +1349,7 @@ async function tourForm(t) {
       <label>${T("tLocation")}<input type="text" id="tfLoc" value="${esc(t.location || "")}"></label>
       <label>${T("tStart")}<input type="date" id="tfDate" value="${esc(t.event_date || "")}"></label>
       <label>${T("tEnd")}<input type="date" id="tfEnd" value="${esc(t.end_date || t.event_date || "")}"></label>
-      <label>${T("tDeadline")}<input type="datetime-local" id="tfDead" value="${t.lists_deadline ? (() => { const d = new Date(t.lists_deadline); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); })() : ""}"></label>
+      <label>${T("tDeadline")} *<input type="datetime-local" id="tfDead" required value="${t.lists_deadline ? (() => { const d = new Date(t.lists_deadline); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); })() : ""}"></label>
       <label>${T("tPointsL")}<select id="tfPts">${[100, 200, 300].map((p) => `<option ${t.points === p ? "selected" : ""}>${p}</option>`).join("")}</select></label>
       <label>${T("tOrganizer")}<input type="text" id="tfOrg" maxlength="120" value="${esc(orgDefault)}"></label>
       <label>${T("tCheckerName")}<input type="text" id="tfChkName" maxlength="120" value="${esc(t.checker_name || "")}"></label>
@@ -1407,6 +1429,7 @@ async function tourForm(t) {
       points: +$("tfPts").value, allies_allowed: $("tfAllies").value !== "no", published: $("tfPub").checked, ...tmp(),
       rules: [...$("tfRules").querySelectorAll(".rulerow")].map((r) => ({ kind: r.querySelector(".rk").value, type: r.querySelector(".rt").value, n: +r.querySelector(".rn").value || 0 })) };
     if (!row.name) { toast(T("tName") + "?"); return; }
+    if (!row.lists_deadline) { toast(T("tDeadlineNeeded")); $("tfDead").focus(); return; }
     if (row.end_date && row.event_date && row.end_date < row.event_date) { toast(T("tEnd") + "?"); return; }
     const q = t.id ? sb.from("tournaments").update(row).eq("id", t.id).select("id").single() : sb.from("tournaments").insert(row).select("id").single();
     const r = await q; if (r.error) { toast(T("error", { e: r.error.message })); return; }
@@ -1566,7 +1589,7 @@ async function renderAdmin() {
     <h3>📥 ${T("xiCheckTitle")}</h3><div id="adImp">${T("loading")}</div>
     <h3>${T("adUsersTitle")}</h3><div id="adUsers">${T("loading")}</div>
     <h3>${T("adminTour")}</h3>
-    <table class="st"><tbody>${TOURS.map((t) => `<tr><td><b>${esc(t.name)}</b> ${t.published ? "" : `<span class="badge">${T("draft")}</span>`}</td><td class="mut">${t.event_date ? esc(tourDates(t)) : ""} ${esc(t.location || "")}</td><td class="acts"><div class="row"><button data-tedit="${t.id}">${T("edit")}</button><button data-tsubs="${t.id}">${T("submissionsT")}</button><a class="btnlink" href="#tgame-${t.id}">🏆 ${T("tgManage")}</a><button data-tdel="${t.id}">${T("del")}</button></div></td></tr>`).join("")}</tbody></table>
+    <table class="st"><tbody>${TOURS.map((t) => `<tr><td><b>${esc(t.name)}</b> ${t.published ? "" : `<span class="badge">${T("draft")}</span>`}</td><td class="mut">${t.event_date ? esc(tourDates(t)) : ""} ${esc(t.location || "")}</td><td class="acts"><div class="row"><button data-tedit="${t.id}">${T("edit")}</button><button data-tsubs="${t.id}">${T("submissionsT")}</button>${tourCloseBtns(t)}<a class="btnlink" href="#tgame-${t.id}">🏆 ${T("tgManage")}</a><button data-tdel="${t.id}">${T("del")}</button></div></td></tr>`).join("")}</tbody></table>
     <div class="row"><button class="pri" id="adNewTour">${T("newTour")}</button></div>
     <div id="adTourForm"></div>
     <h3>${T("xiTitle")}</h3><p class="mut">${T("xiHelp")}</p>
@@ -1931,6 +1954,8 @@ function tgDraw() {
   const tabs = (TG.org ? ["players", "rounds", "standings", "matchup", "settings"] : ["rounds", "standings", "matchup"]);
   if (!tabs.includes(TG.tab)) TG.tab = tabs[0];
   B.innerHTML = `<div class="row tgtools"><a href="#tournaments-${t.id}">← ${esc(t.name)}</a><button id="tgFollow" class="${follows()[t.id] ? "on" : ""}">🔔 ${T(follows()[t.id] ? "ntFollowing" : "ntFollow")}</button><a class="btnlink" href="#podio-${t.id}">🥇 ${T("pdOpen")}</a><button id="tgShare">🔗 ${T("shShare")}</button></div>
+    ${t.closed ? `<div class="msg tclosed">🏁 ${T("tourClosedInfo")}</div>` : ""}
+    ${session && (t.created_by === session.user.id || (profile && profile.is_admin)) ? `<div class="row tgclose">${tourCloseBtns(t)}</div>` : ""}
     <div class="tabs" role="tablist">${tabs.map((k) => `<button role="tab" aria-selected="${TG.tab === k}" class="${TG.tab === k ? "on" : ""}" data-tgtab="${k}">${T("tg_" + k)}</button>`).join("")}</div>
     <div id="tgPane"></div>`;
   const P = $("tgPane");
@@ -2522,11 +2547,11 @@ async function tourRegPaint(list) {
   await loadMyReg();
   list.forEach((t) => {
     const el = $("reg-" + t.id); if (!el) return;
-    if (tourEnded(t)) { el.innerHTML = `<a class="btnlink" href="#podio-${t.id}">🥇 ${T("pdOpen")}</a>`; return; }
+    if (tourEnded(t) || t.closed) { el.innerHTML = `<a class="btnlink" href="#podio-${t.id}">🥇 ${T("pdOpen")}</a>${t.closed && !tourEnded(t) ? ` <span class="mut">${T("regClosed")}</span>` : ""}`; return; }
     const r = MYREG[t.id];
     if (!session) el.innerHTML = `<button data-treg="${t.id}">✍ ${T("regBtn")}</button> <span class="mut">${T("regLogin")}</span>`;
     else if (r && !r.dropped) el.innerHTML = `<span class="msg ok regok">✓ ${T("regDone")}${r.list_id && LISTS[r.list_id] ? ` · ${bannerOf(r.list_id, 20)} #${r.list_id} ${esc(listName(LISTS[r.list_id]))}` : ` · <span class="mut">${T("regNoList")}</span>`}</span> <button class="lnk" data-tunreg="${t.id}">${T("regWithdraw")}</button>`;
-    else el.innerHTML = `<button class="pri" data-treg="${t.id}">✍ ${T("regBtn")}</button> <span class="mut">${T("regHelp")}</span>`;
+    else el.innerHTML = `<button class="pri" data-treg="${t.id}">✍ ${T("regBtn")}</button>${deadlinePassed(t) ? "" : ` <span class="mut">${T("regHelp")}</span>`}`;
   });
 }
 document.addEventListener("click", async (e) => {

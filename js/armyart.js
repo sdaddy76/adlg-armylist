@@ -101,10 +101,10 @@
 
   function cover(L, opts = {}) {
     if (!L) return "";
-    const W = 600, H = 180, R = rng(L.id * 977 + 31); const [kind, C] = landOf(L); const col = colors(L);
+    const W = 1200, H = 180, R = rng(L.id * 977 + 31); const [kind, C] = landOf(L); const col = colors(L);
     const id = "cv" + L.id + "-" + Math.floor(R() * 1e6);
     const sunX = 60 + R() * (W - 120), sunY = 26 + R() * 30;
-    let s = `<svg class="armycover" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${String(opts.title || L.name || "").replace(/"/g, "&quot;")}">`;
+    let s = `<svg class="armycover" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMax slice" role="img" aria-label="${String(opts.title || L.name || "").replace(/"/g, "&quot;")}">`;
     s += `<defs><linearGradient id="${id}s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${C.sky[0]}"/><stop offset="1" stop-color="${C.sky[1]}"/></linearGradient>`;
     s += `<linearGradient id="${id}f" x1="0" y1="0" x2="0" y2="1"><stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".45"/></linearGradient></defs>`;
     s += `<rect width="${W}" height="${H}" fill="url(#${id}s)"/><circle cx="${sunX}" cy="${sunY}" r="16" fill="#fff6d8" opacity=".85"/>`;
@@ -114,7 +114,7 @@
     s += troops(L, W, R, col);
     // stendardi dell'esercito sopra le truppe
     if (root.BANNERS && root.BANNERS.inner) {
-      const b = root.BANNERS.inner(L); [[W * .2, 66, 1.4], [W * .5, 50, 1.75], [W * .8, 66, 1.4]].forEach(([x, y, k]) => { s += `<g transform="translate(${(x - 20 * k).toFixed(1)} ${y}) scale(${k})">${b}</g>`; });
+      const b = root.BANNERS.inner(L); [[W * .1, 70, 1.3], [W * .34, 60, 1.5], [W * .5, 50, 1.75], [W * .66, 60, 1.5], [W * .9, 70, 1.3]].forEach(([x, y, k]) => { s += `<g transform="translate(${(x - 20 * k).toFixed(1)} ${y}) scale(${k})">${b}</g>`; });
     }
     s += `<rect width="${W}" height="${H}" fill="url(#${id}f)"/>`;
     s += `<rect x="0" y="${H - 5}" width="${W / 2}" height="5" fill="${col.main}"/><rect x="${W / 2}" y="${H - 5}" width="${W / 2}" height="5" fill="${col.second}"/>`;

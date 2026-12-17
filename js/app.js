@@ -121,6 +121,7 @@ const closedMsg = (t) => (t.closed ? T("lockedTour", { t: t.name }) : t.lists_cl
 function lockState(t) {
   if (!deadlinePassed(t)) return { s: "open" };
   if (t.closed) return { s: "closed" }; // torneo chiuso: nemmeno gli sblocchi valgono
+  if (REV_NOTES[t.id]) return { s: "unlocked", list: REV_NOTES[t.id].list_id }; // lista da correggere: si può reinviare
   const u = UNLOCKS.find((x) => x.tournament_id === t.id);
   return u ? { s: "unlocked", list: u.list_id } : { s: "closed" };
 }
@@ -663,6 +664,30 @@ async function aEloPick(no) {
 document.addEventListener("input", (e) => { if (e.target && (e.target.id === "aLast" || e.target.id === "aFirst")) aEloSuggest(); });
 document.addEventListener("click", (e) => { const b = e.target.closest("[data-aelo]"); if (!b || !ELO) return; aEloPick(+b.dataset.aelo); });
 document.addEventListener("change", (e) => { if (e.target && e.target.id === "aElo") { const no = eloParse(e.target.value); if (no && ELO && ELO.get(no)) aEloPick(no); else $("aEloNow").innerHTML = e.target.value.trim() ? `<span class="bad small">${T("aEloUnknown")}</span>` : ""; } });
+// liste da correggere: la nota del list checker compare in alto appena il giocatore entra nel sito
+async function reviewNotesPaint() {
+  let box = $("revNotes");
+  if (!session) { if (box) box.remove(); return; }
+  const { data } = await sb.from("submissions").select("id,tournament_id,armylist_id,list_id,review_status,review_note,reviewed_at,created_at").eq("user_id", session.user.id).order("created_at", { ascending: false }).limit(200);
+  const seen = new Set(); const todo = (data || []).filter((x) => { if (!x.tournament_id || seen.has(x.tournament_id)) return false; seen.add(x.tournament_id); return x.review_status === "rejected"; })
+    .filter((x) => { const t = TOURS.find((y) => y.id === x.tournament_id); return !t || !t.closed; });
+  REV_NOTES = {}; todo.forEach((x) => { REV_NOTES[x.tournament_id] = x; });
+  box = $("revNotes");
+  if (!todo.length) { if (box) box.remove(); return; }
+  if (!box) { box = document.createElement("div"); box.id = "revNotes"; box.className = "revnotes wrap"; const v0 = document.querySelector("section.view, .view"); v0.parentNode.insertBefore(box, v0); }
+  box.innerHTML = todo.map((x) => { const t = TOURS.find((y) => y.id === x.tournament_id);
+    return `<div class="card revnote" role="alert"><p>✏️ <b>${T("rnTitle", { t: esc(t ? t.name : "") })}</b> <span class="mut">#${x.list_id} ${esc(LISTS[x.list_id] ? listName(LISTS[x.list_id]) : "")}</span></p>
+      ${x.review_note ? `<blockquote class="rnq">${esc(x.review_note).replace(/\n/g, "<br>")}</blockquote>` : `<p class="mut">${T("rnNoText")}</p>`}
+      <div class="row">${x.armylist_id ? `<button class="pri" data-fixsub="${x.armylist_id}|${x.tournament_id}">🛠 ${T("rnFix")}</button>` : ""}<span class="mut">${T("rnHelp")}</span></div></div>`; }).join("");
+}
+let REV_NOTES = {};
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-fixsub]"); if (!b) return;
+  const [aid, tid] = b.dataset.fixsub.split("|");
+  const { data, error } = await sb.from("armylists").select("*").eq("id", aid).single(); if (error) return toast(T("error", { e: error.message }));
+  await loadUnlocks(); army = data.data.army; army.tournament = tid; armyName = data.name; currentId = data.id;
+  location.hash = "#builder"; setupBuilder(); render(); window.scrollTo(0, 0); toast(T("rnFixToast"));
+});
 // giocatore registrato senza ID: quando nel ranking compare un giocatore con il suo nome glielo si propone
 async function eloAskPaint() {
   let box = $("eloAsk");
@@ -676,7 +701,7 @@ async function eloAskPaint() {
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-eloans]"); if (!b) return;
   const yes = b.dataset.eloans === "1"; b.disabled = true;
-  const { error } = await sb.rpc("adlg_elo_answer", { p_accept: yes }); if (error) { b.disabled = false; return toast(/adlg_tour_closed/.test(error.message) ? T("regClosed") : T("error", { e: error.message })); }
+  const { error } = await sb.rpc("adlg_elo_answer", { p_accept: yes }); if (error) { b.disabled = false; return toast(T("error", { e: error.message })); }
   const { data } = await sb.from("profiles").select("*").eq("id", session.user.id).maybeSingle(); profile = data || profile;
   toast(yes ? T("eloAskDone", { id: profile.elo_no }) : T("eloAskSkip")); SW = null; eloAskPaint();
 });
@@ -784,7 +809,7 @@ async function onSession() {
   $("who").innerHTML = (/federazione italiana wargame/i.test(whoName) ? `<img class="fiw" src="img/logo-fiw.png" alt="" width="26" height="26">` : "") + esc(whoName);
   // chi non ha ancora nome e cognome viene invitato a completarli
   if (session && profile && !profile.first_name && !profile.last_name && !sessionStorage.getItem("adlgAskedName")) { sessionStorage.setItem("adlgAskedName", "1"); setTimeout(openProfile, 800); }
-  eloAskPaint();
+  eloAskPaint(); reviewNotesPaint();
   $("bAuth").textContent = session ? T("logout") : T("login");
   $("bSignup").hidden = !!session;
   $("navAdmin").hidden = !(profile && profile.is_admin);
@@ -833,6 +858,7 @@ async function sendToChecker() {
     const ins = await sb.from("submissions").insert(sub).select("id").single();
     if (ins.error) { const m = ins.error.message || ""; toast(/adlg_army_locked/.test(m) ? T("errArmyLocked", { n: ls.list }) : /adlg_tour_closed/.test(m) ? T("lockedTour", { t: t.name }) : /adlg_locked/.test(m) ? T("errLocked") : T("error", { e: m })); await loadUnlocks(); render(); return; }
     if (ls.s === "unlocked") { await loadUnlocks(); render(); }
+    reviewNotesPaint();
     const r = await sb.functions.invoke("send-list", { body: { submission_id: ins.data.id, share_url: shareUrl(tok) } });
     const st = r.data && r.data.status;
     if (st === "sent") toast(T("sent", { t: t.name }));
@@ -852,15 +878,15 @@ async function renderMine() {
   const { data, error } = await sb.from("armylists").select("id,name,list_id,points,total,valid,share_token,updated_at,tournament_id").eq("owner", session.user.id).order("updated_at", { ascending: false });
   if (error) { B.textContent = T("error", { e: error.message }); return; }
   if (!data.length) { B.innerHTML = `<p class="mut">${T("noSaved")}</p>`; return; }
-  const { data: subs } = await sb.from("submissions").select("armylist_id,review_status,created_at,tournament_id").eq("user_id", session.user.id).order("created_at", { ascending: false });
+  const { data: subs } = await sb.from("submissions").select("armylist_id,review_status,review_note,created_at,tournament_id").eq("user_id", session.user.id).order("created_at", { ascending: false });
   const lastSub = {}; (subs || []).forEach((x) => { if (x.armylist_id && !lastSub[x.armylist_id]) lastSub[x.armylist_id] = x; });
   MINE = data;
   B.innerHTML = `<div class="row mbulk"><input type="search" id="mFilter" placeholder="${T("mFilter")}" style="min-width:16em">
       <label><input type="checkbox" id="mAll"> ${T("mSelAll")}</label><span class="mut" id="mCount"></span>
       <button id="mDelSel" disabled>🗑 ${T("mDelSel")}</button><button id="mCmp" disabled title="${esc(T("lcHelp"))}">⚖ ${T("cmpBtn")}</button></div><div id="mCompare" class="card" hidden></div>
     <table class="st"><thead><tr><th></th><th>${T("armyName")}</th><th>${T("listCol")}</th><th class="n">pt</th><th></th><th>${T("updated")}</th><th></th></tr></thead><tbody>${data.map((r) => `
-    <tr data-mrow="${r.id}" data-q="${esc((r.name + " #" + r.list_id + " " + (LISTS[r.list_id] ? listName(LISTS[r.list_id]) + " " + (LISTS[r.list_id].name_en || "") : "")).toLowerCase())}"><td><input type="checkbox" data-msel="${r.id}"></td><td><b>${esc(r.name)}</b></td><td class="bancell">${bannerOf(r.list_id, 26)}#${r.list_id} ${esc(LISTS[r.list_id] ? listName(LISTS[r.list_id]) : "")}</td><td class="n">${r.total}/${r.points}</td>
-    <td><span class="badge ${r.valid ? "ok" : "ko"}">${r.valid ? T("validShort") : T("invalidShort")}</span>${r.tournament_id && TOURS.find((x) => x.id === r.tournament_id) ? `<div class="mut">${T("tournament")}: ${esc(TOURS.find((x) => x.id === r.tournament_id).name)}</div>` : ""}${lastSub[r.id] ? `<div class="mut">${T("tSentOn", { t: esc((TOURS.find((x) => x.id === lastSub[r.id].tournament_id) || {}).name || ""), d: new Date(lastSub[r.id].created_at).toLocaleDateString("it-IT", DNUM) })} · ${T("myReview")}: <span class="badge ${lastSub[r.id].review_status === "approved" ? "ok" : lastSub[r.id].review_status === "rejected" ? "ko" : ""}">${T("rv_" + lastSub[r.id].review_status)}</span></div>` : ""}</td><td class="mut">${new Date(r.updated_at).toLocaleString("it-IT", DTNUM)}</td>
+    <tr class="${lastSub[r.id] && lastSub[r.id].review_status === "rejected" ? "rnrow" : ""}" data-mrow="${r.id}" data-q="${esc((r.name + " #" + r.list_id + " " + (LISTS[r.list_id] ? listName(LISTS[r.list_id]) + " " + (LISTS[r.list_id].name_en || "") : "")).toLowerCase())}"><td><input type="checkbox" data-msel="${r.id}"></td><td><b>${esc(r.name)}</b></td><td class="bancell">${bannerOf(r.list_id, 26)}#${r.list_id} ${esc(LISTS[r.list_id] ? listName(LISTS[r.list_id]) : "")}</td><td class="n">${r.total}/${r.points}</td>
+    <td><span class="badge ${r.valid ? "ok" : "ko"}">${r.valid ? T("validShort") : T("invalidShort")}</span>${r.tournament_id && TOURS.find((x) => x.id === r.tournament_id) ? `<div class="mut">${T("tournament")}: ${esc(TOURS.find((x) => x.id === r.tournament_id).name)}</div>` : ""}${lastSub[r.id] ? `<div class="mut">${T("tSentOn", { t: esc((TOURS.find((x) => x.id === lastSub[r.id].tournament_id) || {}).name || ""), d: new Date(lastSub[r.id].created_at).toLocaleDateString("it-IT", DNUM) })} · ${T("myReview")}: <span class="badge ${lastSub[r.id].review_status === "approved" ? "ok" : lastSub[r.id].review_status === "rejected" ? "ko" : ""}">${T("rv_" + lastSub[r.id].review_status)}</span></div>` : ""}${lastSub[r.id] && lastSub[r.id].review_status === "rejected" ? `<div class="rnq small">✏️ ${lastSub[r.id].review_note ? esc(lastSub[r.id].review_note) : T("rnNoText")}</div><button class="pri small" data-fixsub="${r.id}|${lastSub[r.id].tournament_id}">🛠 ${T("rnFix")}</button>` : ""}</td><td class="mut">${new Date(r.updated_at).toLocaleString("it-IT", DTNUM)}</td>
     <td class="acts"><div class="row"><button data-mopen="${r.id}">${T("open")}</button>
       ${r.share_token ? `<button data-mcopy="${r.share_token}">${T("linkCopied").split(" ")[0]} 🔗</button><button data-munshare="${r.id}">${T("unshare")}</button>` : `<button data-mshare="${r.id}">${T("share")}</button>`}
       <button data-mdel="${r.id}" data-name="${esc(r.name)}">${T("del")}</button></div></td></tr>`).join("")}</tbody></table>`;
@@ -1528,7 +1554,7 @@ async function renderChecker() {
   if (!CHECKER_TOURS.length) { B.innerHTML = `<p class="mut">${T("noChecker")}</p>`; return; }
   B.textContent = T("loading");
   const ids_ = CHECKER_TOURS.map((t) => t.id);
-  const { data, error } = await sb.from("submissions").select("id,tournament_id,user_id,player_name,list_id,total,valid,share_token,text_export,review_status,email_status,created_at").in("tournament_id", ids_).order("created_at", { ascending: false });
+  const { data, error } = await sb.from("submissions").select("id,tournament_id,user_id,player_name,list_id,total,valid,share_token,text_export,review_status,review_note,note_email,email_status,created_at").in("tournament_id", ids_).order("created_at", { ascending: false });
   const { data: unl } = await sb.from("tournament_unlocks").select("tournament_id,user_id").in("tournament_id", ids_).is("used_at", null);
   const isUnl = (x) => (unl || []).some((u) => u.tournament_id === x.tournament_id && u.user_id === x.user_id);
   if (error) { B.textContent = T("error", { e: error.message }); return; }
@@ -1544,9 +1570,9 @@ async function renderChecker() {
       ${subs.length ? `<table class="st"><thead><tr><th>${T("player")}</th><th>${T("listCol")}</th><th class="n">pt</th><th></th><th>${T("tDate")}</th><th>${T("myReview")}</th><th></th></tr></thead><tbody>` +
         subs.map((x) => `<tr style="${x.latest ? "" : "opacity:.45"}"><td>${esc(x.player_name || "")}${x.latest ? "" : ` <span class="mut">(${T("older")})</span>`}</td><td>#${x.list_id} ${esc(LISTS[x.list_id] ? listName(LISTS[x.list_id]) : "")}</td><td class="n">${x.total}</td>
           <td><span class="badge ${x.valid ? "ok" : "ko"}">${x.valid ? T("validShort") : T("invalidShort")}</span></td><td class="mut">${new Date(x.created_at).toLocaleString("it-IT", DTNUM)}</td>
-          <td><span class="badge ${x.review_status === "approved" ? "ok" : x.review_status === "rejected" ? "ko" : ""}">${T("rv_" + x.review_status)}</span></td>
+          <td><span class="badge ${x.review_status === "approved" ? "ok" : x.review_status === "rejected" ? "ko" : ""}">${T("rv_" + x.review_status)}</span>${x.review_status === "rejected" && x.review_note ? `<div class="rnq small">✏️ ${esc(x.review_note)}</div><div class="mut small">${x.note_email === "sent" ? "✉️ " + T("rnMailed") : x.note_email ? "⚠ " + T("rnMailFail") : ""}</div>` : ""}</td>
           <td class="acts"><div class="row">${x.share_token ? `<a href="${shareUrl(x.share_token)}" target="_blank">${T("viewList")}</a>` : ""}
-            <button data-review="${x.id}" data-st="approved">${T("approve")}</button><button data-review="${x.id}" data-st="rejected">${T("reject")}</button>
+            <button data-review="${x.id}" data-st="approved">${T("approve")}</button><button data-rnote="${x.id}">✏️ ${T("rnAsk")}</button>
             ${x.latest && deadlinePassed(t) ? (isUnl(x) ? `<span class="badge ok">${T("unlockedB")}</span>` : `<button data-unlock="${t.id}|${x.user_id}">🔓 ${T("unlock")}</button>`) : ""}
             <details class="sub"><summary>txt</summary><pre>${esc(x.text_export)}</pre></details></div></td></tr>`).join("") + `</tbody></table>` : `<p class="mut">${T("tNone")}</p>`}
     </div>`;
@@ -1558,6 +1584,24 @@ document.addEventListener("click", async (e) => {
   const { error } = await sb.rpc("adlg_unlock_submission", { p_tournament: tid, p_user: uid });
   if (error) { u.disabled = false; return toast(T("error", { e: error.message })); }
   toast(T("unlockDone")); renderChecker();
+});
+// "Da correggere": il list checker scrive la nota, che il giocatore vede sul sito e riceve via email (in copia al list checker)
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-rnote]"); if (!b) return; const tr = b.closest("tr");
+  if (tr.nextElementSibling && tr.nextElementSibling.classList.contains("rnedit")) { tr.nextElementSibling.remove(); return; }
+  tr.insertAdjacentHTML("afterend", `<tr class="rnedit"><td colspan="7"><label>${T("rnLabel")}<textarea rows="3" maxlength="2000" placeholder="${esc(T("rnPh"))}"></textarea></label>
+    <div class="row"><button class="pri" data-rnsend="${b.dataset.rnote}">✉️ ${T("rnSend")}</button><span class="mut">${T("rnSendHelp")}</span></div></td></tr>`);
+  tr.nextElementSibling.querySelector("textarea").focus();
+});
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-rnsend]"); if (!b) return;
+  const note = b.closest("tr").querySelector("textarea").value.trim(); if (!note) { toast(T("rnEmpty")); return; }
+  b.disabled = true;
+  const { error } = await sb.rpc("adlg_review_submission", { p_id: b.dataset.rnsend, p_status: "rejected", p_note: note });
+  if (error) { b.disabled = false; return toast(T("error", { e: error.message })); }
+  const r = await sb.functions.invoke("review-note", { body: { submission_id: b.dataset.rnsend, site: location.origin + location.pathname } });
+  toast(r.data && r.data.status === "sent" ? T("rnSentOk") : T("rnSentNoMail"));
+  renderChecker();
 });
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-review]"); if (!b) return;
@@ -2560,7 +2604,7 @@ document.addEventListener("click", async (e) => {
   if (b) {
     if (profile && !profile.last_name) { toast(T("regNeedName")); return openProfile(); }
     b.disabled = true; const { error } = await sb.rpc("adlg_register_self", { p_tournament: b.dataset.treg });
-    if (error) { b.disabled = false; return toast(T("error", { e: error.message })); }
+    if (error) { b.disabled = false; return toast(/adlg_tour_closed/.test(error.message) ? T("regClosed") : T("error", { e: error.message })); }
     toast(T("regDoneToast")); await loadMyReg(true); tourRegPaint(TOURS.filter((t) => t.id === b.dataset.treg));
   } else {
     if (!u.dataset.sure) { u.dataset.sure = 1; u.textContent = "✓? " + T("regWithdraw"); return; }

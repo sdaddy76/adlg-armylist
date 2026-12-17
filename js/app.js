@@ -222,6 +222,7 @@ const MOUNTED = new Set(["lh", "cav", "knight", "camel", "lcamel", "chariot", "l
 let _rsz = null; window.addEventListener("resize", () => { clearTimeout(_rsz); _rsz = setTimeout(() => { if (army && army.list && !$("view-builder").hidden) renderDeploy(A.armyCost(army, LISTS)); }, 150); });
 function deployOrder(ar = army) {
   const N = ar.corps.length;
+  if (N) { const order = N === 1 ? [0] : [1, 0, ...[...Array(N).keys()].slice(2)]; return { order, mid: order.indexOf(0) }; }
   const footShare = (c) => { const CL = LISTS[c.ally ? c.ally.list : ar.list]; let f = 0, n = 0;
     (c.units || []).forEach((u, ui) => { const x = A.slotById(CL, u.slot); const it = x && x.slot.items[u.item]; if (!it) return;
       const k = G.family(it); if (k === "camp" || k === "fort" || k === "obst") return; n += u.qty; if (!MOUNTED.has(k) && k !== "lh" && k !== "lcamel") f += u.qty; });
@@ -291,9 +292,11 @@ function renderDeploy(cost, shrink = 1, pass = 0, ar = army, host = $("deploy"))
   const camps = C.flatMap((x) => x.g.camp.map((b) => base(b, x.col, x.CL, x.ci))).join("");
   // linea tratteggiata che separa le due zone di schieramento (reg. pag. 78)
   const zones = HF ? `<div class="dzone" style="top:${26 + HF + Math.round(GAP / 2)}px" title="${esc(T("zoneLight") + " · " + T("zoneHeavy"))}"></div>` : "";
-  host.innerHTML = `<div class="dtable">${bannerOf(ar.list, 58, "dbanner")}${zones}<div class="dline">${cols}</div>${camps ? `<div class="dcamp">${camps}</div>` : ""}</div>${drag && N > 1 ? `<p class="mut small dhint">✋ ${T("dragHint")}</p>` : ""}`;
+  host.innerHTML = `<div class="dtable">${bannerOf(ar.list, 58, "dbanner")}${zones}<div class="dline">${cols}</div>${camps ? `<div class="dcamp">${camps}</div>` : ""}</div>${drag && N > 1 ? `<p class="mut small dhint">✋ ${T("dragHint")}</p><div class="row noprint darr"><button id="autoArr">⇆ ${T("autoArr")}</button>${ARR_UNDO && ARR_UNDO.list === army.list ? `<button id="autoArrUndo" class="sec">↶ ${T("autoArrUndo")}</button>` : ""}<span class="mut small">${T("autoArrHelp")}</span></div>` : ""}`;
   if (drag) wireDeployDrag(host);
   wireUnitTips(host);
+  const ab = host.querySelector("#autoArr"); if (ab) ab.onclick = () => { const r = autoArrange(); if (r) { render(); toast(T("autoArrDone")); } else toast(T("autoArrNone")); };
+  const ub = host.querySelector("#autoArrUndo"); if (ub) ub.onclick = () => { if (!ARR_UNDO) return; army.corps = JSON.parse(ARR_UNDO.corps); ARR_UNDO = null; render(); };
   // controllo finale: se qualcosa esce dal tavolo, si rimpiccioliscono le basette
   const tb = host.querySelector(".dtable"), dl = host.querySelector(".dline");
   if (tb && dl && tb.clientWidth && pass < 4) { const over = dl.scrollWidth - (tb.clientWidth - 36);
@@ -343,6 +346,38 @@ function wireUnitTips(host) {
   });
 }
 // trascina una basetta da un corpo all'altro (mouse e dito): si sposta 1 unità e si ricalcolano punti e coesione
+// ordina i corpi dell'esercito principale: pesanti al centro (corpo 1), leggeri e cavalleria alle ali (corpi 2, 3…)
+let ARR_UNDO = null;
+function autoArrange() {
+  const M = army.corps.map((c, ci) => ({ c, ci })).filter((x) => !x.c.ally); // i corpi alleati non si toccano
+  if (M.length < 2 || M[0].ci !== 0) return false;
+  const CL = LISTS[army.list]; const before = JSON.stringify(army.corps);
+  const sig = (u) => u.slot + "|" + u.item + "|" + JSON.stringify([...(u.upgrades || [])].sort());
+  const CENTER = new Set(["eleph", "art", "wagon"]);
+  const bases = []; const keep = M.map(() => []);
+  M.forEach((x, k) => { const inc = x.c.general.included && x.c.general.includedIn != null ? x.c.units[x.c.general.includedIn] : null;
+    x.c.units.forEach((u) => { const it = (A.slotById(CL, u.slot) || {}).slot; const item = it && it.items[u.item]; const f = item ? G.family(item) : "foot";
+      for (let i = 0; i < u.qty; i++) { const b = { u, s: sig(u), cost: A.unitCost(CL, { ...u, qty: 1 }, army.points), f,
+          wing: !CENTER.has(f) && (f === "li" || f === "lh" || f === "lcamel" || MOUNTED.has(f)), fixed: f === "camp" || f === "fort" || f === "obst" };
+        if (u === inc && i === 0) keep[k].push(b); else if (b.fixed) keep[k].push(b); else bases.push(b); } }); });
+  const W = M.length - 1; const out = M.map((_, k) => [...keep[k]]);
+  const pts = (k) => out[k].reduce((a, b) => a + b.cost, 0);
+  const wings = bases.filter((b) => b.wing).sort((a, b) => b.cost - a.cost), heavy = bases.filter((b) => !b.wing);
+  heavy.forEach((b) => out[0].push(b));
+  wings.forEach((b) => { let best = 1; for (let k = 2; k <= W; k++) if (pts(k) < pts(best)) best = k; out[best].push(b); });
+  // nessun corpo resta vuoto: se mancano truppe adatte, si prendono dal corpo più grande quelle più leggere
+  const real = (k) => out[k].filter((b) => !b.fixed).length;
+  for (let k = 0; k <= W; k++) while (real(k) === 0) { let src = -1; for (let j = 0; j <= W; j++) if (j !== k && real(j) > 1 && (src < 0 || real(j) > real(src))) src = j;
+    if (src < 0) break; const cand = out[src].map((b, i) => ({ b, i })).filter((x) => !x.b.fixed && !keep[src].includes(x.b)).sort((p, q) => (k === 0 ? q.b.cost - p.b.cost : p.b.cost - q.b.cost))[0];
+    if (!cand) break; out[k].push(out[src].splice(cand.i, 1)[0]); }
+  M.forEach((x, k) => { const inc = keep[k].find((b) => !b.fixed && b.u === (x.c.general.included && x.c.general.includedIn != null ? x.c.units[x.c.general.includedIn] : null));
+    const units = []; let incIdx = null;
+    out[k].forEach((b) => { let t = units.find((u) => sig(u) === b.s); if (!t) { t = { slot: b.u.slot, item: b.u.item, upgrades: [...(b.u.upgrades || [])], qty: 0 }; units.push(t); }
+      t.qty++; if (b === inc) incIdx = units.indexOf(t); });
+    x.c.units = units; if (x.c.general.included) x.c.general.includedIn = incIdx; });
+  if (JSON.stringify(army.corps) === before) return false;
+  ARR_UNDO = { list: army.list, corps: before }; return true;
+}
 function moveUnitTo(from, ui, to) {
   const A1 = army.corps[from], B1 = army.corps[to]; if (!A1 || !B1 || from === to) return false;
   const la = A1.ally ? String(A1.ally.list) : "main", lb = B1.ally ? String(B1.ally.list) : "main";
@@ -356,10 +391,12 @@ function moveUnitTo(from, ui, to) {
 }
 function wireDeployDrag(host) {
   host.querySelectorAll(".dbase.drag").forEach((el) => {
+    el.ondragstart = (e) => e.preventDefault(); // niente trascinamento nativo del browser
     el.onpointerdown = (e) => {
-      if (e.button > 0) return; e.preventDefault();
+      if (e.button > 0 || e.isPrimary === false) return; e.preventDefault();
+      try { el.setPointerCapture(e.pointerId); } catch (_) {}
       const from = +el.dataset.ci, ui = +el.dataset.ui; const r0 = el.getBoundingClientRect(); const sx = e.clientX, sy = e.clientY;
-      let ghost = null, over = null;
+      let ghost = null, over = null, done = false;
       const move = (ev) => {
         if (!ghost && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) return;
         hideUnitTip();
@@ -370,11 +407,14 @@ function wireDeployDrag(host) {
       };
       const up = () => {
         window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up);
+        el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("lostpointercapture", up);
+        if (done) return; done = true;
         if (!ghost && e.pointerType !== "mouse") showUnitTip(el, host); // tocco senza trascinare: apre la scheda dell'unità
         if (ghost) ghost.remove(); el.classList.remove("dragging"); if (over) over.classList.remove("dover");
         if (ghost && over && +over.dataset.ci !== from && moveUnitTo(from, ui, +over.dataset.ci)) { render(); toast(T("dragDone", { c: +over.dataset.ci === 0 ? T("corpsCiC") : T("corps", { n: +over.dataset.ci + 1 }) })); }
       };
       window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
+      el.addEventListener("pointermove", move); el.addEventListener("pointerup", up); el.addEventListener("lostpointercapture", up);
     };
   });
 }
@@ -485,7 +525,7 @@ function renderRef() {
             const tgt = ally ? army.corps.find((c) => c.ally && c.ally.list === L.id) : army.corps.find((c) => !c.ally);
             const why = can && tgt ? checkAdd(tgt, sl.id, ii) : null;
             const full = n > 0 && !!why;
-            html += `<tr class="${cls}${full ? " full" : ""}"${full ? ` title="${esc(why)}"` : ""}><td class="trp">${G.glyph(it, ally ? G.ALLY : "#b9b2a0", 30, 15, "", L)}<div>${newBox ? `<div class="lbl">${esc(it.label)}${it.general ? " *" : ""}</div>` : ""}${esc(troopName(it))}${it.max != null ? ` <b>(max ${esc(it.max)})</b>` : ""}</div></td>
+            html += `<tr class="${cls}${full ? " full" : ""}"${full ? ` title="${esc(why)}"` : ""}><td class="trpc"><div class="trp">${G.glyph(it, ally ? G.ALLY : "#b9b2a0", 30, 15, "", L)}<div>${newBox ? `<div class="lbl">${esc(it.label)}${it.general ? " *" : ""}</div>` : ""}${esc(troopName(it))}${it.max != null ? ` <b>(max ${esc(it.max)})</b>` : ""}</div></div></td>
               <td>${A.baseCost(it, army.points)}${costCheck(it)}</td>${first ? unitsCell : ""}
               <td class="noprint tk">${n ? `<b>${n}</b>` : `<span class="mut">0</span>`}</td>
               <td class="noprint pm"><button class="add" data-rem="${L.id}|${esc(sl.id)}|${ii}|${ally ? 1 : 0}" title="${T("removeOne")}" ${n ? "" : "disabled"}>−</button><button class="add" data-add="${L.id}|${esc(sl.id)}|${ii}|${ally ? 1 : 0}" title="${full ? esc(why) : T("addOne")}" ${can && !full ? "" : "disabled"}>+</button></td></tr>`;

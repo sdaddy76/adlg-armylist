@@ -317,7 +317,7 @@ header #bSignup:hover{background:#ecd3a0}
 
 /* riga al massimo: non si possono aggiungere altre unità di quel tipo */
 table.ref tr.full td{background:#e3aaa2;color:#2b0f0c}
-table.ref tr.full td.trp{box-shadow:inset 4px 0 0 #8e2a22}
+table.ref tr.full td.trpc{box-shadow:inset 4px 0 0 #8e2a22}
 table.ref tr.full td .lbl,table.ref tr.full td .mut{color:#4a1a14}
 table.ref tr.full td.tk b{color:#5c120c}
 table.ref tr.full td.ucell{background:inherit}
@@ -832,3 +832,6 @@ tr.rnrow td{background:#fdf1ee}tr.rnedit textarea{width:100%;margin:4px 0}
 .uthead{display:flex;gap:8px;align-items:flex-start}.uthead svg{flex:none}.utbadges{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
 .ub{font-size:11px;padding:1px 6px;border-radius:10px;background:#ece6d6;border:1px solid #d8ccae}.ub.qE{background:#f7e3a1;border-color:#d4ad2e}.ub.qM{background:#ddd;border-color:#aaa}.ub.arm{background:#dfe4ea;border-color:#9aa3ab}.ub.gen{background:#f3d2cf;border-color:#c0392b}
 .uttab{margin-top:6px;border-collapse:collapse;width:100%}.uttab th{text-align:left;font-weight:600;color:#6a5a3a;padding:1px 8px 1px 0;white-space:nowrap;vertical-align:top}.uttab td{padding:1px 0}
+
+.dbase{-webkit-user-select:none;user-select:none;-webkit-user-drag:none}.dbase svg{pointer-events:none}
+.darr{margin-top:6px;gap:8px;align-items:center;flex-wrap:wrap}

@@ -2141,14 +2141,16 @@ function tgPlayers(P) {
         <label>${T("tgClubCol")}<input name="club" maxlength="80"></label></div>
       <div class="row"><button class="pri" type="submit">${T("tgAdd")}</button><button type="button" id="tgAddX">${T("close")}</button></div>
     </form>
+    ${TG.players.some((p) => p.withdraw_req && !p.dropped) ? `<div class="card wdreqs"><b>⏳ ${T("wdReqTitle")}</b><ul>${TG.players.filter((p) => p.withdraw_req && !p.dropped).map((p) => `<li>${esc(p.name)} <span class="mut small">${new Date(p.withdraw_req).toLocaleString("it-IT", DTNUM)}</span>
+      <button class="pri small" data-wdok="${p.id}">✓ ${T("wdApprove")}</button><button class="small" data-wdno="${p.id}">✕ ${T("wdReject")}</button></li>`).join("")}</ul><p class="mut small">${T("wdReqHelp")}</p></div>` : ""}
     <p class="mut">${T("tgPlayersHelp")}</p>
     <div class="wideonly"><table class="st tgp"><thead><tr><th>${T("firstName")} / ${T("lastName")}</th>${TG.contacts ? `<th>${T("contactsCol")}</th>` : ""}<th>${T("tgClubCol")}</th><th>ELO</th><th>${T("listCol")}</th><th class="n">${T("tgUnits")}</th><th class="n">${T("tgAdjust")}</th><th class="n">${T("tgTie")}</th><th>${T("tgDropped")}</th><th></th></tr></thead><tbody>` +
-    TG.players.map((p) => `<tr data-pid="${p.id}"><td class="tgname"><input name="first_name" value="${esc(p.first_name || "")}" maxlength="60" placeholder="${esc(T("firstName"))}" class="${p.first_name ? "" : "warnin"}" title="${p.first_name ? "" : esc(T("tgNameFull"))}"><input name="last_name" value="${esc(p.last_name || "")}" maxlength="60" placeholder="${esc(T("lastName"))}"></td>${TG.contacts ? `<td class="contact">${contactCell(TG.contacts.get(p.user_id))}</td>` : ""}<td><input name="club" value="${esc(p.club || "")}" maxlength="80"></td>
+    TG.players.map((p) => `<tr data-pid="${p.id}" class="${p.withdraw_req && !p.dropped ? "wdrow" : ""}"><td class="tgname"><input name="first_name" value="${esc(p.first_name || "")}" maxlength="60" placeholder="${esc(T("firstName"))}" class="${p.first_name ? "" : "warnin"}" title="${p.first_name ? "" : esc(T("tgNameFull"))}"><input name="last_name" value="${esc(p.last_name || "")}" maxlength="60" placeholder="${esc(T("lastName"))}"></td>${TG.contacts ? `<td class="contact">${contactCell(TG.contacts.get(p.user_id))}</td>` : ""}<td><input name="club" value="${esc(p.club || "")}" maxlength="80"></td>
       <td class="elocell"><input name="elo" list="eloDL" class="eloin" value="${esc(eloLabel(ELO && ELO.get(p.elo_no)))}" placeholder="${esc(T("eloPick"))}" title="${esc(T(p.elo_manual ? "eloManual" : "eloAutoHint"))}">${p.elo_no && !p.elo_manual ? `<small class="mut">${T("eloAutoTag")}</small>` : ""}</td>
       <td class="bancell">${p.list_id ? bannerOf(p.list_id, 24) : ""}<select name="list_id"><option value="">—</option>${ids.map((i) => `<option value="${i}" ${p.list_id === i ? "selected" : ""}>${i} – ${esc(listName(LISTS[i]))}</option>`).join("")}</select></td>
       <td class="n"><input name="units" type="number" min="1" max="99" value="${p.units ?? ""}" class="num"></td><td class="n"><input name="adjust" type="number" value="${p.adjust || 0}" class="num"></td>
       <td class="n"><input name="tiebreak" type="number" min="1" value="${p.tiebreak ?? ""}" class="num"></td><td><input type="checkbox" name="dropped" ${p.dropped ? "checked" : ""} aria-label="${T("tgDropped")}"></td>
-      <td>${hasGames(p.id) ? "" : `<button class="lnk" data-tgdel="${p.id}">${T("del")}</button>`}</td></tr>`).join("") + `</tbody></table></div>`;
+      <td>${hasGames(p.id) ? (p.dropped ? "" : `<button class="lnk" data-tgdrop="${p.id}" title="${esc(T("tgDropHelp"))}">${T("tgDropBtn")}</button>`) : `<button class="lnk" data-tgdel="${p.id}" data-name="${esc(p.name)}">${T("del")}</button>`}</td></tr>`).join("") + `</tbody></table></div>`;
   $("tgImport").onclick = tgImport;
   $("tgEloAuto").onclick = async () => { const { data, error } = await sb.rpc("adlg_elo_rematch_tournament", { p_tournament: TG.t.id }); if (error) return toast(T("error", { e: error.message })); toast(T("eloMatched", { n: data || 0, t: TG.players.length })); await tgLoad(TG.t.id); tgDraw(); };
   if ($("tgCsv")) $("tgCsv").onclick = () => contactsCsv(TG.players.filter((p) => !p.dropped).map((p) => { const c = TG.contacts.get(p.user_id) || {};
@@ -2191,7 +2193,12 @@ function tgPlayers(P) {
     if ((k === "first_name" || k === "last_name" || k === "club") && up) { const ei = tr.querySelector("[name=elo]"); if (ei) ei.value = eloLabel(ELO && ELO.get(up.elo_no)); }
     el.classList.add("saved"); setTimeout(() => el.classList.remove("saved"), 800);
   }));
-  P.querySelectorAll("[data-tgdel]").forEach((b) => (b.onclick = async () => { const { error } = await sb.from("tournament_players").delete().eq("id", b.dataset.tgdel); if (error) return toast(T("error", { e: error.message })); await tgLoad(TG.t.id); tgDraw(); }));
+  P.querySelectorAll("[data-wdok],[data-wdno]").forEach((b) => (b.onclick = async () => { b.disabled = true;
+    const { error } = await sb.rpc("adlg_withdraw_decide", { p_player: b.dataset.wdok || b.dataset.wdno, p_ok: !!b.dataset.wdok });
+    if (error) { b.disabled = false; return toast(T("error", { e: error.message })); } toast(T(b.dataset.wdok ? "wdApproved" : "wdRejected")); await tgLoad(TG.t.id); tgDraw(); }));
+  P.querySelectorAll("[data-tgdrop]").forEach((b) => (b.onclick = async () => { if (!confirm(T("tgDropAsk"))) return;
+    const { error } = await sb.from("tournament_players").update({ dropped: true, withdraw_req: null }).eq("id", b.dataset.tgdrop); if (error) return toast(T("error", { e: error.message })); await tgLoad(TG.t.id); tgDraw(); }));
+  P.querySelectorAll("[data-tgdel]").forEach((b) => (b.onclick = async () => { if (!confirm(T("tgDelAsk", { n: b.dataset.name || "" }))) return; const { error } = await sb.from("tournament_players").delete().eq("id", b.dataset.tgdel); if (error) return toast(T("error", { e: error.message })); await tgLoad(TG.t.id); tgDraw(); }));
 }
 async function tgImport() {
   const { data, error } = await sb.rpc("adlg_tournament_roster", { p_tournament: TG.t.id });
@@ -2639,6 +2646,11 @@ async function loadMyReg(force) {
   (data || []).forEach((r) => (MYREG[r.tournament_id] = r)); return MYREG;
 }
 const tourEnded = (t) => { const d = t.end_date || t.event_date; return d && d < new Date().toISOString().slice(0, 10); };
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-tcancelwd]"); if (!b) return; b.disabled = true;
+  const { error } = await sb.rpc("adlg_cancel_withdraw", { p_tournament: b.dataset.tcancelwd }); if (error) { b.disabled = false; return toast(T("error", { e: error.message })); }
+  toast(T("wdCancelled")); await loadMyReg(true); tourRegPaint(TOURS.filter((t) => t.id === b.dataset.tcancelwd));
+});
 async function tourRegPaint(list) {
   await loadMyReg();
   list.forEach((t) => {
@@ -2646,6 +2658,7 @@ async function tourRegPaint(list) {
     if (tourEnded(t) || t.closed) { el.innerHTML = `<a class="btnlink" href="#podio-${t.id}">🥇 ${T("pdOpen")}</a>${t.closed && !tourEnded(t) ? ` <span class="mut">${T("regClosed")}</span>` : ""}`; return; }
     const r = MYREG[t.id];
     if (!session) el.innerHTML = `<button data-treg="${t.id}">✍ ${T("regBtn")}</button> <span class="mut">${T("regLogin")}</span>`;
+    else if (r && !r.dropped && r.withdraw_req) el.innerHTML = `<span class="msg warn regok">⏳ ${T("wdPending")}</span> <button class="lnk" data-tcancelwd="${t.id}">${T("wdCancel")}</button>`;
     else if (r && !r.dropped) el.innerHTML = `<span class="msg ok regok">✓ ${T("regDone")}${r.list_id && LISTS[r.list_id] ? ` · ${bannerOf(r.list_id, 20)} #${r.list_id} ${esc(listName(LISTS[r.list_id]))}` : ` · <span class="mut">${T("regNoList")}</span>`}</span> <button class="lnk" data-tunreg="${t.id}">${T("regWithdraw")}</button>`;
     else el.innerHTML = `<button class="pri" data-treg="${t.id}">✍ ${T("regBtn")}</button>${deadlinePassed(t) ? "" : ` <span class="mut">${T("regHelp")}</span>`}`;
   });
@@ -2659,10 +2672,10 @@ document.addEventListener("click", async (e) => {
     if (error) { b.disabled = false; return toast(/adlg_tour_closed/.test(error.message) ? T("regClosed") : T("error", { e: error.message })); }
     toast(T("regDoneToast")); await loadMyReg(true); tourRegPaint(TOURS.filter((t) => t.id === b.dataset.treg));
   } else {
-    if (!u.dataset.sure) { u.dataset.sure = 1; u.textContent = "✓? " + T("regWithdraw"); return; }
+    if (!u.dataset.sure) { u.dataset.sure = 1; u.textContent = "✓? " + T("wdAsk"); return; }
     const { error } = await sb.rpc("adlg_unregister_self", { p_tournament: u.dataset.tunreg });
     if (error) return toast(T("error", { e: error.message }));
-    toast(T("regWithdrawn")); await loadMyReg(true); tourRegPaint(TOURS.filter((t) => t.id === u.dataset.tunreg));
+    toast(T("wdSent")); await loadMyReg(true); tourRegPaint(TOURS.filter((t) => t.id === u.dataset.tunreg));
   }
 });
 

@@ -812,3 +812,5 @@ tr.rnrow td{background:#fdf1ee}tr.rnedit textarea{width:100%;margin:4px 0}
 
 .tcard.tshort h3{margin:0}.tcard.tshort h3 a{color:inherit;text-decoration:none}.tcard.tshort h3 a:hover{text-decoration:underline}
 .tshead{align-items:center;gap:8px}.tsdesc{margin:6px 0;color:#4a4033}.tpast{margin-top:16px}.tpast summary{cursor:pointer;padding:6px 0}
+
+.wdreqs{border:2px solid #d39e00;background:#fff8e1}.wdreqs li{margin:4px 0}tr.wdrow td{background:#fff8e1}

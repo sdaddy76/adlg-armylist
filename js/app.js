@@ -22,6 +22,9 @@ const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth
 // ---------- stato ----------
 let LANG = (() => { try { return localStorage.getItem("adlg-lang") || (navigator.language || "it").slice(0, 2); } catch (e) { return "it"; } })();
 if (!I.LANGS[LANG]) LANG = "it";
+// date sempre nel formato gg/mm/aaaa (anche in inglese); i nomi dei mesi restano nella lingua scelta
+const DNUM = { day: "2-digit", month: "2-digit", year: "numeric" }, DTNUM = { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" };
+const DLANG = () => (LANG === "en" ? "en-GB" : LANG);
 let LISTS = {}, CATALOG = [], NAMES = {}, ids = [];
 let army, armyName = "", currentId = null, session = null, profile = null;
 let TOURS = []; // tornei visibili
@@ -109,7 +112,7 @@ function setupBuilder() {
 // ---- scadenza invio liste e sblocchi del list checker ----
 let UNLOCKS = [];
 async function loadUnlocks() { UNLOCKS = []; if (!session) return; const { data } = await sb.from("tournament_unlocks").select("*").eq("user_id", session.user.id).is("used_at", null); UNLOCKS = data || []; }
-const dtFmt = (x) => new Date(x).toLocaleString(LANG, { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
+const dtFmt = (x) => new Date(x).toLocaleString(DLANG(), { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const deadlinePassed = (t) => !!(t && t.lists_deadline && Date.now() > new Date(t.lists_deadline).getTime());
 function lockState(t) {
   if (!deadlinePassed(t)) return { s: "open" };
@@ -650,7 +653,7 @@ async function aEloPick(no) {
   box.innerHTML = `<span class="mut small">${T("aEloLoading")}</span>`;
   let p = r; try { const x = await sb.functions.invoke("elo-sync", { body: { player_no: no } }); if (x.data && x.data.player) { p = { ...r, ...x.data.player }; ELO.set(no, p); } } catch (e) {}
   if (seq !== aEloSeq) return;
-  box.innerHTML = `✅ ${T("aEloNow", { id: no, n: esc(eloFullName(p)), e: p.elo })}${p.updated_at ? ` <small class="mut">(${esc(new Date(p.updated_at).toLocaleDateString(LANG))})</small>` : ""}`;
+  box.innerHTML = `✅ ${T("aEloNow", { id: no, n: esc(eloFullName(p)), e: p.elo })}${p.updated_at ? ` <small class="mut">(${esc(new Date(p.updated_at).toLocaleDateString("it-IT", DNUM))})</small>` : ""}`;
 }
 document.addEventListener("input", (e) => { if (e.target && (e.target.id === "aLast" || e.target.id === "aFirst")) aEloSuggest(); });
 document.addEventListener("click", (e) => { const b = e.target.closest("[data-aelo]"); if (!b || !ELO) return; aEloPick(+b.dataset.aelo); });
@@ -852,7 +855,7 @@ async function renderMine() {
       <button id="mDelSel" disabled>🗑 ${T("mDelSel")}</button><button id="mCmp" disabled title="${esc(T("lcHelp"))}">⚖ ${T("cmpBtn")}</button></div><div id="mCompare" class="card" hidden></div>
     <table class="st"><thead><tr><th></th><th>${T("armyName")}</th><th>${T("listCol")}</th><th class="n">pt</th><th></th><th>${T("updated")}</th><th></th></tr></thead><tbody>${data.map((r) => `
     <tr data-mrow="${r.id}" data-q="${esc((r.name + " #" + r.list_id + " " + (LISTS[r.list_id] ? listName(LISTS[r.list_id]) + " " + (LISTS[r.list_id].name_en || "") : "")).toLowerCase())}"><td><input type="checkbox" data-msel="${r.id}"></td><td><b>${esc(r.name)}</b></td><td class="bancell">${bannerOf(r.list_id, 26)}#${r.list_id} ${esc(LISTS[r.list_id] ? listName(LISTS[r.list_id]) : "")}</td><td class="n">${r.total}/${r.points}</td>
-    <td><span class="badge ${r.valid ? "ok" : "ko"}">${r.valid ? T("validShort") : T("invalidShort")}</span>${r.tournament_id && TOURS.find((x) => x.id === r.tournament_id) ? `<div class="mut">${T("tournament")}: ${esc(TOURS.find((x) => x.id === r.tournament_id).name)}</div>` : ""}${lastSub[r.id] ? `<div class="mut">${T("tSentOn", { t: esc((TOURS.find((x) => x.id === lastSub[r.id].tournament_id) || {}).name || ""), d: new Date(lastSub[r.id].created_at).toLocaleDateString(LANG) })} · ${T("myReview")}: <span class="badge ${lastSub[r.id].review_status === "approved" ? "ok" : lastSub[r.id].review_status === "rejected" ? "ko" : ""}">${T("rv_" + lastSub[r.id].review_status)}</span></div>` : ""}</td><td class="mut">${new Date(r.updated_at).toLocaleString(LANG)}</td>
+    <td><span class="badge ${r.valid ? "ok" : "ko"}">${r.valid ? T("validShort") : T("invalidShort")}</span>${r.tournament_id && TOURS.find((x) => x.id === r.tournament_id) ? `<div class="mut">${T("tournament")}: ${esc(TOURS.find((x) => x.id === r.tournament_id).name)}</div>` : ""}${lastSub[r.id] ? `<div class="mut">${T("tSentOn", { t: esc((TOURS.find((x) => x.id === lastSub[r.id].tournament_id) || {}).name || ""), d: new Date(lastSub[r.id].created_at).toLocaleDateString("it-IT", DNUM) })} · ${T("myReview")}: <span class="badge ${lastSub[r.id].review_status === "approved" ? "ok" : lastSub[r.id].review_status === "rejected" ? "ko" : ""}">${T("rv_" + lastSub[r.id].review_status)}</span></div>` : ""}</td><td class="mut">${new Date(r.updated_at).toLocaleString("it-IT", DTNUM)}</td>
     <td class="acts"><div class="row"><button data-mopen="${r.id}">${T("open")}</button>
       ${r.share_token ? `<button data-mcopy="${r.share_token}">${T("linkCopied").split(" ")[0]} 🔗</button><button data-munshare="${r.id}">${T("unshare")}</button>` : `<button data-mshare="${r.id}">${T("share")}</button>`}
       <button data-mdel="${r.id}" data-name="${esc(r.name)}">${T("del")}</button></div></td></tr>`).join("")}</tbody></table>`;
@@ -1021,7 +1024,7 @@ async function runSearch() {
     ${session ? `<th class="n" data-s="n">${T("colSaved")}</th><th class="n" data-s="n">${T("players")}</th><th class="n" data-s="n">${T("avgPts")}</th><th class="n" data-s="n">${T("pctValid")}</th>${used && Object.values(used).some((x) => x.last_saved) ? `<th class="n" data-s="t">${T("colLast")}</th>` : ""}` : ""}</tr></thead><tbody>` +
     hit.map((i) => { const L = LISTS[i], u = used && used[i], hasLast = used && Object.values(used).some((x) => x.last_saved);
       return `<tr><td class="n">${i}</td><td data-v="${esc(listName(L))}"><a href="#stats-${i}">${esc(listName(L))}</a> <a href="#" data-goto="${i}" class="mut" title="${T("openInBuilder")}">→</a></td><td class="n" data-v="${L.years ? L.years[0] : ""}">${esc(L.dates || "")}</td><td data-v="${i}">${subPeriod(i) ? T(subPeriod(i)[0]) : ""}</td><td class="terr">${esc(listTerr(L))}</td>` +
-        (session ? `<td class="n">${u ? u.n_lists : 0}</td><td class="n">${u ? u.n_players : dash}</td><td class="n">${u ? u.avg_total : dash}</td><td class="n" data-v="${u ? u.pct_valid : ""}">${u ? u.pct_valid + "%" : dash}</td>${hasLast ? `<td class="n" data-v="${u && u.last_saved || ""}">${u && u.last_saved ? new Date(u.last_saved + "T12:00:00").toLocaleDateString(LANG) : dash}</td>` : ""}` : "") + `</tr>`; }).join("") +
+        (session ? `<td class="n">${u ? u.n_lists : 0}</td><td class="n">${u ? u.n_players : dash}</td><td class="n">${u ? u.avg_total : dash}</td><td class="n" data-v="${u ? u.pct_valid : ""}">${u ? u.pct_valid + "%" : dash}</td>${hasLast ? `<td class="n" data-v="${u && u.last_saved || ""}">${u && u.last_saved ? new Date(u.last_saved + "T12:00:00").toLocaleDateString("it-IT", DNUM) : dash}</td>` : ""}` : "") + `</tr>`; }).join("") +
     `</tbody></table></div>` : `<p class="mut">${T("srchNone")}</p>`);
 }
 // Ordinamento di qualsiasi tabella .sortable cliccando l'intestazione
@@ -1064,7 +1067,7 @@ async function loadOverview(O) {
   if (ov.error) { O.textContent = T("error", { e: ov.error.message }); return; }
   const rows = ov.data || [];
   const tot = rows.reduce((a, r) => a + +r.n_lists, 0);
-  let h = `<p class="mut">${T("statsIntro")}${dated ? ` — ${T("savedRange")}: ${args.p_from ? new Date(args.p_from + "T12:00:00").toLocaleDateString(LANG) : "…"} – ${args.p_to ? new Date(args.p_to + "T12:00:00").toLocaleDateString(LANG) : "…"}` : ""}</p><div class="kpis"><div class="kpi"><b>${tot}</b>${T("nLists")}</div><div class="kpi"><b>${rows.length}</b>${T("army")}</div></div>`;
+  let h = `<p class="mut">${T("statsIntro")}${dated ? ` — ${T("savedRange")}: ${args.p_from ? new Date(args.p_from + "T12:00:00").toLocaleDateString("it-IT", DNUM) : "…"} – ${args.p_to ? new Date(args.p_to + "T12:00:00").toLocaleDateString("it-IT", DNUM) : "…"}` : ""}</p><div class="kpis"><div class="kpi"><b>${tot}</b>${T("nLists")}</div><div class="kpi"><b>${rows.length}</b>${T("army")}</div></div>`;
   if (!rows.length) { O.innerHTML = h + `<p>${T("noData")}</p>`; return; }
   h += `<div class="grid2"><div><h3>${T("armiesTitle")}</h3><table class="st sortable"><thead><tr><th class="n" data-s="n">${T("colCode")}</th><th data-s="t">${T("colName")}</th><th class="n" data-s="n">${T("nLists")}</th><th class="n" data-s="n">${T("pctLists")}</th><th></th><th class="n" data-s="n">${T("players")}</th><th class="n" data-s="n">${T("avgPts")}</th><th class="n" data-s="n">${T("pctValid")}</th><th class="n" data-s="n">${T("pctAlly")}</th></tr></thead><tbody>` +
     rows.map((r) => { const nm = LISTS[r.list_id] ? listName(LISTS[r.list_id]) : ""; return `<tr><td class="n">${r.list_id}</td><td data-v="${esc(nm)}"><a href="#stats-${r.list_id}">${esc(nm)}</a></td><td class="n">${r.n_lists}</td><td class="n">${r.pct_lists}%</td><td class="barcell">${bar(r.pct_lists)}</td><td class="n">${r.n_players}</td><td class="n">${r.avg_total}</td><td class="n">${r.pct_valid}%</td><td class="n">${r.pct_with_ally}%</td></tr>`; }).join("") + `</tbody></table></div>`;
@@ -1086,7 +1089,7 @@ async function renderPlayers(box) {
     <div class="kpis"><div class="kpi"><b>${P.length}</b>${T("nPlayersK")}</div><div class="kpi"><b>${cs.length}</b>${T("nCountriesK")}</div><div class="kpi"><b>${P.reduce((a, p) => a + p.n_lists, 0)}</b>${T("nLists")}</div></div>
     ${cs.length ? `<div class="ctry">${cs.map(([c, n]) => `<span>${flagImg(c)}${esc(regionName(c))} <b>${n}</b></span>`).join("")}</div>` : ""}
     <div class="players"><table class="st sortable"><thead><tr><th data-s="t">${T("colPlayer")}</th><th data-s="t">${T("colCountry")}</th><th class="n" data-s="n">${T("colSavedLists")}</th><th class="n" data-s="t">${T("colJoined")}</th></tr></thead><tbody>` +
-    P.map((p) => `<tr><td>${esc(p.player)}</td><td>${flagImg(p.country)}${p.country ? esc(regionName(p.country)) : `<span class="mut">${T("countryUnknown")}</span>`}</td><td class="n">${p.n_lists}</td><td class="n" data-v="${p.joined || ""}">${p.joined ? new Date(p.joined + "T12:00:00").toLocaleDateString(LANG) : ""}</td></tr>`).join("") +
+    P.map((p) => `<tr><td>${esc(p.player)}</td><td>${flagImg(p.country)}${p.country ? esc(regionName(p.country)) : `<span class="mut">${T("countryUnknown")}</span>`}</td><td class="n">${p.n_lists}</td><td class="n" data-v="${p.joined || ""}">${p.joined ? new Date(p.joined + "T12:00:00").toLocaleDateString("it-IT", DNUM) : ""}</td></tr>`).join("") +
     `</tbody></table></div><p class="mut">${T("countryNote")}</p>`;
 }
 
@@ -1167,7 +1170,7 @@ function tourRulesHtml(t) {
   return r.length ? r.map((x) => `<li>${esc(x)}</li>`).join("") : "";
 }
 // ---- date, programma e mappa dei tornei ----
-const dFmt = (d, o) => new Date(d + "T12:00:00").toLocaleDateString(LANG, o);
+const dFmt = (d, o) => new Date(d + "T12:00:00").toLocaleDateString(o ? DLANG() : "it-IT", o || DNUM);
 function tourDates(t, long) {
   const a = t.event_date, b = t.end_date && t.end_date !== t.event_date ? t.end_date : null;
   if (!a) return "?";
@@ -1477,7 +1480,7 @@ async function showSubmissions(tid) {
   const CT = (await tourContacts(tid)) || new Map();
   tfBox().innerHTML = `<div class="card"><div class="row"><h3 style="margin:0">${T("submissionsT")}: ${esc(t ? t.name : "")}</h3>${CT.size ? `<button id="subCsv">⬇ ${T("contactsCsv")}</button>` : ""}</div>` + (data.length ? `<div class="scrollbox"><table class="st"><thead><tr><th>${T("player")}</th><th>${T("contactsCol")}</th><th>${T("listCol")}</th><th class="n">pt</th><th></th><th>${T("tDate")}</th><th>${T("emailStatus")}</th><th></th></tr></thead><tbody>` +
     data.map((x) => `<tr><td>${esc(x.player_name || "")}</td><td>${contactCell(CT.get(x.user_id))}</td><td>#${x.list_id} ${esc(LISTS[x.list_id] ? listName(LISTS[x.list_id]) : "")}</td><td class="n">${x.total}</td><td><span class="badge ${x.valid ? "ok" : "ko"}">${x.valid ? T("validShort") : T("invalidShort")}</span></td>
-      <td class="mut">${new Date(x.created_at).toLocaleString(LANG)}</td><td>${T("st_" + x.email_status)}${x.email_error ? `<div class="mut">${esc(x.email_error)}</div>` : ""}</td>
+      <td class="mut">${new Date(x.created_at).toLocaleString("it-IT", DTNUM)}</td><td>${T("st_" + x.email_status)}${x.email_error ? `<div class="mut">${esc(x.email_error)}</div>` : ""}</td>
       <td>${x.share_token ? `<a href="${shareUrl(x.share_token)}" target="_blank">${T("viewList")}</a>` : ""}<details class="sub"><summary>txt</summary><pre>${esc(x.text_export)}</pre></details></td></tr>`).join("") + `</tbody></table></div>` : `<p class="mut">${T("tNone")}</p>`) + `</div>`;
   if ($("subCsv")) $("subCsv").onclick = () => { const seen = new Set();
     contactsCsv(data.filter((x) => x.user_id && !seen.has(x.user_id) && seen.add(x.user_id)).map((x) => { const c = CT.get(x.user_id) || {}; return [c.first_name, c.last_name, c.email, c.club || x.club, x.player_name, "#" + x.list_id + " " + (LISTS[x.list_id] ? listName(LISTS[x.list_id]) : "")]; }), `contatti-${(t ? t.name : "torneo").replace(/[^\w-]+/g, "_")}.csv`); };
@@ -1517,7 +1520,7 @@ async function renderChecker() {
       <div class="row"><a class="btnlink pri" href="#tgame-${t.id}">🏆 ${T("tgManage")}</a></div>
       ${subs.length ? `<table class="st"><thead><tr><th>${T("player")}</th><th>${T("listCol")}</th><th class="n">pt</th><th></th><th>${T("tDate")}</th><th>${T("myReview")}</th><th></th></tr></thead><tbody>` +
         subs.map((x) => `<tr style="${x.latest ? "" : "opacity:.45"}"><td>${esc(x.player_name || "")}${x.latest ? "" : ` <span class="mut">(${T("older")})</span>`}</td><td>#${x.list_id} ${esc(LISTS[x.list_id] ? listName(LISTS[x.list_id]) : "")}</td><td class="n">${x.total}</td>
-          <td><span class="badge ${x.valid ? "ok" : "ko"}">${x.valid ? T("validShort") : T("invalidShort")}</span></td><td class="mut">${new Date(x.created_at).toLocaleString(LANG)}</td>
+          <td><span class="badge ${x.valid ? "ok" : "ko"}">${x.valid ? T("validShort") : T("invalidShort")}</span></td><td class="mut">${new Date(x.created_at).toLocaleString("it-IT", DTNUM)}</td>
           <td><span class="badge ${x.review_status === "approved" ? "ok" : x.review_status === "rejected" ? "ko" : ""}">${T("rv_" + x.review_status)}</span></td>
           <td class="acts"><div class="row">${x.share_token ? `<a href="${shareUrl(x.share_token)}" target="_blank">${T("viewList")}</a>` : ""}
             <button data-review="${x.id}" data-st="approved">${T("approve")}</button><button data-review="${x.id}" data-st="rejected">${T("reject")}</button>
@@ -1661,7 +1664,7 @@ async function renderAdminAI(box) {
   box.innerHTML = R.length ? `<div class="vwkpi"><div><b>${sum("requests")}</b><span>${T("aiReq")}</span></div><div><b>${(sum("tokens_in") / 1000).toFixed(0)}k</b><span>${T("aiTokIn")}</span></div>
       <div><b>${(sum("tokens_out") / 1000).toFixed(0)}k</b><span>${T("aiTokOut")}</span></div><div><b>≈ ${usd.toFixed(2)} $</b><span>${T("aiCost")}</span></div></div>
     <table class="st"><thead><tr><th>${T("aiDay")}</th><th class="n">${T("aiReq")}</th><th class="n">${T("aiUsers")}</th><th class="n">${T("aiTokIn")}</th><th class="n">${T("aiTokOut")}</th></tr></thead><tbody>
-    ${R.map((r) => `<tr><td>${new Date(r.day).toLocaleDateString(LANG)}</td><td class="n">${r.requests}</td><td class="n">${r.users}</td><td class="n">${r.tokens_in}</td><td class="n">${r.tokens_out}</td></tr>`).join("")}</tbody></table>
+    ${R.map((r) => `<tr><td>${new Date(r.day).toLocaleDateString("it-IT", DNUM)}</td><td class="n">${r.requests}</td><td class="n">${r.users}</td><td class="n">${r.tokens_in}</td><td class="n">${r.tokens_out}</td></tr>`).join("")}</tbody></table>
     <p class="mut">${T("aiCostNote")}</p>` : `<p class="mut">${T("aiNone")}</p>`;
 }
 // liste importate da Excel con voci da controllare (abbinamenti approssimati, righe scartate, alleati non riconosciuti)
@@ -1693,15 +1696,15 @@ async function renderAdminViews(box) {
   const D = V.daily || [], max = Math.max(1, ...D.map((d) => d.views));
   const W = 720, H = 150, bw = W / Math.max(1, D.length);
   const bars = D.map((d, i) => { const h = Math.round((d.views / max) * (H - 20)), hv = Math.round((d.visitors / max) * (H - 20));
-    return `<g><title>${new Date(d.day).toLocaleDateString(LANG, { weekday: "short", day: "numeric", month: "short" })}: ${T("vwViewsN", { n: d.views })}, ${T("vwVisitorsN", { n: d.visitors })}, ${T("vwUsersN", { n: d.users })}</title>
+    return `<g><title>${new Date(d.day).toLocaleDateString(DLANG(), { weekday: "short", day: "numeric", month: "short" })}: ${T("vwViewsN", { n: d.views })}, ${T("vwVisitorsN", { n: d.visitors })}, ${T("vwUsersN", { n: d.users })}</title>
       <rect x="${(i * bw + 1).toFixed(1)}" y="${H - 16 - h}" width="${Math.max(1, bw - 2).toFixed(1)}" height="${h}" fill="var(--acc)" opacity=".35"/>
       <rect x="${(i * bw + bw * .25).toFixed(1)}" y="${H - 16 - hv}" width="${Math.max(1, bw * .5).toFixed(1)}" height="${hv}" fill="var(--acc)"/></g>`; }).join("");
   const step = Math.ceil(D.length / 8);
-  const labels = D.map((d, i) => i % step ? "" : `<text x="${(i * bw + bw / 2).toFixed(1)}" y="${H - 3}" font-size="10" text-anchor="middle" fill="currentColor" opacity=".6">${new Date(d.day).toLocaleDateString(LANG, { day: "numeric", month: "numeric" })}</text>`).join("");
+  const labels = D.map((d, i) => i % step ? "" : `<text x="${(i * bw + bw / 2).toFixed(1)}" y="${H - 3}" font-size="10" text-anchor="middle" fill="currentColor" opacity=".6">${new Date(d.day).toLocaleDateString(DLANG(), { day: "numeric", month: "numeric" })}</text>`).join("");
   const hmax = Math.max(1, ...(V.hours || []).map((h) => h.views)); const hrs = Array.from({ length: 24 }, (_, h) => ((V.hours || []).find((x) => x.h === h) || {}).views || 0);
   const tbl = (head, rows) => rows.length ? `<table class="st"><thead><tr>${head.map((h, i) => `<th${i ? ' class="n"' : ""}>${h}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c, i) => `<td${i ? ' class="n"' : ""}>${c}</td>`).join("")}</tr>`).join("")}</tbody></table>` : `<p class="mut">${T("vwNone")}</p>`;
   box.innerHTML = `<div class="row vwbar">${[7, 30, 90, 365].map((d) => `<button data-vwd="${d}" class="${d === VW_DAYS ? "on" : ""}">${T("vwDays", { n: d })}</button>`).join("")}
-      <span class="mut">${V.first ? T("vwSince", { d: new Date(V.first).toLocaleDateString(LANG) }) : ""}</span></div>
+      <span class="mut">${V.first ? T("vwSince", { d: new Date(V.first).toLocaleDateString("it-IT", DNUM) }) : ""}</span></div>
     <div class="vwkpi">
       <div><b>${n(V.views)}</b><span>${T("vwViews")}</span></div>
       <div><b>${n(V.visitors)}</b><span>${T("vwVisitors")}</span></div>
@@ -1712,7 +1715,7 @@ async function renderAdminViews(box) {
       <figcaption class="mut"><span class="sw" style="opacity:.35"></span> ${T("vwViews")} &nbsp; <span class="sw"></span> ${T("vwVisitors")}</figcaption></figure>
     <div class="vwgrid">
       <div><h4>${T("vwPages")}</h4>${tbl([T("vwPage"), T("vwViews"), T("vwVisitors")], (V.routes || []).map((r) => [esc(rName(r.route)), n(r.views), n(r.visitors)]))}</div>
-      <div><h4>${T("vwTopUsers")}</h4>${tbl([T("player"), T("vwViews"), T("vwDaysActive"), T("vwLast")], (V.topUsers || []).map((u) => [`<b>${esc(u.name || "")}</b>${u.club ? `<div class="mut">${esc(u.club)}</div>` : ""}`, n(u.views), n(u.days), `<span class="mut">${new Date(u.last).toLocaleString(LANG, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>`]))}</div>
+      <div><h4>${T("vwTopUsers")}</h4>${tbl([T("player"), T("vwViews"), T("vwDaysActive"), T("vwLast")], (V.topUsers || []).map((u) => [`<b>${esc(u.name || "")}</b>${u.club ? `<div class="mut">${esc(u.club)}</div>` : ""}`, n(u.views), n(u.days), `<span class="mut">${new Date(u.last).toLocaleString(DLANG(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>`]))}</div>
       <div><h4>${T("vwTours")}</h4>${tbl([T("tournament"), T("vwViews"), T("vwVisitors")], (V.tournaments || []).map((t) => [esc(t.name), n(t.views), n(t.visitors)]))}</div>
       <div><h4>${T("vwArmies")}</h4>${tbl([T("listCol"), T("vwViews")], (V.armies || []).map((a) => [`#${a.list} ${esc(LISTS[a.list] ? listName(LISTS[a.list]) : "")}`, n(a.views)]))}</div>
       <div><h4>${T("vwCountries")}</h4>${tbl([T("vwCountry"), T("vwVisitors"), T("vwViews")], XT.countries.map((c) => [ccCell(c.cc), n(c.visitors), n(c.views)]))}</div>
@@ -1722,12 +1725,12 @@ async function renderAdminViews(box) {
         <h4>${T("vwHours")}</h4><div class="vwhours">${hrs.map((v, h) => `<span title="${h}:00 – ${n(v)}" style="height:${Math.round((v / hmax) * 40) + 2}px"></span>`).join("")}</div><div class="vwhl mut"><span>0</span><span>6</span><span>12</span><span>18</span><span>23</span></div></div>
     </div>
     <h4>${T("vwRecent")}</h4><div class="scrollbox"><table class="st vwrecent"><thead><tr><th>${T("vwLast")}</th><th>${T("vwVisitor")}</th><th>${T("vwCountry")}</th><th>${T("vwRef")}</th><th class="n">${T("vwViews")}</th><th>${T("vwPage")}</th><th>${T("vwFirst")}</th></tr></thead><tbody>
-      ${XT.recent.map((r) => `<tr><td class="mut">${new Date(r.last).toLocaleString(LANG, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</td>
+      ${XT.recent.map((r) => `<tr><td class="mut">${new Date(r.last).toLocaleString(DLANG(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</td>
         <td>${r.user ? `<b>${esc(r.user)}</b>` : `<span class="mut">${T("vwGuest")} ${esc(r.visitor)}</span>`} ${r.mobile ? "📱" : "💻"} <span class="mut">${esc((r.lang || "").toUpperCase())}</span></td>
         <td>${ccCell(r.country)}</td>
         <td>${r.ref ? `<a href="https://${esc(r.ref)}" target="_blank" rel="noopener noreferrer">${esc(r.ref.length > 48 ? r.ref.slice(0, 47) + "…" : r.ref)}</a>` : `<span class="mut">${T("vwDirect")}</span>`}</td>
         <td class="n">${n(r.views)}</td><td class="mut">${esc((r.pages || "").split(",").map(rName).join(", "))}</td>
-        <td class="mut">${new Date(r.first).toLocaleString(LANG, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</td></tr>`).join("") || `<tr><td colspan="7" class="mut">${T("vwNone")}</td></tr>`}
+        <td class="mut">${new Date(r.first).toLocaleString(DLANG(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</td></tr>`).join("") || `<tr><td colspan="7" class="mut">${T("vwNone")}</td></tr>`}
     </tbody></table></div>
     <p class="mut">${T("vwPrivacy")}</p>`;
   box.querySelectorAll("[data-vwd]").forEach((b) => (b.onclick = () => { VW_DAYS = +b.dataset.vwd; renderAdminViews(box); }));
@@ -1756,14 +1759,14 @@ async function renderAdminUsers(box) {
   const U = data || [], now = Date.now();
   const last = (u) => Math.max(u.last_seen ? Date.parse(u.last_seen) : 0, u.last_sign_in ? Date.parse(u.last_sign_in) : 0);
   const within = (d) => U.filter((u) => last(u) && now - last(u) <= d * 864e5).length;
-  const fmt = (t) => (t ? new Date(t).toLocaleString(LANG, { dateStyle: "short", timeStyle: "short" }) : "");
+  const fmt = (t) => (t ? new Date(t).toLocaleString("it-IT", DTNUM) : "");
   const ago = (t) => { if (!t) return `<span class="mut">${T("adNever")}</span>`; const m = Math.round((now - t) / 6e4);
     const rel = m < 60 ? T("adAgoMin", { n: Math.max(1, m) }) : m < 1440 ? T("adAgoH", { n: Math.round(m / 60) }) : T("adAgoD", { n: Math.round(m / 1440) });
     return `${fmt(t)} <span class="mut">(${rel})</span>`; };
   box.innerHTML = `<div class="kpis"><div class="kpi"><b>${within(1)}</b>${T("adActive1")}</div><div class="kpi"><b>${within(7)}</b>${T("adActive7")}</div><div class="kpi"><b>${within(30)}</b>${T("adActive30")}</div></div>
     <div class="scrollbox"><table class="st sortable"><thead><tr><th data-s="t">${T("colPlayer")}</th><th data-s="t">Email</th><th data-s="t">${T("colCountry")}</th><th class="n" data-s="n">${T("colSavedLists")}</th><th class="n" data-s="n">${T("colJoined")}</th><th class="n" data-s="n" data-dir="desc">${T("adLastSeen")}</th><th class="n" data-s="n">${T("adLastLogin")}</th></tr></thead><tbody>` +
     U.map((u) => `<tr><td>${esc(u.player)}${u.is_admin ? ` <span class="badge">admin</span>` : ""}</td><td>${esc(u.email || "")}</td><td>${flagImg(u.country)}${u.country ? esc(regionName(u.country)) : ""}</td><td class="n">${u.n_lists}</td>
-      <td class="n" data-v="${u.joined ? Date.parse(u.joined) : 0}">${u.joined ? new Date(u.joined).toLocaleDateString(LANG) : ""}</td>
+      <td class="n" data-v="${u.joined ? Date.parse(u.joined) : 0}">${u.joined ? new Date(u.joined).toLocaleDateString("it-IT", DNUM) : ""}</td>
       <td class="n" data-v="${last(u)}">${ago(last(u))}</td><td class="n" data-v="${u.last_sign_in ? Date.parse(u.last_sign_in) : 0}">${fmt(u.last_sign_in)}</td></tr>`).join("") +
     `</tbody></table></div><p class="mut">${T("adSeenHelp")}</p>`;
 }
@@ -1946,14 +1949,33 @@ function tgDraw() {
     { label: T("shTour"), url: location.origin + location.pathname + "#tournaments-" + t.id, text: t.name },
   ]);
 }
-// menu di condivisione: condivisione del telefono, copia del link, WhatsApp, email
+// pulsante generico di condivisione (scheda giocatore, club…): data-share="#pagina", data-share-text="testo"
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-share]"); if (!b) return;
+  shareMenu(b, [{ label: b.dataset.shareText, url: location.origin + location.pathname + b.dataset.share, text: b.dataset.shareText }]);
+});
+// social: ogni pulsante apre la pagina di pubblicazione del social con testo e link già compilati.
+// Instagram e TikTok non accettano link da fuori: dal telefono si usa "Invia" (condivisione del sistema) o si copia il link.
+function socialLinks(it) {
+  const u = encodeURIComponent(it.url), t = encodeURIComponent(it.text), tu = encodeURIComponent(it.text + " " + it.url);
+  return [["Facebook", "fb", "https://www.facebook.com/sharer/sharer.php?u=" + u],
+    ["X", "x", "https://x.com/intent/post?text=" + t + "&url=" + u],
+    ["Telegram", "tg", "https://t.me/share/url?url=" + u + "&text=" + t],
+    ["LinkedIn", "li", "https://www.linkedin.com/sharing/share-offsite/?url=" + u],
+    ["Bluesky", "bs", "https://bsky.app/intent/compose?text=" + tu],
+    ["Threads", "th", "https://www.threads.net/intent/post?text=" + tu],
+    ["Reddit", "rd", "https://www.reddit.com/submit?url=" + u + "&title=" + t]]
+    .map(([n, c, h]) => `<a class="btnlink so so-${c}" target="_blank" rel="noopener" href="${esc(h)}">${n}</a>`).join("");
+}
+// menu di condivisione: condivisione del telefono, copia del link, WhatsApp, email, social
 function shareMenu(anchor, items) {
   document.querySelectorAll(".shmenu, .shbg").forEach((x) => x.remove());
   const m = document.createElement("div"); m.className = "shmenu card";
   m.innerHTML = items.map((it, i) => `<div class="shitem"><b>${esc(it.label)}</b><small class="mut">${esc(it.url.replace(/^https?:\/\//, ""))}</small>
     <div class="row">${navigator.share ? `<button data-shnat="${i}">📤 ${T("shSend")}</button>` : ""}<button data-shcopy="${i}">📋 ${T("shCopy")}</button>
     <a class="btnlink wa" target="_blank" rel="noopener" href="${esc("https://wa.me/?text=" + encodeURIComponent(it.text + "\n" + it.url))}">WhatsApp</a>
-    <a class="btnlink" href="${esc("mailto:?subject=" + encodeURIComponent(it.text) + "&body=" + encodeURIComponent(it.url))}">✉️ Email</a></div></div>`).join("") + `<button class="shclose" aria-label="${esc(T("close"))}">✕</button>`;
+    <a class="btnlink" href="${esc("mailto:?subject=" + encodeURIComponent(it.text) + "&body=" + encodeURIComponent(it.url))}">✉️ Email</a></div>
+    <div class="row social">${socialLinks(it)}</div></div>`).join("") + `<button class="shclose" aria-label="${esc(T("close"))}">✕</button>`;
   m.setAttribute("role", "dialog"); document.body.appendChild(m);
   const bg = document.createElement("div"); bg.className = "shbg"; document.body.appendChild(bg); bg.onclick = () => { m.remove(); bg.remove(); };
   const close = () => { m.remove(); bg.remove(); };
@@ -2199,7 +2221,7 @@ function tgReportRows(g, nCols) {
   const resTxt = (r) => (r.r1 === "W" ? T("tbWins", { n: esc(pName(g.p1)) }) : r.r1 === "L" ? T("tbWins", { n: esc(pName(g.p2)) }) : T("oddsDraw"));
   const key = (r) => [r.r1, r.loss1, r.loss2, r.gen1, r.gen2, r.camp1, r.camp2].join("|");
   const agree = reps.length > 1 && reps.every((r) => key(r) === key(reps[0]));
-  return reps.map((r) => `<tr class="reprow"><td></td><td colspan="${nCols + 3}">📩 <b>${esc(r.reporter_name || "—")}</b> <small class="mut">${new Date(r.created_at).toLocaleTimeString(LANG, { hour: "2-digit", minute: "2-digit" })}</small>: ${resTxt(r)}
+  return reps.map((r) => `<tr class="reprow"><td></td><td colspan="${nCols + 3}">📩 <b>${esc(r.reporter_name || "—")}</b> <small class="mut">${new Date(r.created_at).toLocaleTimeString(DLANG(), { hour: "2-digit", minute: "2-digit" })}</small>: ${resTxt(r)}
       · ${T("tgLoss")} ${r.loss1 ?? "–"}/${r.loss2 ?? "–"}${r.units1 || r.units2 ? ` · ${T("tgUnits")} ${r.units1 ?? "–"}/${r.units2 ?? "–"}` : ""} · ${T("tgGenLost")} ${r.gen1}/${r.gen2} · ${T("tgCampLost")} ${r.camp1 ? "✓" : "–"}/${r.camp2 ? "✓" : "–"}${r.note ? ` · <i>${esc(r.note)}</i>` : ""}
       ${agree ? ` <span class="badge ok">${T("tbAgree")}</span>` : reps.length > 1 ? ` <span class="badge ko">${T("tbDisagree")}</span>` : ""}</td>
       <td colspan="2"><div class="row"><button class="pri" data-repok="${r.id}">${T("tbValidate")}</button><button data-repko="${r.id}">${T("tbReject")}</button></div></td></tr>`).join("");
@@ -2327,7 +2349,7 @@ async function renderProjector(id) {
       <div class="pjgrid pjv-${view}">
         <section class="pjsec pjsec-p"><h2>${R ? T("tgRoundN", { n: R }) : T("tgNoPairings")}</h2><div class="pjlist">${pRows}</div></section>
         <section class="pjsec pjsec-s"><h2>${T("tg_standings")}</h2><div class="pjlist">${sRows}</div></section>
-      </div><p class="mut pjfoot">${T("pjAuto")} · ${new Date().toLocaleTimeString(LANG, { hour: "2-digit", minute: "2-digit" })}</p>`;
+      </div><p class="mut pjfoot">${T("pjAuto")} · ${new Date().toLocaleTimeString(DLANG(), { hour: "2-digit", minute: "2-digit" })}</p>`;
     $("pjFull").onclick = () => { const el = document.documentElement; if (document.fullscreenElement) document.exitFullscreen(); else if (el.requestFullscreen) el.requestFullscreen(); };
     B.querySelectorAll("[data-pjv]").forEach((b) => (b.onclick = () => { try { localStorage.setItem("adlg-pjview", b.dataset.pjv); } catch (e) {} clearTimeout(PJ_TIMER); draw(); }));
     pjAltStart(view);
@@ -2724,7 +2746,7 @@ function printArmy() {
     ${corps}
     <p class="${errs.length ? "err" : "ok"}">${errs.length ? T("exportWarn", { n: errs.length }) + "<br>" + errs.map((x) => "– " + esc(x.text)).join("<br>") : "✓ " + T("exportOk")}</p>
     <div class="sig"><div>${T("prSigPlayer")}</div><div>${T("prSigChecker")}</div></div>
-    <div class="foot"><span>adlg-armylist.vercel.app</span><span>${new Date().toLocaleString(LANG)}</span></div>
+    <div class="foot"><span>adlg-armylist.vercel.app</span><span>${new Date().toLocaleString("it-IT", DTNUM)}</span></div>
     <script>setTimeout(function(){window.print()},400)<\/script></body></html>`;
   const w = window.open("", "_blank"); if (!w) return toast(T("prPopup"));
   w.document.open(); w.document.write(html); w.document.close();
@@ -2845,7 +2867,7 @@ async function renderShared(id) {
     ${d.diary && d.diary.length ? `<div class="card"><h3>📜 ${T("coDiary")}</h3><table class="st"><thead><tr><th class="n">${T("coTurnN")}</th><th class="n">${T("coDiaryMe")}</th><th class="n">${T("coDiaryThem")}</th><th>${T("coDiaryNote")}</th></tr></thead><tbody>${d.diary.map((x) => `<tr><td class="n">${x.turn}</td><td class="n">${x.myLoss}</td><td class="n">${x.theirLoss}</td><td>${esc(x.note || "")}</td></tr>`).join("")}</tbody></table></div>` : ""}
     ${d.review && d.review.length ? `<div class="card"><h3>${T("shReview")}</h3><ul>${d.review.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>${d.notes ? `<p><i>${esc(d.notes)}</i></p>` : ""}</div>` : ""}
     ${d.ai ? `<div class="card"><h3>🤖 ${T("coAiTitle")}</h3><div class="coanswer">${coMd(d.ai)}</div></div>` : ""}
-    <p class="mut">${T("shFoot", { d: new Date(row.created_at).toLocaleString(LANG) })} · <a href="#partita">${T("shTry")}</a></p>`;
+    <p class="mut">${T("shFoot", { d: new Date(row.created_at).toLocaleString("it-IT", DTNUM) })} · <a href="#partita">${T("shTry")}</a></p>`;
 }
 
 // ---------- 11. meta dei tornei: gli eserciti che vincono ----------
@@ -3013,7 +3035,7 @@ function swTourMap(boxId, E, keep) {
   const m = L.map(box, { scrollWheelZoom: false, worldCopyJump: true }).setView([46, 8], 4); OSM().addTo(m);
   const M = { m, site: L.layerGroup().addTo(m), off: L.layerGroup().addTo(m), all: [] };
   pts.forEach((e) => { M.all.push([e.tour.t.lat, e.tour.t.lng]); L.marker([e.tour.t.lat, e.tour.t.lng], { icon: PIN(false), title: e.tour.t.name }).addTo(M.site)
-    .bindPopup(`<b><a href="#tgame-${e.tour.t.id}">${esc(e.tour.t.name)}</a></b><br>${esc(e.tour.t.location || "")}${e.tour.t.event_date ? " · " + esc(new Date(e.tour.t.event_date).toLocaleDateString(LANG)) : ""}<br>${e.tour.done && e.rank ? `<b>${e.rank}° / ${e.N}</b>` : ""}${e.list && LISTS[e.list] ? `<br>#${e.list} ${esc(listName(LISTS[e.list]))}` : ""}`); });
+    .bindPopup(`<b><a href="#tgame-${e.tour.t.id}">${esc(e.tour.t.name)}</a></b><br>${esc(e.tour.t.location || "")}${e.tour.t.event_date ? " · " + esc(new Date(e.tour.t.event_date).toLocaleDateString("it-IT", DNUM)) : ""}<br>${e.tour.done && e.rank ? `<b>${e.rank}° / ${e.N}</b>` : ""}${e.list && LISTS[e.list] ? `<br>#${e.list} ${esc(listName(LISTS[e.list]))}` : ""}`); });
   M.fit = () => { if (!M.all.length) return; if (M.all.length === 1) m.setView(M.all[0], 7, { animate: false }); else m.fitBounds(L.latLngBounds(M.all), { padding: [30, 30], maxZoom: 7, animate: false }); };
   M.fit(); setTimeout(() => m.invalidateSize({ animate: false }), 80);
   return M;
@@ -3090,7 +3112,7 @@ async function renderPlayerCard(arg) {
   const oppName = (k) => { const g = a.games.find((x) => x.oppKey === k); return g ? (k[0] === "e" ? `<a href="#giocatore-${k}">${esc(g.opp)}</a>` : esc(g.opp)) : k; };
   B.innerHTML = `<div class="card pchead"><div><h2>${esc(name)} ${Er ? idTag(Er) : ""}${Er ? ` <span class="mut small">ELO ${Er.elo}</span>` : ""}</h2>
       <p class="mut">${[Er && Er.title, club ? `<a href="#club-${encodeURIComponent(club)}">${esc(club)}</a>` : "", Er && esc(Er.country), Er && Er.games ? T("pcRanked", { n: Er.games }) : ""].filter(Boolean).join(" · ")}</p>
-      <div class="row"><a class="btnlink" href="#giocatori">👥 ${T("psAll")}</a>${me ? "" : session ? `<a class="btnlink" href="#giocatore-me">📊 ${T("psMine")}</a>` : ""}</div></div>
+      <div class="row"><a class="btnlink" href="#giocatori">👥 ${T("psAll")}</a>${me ? "" : session ? `<a class="btnlink" href="#giocatore-me">📊 ${T("psMine")}</a>` : ""}${(() => { const sk = me ? (profile && profile.elo_no ? "e" + profile.elo_no : (E[0] && E[0].pid ? "p" + E[0].pid : "")) : arg; return sk ? `<button data-share="${esc("#giocatore-" + sk)}" data-share-text="${esc(name + " – " + T("psStatsOf"))}">🔗 ${T("shShare")}</button>` : ""; })()}</div></div>
       ${swKpis(a)}</div>
     ${!me && cur ? `<div class="card pcprep"><button class="pri big" data-coopp="${cur.list}">🎯 ${T("pcPrep")}</button><p class="mut">${T("pcPrepHelp", { t: esc(cur.tour.t.name), a: `#${cur.list} ${esc(listName(LISTS[cur.list]))}` })}</p></div>` : ""}
     ${me && !E.length ? `<div class="card"><p class="mut">${profile && profile.elo_no ? T("pcNoTours") : T("psMeHow")}</p></div>` : ""}
@@ -3100,7 +3122,7 @@ async function renderPlayerCard(arg) {
     <div class="card psmapcard"><h3>🗺 ${T("psMapT")}</h3><p class="mut small">${T("psMapHelpSite")}</p>
       <div id="psMap" class="psmap psmapbig"></div></div>
     <div class="card"><h3>${T("psTours")}</h3>${a.places.length ? `<p class="mut">${T("psPlaces", { n: a.places.length })}: ${a.places.map(esc).join(", ")}</p>` : ""}
-      ${E.length ? E.map((x) => `<div class="pctour"><h4><a href="#tgame-${x.tour.t.id}">${esc(x.tour.t.name)}</a> <span class="mut">${x.tour.t.event_date ? esc(new Date(x.tour.t.event_date).toLocaleDateString(LANG)) : ""}${x.tour.t.location ? " · " + esc(x.tour.t.location) : ""}</span>
+      ${E.length ? E.map((x) => `<div class="pctour"><h4><a href="#tgame-${x.tour.t.id}">${esc(x.tour.t.name)}</a> <span class="mut">${x.tour.t.event_date ? esc(new Date(x.tour.t.event_date).toLocaleDateString("it-IT", DNUM)) : ""}${x.tour.t.location ? " · " + esc(x.tour.t.location) : ""}</span>
           ${x.tour.done && !x.dropped ? `<span class="badge ${x.rank <= 3 ? "good" : ""}">${x.rank === 1 ? "🥇" : x.rank === 2 ? "🥈" : x.rank === 3 ? "🥉" : ""} ${x.rank}° / ${x.N}</span>` : `<span class="badge">${T("psRunning")}</span>`} <small class="mut">${x.total} ${T("tgPts").toLowerCase()}</small></h4>
         <p>${x.list && LISTS[x.list] ? `${bannerOf(x.list, 22)} #${x.list} ${esc(listName(LISTS[x.list]))}${me ? "" : ` <button class="lnk" data-coopp="${x.list}">🎯 ${T("pcPrepShort")}</button>`}` : ""}</p>
         <table class="st"><tbody>${x.games.map((g) => `<tr><td class="n">${T("tgRoundN", { n: g.round })}</td>${g.bye ? `<td colspan="3" class="mut">${T("tgByeRow")}</td>` : `<td>${g.oppKey && g.oppKey[0] === "e" ? `<a href="#giocatore-${g.oppKey}">${esc(g.opp || "")}</a>` : esc(g.opp || "")}</td><td class="bancell">${g.oppList && LISTS[g.oppList] ? `${bannerOf(g.oppList, 18)}#${g.oppList} ${esc(listName(LISTS[g.oppList]))}` : ""}</td><td>${res(g.res)}</td>`}<td class="n psscore">${g.bye ? (g.pts ?? "") : g.pts != null ? `<b>${g.pts}</b> – ${g.ptsA ?? ""}` : ""}</td></tr>`).join("")}</tbody></table></div>`).join("") : `<p class="mut">${T("pcNoTours")}</p>`}</div>
@@ -3132,10 +3154,10 @@ async function renderClub(arg) {
   if (!E.length) { B.innerHTML = `<div class="card"><p class="mut">${T("psClubNone")}</p><a href="#giocatori">${T("psAll")}</a></div>`; return; }
   const a = swAgg(E); const P = {}; E.forEach((e) => (P[e.key] = P[e.key] || []).push(e));
   const pl = Object.entries(P).map(([k, x]) => ({ k, x, a: swAgg(x) })).sort((p, q) => q.a.all.n - p.a.all.n);
-  B.innerHTML = `<div class="card pchead"><div><h2>🏰 ${esc(E[0].club)}</h2><p class="mut">${T("psClubSub", { p: pl.length })}</p><a class="btnlink" href="#giocatori">👥 ${T("psAll")}</a></div>${swKpis(a)}</div>
+  B.innerHTML = `<div class="card pchead"><div><h2>🏰 ${esc(E[0].club)}</h2><p class="mut">${T("psClubSub", { p: pl.length })}</p><div class="row"><a class="btnlink" href="#giocatori">👥 ${T("psAll")}</a><button data-share="${esc("#club-" + encodeURIComponent(E[0].club))}" data-share-text="${esc(E[0].club + " – " + T("psStatsOf"))}">🔗 ${T("shShare")}</button></div></div>${swKpis(a)}</div>
     <div class="card"><h3>${T("psPlayers")}</h3><div class="wideonly"><table class="st"><thead><tr><th>${T("player")}</th><th class="n">${T("pcTours")}</th><th class="n">${T("pcGames")}</th><th>${T("psWDLpct")}</th><th class="n">${T("psAvgRank")}</th></tr></thead><tbody>${pl.map((p) => `<tr><td><a href="#giocatore-${p.k[0] === "e" ? p.k : "p" + p.x[0].pid}">${esc(p.x[0].name)}</a></td><td class="n">${p.a.tours}</td><td class="n">${p.a.all.n}</td><td class="pswdl">${psWdl(p.a.all)}</td><td class="n">${p.a.avgRank == null ? "—" : p.a.avgRank.toFixed(1).replace(".", ",")}</td></tr>`).join("")}</tbody></table></div></div>
     ${swDetail(a)}
-    <div class="card"><h3>${T("psTours")}</h3><div id="clMap" class="psmap"></div>${[...new Map(E.map((e) => [e.tour.t.id, e.tour])).values()].map((t) => `<p><a href="#tgame-${t.t.id}">${esc(t.t.name)}</a> <span class="mut">${t.t.event_date ? esc(new Date(t.t.event_date).toLocaleDateString(LANG)) : ""}${t.t.location ? " · " + esc(t.t.location) : ""}</span> — ${E.filter((e) => e.tour === t).map((e) => `${esc(e.name)} ${t.done && !e.dropped ? `<b>${e.rank}°</b>` : ""}`).join(", ")}</p>`).join("")}</div>`;
+    <div class="card"><h3>${T("psTours")}</h3><div id="clMap" class="psmap"></div>${[...new Map(E.map((e) => [e.tour.t.id, e.tour])).values()].map((t) => `<p><a href="#tgame-${t.t.id}">${esc(t.t.name)}</a> <span class="mut">${t.t.event_date ? esc(new Date(t.t.event_date).toLocaleDateString("it-IT", DNUM)) : ""}${t.t.location ? " · " + esc(t.t.location) : ""}</span> — ${E.filter((e) => e.tour === t).map((e) => `${esc(e.name)} ${t.done && !e.dropped ? `<b>${e.rank}°</b>` : ""}`).join(", ")}</p>`).join("")}</div>`;
   swTourMap("clMap", E);
 }
 
@@ -3245,7 +3267,7 @@ async function renderAdminWa(box) {
   const d = a.data || {}, conf = c.data && c.data.status === "configured", ok = d.approver;
   box.innerHTML = `<p>${conf ? `✅ ${T("waConfOk")}` : `⚠️ ${T("waConfNo")}`} · ${T("waOptinN", { n: d.optin || 0 })}</p>
     ${ok ? "" : `<p class="msg warn">${T("waOnlyFiw")}</p>`}
-    ${(d.tours || []).length ? `<table class="st"><thead><tr><th>${T("psTours")}</th><th>${T("waStatus")}</th><th class="n">${T("waSentCol")}</th><th></th></tr></thead><tbody>${d.tours.map((t) => `<tr><td><b>${esc(t.name)}</b><br><small class="mut">${t.date ? esc(new Date(t.date).toLocaleDateString(LANG)) : ""}${t.organizer ? " · " + esc(t.organizer) : ""}</small></td>
+    ${(d.tours || []).length ? `<table class="st"><thead><tr><th>${T("psTours")}</th><th>${T("waStatus")}</th><th class="n">${T("waSentCol")}</th><th></th></tr></thead><tbody>${d.tours.map((t) => `<tr><td><b>${esc(t.name)}</b><br><small class="mut">${t.date ? esc(new Date(t.date).toLocaleDateString("it-IT", DNUM)) : ""}${t.organizer ? " · " + esc(t.organizer) : ""}</small></td>
       <td>${T("waSt_" + t.status)}</td><td class="n">${t.sent} <small class="mut">(≈ € ${(t.sent * WA_PRICE).toFixed(2)})</small></td>
       <td class="acts"><div class="row">${ok && t.status !== "approved" ? `<button class="pri" data-wadec="${t.id}|approved">✅ ${T("waApprove")}</button>` : ""}${ok && t.status === "requested" ? `<button data-wadec="${t.id}|denied">${T("waDeny")}</button>` : ""}${ok && t.status === "approved" ? `<button data-wadec="${t.id}|denied">⛔ ${T("waRevoke")}</button>` : ""}</div></td></tr>`).join("")}</tbody></table>` : `<p class="mut">${T("waNoReq")}</p>`}
     ${(d.months || []).length ? `<h4>${T("waMonths")}</h4><table class="st"><tbody>${d.months.map((m) => `<tr><td>${esc(m.month)}</td><td class="n">${m.sent}</td><td class="n">≈ € ${(m.sent * WA_PRICE).toFixed(2)}</td><td class="n">${m.failed ? `<span class="bad">${T("waFailedN", { n: m.failed })}</span>` : ""}</td></tr>`).join("")}</tbody></table>` : ""}

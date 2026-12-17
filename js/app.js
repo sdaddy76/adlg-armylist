@@ -235,6 +235,7 @@ function deployOrder(ar = army) {
 }
 function renderDeploy(cost, shrink = 1, pass = 0, ar = army, host = $("deploy")) {
   if (!host || !ar) return;
+  if (ar.free) return renderFreeDeploy(cost, ar, host);
   // larghezza utile del tavolo (se la sezione è nascosta si usa quella della colonna principale)
   const hostW = host.clientWidth || ($("armyArea") && $("armyArea").clientWidth) || (document.querySelector("#view-builder main section") || {}).clientWidth || 990;
   const avail = Math.max(300, hostW - 56) * shrink;
@@ -294,9 +295,9 @@ function renderDeploy(cost, shrink = 1, pass = 0, ar = army, host = $("deploy"))
   const camps = C.flatMap((x) => x.g.camp.map((b) => base(b, x.col, x.CL, x.ci))).join("");
   // linea tratteggiata che separa le due zone di schieramento (reg. pag. 78)
   const zones = HF ? `<div class="dzone" style="top:${26 + HF + Math.round(GAP / 2)}px" title="${esc(T("zoneLight") + " · " + T("zoneHeavy"))}"></div>` : "";
-  host.innerHTML = `<div class="dtable">${bannerOf(ar.list, 58, "dbanner")}${zones}<div class="dline">${cols}</div>${camps ? `<div class="dcamp">${camps}</div>` : ""}</div>${drag && N > 1 ? `<p class="mut small dhint">✋ ${T("dragHint")}</p><div class="row noprint darr"><button id="autoArr">⇆ ${T("autoArr")}</button>${ARR_UNDO && ARR_UNDO.list === army.list ? `<button id="autoArrUndo" class="sec">↶ ${T("autoArrUndo")}</button>` : ""}<span class="mut small">${T("autoArrHelp")}</span></div>` : ""}`;
+  host.innerHTML = `<div class="dtable">${bannerOf(ar.list, 58, "dbanner")}${zones}<div class="dline">${cols}</div>${camps ? `<div class="dcamp">${camps}</div>` : ""}</div>${drag ? deployModeBar(ar) : ""}${drag && N > 1 ? `<p class="mut small dhint">✋ ${T("dragHint")}</p><div class="row noprint darr"><button id="autoArr">⇆ ${T("autoArr")}</button>${ARR_UNDO && ARR_UNDO.list === army.list ? `<button id="autoArrUndo" class="sec">↶ ${T("autoArrUndo")}</button>` : ""}<span class="mut small">${T("autoArrHelp")}</span></div>` : ""}`;
   if (drag) wireDeployDrag(host);
-  wireUnitTips(host);
+  wireUnitTips(host); wireDeployMode(host);
   const ab = host.querySelector("#autoArr"); if (ab) ab.onclick = () => { const r = autoArrange(); if (r) { render(); toast(T("autoArrDone")); } else toast(T("autoArrNone")); };
   const ub = host.querySelector("#autoArrUndo"); if (ub) ub.onclick = () => { if (!ARR_UNDO) return; if (ARR_UNDO.layout) army.layout = ARR_UNDO.layout; else delete army.layout; ARR_UNDO = null; render(); };
   // controllo finale: se qualcosa esce dal tavolo, si rimpiccioliscono le basette
@@ -305,6 +306,96 @@ function renderDeploy(cost, shrink = 1, pass = 0, ar = army, host = $("deploy"))
     if (over > 2) renderDeploy(cost, shrink * Math.max(0.6, (tb.clientWidth - 36) / dl.scrollWidth) * 0.98, pass + 1, ar, host); }
 }
 
+// ===== schieramento libero sul tavolo, con terreno (misure in UD: basetta larga 4 UD) =====
+const TERR = { hill: "#b39b62", wood: "#3d6b34", field: "#c8b45c", marsh: "#5f8a80", rough: "#8c7b5e", village: "#9a6848", river: "#4a7fb2", road: "#a2957a" };
+const TERR_SIZE = { hill: [16, 10], wood: [14, 10], field: [16, 12], marsh: [14, 9], rough: [14, 9], village: [8, 8], river: [40, 4], road: [40, 3] };
+let FREE_SEL = null;
+function deployModeBar(ar) {
+  return `<div class="row noprint dmode" role="group" aria-label="${esc(T("fdMode"))}"><span class="mut small">${T("fdMode")}</span>
+    <button type="button" data-dmode="line" class="${ar.free ? "" : "on"}" aria-pressed="${!ar.free}">${T("fdLine")}</button>
+    <button type="button" data-dmode="free" class="${ar.free ? "on" : ""}" aria-pressed="${!!ar.free}">${T("fdFree")}</button></div>`;
+}
+function wireDeployMode(host) {
+  host.querySelectorAll("[data-dmode]").forEach((b) => (b.onclick = () => { army.free = b.dataset.dmode === "free"; if (!army.free) FREE_SEL = null; saveLocal(); renderDeploy(A.armyCost(army, LISTS)); }));
+}
+const freeKey = (ci, u, k) => `${ci}|${u.slot}|${u.item}|${[...(u.upgrades || [])].sort().join("+")}#${k}`;
+function freeBases(ar) {
+  const out = [];
+  ar.corps.forEach((c, ci) => { const CL = LISTS[c.ally ? c.ally.list : ar.list];
+    (c.units || []).forEach((u, ui) => { const x = A.slotById(CL, u.slot); const it = x && x.slot.items[u.item]; if (!it) return;
+      const f = G.family(it); const pr = unitProf(it, u); const name = troopName(it);
+      for (let k = 0; k < u.qty; k++) out.push({ ci, ui, u, it, f, CL, pr, name, key: freeKey(ci, u, k), w: 4, d: Math.max(1, G.depthOf(f) / 10) }); }); });
+  return out;
+}
+// posizioni di partenza: come la vista in linea, comando per comando lungo il proprio bordo
+function freeDefaults(ar, bases, W, H) {
+  const { order } = deployOrder(ar); const seg = W / order.length; const pos = {};
+  order.forEach((ci, i) => { const mine = bases.filter((b) => b.ci === ci); const light = mine.filter((b) => b.f === "li" || b.f === "lh" || b.f === "lcamel"); const main = mine.filter((b) => !light.includes(b));
+    const row = (arr, y) => { const w = arr.length * 4; let x = Math.max(1, i * seg + (seg - w) / 2);
+      arr.forEach((b) => { pos[b.key] = { x: Math.min(W - 4, x), y: y - b.d }; x += 4; }); };
+    const perRow = Math.max(1, Math.floor((seg - 2) / 4));
+    for (let r = 0; r * perRow < main.length; r++) row(main.slice(r * perRow, (r + 1) * perRow), H - 4 - r * 4.5);
+    row(light, H - 4 - Math.ceil(main.length / perRow) * 4.5 - 5); });
+  return pos;
+}
+function renderFreeDeploy(cost, ar, host) {
+  const edit = host.id === "deploy" && ar === army && !LOCKED;
+  const W = ar.tableW || (ar.points >= 300 ? 180 : 120), H = 80;
+  const hostW = host.clientWidth || ($("armyArea") && $("armyArea").clientWidth) || 900;
+  const ppu = Math.max(3, Math.min(12, (hostW - 24) / W));
+  const bases = freeBases(ar); const def = freeDefaults(ar, bases, W, H);
+  ar.place = ar.place || {}; ar.terrain = ar.terrain || [];
+  const P = (b) => ar.place[b.key] || def[b.key];
+  const tips = []; host._tips = tips;
+  const terr = ar.terrain.map((t, i) => { const sh = t.t === "river" || t.t === "road" ? `border-radius:${t.h * ppu / 2}px` : t.t === "village" ? "border-radius:3px" : "border-radius:45%";
+    return `<div class="fterr t-${t.t}${FREE_SEL === "t" + i ? " sel" : ""}" data-terr="${i}" tabindex="${edit ? 0 : -1}" role="img" aria-label="${esc(T("ter_" + t.t))}" style="left:${t.x * ppu}px;top:${t.y * ppu}px;width:${t.w * ppu}px;height:${t.h * ppu}px;background:${TERR[t.t]};${sh}"><span>${T("ter_" + t.t)}</span></div>`; }).join("");
+  const bs = bases.map((b) => { const p = P(b); const k = tips.push({ b: { it: b.it, name: b.name, u: b.u, pr: b.pr, ui: b.ui }, CL: b.CL, ci: b.ci, ar }) - 1;
+    return `<span class="fbase dbase" data-tip="${k}" data-fkey="${esc(b.key)}" tabindex="${edit ? 0 : -1}" aria-label="${esc(b.name)}" style="left:${p.x * ppu}px;top:${p.y * ppu}px;width:${4 * ppu}px">${G.glyph(b.it, corpsColor(ar.corps[b.ci], b.ci), Math.round(4 * ppu), 0, "", b.CL, b.pr ? { q: b.pr.q, arm: b.pr.armour } : null)}</span>`; }).join("");
+  const grid = Array.from({ length: Math.floor(W / 10) - 1 }, (_, i) => `<i class="gv" style="left:${(i + 1) * 10 * ppu}px"></i>`).join("") + Array.from({ length: 7 }, (_, i) => `<i class="gh${i === 3 ? " mid" : ""}" style="top:${(i + 1) * 10 * ppu}px"></i>`).join("");
+  const pal = edit ? `<div class="row noprint fpal"><span class="mut small">${T("fdAddTerr")}</span>${Object.keys(TERR).map((t) => `<button type="button" data-addterr="${t}"><i style="background:${TERR[t]}"></i>${T("ter_" + t)}</button>`).join("")}
+      <label class="small">${T("fdWidth")} <select id="fdW"><option value="120"${W === 120 ? " selected" : ""}>120 × 80 UD</option><option value="180"${W === 180 ? " selected" : ""}>180 × 80 UD</option></select></label>
+      ${FREE_SEL && FREE_SEL[0] === "t" ? `<button type="button" id="fdBig">⤢ ${T("fdBigger")}</button><button type="button" id="fdSmall">⤡ ${T("fdSmaller")}</button><button type="button" id="fdTurn">↻ ${T("fdTurn")}</button><button type="button" id="fdDel" class="danger">🗑 ${T("fdDelTerr")}</button>` : ""}
+      <button type="button" id="fdReset">↺ ${T("fdReset")}</button></div>` : "";
+  host.innerHTML = `${edit ? deployModeBar(ar) : ""}<div class="fboardwrap"><div class="fboard" style="width:${W * ppu}px;height:${H * ppu}px" aria-label="${esc(T("fdBoard", { w: W, h: H }))}">${grid}<span class="fenemy">${T("fdEnemy")}</span><span class="fown">${T("fdOwn")}</span>${terr}${bs}</div></div>
+    ${edit ? `<p class="mut small dhint">✋ ${T("fdHint")}</p>${pal}` : ""}`;
+  wireUnitTips(host); if (!edit) return;
+  wireDeployMode(host);
+  const board = host.querySelector(".fboard");
+  const snap = (v) => Math.round(v * 2) / 2;
+  const dragEl = (el, getXY, setXY, maxX, maxY) => {
+    el.ondragstart = (e) => e.preventDefault();
+    el.onpointerdown = (e) => { if (e.button > 0) return; e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (_) {}
+      const r = board.getBoundingClientRect(); const st = getXY(); const ox = (e.clientX - r.left) / ppu - st.x, oy = (e.clientY - r.top) / ppu - st.y; let moved = false;
+      const mv = (ev) => { const x = Math.max(0, Math.min(maxX(), snap((ev.clientX - r.left) / ppu - ox))), y = Math.max(0, Math.min(maxY(), snap((ev.clientY - r.top) / ppu - oy)));
+        if (!moved && Math.hypot(x - st.x, y - st.y) < 0.5) return; moved = true; hideUnitTip(); el.style.left = x * ppu + "px"; el.style.top = y * ppu + "px"; el._xy = { x, y }; };
+      const up = () => { el.removeEventListener("pointermove", mv); el.removeEventListener("pointerup", up); el.removeEventListener("lostpointercapture", up);
+        if (moved && el._xy) { setXY(el._xy); saveLocal(); } else if (e.pointerType !== "mouse" && el.dataset.tip) showUnitTip(el, host); el._xy = null; };
+      el.addEventListener("pointermove", mv); el.addEventListener("pointerup", up); el.addEventListener("lostpointercapture", up); };
+    // da tastiera: frecce per spostare di 1 UD (Maiusc: 5 UD)
+    el.onkeydown = (e) => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!d) return; e.preventDefault();
+      const st = getXY(); const m = e.shiftKey ? 5 : 1; const x = Math.max(0, Math.min(maxX(), st.x + d[0] * m)), y = Math.max(0, Math.min(maxY(), st.y + d[1] * m));
+      el.style.left = x * ppu + "px"; el.style.top = y * ppu + "px"; setXY({ x, y }); saveLocal(); };
+  };
+  board.querySelectorAll(".fbase").forEach((el) => { const b = bases.find((x) => x.key === el.dataset.fkey);
+    dragEl(el, () => P(b), (xy) => { ar.place[b.key] = xy; }, () => W - 4, () => H - b.d); });
+  board.querySelectorAll(".fterr").forEach((el) => { const i = +el.dataset.terr; const t = ar.terrain[i];
+    el.addEventListener("click", () => { if (FREE_SEL !== "t" + i) { FREE_SEL = "t" + i; renderFreeDeploy(cost, ar, host); const n = host.querySelector(`[data-terr="${i}"]`); if (n) n.focus(); } });
+    dragEl(el, () => t, (xy) => { t.x = xy.x; t.y = xy.y; FREE_SEL = "t" + i; }, () => W - t.w, () => H - t.h);
+    el.addEventListener("keydown", (e) => { if (e.key === "Delete" || e.key === "Backspace") { ar.terrain.splice(i, 1); FREE_SEL = null; saveLocal(); renderFreeDeploy(cost, ar, host); } }); });
+  const again = () => { saveLocal(); renderFreeDeploy(cost, ar, host); };
+  host.querySelectorAll("[data-addterr]").forEach((b) => (b.onclick = () => { const t = b.dataset.addterr; const [w, h] = TERR_SIZE[t];
+    const n = ar.terrain.length, lin = t === "river" || t === "road"; // i nuovi pezzi non si sovrappongono a quelli già messi
+    ar.terrain.push({ t, x: Math.max(0, Math.min(W - w, Math.round((W - w) / 2 + (lin ? 0 : ((n % 5) - 2) * W / 5)))), y: Math.max(0, Math.round(lin ? H / 2 - h / 2 : 14 + (n % 2) * 30 - h / 2)), w, h }); FREE_SEL = "t" + (ar.terrain.length - 1); again(); }));
+  const selT = () => FREE_SEL && FREE_SEL[0] === "t" ? ar.terrain[+FREE_SEL.slice(1)] : null;
+  const rs = (k) => { const t = selT(); if (!t) return; t.w = Math.max(3, Math.min(W, Math.round(t.w * k))); t.h = Math.max(2, Math.min(H, Math.round(t.h * k))); t.x = Math.min(t.x, W - t.w); t.y = Math.min(t.y, H - t.h); again(); };
+  if ($("fdBig")) $("fdBig").onclick = () => rs(1.25);
+  if ($("fdSmall")) $("fdSmall").onclick = () => rs(0.8);
+  if ($("fdTurn")) $("fdTurn").onclick = () => { const t = selT(); if (!t) return; [t.w, t.h] = [t.h, t.w]; t.x = Math.min(t.x, W - t.w); t.y = Math.min(t.y, H - t.h); again(); };
+  if ($("fdDel")) $("fdDel").onclick = () => { ar.terrain.splice(+FREE_SEL.slice(1), 1); FREE_SEL = null; again(); };
+  $("fdReset").onclick = () => { ar.place = {}; again(); toast(T("fdResetDone")); };
+  $("fdW").onchange = (e) => { ar.tableW = +e.target.value; ar.place = {}; again(); };
+  board.addEventListener("click", (e) => { if (e.target === board && FREE_SEL) { FREE_SEL = null; again(); } });
+}
 // profilo di gioco di un'unità (qualità, armatura, coesione, tiro, abilità) dal simulatore
 function unitProf(it, u) {
   const S = window.ADLG_SIM; if (!S || !it || !it.type) return null;

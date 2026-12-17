@@ -853,3 +853,16 @@ tr.rnrow td{background:#fdf1ee}tr.rnedit textarea{width:100%;margin:4px 0}
 .msg.tips{background:#eef4e6;border-color:#9bb57a}.tiplist{display:flex;flex-direction:column;gap:4px;margin-top:6px}
 .tipadd{text-align:left;font-size:13px;padding:4px 8px;border:1px solid #b9cc9e;background:#fff;border-radius:6px;cursor:pointer}.tipadd:hover{border-color:#5e7f3a;background:#f6fbef}
 .cmpdiff td.dplus{color:#2f6b1f;font-weight:600}.cmpdiff td.dmin{color:#a3262c;font-weight:600}
+
+.dmode{gap:6px;align-items:center;margin:0 0 8px}.dmode button{padding:4px 10px;border-radius:14px}.dmode button.on{background:var(--felt,#3d5a3a);color:#fff;border-color:transparent}
+.fboardwrap{overflow-x:auto;padding:4px 0}
+.fboard{position:relative;margin:0 auto;border-radius:8px;background:repeating-linear-gradient(45deg,rgba(0,0,0,.03) 0 2px,transparent 2px 5px),var(--felt,#4c6b43);box-shadow:inset 0 0 0 5px #5b4426,inset 0 0 0 7px #3e2e19;touch-action:none}
+.fboard .gv,.fboard .gh{position:absolute;pointer-events:none;background:rgba(255,255,255,.08)}.fboard .gv{top:0;bottom:0;width:1px}.fboard .gh{left:0;right:0;height:1px}.fboard .gh.mid{height:0;border-top:2px dashed rgba(255,255,255,.5);background:none}
+.fenemy,.fown{position:absolute;left:12px;font-size:11px;color:rgba(255,255,255,.6);pointer-events:none}.fenemy{top:8px}.fown{bottom:8px}
+.fterr{position:absolute;opacity:.82;box-shadow:inset 0 0 0 2px rgba(0,0,0,.25);cursor:move;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.fterr span{font-size:10px;color:#fff;text-shadow:0 1px 2px #000;pointer-events:none;white-space:nowrap}.fterr.sel{outline:3px solid #fff;outline-offset:1px}
+.fterr.t-wood{background-image:radial-gradient(circle at 30% 40%,rgba(0,0,0,.25) 0 18%,transparent 19%),radial-gradient(circle at 70% 60%,rgba(0,0,0,.25) 0 16%,transparent 17%)!important}
+.fterr.t-field{background-image:repeating-linear-gradient(90deg,rgba(0,0,0,.12) 0 2px,transparent 2px 6px)!important}
+.fbase{position:absolute;line-height:0;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;z-index:2}.fbase svg{pointer-events:none;filter:drop-shadow(0 2px 1px rgba(0,0,0,.4))}
+.fbase:focus-visible,.fterr:focus-visible{outline:3px solid #ffd54a;outline-offset:1px}
+.fpal{gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px}.fpal button{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;font-size:12.5px}.fpal button i{width:12px;height:12px;border-radius:3px;display:inline-block}

@@ -529,6 +529,7 @@
     const inPeriod = () => { const y = L.years; if (!y) return false;
       const from = t.period_from == null ? -99999 : t.period_from, to = t.period_to == null ? 99999 : t.period_to;
       return y[0] <= to && y[1] >= from; }; // il periodo della lista si sovrappone a quello del torneo
+    const ao = ruleOf(t, "allyOnly"); if (ao && (ao.lists || []).includes(L.id)) return false; // liste ammesse solo come alleato
     if (t.list_mode === "lists") return inList();
     if (t.list_mode === "period") return inPeriod();
     if (t.list_mode === "mixed") return inPeriod() || inList(); // liste del periodo più quelle indicate
@@ -540,6 +541,22 @@
       const x = slotById(L, u.slot); const it = x && x.slot.items[u.item]; if (it && it.type && it.type.trim() === key) n += u.qty || 1; }); });
     return n;
   }
+  // truppe montate: carri, elefanti, cavalleria, cammelli, catafratti, cavalieri (non appiedati)
+  const isMounted = (ty) => /chariot|Elephant|cavalry|camelry|Cataphract/i.test(ty || "") || (/knight/i.test(ty || "") && !/on foot/i.test(ty || ""));
+  // punti spesi in truppe montate (costo pieno dell'unità con le migliorie: lo sconto del generale incluso non conta)
+  function mountedPoints(army, lists) {
+    let n = 0;
+    army.corps.forEach((c) => { const L = lists[c.ally ? c.ally.list : army.list]; (c.units || []).forEach((u) => {
+      const x = slotById(L, u.slot); const it = x && x.slot.items[u.item]; if (it && isMounted(it.type)) n += unitCost(L, u, army.points) * (u.qty || 1); }); });
+    return n;
+  }
+  const ruleOf = (t, k) => (t && t.rules || []).find((r) => r.kind === k);
+  // alleato ammesso dal torneo? (regola "alleati solo dalle liste ammesse")
+  function tournamentAllyOk(listId, t) {
+    if (!t || !ruleOf(t, "alliesInList")) return true;
+    const id = typeof listId === "string" && /:/.test(listId) ? +listId.split(":")[0] : +listId; // tabelle alleate del libro: valgono come la lista che le contiene
+    return (t.allowed_lists || []).includes(id);
+  }
   function tournamentCheck(army, lists, t, typeName) {
     const out = []; if (!t) return out;
     const TN = typeName || ((k) => k);
@@ -550,6 +567,9 @@
     if (t.allies_required && !army.corps.some((c) => c.ally)) out.push({ level: "err", text: T("tAlliesReq") });
     (t.rules || []).forEach((r) => {
       const n = typeCount(army, lists, r.type);
+      if (r.kind === "mountedPts") { const m = mountedPoints(army, lists); if (m > r.n) out.push({ level: "err", text: T("tMountedPts", { n: r.n, have: m }) }); return; }
+      if (r.kind === "alliesInList") { army.corps.forEach((c) => { if (c.ally && !tournamentAllyOk(c.ally.list, t)) out.push({ level: "err", text: T("tAllyNotIn", { l: LN(lists[c.ally.list]) }) }); }); return; }
+      if (r.kind === "allyOnly") return;
       if (r.kind === "exclude" && n > 0) out.push({ level: "err", text: T("tExcluded", { u: TN(r.type) }) });
       if (r.kind === "max" && n > r.n) out.push({ level: "err", text: T("tMax", { u: TN(r.type), n: r.n, have: n }) });
       if (r.kind === "min" && n < r.n) out.push({ level: "err", text: T("tMin", { u: TN(r.type), n: r.n, have: n }) });
@@ -561,6 +581,7 @@
     if (!t || !item || !item.type) return null;
     const key = item.type.trim(); const TN = typeName || ((k) => k);
     for (const r of t.rules || []) {
+      if (r.kind === "mountedPts" && isMounted(key)) { const m = mountedPoints(army, lists), c = baseCost(item, army.points); if (m + c > r.n) return T("tMountedPts", { n: r.n, have: m }); }
       if (r.type !== key) continue;
       if (r.kind === "exclude") return T("tExcluded", { u: TN(key) });
       if (r.kind === "max" && typeCount(army, lists, key) + 1 > r.n) return T("tMax", { u: TN(key), n: r.n, have: typeCount(army, lists, key) });
@@ -576,6 +597,6 @@
     };
   }
 
-  const api = { listCommand, withOptLimits, registerAllyTables, optGroupErrors, optToggle, initiative, commandInfo, generalChoices, baseCost, tournamentAllows, tournamentCheck, tournamentCanAdd, typeCount, upFor, setI18n, T, canAdd, GEN_COST, GEN_VALUE, QUALITIES, corpsCount, commandFor, scaleMain, scaleAlly, allSlots, slotById, unitCost, unitLabel, upgradesFor, generalCost, armyCost, cohesion, cohesionKind, validate, newArmy, isFort, sectionEnabled };
+  const api = { mountedPoints, isMounted, tournamentAllyOk, listCommand, withOptLimits, registerAllyTables, optGroupErrors, optToggle, initiative, commandInfo, generalChoices, baseCost, tournamentAllows, tournamentCheck, tournamentCanAdd, typeCount, upFor, setI18n, T, canAdd, GEN_COST, GEN_VALUE, QUALITIES, corpsCount, commandFor, scaleMain, scaleAlly, allSlots, slotById, unitCost, unitLabel, upgradesFor, generalCost, armyCost, cohesion, cohesionKind, validate, newArmy, isFort, sectionEnabled };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.ADLG = api;
 })(typeof window !== "undefined" ? window : globalThis);

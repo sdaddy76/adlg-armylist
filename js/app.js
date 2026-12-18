@@ -140,7 +140,7 @@ function tourInfoHtml(t) {
   const rules = (t.rules || []).map((r) => r.kind === "exclude" ? T("ruleExclude", { u: typeName(r.type) }) : T(r.kind === "min" ? "ruleMin" : "ruleMax", { n: r.n, u: typeName(r.type) }));
   return `${T("tActive", { t: esc(t.name), d: tourDates(t), l: esc(t.location || "?"), n })}` +
     (deadlinePassed(t) && closeWhy(t) !== "deadline" ? `<br>${esc(closedMsg(t))}` : t.lists_deadline ? `<br>${T(deadlinePassed(t) ? "deadlineClosed" : "deadlineInfo", { d: dtFmt(t.lists_deadline) })}` : "") +
-    `<br>${T("tPointsL")}: <b>${t.points}</b> · ${T("tAllies")}: <b>${alliesTxt(t)}</b>` + (rules.length ? ` · ${T("tRules")}: ${rules.map(esc).join("; ")}` : "");
+    (t.fee != null ? `<br>${feeInfoTxt(t)}` : "") + `<br>${T("tPointsL")}: <b>${t.points}</b> · ${T("tAllies")}: <b>${alliesTxt(t)}</b>` + (rules.length ? ` · ${T("tRules")}: ${rules.map(esc).join("; ")}` : "");
 }
 function openList(id) { const tl = tourOf(); if (tl && lockState(tl).s !== "open") { toast(T(lockState(tl).s === "closed" ? "errLocked" : "errArmyLocked", { n: lockState(tl).list })); return; }
   openList0(id); }
@@ -1693,7 +1693,7 @@ function renderTournaments(arg) {
     ${(t.rules || []).length ? `<div><b>${T("tRules")}:</b><ul>${tourRulesHtml(t)}</ul></div>` : ""}
     ${t.entries_public ? `<div><b>${T("entriesTitle")}:</b> <div id="ent-${t.id}" class="mut">${T("loading")}</div></div>` : ""}
     ${t.country && t.national_ranking ? `<p class="tfeeinfo">🏅 <a href="#ranking-${(t.event_date || "").slice(0, 4)}/${t.country}">${T("tNatYes", { c: esc(countryName(t.country)) })}</a></p>` : ""}
-    ${t.fee != null || t.team_size ? `<p class="tfeeinfo">${t.fee != null ? `💶 ${T("feeInfo", { f: feeTxt(t.fee) })}${t.fee_note ? ` · <span class="mut">${esc(t.fee_note)}</span>` : ""}` : ""}${t.team_size ? ` ${t.fee != null ? "· " : ""}👥 ${T("teamInfo", { n: t.team_size })}` : ""}</p>` : ""}
+    ${t.fee != null || t.team_size ? `<p class="tfeeinfo">${t.fee != null ? feeInfoTxt(t) : ""}${t.team_size ? ` ${t.fee != null ? "· " : ""}👥 ${T("teamInfo", { n: t.team_size })}` : ""}</p>` : ""}
     <div class="row"><a class="btnlink" href="#tgame-${t.id}">🏆 ${T("tgOpen")}</a><a class="btnlink" href="#tgame-${t.id}/classifica">📊 ${T("tg_standings")}</a><a class="btnlink" href="#proiettore-${t.id}" target="_blank" rel="noopener">📺 ${T("liveBtn")}</a><button data-tshare="${t.id}">🔗 ${T("shShare")}</button>${t.event_date ? `<button data-tcal="${t.id}">📅 ${T("calBtn")}</button>` : ""}</div>
     <div class="row treg" id="reg-${t.id}"></div>
     ${deadlinePassed(t) ? "" : `<div class="row"><button class="pri" data-tbuild="${t.id}">${T("createForT")}</button></div>`}
@@ -1812,7 +1812,11 @@ async function tourForm(t) {
       <fieldset class="tfnat"><legend>${T("tNatQ")} *</legend><label><input type="radio" name="tfNat" value="1" ${t.national_ranking === true ? "checked" : ""}> ${T("tNatY")}</label><label><input type="radio" name="tfNat" value="0" ${t.national_ranking === false ? "checked" : ""}> ${T("tNatN")}</label>
         <span class="mut small" id="tfNatHelp"></span></fieldset>
       <label>${T("tFee")}<input type="number" id="tfFee" min="0" step="0.5" value="${t.fee != null ? esc(t.fee) : ""}" placeholder="25"></label>
-      <label>${T("tFeeLink")}<input type="url" id="tfFeeLink" maxlength="300" value="${esc(t.fee_link || "")}" placeholder="https://paypal.me/…"></label>
+      <label>${T("tFeeEarly")}<input type="number" id="tfFeeEarly" min="0" step="0.5" value="${t.fee_early != null ? esc(t.fee_early) : ""}" placeholder="20"></label>
+      <label>${T("tFeeEarlyUntil")}<input type="date" id="tfFeeEarlyUntil" value="${esc(t.fee_early_until || "")}"></label>
+      <label>${T("tFeeLink")}<input type="url" id="tfFeeLink" maxlength="300" value="${esc(t.fee_link || "")}" placeholder="https://paypal.me/nome"></label>
+      <label id="tfFeeLinkEarlyL">${T("tFeeLinkEarly")}<input type="url" id="tfFeeLinkEarly" maxlength="300" value="${esc(t.fee_link_early || "")}" placeholder="https://buy.stripe.com/…"></label>
+      <p class="mut small tffeehelp">${T("tFeeLinkHelp")}</p>
       <label>${T("tFeeNote")}<input type="text" id="tfFeeNote" maxlength="200" value="${esc(t.fee_note || "")}" placeholder="${esc(T("tFeeNotePh"))}"></label>
       <label>${T("tTeamSize")}<input type="number" id="tfTeam" min="2" max="8" value="${t.team_size || ""}" placeholder="${esc(T("tTeamNone"))}"></label>
       <label>${T("tRemind")}<select id="tfRemind">${[0, 1, 2, 3, 5, 7].map((d) => `<option value="${d}" ${(t.reminder_days ?? 3) === d ? "selected" : ""}>${d ? T("tRemindN", { n: d }) : T("tRemindOff")}</option>`).join("")}</select></label>
@@ -1903,8 +1907,17 @@ async function tourForm(t) {
       if (!$("tfCountry").value) { toast(T("tCountryNeeded")); $("tfCountry").focus(); return; }
       if (!nr) { toast(T("tNatNeeded")); document.querySelector("input[name=tfNat]").focus(); return; }
       row.country = $("tfCountry").value; row.national_ranking = nr.value === "1"; }
-    if (NEWCOLS() || "fee" in t) { const fl = $("tfFeeLink").value.trim(); if (fl && !/^https:\/\//i.test(fl)) { toast(T("tFeeLinkBad")); $("tfFeeLink").focus(); return; }
-      Object.assign(row, { fee: $("tfFee").value === "" ? null : Math.max(0, +$("tfFee").value), fee_link: fl || null, fee_note: $("tfFeeNote").value.trim() || null,
+    if (NEWCOLS() || "fee" in t) { const fl = $("tfFeeLink").value.trim(), fle = $("tfFeeLinkEarly").value.trim();
+      const fee = $("tfFee").value === "" ? null : Math.max(0, +$("tfFee").value), fe = $("tfFeeEarly").value === "" ? null : Math.max(0, +$("tfFeeEarly").value), feu = $("tfFeeEarlyUntil").value || null;
+      if (fl && !payKind(fl)) { toast(T("tFeeLinkBad")); $("tfFeeLink").focus(); return; }
+      if (fle && payKind(fle) !== "stripe") { toast(T("tFeeLinkEarlyBad")); $("tfFeeLinkEarly").focus(); return; }
+      if (fl && fee == null) { toast(T("tFeeNeeded")); $("tfFee").focus(); return; }
+      if (fe != null && fee == null) { toast(T("tFeeNeeded")); $("tfFee").focus(); return; }
+      if (fe != null && !feu) { toast(T("tFeeEarlyUntilNeeded")); $("tfFeeEarlyUntil").focus(); return; }
+      if (fe != null && $("tfDate").value && feu > $("tfDate").value) { toast(T("tFeeEarlyAfter")); $("tfFeeEarlyUntil").focus(); return; }
+      if (fe != null && payKind(fl) === "stripe" && !fle) { toast(T("tFeeStripeEarly")); $("tfFeeLinkEarly").focus(); return; }
+      Object.assign(row, { fee_early: fe, fee_early_until: fe != null ? feu : null, fee_link_early: fe != null ? fle || null : null });
+      Object.assign(row, { fee, fee_link: fl || null, fee_note: $("tfFeeNote").value.trim() || null,
         team_size: +$("tfTeam").value >= 2 ? Math.min(8, +$("tfTeam").value) : null, reminder_days: +$("tfRemind").value }); }
     if (!row.name) { toast(T("tName") + "?"); return; }
     if (!row.lists_deadline) { toast(T("tDeadlineNeeded")); $("tfDead").focus(); return; }
@@ -2578,7 +2591,7 @@ function tgPlayers(P) {
     <p class="mut">${T("tgPlayersHelp")}</p>
     <div class="wideonly"><table class="st tgp"><thead><tr><th>${T("firstName")} / ${T("lastName")}</th>${TG.contacts ? `<th>${T("contactsCol")}</th>` : ""}<th>${T("tgClubCol")}</th>${TG.t.team_size ? `<th>${T("teamCol")}</th>` : ""}${TG.t.fee != null ? `<th>${T("paidCol")}</th>` : ""}<th>ELO</th><th>${T("listCol")}</th><th class="n">${T("tgUnits")}</th><th class="n">${T("tgAdjust")}</th><th class="n">${T("tgTie")}</th><th>${T("tgDropped")}</th><th></th></tr></thead><tbody>` +
     TG.players.map((p) => `<tr data-pid="${p.id}" class="${p.withdraw_req && !p.dropped ? "wdrow" : ""}"><td class="tgname"><input name="first_name" value="${esc(p.first_name || "")}" maxlength="60" placeholder="${esc(T("firstName"))}" class="${p.first_name ? "" : "warnin"}" title="${p.first_name ? "" : esc(T("tgNameFull"))}"><input name="last_name" value="${esc(p.last_name || "")}" maxlength="60" placeholder="${esc(T("lastName"))}"></td>${TG.contacts ? `<td class="contact">${contactCell(TG.contacts.get(p.user_id))}</td>` : ""}<td><input name="club" value="${esc(p.club || "")}" maxlength="80"></td>
-      ${TG.t.team_size ? `<td><input name="team" value="${esc(p.team || "")}" maxlength="60" style="width:9em"></td>` : ""}${TG.t.fee != null ? `<td class="n"><input type="checkbox" name="paid" ${p.paid ? "checked" : ""} aria-label="${esc(T("paidCol"))}"></td>` : ""}
+      ${TG.t.team_size ? `<td><input name="team" value="${esc(p.team || "")}" maxlength="60" style="width:9em"></td>` : ""}${TG.t.fee != null ? `<td class="n paidcell"><input type="checkbox" name="paid" ${p.paid ? "checked" : ""} aria-label="${esc(T("paidCol"))}"><input name="paid_amount" type="number" min="0" step="0.5" class="num" value="${p.paid_amount ?? ""}" placeholder="${feeNow(TG.t) ?? ""}" aria-label="${esc(T("paidAmt"))}" title="${esc(T("paidAmt"))}"></td>` : ""}
       <td class="elocell"><input name="elo" list="eloDL" class="eloin" value="${esc(eloLabel(ELO && ELO.get(p.elo_no)))}" placeholder="${esc(T("eloPick"))}" title="${esc(T(p.elo_manual ? "eloManual" : "eloAutoHint"))}">${p.elo_no && !p.elo_manual ? `<small class="mut">${T("eloAutoTag")}</small>` : ""}</td>
       <td class="bancell">${p.list_id ? bannerOf(p.list_id, 24) : ""}<select name="list_id"><option value="">—</option>${ids.map((i) => `<option value="${i}" ${p.list_id === i ? "selected" : ""}>${i} – ${esc(listName(LISTS[i]))}</option>`).join("")}</select></td>
       <td class="n"><input name="units" type="number" min="1" max="99" value="${p.units ?? ""}" class="num"></td><td class="n"><input name="adjust" type="number" value="${p.adjust || 0}" class="num"></td>
@@ -2619,8 +2632,11 @@ function tgPlayers(P) {
     }
     if (["units", "adjust", "tiebreak", "list_id"].includes(k)) v = v === "" ? (k === "adjust" ? 0 : null) : +v;
     if (k === "team") v = v || null;
-    if (k === "paid") { const { error } = await sb.from("tournament_players").update({ paid: v, paid_at: v ? new Date().toISOString() : null }).eq("id", id); if (error) return toast(T("error", { e: error.message }));
-      const p = pById(id); if (p) p.paid = v; el.classList.add("saved"); setTimeout(() => el.classList.remove("saved"), 800); return; }
+    if (k === "paid") { const p = pById(id); const amtIn = tr.querySelector("[name=paid_amount]");
+      const amt = v ? (p && p.paid_amount != null ? p.paid_amount : feeNow(TG.t)) : null; // spuntato: importo del giorno, se l'organizzatore non l'ha già scritto
+      const { error } = await sb.from("tournament_players").update({ paid: v, paid_at: v ? new Date().toISOString() : null, paid_amount: amt }).eq("id", id); if (error) return toast(T("error", { e: error.message }));
+      if (p) { p.paid = v; p.paid_amount = amt; } if (amtIn) amtIn.value = amt ?? ""; el.classList.add("saved"); setTimeout(() => el.classList.remove("saved"), 800); return; }
+    if (k === "paid_amount") v = v === "" ? null : Math.max(0, +v);
     if (k === "last_name" && !v) { el.value = (pById(id) || {}).last_name || ""; return toast(T("tgNameReq")); }
     const { data: up, error } = await sb.from("tournament_players").update({ [k]: v }).eq("id", id).select("name,first_name,last_name,elo_no,elo_manual").maybeSingle();
     if (error) return toast(T("error", { e: error.message }));
@@ -3115,10 +3131,38 @@ async function tourRegPaint(list) {
     if (r && !r.dropped && !r.withdraw_req) el.insertAdjacentHTML("beforeend", regExtras(t, r));
   });
 }
+// ===== quota d'iscrizione: prezzo del giorno (early bird o normale) e link di pagamento con l'importo già inserito =====
+const romeToday = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }); // AAAA-MM-GG
+const isEarly = (t) => t.fee_early != null && t.fee_early_until && romeToday() <= t.fee_early_until;
+const feeNow = (t) => t.fee == null ? null : isEarly(t) ? +t.fee_early : +t.fee;
+function payKind(u) { try { const h = new URL(u).hostname.toLowerCase();
+  if (h === "paypal.me" || h === "www.paypal.me" || ((h === "paypal.com" || h === "www.paypal.com") && /^\/paypalme\//i.test(new URL(u).pathname))) return "paypal";
+  if (h === "buy.stripe.com") return "stripe"; } catch (e) {} return null; }
+function payUrl(t) {
+  const amt = feeNow(t); if (amt == null) return null;
+  const link = isEarly(t) && t.fee_link_early ? t.fee_link_early : t.fee_link; if (!link) return null;
+  const k = payKind(link); let u; try { u = new URL(link); } catch (e) { return null; }
+  if (k === "paypal") { // PayPal.me: nome/importo con la valuta (es. paypal.me/club/25EUR)
+    const parts = u.pathname.split("/").filter(Boolean); const base = /paypalme/i.test(parts[0]) ? parts.slice(0, 2) : parts.slice(0, 1);
+    return `${u.origin}/${base.join("/")}/${(Math.round(amt * 100) / 100).toFixed(2).replace(/\.00$/, "")}EUR`; }
+  if (k === "stripe") { // link di pagamento Stripe: il prezzo è fissato nel link creato dall'organizzatore
+    if (session && session.user && session.user.email) u.searchParams.set("prefilled_email", session.user.email);
+    return u.toString(); }
+  return null;
+}
+function feeInfoTxt(t) {
+  if (t.fee == null) return "";
+  const early = t.fee_early != null && t.fee_early_until;
+  return `💶 ${T("feeInfo", { f: feeTxt(isEarly(t) ? t.fee_early : t.fee) })}${isEarly(t) ? ` <span class="badge ok">${T("feeEarlyTag")}</span> <span class="mut">${T("feeEarlyUntilTxt", { d: dFmt(t.fee_early_until), f: feeTxt(t.fee) })}</span>`
+    : early ? ` <span class="mut">${T("feeEarlyOver", { d: dFmt(t.fee_early_until) })}</span>` : ""}${t.fee_note ? ` · <span class="mut">${esc(t.fee_note)}</span>` : ""}`;
+}
 // quota d'iscrizione (link di pagamento dell'organizzatore) e squadra del giocatore
 function regExtras(t, r) {
   let h = "";
-  if (t.fee != null) h += `<div class="regfee">${r.paid ? `<span class="badge ok">✓ ${T("feePaid")}</span>` : `<span class="badge ko">${T("feeDue", { f: feeTxt(t.fee) })}</span>${t.fee_link ? ` <a class="btnlink pri" href="${esc(t.fee_link)}" target="_blank" rel="noopener">💳 ${T("feePay")}</a>` : ""}`}${t.fee_note ? ` <span class="mut small">${esc(t.fee_note)}</span>` : ""}${r.paid ? "" : ` <span class="mut small">${T("feeHelp")}</span>`}</div>`;
+  if (t.fee != null) { const pu = payUrl(t), amt = feeNow(t);
+    h += `<div class="regfee">${r.paid ? `<span class="badge ok">✓ ${T("feePaid")}${r.paid_amount != null ? " · " + feeTxt(r.paid_amount) : ""}</span>` : `<span class="badge ko">${T("feeDue", { f: feeTxt(amt) })}</span>${isEarly(t) ? ` <span class="badge ok">${T("feeEarlyTag")}</span>` : ""}
+      ${pu ? ` <a class="btnlink pri" href="${esc(pu)}" target="_blank" rel="noopener">💳 ${T("feePayAmt", { f: feeTxt(amt) })}</a>` : ""}`}${t.fee_note ? ` <span class="mut small">${esc(t.fee_note)}</span>` : ""}
+      ${r.paid ? "" : `<span class="mut small">${isEarly(t) ? T("feeEarlyUntilTxt", { d: dFmt(t.fee_early_until), f: feeTxt(t.fee) }) + " " : ""}${T("feeHelp")}</span>`}</div>`; }
   if (t.team_size) h += `<div class="regteam"><label>${T("teamMine", { n: t.team_size })} <input type="text" maxlength="60" value="${esc(r.team || "")}" data-myteam="${t.id}" placeholder="${esc(T("teamPh"))}"></label></div>`;
   return h;
 }

@@ -881,3 +881,4 @@ tr.rnrow td{background:#fdf1ee}tr.rnedit textarea{width:100%;margin:4px 0}
 :focus-visible{outline:3px solid #1d4ed8;outline-offset:2px}.dbase:focus-visible svg{outline:3px solid #ffd54a;outline-offset:-1px}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
 .rknat{margin:8px 0 0;display:flex;align-items:center;gap:8px}.rknat .cflag{height:20px}
+.paidcell{white-space:nowrap}.paidcell .num{width:5em;margin-left:4px}.tffeehelp{grid-column:1/-1;margin:0}

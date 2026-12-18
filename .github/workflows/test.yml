@@ -19,6 +19,7 @@ jobs:
         run: |
           node tests/selectable.js
           node tests/replace_all.js
+          node tests/same_item.js
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"

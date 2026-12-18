@@ -310,6 +310,9 @@
         if (slot.min === 0 && own > 0) haveMinZeroPick = true;
         if (lim.optionalOne && tot === 0) unmetOnes.push(name);
       }
+      // voci «(tutti identici)»: tutte le unità devono essere dello stesso tipo
+      const same = sameGroup(slot).filter((ii) => (itemCounts[slot.id + "|" + ii] || 0) > 0);
+      if (same.length > 1) push("err", T("sameItem",{w:where,n:name,list:same.map((ii) => NM(slot.items[ii])).join(", ")}));
       // limiti per item
       slot.items.forEach((it, ii) => {
         if (it.max == null) return;
@@ -358,6 +361,7 @@
       } else if (r.type === "requires") {
         if (c(r.slot) > 0 && c(r.requires) < (r.min || 1)) push("err", T("ruleText",{w:where,text:r.text}));
       } else if (r.type === "manual") {
+        if (/tutti identici|stesso tipo/i.test(r.text) && slots.some(({ slot }) => sameGroup(slot).length > 1)) return; // controllato in automatico
         push("info", T("ruleManual",{w:where,text:r.text}));
       }
     });
@@ -452,6 +456,8 @@
     return { min: scaleMain(slot.min, points, troop), max: scaleMain(slot.max, points, troop) };
   }
   function slotCount(units, id) { return units.filter((u) => u.slot === id).reduce((a, u) => a + (u.qty || 1), 0); }
+  // indici delle voci di una truppa segnate «(tutti identici)» nel libro
+  function sameGroup(slot) { return (slot.items || []).map((it, ii) => /tutti identici/i.test(it.label || "") ? ii : -1).filter((ii) => ii >= 0); }
   function canAdd(list, units, enabled, mode, points, slotId, itemIdx, upgradeName) {
     list = withOptLimits(list, enabled);
     if (mode === "ally" && list.allyRaw) mode = "raw";
@@ -477,6 +483,9 @@
       return null;
     }
     const own = slotCount(units, slotId);
+    { const g = sameGroup(slot);
+      if (g.includes(itemIdx)) { const other = units.find((u) => u.slot === slotId && u.item !== itemIdx && g.includes(u.item) && (u.qty || 1) > 0);
+        if (other) return T("addSameItem",{n:LB(it),t:NM(slot.items[other.item])}); } }
     // alleati: le truppe con minimo 0 solo dopo aver preso quelle con minimo 1 o più
     if (mode === "ally" && slot.min === 0 && !slot.replaces) {
       const missing = allSlots(list).filter((y) => sectionEnabled(y.section, y.si, enabled) && typeof y.slot.min === "number" && y.slot.min >= 1

@@ -883,3 +883,10 @@ tr.rnrow td{background:#fdf1ee}tr.rnedit textarea{width:100%;margin:4px 0}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
 .rknat{margin:8px 0 0;display:flex;align-items:center;gap:8px}.rknat .cflag{height:20px}
 .paidcell{white-space:nowrap}.paidcell .num{width:5em;margin-left:4px}.tffeehelp{grid-column:1/-1;margin:0}
+
+.fsel{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}
+.fchip{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:12px;border:1px solid #d8ccae;background:#fff;font-size:13px}
+.fchip.on{background:#8a2a2a;color:#fff;border-color:#8a2a2a;cursor:pointer}.fchip.ok{background:#eef4e6;border-color:#9bb57a}.fchip.al{background:#eef1f8;border-color:#9aa8c8}.fchip.no{opacity:.5;text-decoration:line-through}
+.fpick summary{cursor:pointer;font-weight:600;margin:6px 0}.fpick input[type=search]{width:100%;max-width:360px;margin:6px 0}
+.ftypes{columns:4 220px;column-gap:18px;max-height:340px;overflow:auto;border:1px solid var(--line,#e2d8c2);border-radius:6px;padding:8px 10px}.fgrp{break-inside:avoid;margin-bottom:10px}.fgrp b{display:block;margin-bottom:3px}.fgrp label{display:block;font-size:13.5px;line-height:1.5}
+.flist{display:flex;flex-direction:column}.fres{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line,#e2d8c2)}.fresb{flex:1;min-width:0}.fchips{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}

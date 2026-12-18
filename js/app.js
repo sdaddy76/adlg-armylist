@@ -1233,6 +1233,64 @@ document.addEventListener("click", async (e) => {
   b.disabled = false; if (error) return toast(T("error", { e: error.message }));
   toast(T(on ? "libPubDone" : "libUnpubDone")); if (location.hash.startsWith("#libreria")) renderLibrary(); else renderMine();
 });
+// ===== trova l'esercito: liste ammesse in un torneo che hanno le tipologie di truppa scelte =====
+const FIND = { tid: "", types: new Set(), mode: "all", allies: false, q: "", open: true };
+const allTypes = (() => { let c = null; return () => c || (c = [...new Set(ids.flatMap((i) => LISTS[i].sections.flatMap((S) => S.slots.flatMap((sl) => sl.items.map((it) => (it.type || "").trim())))))].filter(Boolean)); })();
+// quante unità di quella tipologia può schierare la lista (somma dei minimi e dei massimi delle voci che la contengono)
+function typeRange(L, ty) {
+  let mn = 0, mx = 0, where = [];
+  L.sections.forEach((S) => { if (S.allyTable) return; S.slots.forEach((sl) => { if (!sl.items.some((it) => (it.type || "").trim() === ty)) return;
+    mn += S.optional || sl.replaces ? 0 : (sl.min || 0); mx += sl.max == null ? 0 : +sl.max || 0;
+    where.push((sl.items.find((it) => (it.type || "").trim() === ty) || {}).label + (S.title ? ` (${S.title})` : "")); }); });
+  return { mn, mx, where };
+}
+const listHasType = (L, ty) => L && L.sections.some((S) => !S.allyTable && S.slots.some((sl) => sl.items.some((it) => (it.type || "").trim() === ty)));
+function renderFinder(arg) {
+  const B = $("findBody"); if (arg && TOURS.some((t) => t.id === arg)) FIND.tid = arg;
+  const t = TOURS.find((x) => x.id === FIND.tid) || null;
+  const today = new Date().toISOString().slice(0, 10);
+  const tours = TOURS.filter((x) => !x.closed && (x.end_date || x.event_date || "9999") >= today || x.id === FIND.tid);
+  const types = allTypes().map((k) => ({ k, n: typeName(k), g: window.ADLG_KIND ? ADLG_KIND.unitGroup(k) : null })).sort((a, b) => a.n.localeCompare(b.n));
+  const excluded = new Set((t && t.rules || []).filter((r) => r.kind === "exclude").map((r) => r.type));
+  const sel = [...FIND.types];
+  const alliesOk = FIND.allies && !(t && t.allies_allowed === false);
+  const res = !sel.length ? [] : ids.map((i) => LISTS[i]).filter((L) => L && !L.virtual && A.tournamentAllows(L, t)).map((L) => {
+    const per = sel.map((ty) => { if (listHasType(L, ty)) return { ty, own: typeRange(L, ty) };
+      const al = alliesOk ? (L.allies || []).map((a) => LISTS[a.list]).filter((x) => x && listHasType(x, ty)) : [];
+      return al.length ? { ty, ally: al } : { ty }; });
+    const hit = per.filter((x) => x.own || x.ally).length;
+    return { L, per, hit };
+  }).filter((r) => FIND.mode === "all" ? r.hit === sel.length : r.hit > 0).sort((a, b) => b.hit - a.hit || a.L.id - b.L.id);
+  const chip = (x) => x.own ? `<span class="fchip ok" title="${esc(x.own.where.join(" · "))}">${esc(typeName(x.ty))} <b>${x.own.mn}–${x.own.mx}</b></span>`
+    : x.ally ? `<span class="fchip al" title="${esc(T("fdViaAlly"))}">${esc(typeName(x.ty))} <small>${T("fdAllyShort")} ${x.ally.map((a) => "#" + a.id).join(", ")}</small></span>` : `<span class="fchip no">${esc(typeName(x.ty))}</span>`;
+  B.innerHTML = `<div class="card"><h2>🔎 ${T("fdTitle")}</h2><p class="mut">${T("fdLead")}</p>
+      <div class="row"><label>${T("fdTour")} <select id="fdTour"><option value="">${T("fdNoTour")}</option>${tours.map((x) => `<option value="${x.id}" ${x.id === FIND.tid ? "selected" : ""}>${esc(x.name)} · ${esc(tourDates(x))}</option>`).join("")}</select></label>
+        <label><input type="radio" name="fdMode" value="all" ${FIND.mode === "all" ? "checked" : ""}> ${T("fdAll")}</label><label><input type="radio" name="fdMode" value="any" ${FIND.mode === "any" ? "checked" : ""}> ${T("fdAny")}</label>
+        <label><input type="checkbox" id="fdAllies" ${FIND.allies ? "checked" : ""} ${t && t.allies_allowed === false ? "disabled" : ""}> ${T("fdAllies")}</label></div>
+      ${t ? `<p class="small mut">${T("fdTourInfo", { n: ids.filter((i) => A.tournamentAllows(LISTS[i], t)).length })}</p>` : ""}
+      <div class="fsel">${sel.length ? sel.map((ty) => `<button type="button" class="fchip on" data-ftype="${esc(ty)}" aria-label="${esc(T("fdRemove") + " " + typeName(ty))}">${esc(typeName(ty))} ✕</button>`).join("") + ` <button type="button" class="sec" id="fdClear">${T("fdClear")}</button>` : `<span class="mut">${T("fdPick")}</span>`}</div>
+      ${sel.some((ty) => excluded.has(ty)) ? `<p class="msg warn">${T("fdExcluded", { t: sel.filter((ty) => excluded.has(ty)).map(typeName).join(", ") })}</p>` : ""}
+      <details class="fpick" ${FIND.open ? "open" : ""}><summary>${T("fdTypes")} (${types.length})</summary><input type="search" id="fdQ" placeholder="${esc(T("fdSearch"))}" value="${esc(FIND.q)}">
+        <div class="ftypes">${["lh", "cv", "kn", "ch", "el", "hi", "mi", "sh", "li", "lv", "art", null].map((g) => { const gt = types.filter((x) => x.g === g); if (!gt.length) return "";
+          return `<div class="fgrp"><b>${g ? T("ug_" + g) : T("fdOther")}</b>${gt.map((x) => `<label data-fq="${esc((x.n + " " + x.k).toLowerCase())}"><input type="checkbox" data-ftype="${esc(x.k)}" ${FIND.types.has(x.k) ? "checked" : ""}> ${esc(x.n)}</label>`).join("")}</div>`; }).join("")}</div></details></div>
+    ${sel.length ? `<div class="card"><h3>${T("fdResults", { n: res.length })}</h3>${res.length ? `<div class="flist">${res.map((r) => `<div class="fres">${bannerOf(r.L.id, 34)}<div class="fresb"><b>#${r.L.id} ${esc(listName(r.L))}</b> <span class="mut small">${esc(r.L.dates || "")}</span>
+        <div class="fchips">${r.per.map(chip).join("")}</div></div><button class="${t ? "pri" : ""}" data-fopen="${r.L.id}">${t ? T("createForT") : T("fdOpen")}</button></div>`).join("")}</div>` : `<p class="mut">${T("fdNone")}</p>`}
+      <p class="mut small">${T("fdHow")}</p></div>` : ""}`;
+  const again = () => renderFinder();
+  $("fdTour").onchange = (e) => { FIND.tid = e.target.value; again(); };
+  B.querySelectorAll("input[name=fdMode]").forEach((r) => (r.onchange = () => { FIND.mode = r.value; again(); }));
+  $("fdAllies").onchange = (e) => { FIND.allies = e.target.checked; again(); };
+  B.querySelectorAll("input[data-ftype]").forEach((c) => (c.onchange = () => { if (c.checked) FIND.types.add(c.dataset.ftype); else FIND.types.delete(c.dataset.ftype); again(); }));
+  B.querySelectorAll("button[data-ftype]").forEach((b) => (b.onclick = () => { FIND.types.delete(b.dataset.ftype); again(); }));
+  if ($("fdClear")) $("fdClear").onclick = () => { FIND.types.clear(); again(); };
+  B.querySelector(".fpick").ontoggle = (e) => { FIND.open = e.target.open; };
+  const q = $("fdQ"); const filt = () => { const v = q.value.trim().toLowerCase(); FIND.q = q.value; B.querySelectorAll("[data-fq]").forEach((l) => (l.hidden = !!v && !l.dataset.fq.includes(v)));
+    B.querySelectorAll(".fgrp").forEach((g) => (g.hidden = ![...g.querySelectorAll("[data-fq]")].some((l) => !l.hidden))); };
+  q.oninput = filt; filt();
+  B.querySelectorAll("[data-fopen]").forEach((b) => (b.onclick = () => { const id = +b.dataset.fopen;
+    army = A.newArmy(id, t ? t.points : (army && army.points) || 200, LISTS); if (t) army.tournament = t.id; armyName = ""; currentId = null;
+    location.hash = "#builder"; setupBuilder(); render(); window.scrollTo(0, 0); }));
+}
 // ===== libreria di liste pubbliche =====
 async function renderLibrary(arg) {
   const B = $("libBody"); B.textContent = T("loading");
@@ -1694,7 +1752,7 @@ function renderTournaments(arg) {
     ${t.entries_public ? `<div><b>${T("entriesTitle")}:</b> <div id="ent-${t.id}" class="mut">${T("loading")}</div></div>` : ""}
     ${t.country && t.national_ranking ? `<p class="tfeeinfo">🏅 <a href="#ranking-${(t.event_date || "").slice(0, 4)}/${t.country}">${T("tNatYes", { c: esc(countryName(t.country)) })}</a></p>` : ""}
     ${t.fee != null || t.team_size ? `<p class="tfeeinfo">${t.fee != null ? feeInfoTxt(t) : ""}${t.team_size ? ` ${t.fee != null ? "· " : ""}👥 ${T("teamInfo", { n: t.team_size })}` : ""}</p>` : ""}
-    <div class="row"><a class="btnlink" href="#tgame-${t.id}">🏆 ${T("tgOpen")}</a><a class="btnlink" href="#tgame-${t.id}/classifica">📊 ${T("tg_standings")}</a><a class="btnlink" href="#proiettore-${t.id}" target="_blank" rel="noopener">📺 ${T("liveBtn")}</a><button data-tshare="${t.id}">🔗 ${T("shShare")}</button>${t.event_date ? `<button data-tcal="${t.id}">📅 ${T("calBtn")}</button>` : ""}</div>
+    <div class="row"><a class="btnlink" href="#tgame-${t.id}">🏆 ${T("tgOpen")}</a><a class="btnlink" href="#tgame-${t.id}/classifica">📊 ${T("tg_standings")}</a><a class="btnlink" href="#proiettore-${t.id}" target="_blank" rel="noopener">📺 ${T("liveBtn")}</a><button data-tshare="${t.id}">🔗 ${T("shShare")}</button>${t.event_date ? `<button data-tcal="${t.id}">📅 ${T("calBtn")}</button>` : ""}<a class="btnlink" href="#trova-${t.id}">🔎 ${T("fdBtn")}</a></div>
     <div class="row treg" id="reg-${t.id}"></div>
     ${deadlinePassed(t) ? "" : `<div class="row"><button class="pri" data-tbuild="${t.id}">${T("createForT")}</button></div>`}
   </div>`).join("");
@@ -4006,7 +4064,7 @@ ADLG – {{1}}: turno {{2}}, {{3}}. La partita si chiude alla fine del turno del
 function route() {
   const h = (location.hash || "#home").slice(1);
   const i = h.indexOf("-"); const view = i < 0 ? h : h.slice(0, i); const arg = i < 0 ? null : h.slice(i + 1);
-  const v = ["home", "builder", "mine", "tournaments", "stats", "checker", "admin", "tgame", "table", "guida", "partita", "proiettore", "giocatore", "podio", "analisi", "giocatori", "club", "libreria", "ranking"].includes(view) ? view : "home";
+  const v = ["home", "builder", "mine", "tournaments", "stats", "checker", "admin", "tgame", "table", "guida", "partita", "proiettore", "giocatore", "podio", "analisi", "giocatori", "club", "libreria", "ranking", "trova"].includes(view) ? view : "home";
   document.querySelectorAll(".view").forEach((s) => (s.hidden = s.id !== "view-" + v));
   document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", a.dataset.nav === v));
   if (!/[?&]test=1/.test(location.search)) trackView(v, arg);
@@ -4029,6 +4087,7 @@ function route() {
   if (v === "analisi") renderShared(arg);
   if (v === "libreria") renderLibrary(arg);
   if (v === "ranking") renderRanking(arg);
+  if (v === "trova") renderFinder(arg);
   document.body.classList.toggle("projector", v === "proiettore");
 }
 window.addEventListener("hashchange", route);

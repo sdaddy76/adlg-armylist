@@ -2902,14 +2902,20 @@ function pjFit() {
   const B = $("projBody"); if (!B || !B.querySelector(".pjgrid")) return;
   const root = document.documentElement, H = window.innerHeight;
   const apply = (cols, sc) => { B.style.setProperty("--pjcols", cols); B.style.setProperty("--pjs", sc.toFixed(2)); };
-  const fits = () => root.scrollHeight <= H + 1;
+  const cells = [...B.querySelectorAll(".pjrow > span")];
+  // nessuna parola deve uscire dalla sua cella (altrimenti i nomi si sovrappongono) e la pagina non deve scorrere
+  const wideOk = () => cells.every((c) => c.scrollWidth <= c.clientWidth + 1);
+  const fits = () => root.scrollHeight <= H + 1 && wideOk();
   let best = null;
   for (let cols = 1; cols <= 5; cols++) {
     let found = null;
     for (let sc = 1.6; sc >= 0.4; sc -= 0.04) { apply(cols, sc); if (fits()) { found = sc; break; } }
     if (found != null && (!best || found > best.sc + 0.1)) best = { cols, sc: found }; // una colonna in più solo se il testo diventa davvero più grande
   }
-  if (best) apply(best.cols, best.sc); else apply(5, 0.4);
+  if (best) return apply(best.cols, best.sc);
+  // non c'è modo di far stare tutto: meglio scorrere la pagina che sovrapporre i nomi
+  for (let cols = 2; cols >= 1; cols--) for (let sc = 1; sc >= 0.5; sc -= 0.05) { apply(cols, sc); if (wideOk()) return; }
+  apply(1, 0.5);
 }
 window.addEventListener("resize", () => { if (location.hash.startsWith("#proiettore-")) pjFit(); });
 document.addEventListener("fullscreenchange", () => { if (location.hash.startsWith("#proiettore-")) setTimeout(pjFit, 150); });

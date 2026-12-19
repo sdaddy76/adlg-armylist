@@ -156,6 +156,7 @@ function armyLook(L) {
   const th = ARMYART.theme(L); V.style.setProperty("--acc", th.acc); V.style.setProperty("--acc2", th.acc2); V.style.setProperty("--accsoft", th.soft); V.classList.add("themed");
 }
 function render() {
+  if (!army && !loadLocal()) army = emptyArmy(200); // il costruttore può aprirsi prima che l'avvio abbia preparato l'esercito
   const L = LISTS[army.list];
   $("selList").value = army.list; $("selPts").value = army.points; $("armyName").value = armyName;
   { const L0 = LISTS[army.list]; const y = army.year; $("armyYear").value = y == null ? "" : Math.abs(y);
@@ -4899,6 +4900,19 @@ async function openOdds() {
 $("bOdds").onclick = openOdds;
 $("bPrint").onclick = printArmy;
 $("bTableSheet").onclick = printTableSheet;
+// importa una lista dal classico file Excel di ADLG nel costruttore
+$("bXlsIn").onchange = async (e) => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  try {
+    await loadXlsx(); if (!window.ADLG_XLSX_IMPORT) await new Promise((ok, ko) => { const s = document.createElement("script"); s.src = "js/xlsximport.js"; s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
+    const r = window.ADLG_XLSX_IMPORT.parseWorkbook(XLSX.read(await f.arrayBuffer()), { LISTS, A });
+    if (r.error) return toast(r.error === "noList" ? T("xiNoList", { n: r.id }) : T("xiNoSheet"));
+    const keepT = army && army.tournament; army = r.army; if (keepT && A.tournamentAllows(LISTS[army.list], TOURS.find((t) => t.id === keepT))) army.tournament = keepT;
+    armyName = f.name.replace(/\.(xlsx|xlsm|xls)$/i, "").replace(/_/g, " ").trim(); currentId = null;
+    location.hash = "#builder"; setupBuilder(); render(); saveLocal();
+    toast(T("xlsInDone", { n: r.imported, t: r.sheetUnits }) + (r.approx ? " " + T("xlsInApprox", { n: r.approx }) : ""));
+  } catch (err) { toast(T("xiBad", { e: err.message || err })); }
+};
 $("bInstall").onclick = installApp;
 if (/iphone|ipad|ipod/i.test(navigator.userAgent) && !navigator.standalone) $("bInstall").hidden = false;
 $("oddsClose").onclick = () => $("oddsDlg").close();

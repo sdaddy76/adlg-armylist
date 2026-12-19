@@ -893,3 +893,4 @@ tr.rnrow td{background:#fdf1ee}tr.rnedit textarea{width:100%;margin:4px 0}
 .fboard .gv,.fboard .gh{background:rgba(255,255,255,.05)}.fboard .gv.g5,.fboard .gh.g5{background:rgba(255,255,255,.16)}
 .fscale{position:absolute;right:12px;bottom:8px;height:6px;border:1px solid rgba(255,255,255,.75);border-top:0;font-size:10px;color:rgba(255,255,255,.8);line-height:0;text-align:center;padding-top:0;pointer-events:none}
 .fscale{display:flex;align-items:flex-end;justify-content:center;padding-bottom:9px;box-sizing:content-box}
+.ctrybig span{font-size:14px}.ctrybig .cflag{height:18px;margin-right:5px;vertical-align:-3px;border-radius:2px;box-shadow:0 0 0 1px rgba(0,0,0,.12)}

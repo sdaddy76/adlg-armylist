@@ -1540,6 +1540,7 @@ async function renderStats(arg) {
   if (sel.type != null) return renderTypeStats(O, typesInLists()[sel.type]);
   if (sel.army) return renderArmyStats(O, sel.army);
   O.insertAdjacentHTML("beforebegin", `<div class="card psentry"><h2 style="margin:0">👥 ${T("psEntryT")}</h2><p class="mut">${T("psEntryH")}</p><div class="row"><a class="btnlink" href="#giocatori">👥 ${T("psAll")}</a>${session ? `<a class="btnlink" href="#giocatore-me">📊 ${T("psMine")}</a>` : ""}</div></div><div id="stMeta"></div>`); renderMeta($("stMeta"));
+  O.insertAdjacentHTML("beforebegin", `<div class="card" id="stCountries"></div>`); renderCountries($("stCountries"));
   if (!session) { O.innerHTML = `<p>${T("statsLogin")}</p><button class="pri" id="sLogin">${T("login")}</button>`; $("sLogin").onclick = () => openAuth("login"); return; }
   O.innerHTML = `<div id="stOverview">${T("loading")}</div><div id="stPlayers"></div>`;
   loadOverview($("stOverview"));
@@ -1565,6 +1566,14 @@ async function loadOverview(O) {
 // Iscritti: nome, bandiera della nazione, liste salvate
 const regionName = (cc) => { try { return new Intl.DisplayNames([LANG], { type: "region" }).of(cc); } catch (e) { return cc; } };
 const flagImg = (cc) => cc ? `<img class="cflag" src="img/flags/${cc.toLowerCase()}.svg" alt="" loading="lazy">` : `<span class="noflag"></span>`;
+// nazioni degli utenti registrati, con bandiera: visibili a tutti (solo i conteggi)
+async function renderCountries(box) {
+  const { data, error } = await sb.rpc("adlg_stats_countries"); if (!box) return;
+  const C = (data || []).filter((r) => /^[A-Z]{2}$/.test(r.country)); if (error || !C.length) { box.remove(); return; }
+  const tot = C.reduce((a, r) => a + +r.n_users, 0);
+  box.innerHTML = `<h3>🌍 ${T("ctryTitle")}</h3><p class="mut small">${T("ctryLead", { n: tot, c: C.length })}</p>
+    <div class="ctry ctrybig">${C.map((r) => `<span title="${esc(regionName(r.country))}: ${r.n_users}">${flagImg(r.country)}${esc(regionName(r.country))} <b>${r.n_users}</b></span>`).join("")}</div>`;
+}
 async function renderPlayers(box) {
   const { data, error } = await sb.rpc("adlg_stats_players"); if (error || !box) return;
   const P = data || []; const byC = {};
@@ -1572,7 +1581,6 @@ async function renderPlayers(box) {
   const cs = Object.entries(byC).sort((a, b) => b[1] - a[1]);
   box.innerHTML = `<h3>${T("playersTitle")}</h3>
     <div class="kpis"><div class="kpi"><b>${P.length}</b>${T("nPlayersK")}</div><div class="kpi"><b>${cs.length}</b>${T("nCountriesK")}</div><div class="kpi"><b>${P.reduce((a, p) => a + p.n_lists, 0)}</b>${T("nLists")}</div></div>
-    ${cs.length ? `<div class="ctry">${cs.map(([c, n]) => `<span>${flagImg(c)}${esc(regionName(c))} <b>${n}</b></span>`).join("")}</div>` : ""}
     <div class="players"><table class="st sortable"><thead><tr><th data-s="t">${T("colPlayer")}</th><th data-s="t">${T("colCountry")}</th><th class="n" data-s="n">${T("colSavedLists")}</th><th class="n" data-s="t">${T("colJoined")}</th></tr></thead><tbody>` +
     P.map((p) => `<tr><td>${esc(p.player)}</td><td>${flagImg(p.country)}${p.country ? esc(regionName(p.country)) : `<span class="mut">${T("countryUnknown")}</span>`}</td><td class="n">${p.n_lists}</td><td class="n" data-v="${p.joined || ""}">${p.joined ? new Date(p.joined + "T12:00:00").toLocaleDateString("it-IT", DNUM) : ""}</td></tr>`).join("") +
     `</tbody></table></div><p class="mut">${T("countryNote")}</p>`;

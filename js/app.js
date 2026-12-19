@@ -1738,6 +1738,7 @@ document.addEventListener("click", async (e) => {
   if (error) { b.disabled = false; return toast(T("error", { e: error.message })); }
   toast(T({ "lists:1": "listsClosedT", "lists:0": "listsReopenedT", "tour:1": "tourClosedT", "tour:0": "tourReopenedT" }[what + ":" + on]));
   await loadTours(); setupBuilder(); route();
+  if (what === "tour" && on === "1") tgBackupFinal(TOURS.find((x) => x.id === id) || t);
 });
 function staffHtml(t) {
   const parts = [[T("tOrganizer"), t.organizer_name], [T("tRefereeL"), t.referee_name], [T("tCheckerL"), t.checker_name]].filter(([, v]) => v);
@@ -2554,7 +2555,7 @@ async function tgLoad(id) {
   return p.error || g.error;
 }
 // ===== backup del torneo su Dropbox: a ogni turno completo, a ogni nuovo turno e a richiesta =====
-async function tgBackup(reason, round, manual) {
+async function tgBackup(reason, round, manual, final) {
   if (!TG.org || !TG.t || !TG.dbx) { if (manual) toast(T("dbxNotLinked")); return; }
   try {
     const o = tgOpts(TG.t); const rows = TY().standings(TG.players, TG.games, { mode: o.mode, byePts: o.byePts });
@@ -2563,18 +2564,37 @@ async function tgBackup(reason, round, manual) {
     const csv = [head].concat(rows.map((r) => [r.rank, r.p.name, eloVal(r.p) || "", r.p.club || "", r.p.list_id ? `#${r.p.list_id} ${listName(LISTS[r.p.list_id])}` : "", r.total, r.oppScore, r.W, r.D, r.L,
       ...Array.from({ length: maxR }, (_, i) => { const x = r.rounds[i + 1]; return x ? (x.pending ? "" : x.pts) : ""; })])).map((l) => l.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(";")).join("\r\n");
     const standings = rows.map((r) => ({ rank: r.rank, id: r.p.id, name: r.p.name, total: r.total, opp: r.oppScore, W: r.W, D: r.D, L: r.L }));
+    // tutti i turni con i punteggi di ogni partita (punti calcolati dal database)
+    let pts = {}; try { const { data: pub } = await sb.rpc("adlg_tournament_public", { p_tournament: TG.t.id }); (pub && pub.games || []).forEach((g) => (pts[g.id] = g)); } catch (e) {}
+    const pn = (id) => { const p = TG.players.find((x) => x.id === id); return p ? p.name : ""; };
+    const res = (r) => r === "W" ? "1-0" : r === "L" ? "0-1" : r === "D" ? "½-½" : "";
+    const ghead = [T("tgR"), T("bkTable"), T("player") + " 1", "ID 1", T("player") + " 2", "ID 2", T("bkResult"), T("bkLoss") + " 1", T("bkLoss") + " 2", T("tgPts") + " 1", T("tgPts") + " 2"];
+    const games_csv = [ghead].concat([...TG.games].sort((a, b) => a.round - b.round || (a.table_no || 99) - (b.table_no || 99)).map((g) => { const q = pts[g.id] || {};
+      const p1 = TG.players.find((x) => x.id === g.p1), p2 = TG.players.find((x) => x.id === g.p2);
+      return [g.round, g.table_no || "", pn(g.p1), (p1 && p1.elo_no) || "", g.p2 ? pn(g.p2) : "BYE", (p2 && p2.elo_no) || "", g.p2 ? res(g.r1) : "BYE", q.l1 ?? g.loss1 ?? "", q.l2 ?? g.loss2 ?? "", q.pts1 ?? "", q.pts2 ?? ""]; }))
+      .map((l) => l.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(";")).join("\r\n");
     let xlsx_b64 = null;
     try { const load = (src) => new Promise((ok, ko) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const el = document.createElement("script"); el.src = src; el.onload = ok; el.onerror = ko; document.head.appendChild(el); });
       if (!window.JSZip) await load("js/vendor/jszip.min.js"); if (!window.ADLG_TOURXLS) await load("js/tourxls.js");
       const { blob } = await window.ADLG_TOURXLS.exportStandings({ t: TG.t, players: rows.map((r) => r.p), games: TG.games, opts: o });
       const bytes = new Uint8Array(await blob.arrayBuffer()); let bin = ""; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); xlsx_b64 = btoa(bin);
     } catch (e) { /* senza Excel il backup resta valido */ }
-    const { data, error } = await sb.functions.invoke("dropbox-backup", { body: { action: "backup", tournament_id: TG.t.id, round, reason, standings, standings_csv: csv, xlsx_b64, force: !!manual } });
+    const { data, error } = await sb.functions.invoke("dropbox-backup", { body: { action: "backup", tournament_id: TG.t.id, round, reason, standings, standings_csv: csv, games_csv, xlsx_b64, final: !!final, force: !!manual || !!final } });
     const st = (data && data.status) || "error";
-    if (st === "ok") toast(T("dbxSaved", { n: round })); else if (st === "unchanged") { if (manual) toast(T("dbxSame")); }
+    if (st === "ok") toast(final ? T("dbxSavedFinal") : T("dbxSaved", { n: round })); else if (st === "unchanged") { if (manual) toast(T("dbxSame")); }
     else if (st === "not_linked") { TG.dbx = false; if (manual) toast(T("dbxNotLinked")); } else toast(T("dbxFail", { e: (data && data.error) || (error && error.message) || "?" }));
     if ($("tgBkInfo")) tgBackupInfo();
   } catch (e) { if (manual) toast(T("dbxFail", { e: e.message || e })); }
+}
+// torneo chiuso: backup finale con tutti i turni, i punteggi, la classifica e i partecipanti
+async function tgBackupFinal(t) {
+  try {
+    const { data: st } = await sb.rpc("adlg_dropbox_status"); if (!st || !st.linked) return;
+    const keep = { t: TG.t, org: TG.org, players: TG.players, games: TG.games, reports: TG.reports, dbx: TG.dbx };
+    TG.t = t; TG.org = true; TG.dbx = true; await tgLoad(t.id); TG.dbx = true;
+    if (TG.games.length || TG.players.length) await tgBackup(T("dbxReasonFinal"), Math.max(0, ...TG.games.map((g) => g.round)), true, true);
+    if (keep.t && keep.t.id !== t.id) Object.assign(TG, keep);
+  } catch (e) { toast(T("dbxFail", { e: e.message || e })); }
 }
 async function tgBackupInfo() {
   const el = $("tgBkInfo"); if (!el || !TG.t) return;
@@ -2871,7 +2891,7 @@ function tgRounds(P) {
     <label class="chk tmvar" title="${esc(T("tmVarHelp"))}"><input type="checkbox" id="tmVar" ${t.pairing && t.pairing.timer && t.pairing.timer.variable ? "checked" : ""}> 🎲 ${T("tmVar")}</label>
     <button id="tmStart">⏱ ${T("tmStart")}</button>${t.pairing && t.pairing.timer ? `<button id="tmStop">${T("tmStop")}</button>` : ""}<button id="tgNotify">✉ ${T("ntBtn")}</button>` : ""}</div>`;
   h += `<div class="row">${TG.org ? `<button id="tgQr">▦ ${T("tbQrBtn")}</button>${pend.length ? `<span class="badge warn">📩 ${T("tbPending", { n: pend.length })}</span>` : ""}<button id="tgPrint">${T("tgPrint")}</button>${rg.every((g) => !g.r1) ? `<button id="tgUnpair">${T("tgUnpair")}</button>` : ""}` : ""}<span class="mut">${org ? T("tgResHelp") : ""}</span></div>
-    <div class="wideonly"><table class="st tgr"><thead><tr><th class="n">${T("tgTable")}</th><th>${T("player")} 1</th><th>${T("tgResult")}</th><th>${T("player")} 2</th>
+    <div class="wideonly"><table class="st tgr"><thead><tr><th class="n">${T("bkTable")}</th><th>${T("player")} 1</th><th>${T("bkResult")}</th><th>${T("player")} 2</th>
       ${o.mode === "variable" && org ? `<th class="n">${T("tgUnits")} 1</th><th class="n">${T("tgUnits")} 2</th>` : ""}<th class="n">${T("tgLoss")} 1</th><th class="n">${T("tgLoss")} 2</th>
       <th class="n">${T("tgGenLost")} 1</th><th class="n">${T("tgGenLost")} 2</th><th>${T("tgCampLost")} 1</th><th>${T("tgCampLost")} 2</th><th class="n">${T("tgPts")} 1</th><th class="n">${T("tgPts")} 2</th></tr></thead><tbody>` +
     rg.map((g, i) => { const dis = !TG.org; const c = chk[i]; const iss = TY().issues(g, S, opts);
@@ -2949,7 +2969,7 @@ function tgDraftDraw() {
   const ptsOf = (id) => { const s = st.find((x) => x.id === id); return (s ? ` <small class="mut">${s.total}</small>` : "") + " " + idTag(pById(id)); };
   box.innerHTML = `${(TG.draftRelaxed || []).length ? `<p class="msg warn">${TG.draftRelaxed.map((k) => T("tgRelaxed_" + k)).join(" ")}</p>` : ""}
     <p class="mut">${T("tgDraftHelp")}</p>
-    <table class="st"><thead><tr><th class="n">${T("tgTable")}</th><th>${T("player")} 1</th><th>${T("player")} 2</th><th></th></tr></thead><tbody>` +
+    <table class="st"><thead><tr><th class="n">${T("bkTable")}</th><th>${T("player")} 1</th><th>${T("player")} 2</th><th></th></tr></thead><tbody>` +
     TG.draft.map((g, i) => { const c = chk[i]; const w = [c.rematch ? T("tgRematch") : "", c.sameClub ? T("tgSameClub") : "", c.dup ? T("tgDup") : "", c.self ? T("tgDup") : ""].filter(Boolean).join(" · ");
       return `<tr><td class="n">${g.p2 ? g.table_no : "–"}</td><td><select data-dr="${i}" data-side="p1">${active.map((p) => `<option value="${p.id}" ${p.id === g.p1 ? "selected" : ""}>${esc(p.name)}${p.club ? " (" + esc(p.club) + ")" : ""}</option>`).join("")}</select>${ptsOf(g.p1)}</td>
         <td><select data-dr="${i}" data-side="p2">${opt(g.p2)}</select>${g.p2 ? ptsOf(g.p2) : ""}</td><td>${w ? `<small class="bad">${w}</small>` : `<small class="good">OK</small>`} ${g.p2 ? eloOdds(eloVal(pById(g.p1)), eloVal(pById(g.p2))) : ""}</td></tr>`; }).join("") +
@@ -2986,7 +3006,7 @@ function tgPrint(R) {
   const rg = TG.games.filter((g) => g.round === R);
   const w = window.open("", "_blank"); if (!w) return;
   w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(TG.t.name)} – ${T("tgRoundN", { n: R })}</title><style>body{font-family:sans-serif}table{border-collapse:collapse;width:100%}td,th{border:1px solid #999;padding:6px 8px;text-align:left}</style>
-    <h2>${esc(TG.t.name)} – ${T("tgRoundN", { n: R })}</h2><table><tr><th>${T("tgTable")}</th><th>${T("player")} 1</th><th>${T("player")} 2</th></tr>${rg.map((g) => `<tr><td>${g.table_no ?? "–"}</td><td>${esc(pName(g.p1))}</td><td>${g.p2 ? esc(pName(g.p2)) : T("tgByeRow")}</td></tr>`).join("")}</table>`);
+    <h2>${esc(TG.t.name)} – ${T("tgRoundN", { n: R })}</h2><table><tr><th>${T("bkTable")}</th><th>${T("player")} 1</th><th>${T("player")} 2</th></tr>${rg.map((g) => `<tr><td>${g.table_no ?? "–"}</td><td>${esc(pName(g.p1))}</td><td>${g.p2 ? esc(pName(g.p2)) : T("tgByeRow")}</td></tr>`).join("")}</table>`);
   w.document.close(); w.focus(); w.print();
 }
 
@@ -3060,7 +3080,7 @@ setInterval(() => {
     const ext = el.querySelector(".tmext"), note = el.querySelector(".tmvnote"); if (note) note.hidden = true;
     if (keys.length === 1) { const x = left[0]; b.textContent = x.ms > 0 ? `${T("tmExtra", { n: x.m })} ${mmss(x.ms)}` : T("tmOver"); if (ext) ext.textContent = ""; return; }
     b.textContent = allOver ? T("tmOver") : T("tmBaseOver");
-    if (ext) ext.innerHTML = left.sort((p, q) => +p.k - +q.k).map((x) => `<span class="tmx ${x.ms <= 0 ? "done" : ""}">${T("tgTable")} ${esc(x.k)}: +${x.m}′ ${x.ms > 0 ? mmss(x.ms) : "✓"}</span>`).join("");
+    if (ext) ext.innerHTML = left.sort((p, q) => +p.k - +q.k).map((x) => `<span class="tmx ${x.ms <= 0 ? "done" : ""}">${T("bkTable")} ${esc(x.k)}: +${x.m}′ ${x.ms > 0 ? mmss(x.ms) : "✓"}</span>`).join("");
   });
 }, 1000);
 
@@ -3202,7 +3222,7 @@ async function renderTable(token) {
   const { data, error } = await sb.rpc("adlg_table_info", { p_token: token || "" });
   if (error) { B.innerHTML = `<p class="msg err">${esc(/non valido/.test(error.message) ? T("tbBadCode") : error.message)}</p>`; return; }
   const g = data.game;
-  let h = `<p class="mut">${esc(data.tournament)}</p><h3>${T("tgTable")} ${data.table_no}${g ? " · " + T("tgRoundN", { n: g.round }) : ""}</h3>`;
+  let h = `<p class="mut">${esc(data.tournament)}</p><h3>${T("bkTable")} ${data.table_no}${g ? " · " + T("tgRoundN", { n: g.round }) : ""}</h3>`;
   if (!g) { B.innerHTML = h + `<p>${T("tbNoGame")}</p>`; return; }
   const pl = (p) => `<b>${esc(p.name)}</b> ${idTag(p)}${p.club ? ` <span class="mut">(${esc(p.club)})</span>` : ""}${p.list_id ? `<br><small class="mut">#${p.list_id} ${esc(listName(LISTS[p.list_id]))}</small>` : ""}`;
   h += `<div class="tbvs"><div>${pl(g.p1)}</div><div class="mut">${T("vs")}${!g.validated && g.p1.elo && g.p2.elo ? "<br>" + eloOdds(g.p1.elo, g.p2.elo) : ""}</div><div>${pl(g.p2)}</div></div>`;
@@ -3225,7 +3245,7 @@ async function renderTable(token) {
   h += liveBox(data, g);
   h += `${data.timer && (!data.timer.round || data.timer.round === (g && g.round)) ? `<p>${timerFrom(data.timer, data.table_no)}</p>` : data.timer ? `<p>${timerFrom(data.timer)}</p>` : ""}${oppL && LISTS[oppL] ? `<p><button type="button" id="tbCoach">🎯 ${T("coVsBtn", { a: esc(listName(LISTS[oppL])) })}</button></p>` : ""}${data.reports ? `<p class="mut">${T("tbAlready", { n: data.reports })}</p>` : ""}
     <form id="tbForm" class="tbform">
-      <fieldset><legend>${T("tgResult")}</legend>
+      <fieldset><legend>${T("bkResult")}</legend>
         <label class="chk"><input type="radio" name="r1" value="W" required> ${T("tbWins", { n: esc(g.p1.name) })}</label>
         <label class="chk"><input type="radio" name="r1" value="D"> ${T("oddsDraw")}</label>
         <label class="chk"><input type="radio" name="r1" value="L"> ${T("tbWins", { n: esc(g.p2.name) })}</label></fieldset>
@@ -3264,7 +3284,7 @@ async function tgQrSheet() {
   const w = window.open("", "_blank"); if (!w) return;
   w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(TG.t.name)} – QR</title><style>body{font-family:sans-serif;margin:0}.q{width:48%;display:inline-block;box-sizing:border-box;padding:18px;text-align:center;page-break-inside:avoid;border:1px dashed #bbb;margin:1%}.q h2{margin:4px 0;font-size:28px}.q svg{width:62%;height:auto}.q p{font-size:12px;word-break:break-all;margin:4px 0}@media print{.q{border:1px dashed #999}}</style>` +
     data.filter((x) => x.table_no <= nT).map((x) => { const url = `${base}#table-${x.token}`; const q = qrcode(0, "M"); q.addData(url); q.make();
-      return `<div class="q"><p>${esc(TG.t.name)}</p><h2>${T("tgTable")} ${x.table_no}</h2>${q.createSvgTag({ cellSize: 6, margin: 2, scalable: true })}<p><b>${T("tbScan")}</b></p><p>${esc(url)}</p></div>`; }).join(""));
+      return `<div class="q"><p>${esc(TG.t.name)}</p><h2>${T("bkTable")} ${x.table_no}</h2>${q.createSvgTag({ cellSize: 6, margin: 2, scalable: true })}<p><b>${T("tbScan")}</b></p><p>${esc(url)}</p></div>`; }).join(""));
   w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
 }
 // convalida di un risultato segnalato da un giocatore
@@ -4068,7 +4088,7 @@ function waTexts(kind, R, sub) {
   const t = TG.t;
   if (kind === "pairings") {
     const rg = TG.games.filter((g) => g.round === R).sort((a, b) => (a.table_no || 999) - (b.table_no || 999));
-    return `🏆 ${t.name} – ${T("tgRoundN", { n: R })}\n` + rg.map((g) => g.p2 ? `${T("tgTable")} ${g.table_no}: ${pName(g.p1)}${waArmy((pById(g.p1) || {}).list_id) ? ` (${waArmy(pById(g.p1).list_id)})` : ""} – ${pName(g.p2)}${waArmy((pById(g.p2) || {}).list_id) ? ` (${waArmy(pById(g.p2).list_id)})` : ""}` : `${T("tgByeRow")}: ${pName(g.p1)}`).join("\n") + `\n\n${waSite(t)}`;
+    return `🏆 ${t.name} – ${T("tgRoundN", { n: R })}\n` + rg.map((g) => g.p2 ? `${T("bkTable")} ${g.table_no}: ${pName(g.p1)}${waArmy((pById(g.p1) || {}).list_id) ? ` (${waArmy(pById(g.p1).list_id)})` : ""} – ${pName(g.p2)}${waArmy((pById(g.p2) || {}).list_id) ? ` (${waArmy(pById(g.p2).list_id)})` : ""}` : `${T("tgByeRow")}: ${pName(g.p1)}`).join("\n") + `\n\n${waSite(t)}`;
   }
   if (kind === "standings") {
     const rows = waStandRows();

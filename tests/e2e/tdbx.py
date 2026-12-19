@@ -21,7 +21,9 @@ def handle(route):
     if path.startswith('rpc/'):
         RPC.append(path)
         body = (json.dumps(STATUS) if STATUS else 'null') if 'dropbox_status' in path else ('true' if 'is_' in path else '[]')
-    elif path.startswith('tournaments'): body = json.dumps(TO)
+    elif path.startswith('tournaments'):
+        if req.method == 'PATCH': TO[0].update(json.loads(req.post_data))
+        body = json.dumps(TO)
     elif path.startswith('tournament_players'): body = json.dumps(PL)
     elif path.startswith('tournament_games'):
         if req.method == 'GET':
@@ -58,6 +60,14 @@ with sync_playwright() as p:
     pg.click('#tgBk'); pg.wait_for_timeout(2500); bk = [c for c in CALLS if c.get('action') == 'backup']
     print('manuale', len(bk), bk[-1].get('force'))
     if len(bk) != 2 or not bk[-1].get('force'): errs.append('backup manuale mancante')
+    if not (bk[-1].get('games_csv') or '').count('\n') >= 4: errs.append('turni e punteggi mancanti nel backup')
+    # chiusura del torneo: backup finale con tutti i turni, classifica e partecipanti
+    pg.on('dialog', lambda d: d.accept())
+    pg.goto('http://localhost:8771/?test=1#tgame-%s' % TID); pg.wait_for_selector('[data-tclose="tour:1:%s"]' % TID, timeout=15000)
+    pg.click('[data-tclose="tour:1:%s"]' % TID); pg.wait_for_timeout(3500)
+    fin = [c for c in CALLS if c.get('action') == 'backup' and c.get('final')]
+    print('finale', len(fin), fin and len(fin[-1].get('standings') or []), fin and (fin[-1].get('games_csv') or '').count('\n'))
+    if not fin or len(fin[-1].get('standings') or []) != len(PL): errs.append('backup finale mancante o incompleto')
     # area admin senza Dropbox collegato: istruzioni e campo App key
     STATUS.clear(); STATUS.update({})
     pg.goto('http://localhost:8771/?test=1#admin'); pg.wait_for_selector('#dbxLink', timeout=15000)

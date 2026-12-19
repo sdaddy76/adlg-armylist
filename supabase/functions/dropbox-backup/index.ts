@@ -67,13 +67,14 @@ Deno.serve(async (req) => {
     if (!b.force) { const { data: last } = await admin.from("adlg_backup_log").select("hash").eq("tournament_id", tid).eq("ok", true).order("created_at", { ascending: false }).limit(1).maybeSingle();
       if (last && last.hash === hash) return json({ status: "unchanged" }); }
     const stamp = new Date().toLocaleString("sv-SE", { timeZone: "Europe/Rome" }).slice(0, 16).replace(":", ".");
-    const base = `/${safe(t.name)}/${stamp} - turno ${round}${b.reason ? " - " + safe(b.reason) : ""}`;
+    const base = b.final ? `/${safe(t.name)}/FINALE ${stamp} - classifica finale e tutti i turni` : `/${safe(t.name)}/${stamp} - turno ${round}${b.reason ? " - " + safe(b.reason) : ""}`;
     const enc = new TextEncoder();
     try {
       const tok = await accessToken(dbx.app_key, dbx.refresh_token);
-      const full = { saved_at: new Date().toISOString(), saved_by: u.user.email, round, reason: b.reason || null, ...core, standings: b.standings || null };
+      const full = { saved_at: new Date().toISOString(), saved_by: u.user.email, final: !!b.final, round, reason: b.reason || null, ...core, standings: b.standings || null };
       const p1 = await upload(tok, base + ".json", enc.encode(JSON.stringify(full, null, 1)));
       if (b.standings_csv) await upload(tok, base + " - classifica.csv", enc.encode("\ufeff" + String(b.standings_csv)));
+      if (b.games_csv) await upload(tok, base + " - turni e punteggi.csv", enc.encode("\ufeff" + String(b.games_csv)));
       if (b.xlsx_b64) await upload(tok, base + " - Excel ADLG.xlsx", Uint8Array.from(atob(String(b.xlsx_b64)), (c) => c.charCodeAt(0)));
       await admin.from("adlg_backup_log").insert({ tournament_id: tid, round, reason: b.reason || null, path: p1, hash, ok: true });
       return json({ status: "ok", path: p1 });

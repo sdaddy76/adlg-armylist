@@ -2504,6 +2504,17 @@ const eloCombine = (pSim, pElo) => { const c = (x) => Math.min(0.99, Math.max(0.
 const bannerOf = (listId, h = 40, cls = "") => (window.BANNERS && LISTS[listId] ? window.BANNERS.banner(LISTS[listId], h).replace('class="armyban"', `class="armyban ${cls}"`) : "");
 const pName = (id) => { const p = TG.players.find((x) => x.id === id); return p ? p.name : "—"; };
 const pById = (id) => TG.players.find((x) => x.id === id);
+// pannello dell'organizzatore aperto su più telefoni: ogni 15 secondi prende i risultati inseriti dagli altri
+let TG_SYNC = 0;
+setInterval(async () => {
+  if (!TG.org || !TG.t || !location.hash.startsWith("#tgame-") || document.hidden || TG.draft) return;
+  const a = document.activeElement; if (a && a.closest && a.closest("#tgameBody") && /INPUT|SELECT|TEXTAREA/.test(a.tagName)) return; // non disturba chi sta scrivendo
+  const { data, error } = await sb.from("tournament_games").select("*").eq("tournament_id", TG.t.id).order("round").order("table_no");
+  if (error || !data) return; TG_SYNC = Date.now();
+  const sig = (G) => G.map((g) => g.id + g.updated_at).join("|");
+  if (sig(data) !== sig(TG.games)) { const sy = window.scrollY; TG.games = data; tgDraw(); window.scrollTo(0, sy); }
+  const st = $("tgSync"); if (st) st.textContent = T("tgSynced", { h: new Date(TG_SYNC).toLocaleTimeString(DLANG(), { hour: "2-digit", minute: "2-digit", second: "2-digit" }) });
+}, 15000);
 async function tgLoad(id) {
   // chi non organizza vede solo esiti e punti: unità e perdite restano riservate
   if (!TG.org) { const { data, error } = await sb.rpc("adlg_tournament_public", { p_tournament: id }); TG.players = (data && data.players) || []; TG.games = (data && data.games) || []; return error && !/non pubblicato/.test(error.message) ? error : null; }
@@ -2544,7 +2555,7 @@ function tgDraw() {
     ${t.closed ? `<div class="msg tclosed">🏁 ${T("tourClosedInfo")}</div>` : ""}
     ${session && (t.created_by === session.user.id || (profile && profile.is_admin)) ? `<div class="row tgclose">${tourCloseBtns(t)}</div>` : ""}
     <div class="tabs" role="tablist">${tabs.map((k) => `<button role="tab" aria-selected="${TG.tab === k}" class="${TG.tab === k ? "on" : ""}" data-tgtab="${k}">${T("tg_" + k)}</button>`).join("")}</div>
-    <div id="tgPane"></div>`;
+    ${TG.org ? `<p class="mut small tgsync" id="tgSync" aria-live="polite">${T("tgSyncOn")}</p>` : ""}<div id="tgPane"></div>`;
   const P = $("tgPane");
   if (TG.tab === "players") tgPlayers(P);
   if (TG.tab === "rounds") tgRounds(P);
@@ -2756,7 +2767,10 @@ function tgRounds(P) {
     h += canPair ? `<p>${tgAvoidClub(t, R) ? (tgClubFreeTop(t, R) ? T("tgAvoidTop", { n: tgClubFreeTop(t, R) }) : T("tgAvoidOn")) : T("tgAvoidOff")}</p>${prevDone ? "" : `<p class="msg warn">${T("tgPrevOpen")}</p>`}
       <div class="row"><button class="pri" id="tgPair">${T("tgPairBtn", { n: R })}</button></div><div id="tgDraft"></div>` : `<p class="mut">${T("tgPairPrev")}</p>`;
     P.innerHTML = h;
-    if ($("tgPair")) $("tgPair").onclick = () => {
+    if ($("tgPair")) $("tgPair").onclick = async () => {
+      await tgLoad(t.id); // dati aggiornati: risultati inseriti dall'altro arbitro
+      if (TG.games.some((g) => g.round === R)) { toast(T("tgRoundExists", { n: R })); tgDraw(); return; }
+      if (R > 1 && TG.games.some((g) => g.round === R - 1 && g.p2 && !g.r1)) { toast(T("tgPrevOpenNow", { n: R - 1 })); tgDraw(); return; }
       const active = TG.players.filter((p) => !p.dropped);
       if (active.length < 2) return toast(T("tgFewPlayers"));
       const r = TY().pair(TG.players, TG.games, R, { avoidClub: tgAvoidClub(t, R), clubFreeTop: tgClubFreeTop(t, R), byePts: o.byePts, mode: o.mode });
@@ -2806,9 +2820,15 @@ function tgRounds(P) {
     if (k !== "r1" && el.type !== "checkbox") v = v === "" ? (k.startsWith("gen") ? 0 : null) : Math.max(0, +v);
     if (k === "bye_pts" && v != null) v = Math.min(200, v);
     if (k === "r1" && v === "") v = null;
-    const { error } = await sb.from("tournament_games").update({ [k]: v, updated_at: new Date().toISOString() }).eq("id", id);
+    // due arbitri insieme: si salva solo se nessun altro ha cambiato questo tavolo nel frattempo
+    const g = TG.games.find((x) => x.id === id);
+    let q = sb.from("tournament_games").update({ [k]: v, updated_at: new Date().toISOString() }).eq("id", id);
+    q = g && g.updated_at ? q.eq("updated_at", g.updated_at) : q;
+    const { data: row, error } = await q.select("*").maybeSingle();
     if (error) return toast(T("error", { e: error.message }));
-    const g = TG.games.find((x) => x.id === id); if (g) g[k] = v; tgRounds(P);
+    if (!row) { const { data: fresh } = await sb.from("tournament_games").select("*").eq("id", id).maybeSingle();
+      if (fresh && g) Object.assign(g, fresh); toast(T("tgConflict", { t: (g && g.table_no) || "?" })); tgRounds(P); return; }
+    if (g) Object.assign(g, row); tgRounds(P);
     if (k === "r1" && v && TG.games.filter((x) => x.round === R && x.p2).every((x) => x.r1)) waAuto("standings", R); // turno completo: classifica
   }));
   if ($("tgUnpair")) $("tgUnpair").onclick = async () => {
@@ -2867,6 +2887,7 @@ function tgDraftDraw() {
     if (missing.length) return toast(T("tgMissing", { n: missing.map((p) => p.name).join(", ") }));
     let k = 0; const rows = TG.draft.map((g) => ({ tournament_id: TG.t.id, round: R, table_no: g.p2 ? ++k : null, p1: g.p1, p2: g.p2 || null }));
     const { error } = await sb.from("tournament_games").insert(rows);
+    if (error && (error.code === "23505" || /duplicate|unique/i.test(error.message))) { TG.draft = null; toast(T("tgRoundExists", { n: R })); await tgLoad(TG.t.id); tgDraw(); return; }
     if (error) return toast(T("error", { e: error.message }));
     TG.draft = null; toast(T("tgPairSaved")); await tgLoad(TG.t.id); tgDraw(); waAuto("pairings", R);
   };

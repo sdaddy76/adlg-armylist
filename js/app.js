@@ -2721,10 +2721,26 @@ function tgSettings(P) {
   };
 }
 
+// ---- controllo ID ADLG: l'ID deve appartenere proprio a quel giocatore ----
+const nrm = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z ]+/g, " ").trim();
+function lev(a, b) { const m = a.length, n = b.length; if (Math.abs(m - n) > 3) return 9; const d = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) { let p = d[0]; d[0] = i; for (let j = 1; j <= n; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, p + (a[i - 1] === b[j - 1] ? 0 : 1)); p = t; } } return d[n]; }
+// "ok" | "unknown" (ID assente dal ranking) | "other" (ID di un'altra persona): confronta il cognome, con tolleranza per accenti e piccoli errori di battitura
+function eloCheck(name, no) {
+  if (!no || !ELO) return null; const r = ELO.get(no); if (!r) return "unknown";
+  const pt = nrm(name).split(/\s+/).filter((w) => w.length >= 3), last = nrm(r.last_name).split(/\s+/).filter((w) => w.length >= 3), first = nrm(r.first_name).split(/\s+/).filter((w) => w.length >= 2);
+  const near = (a, b) => a === b || (a.length >= 5 && b.length >= 5 && lev(a, b) <= (a.length >= 7 ? 2 : 1));
+  const surname = last.some((l) => pt.some((w) => near(w, l)));
+  const firstOk = !first.length || pt.some((w) => first.some((f) => near(w, f) || f.startsWith(w.slice(0, 3)) || w.startsWith(f.slice(0, 3)) || f.includes(w) || w.includes(f)));
+  const glued = last.join("").length >= 4 && nrm(name).replace(/ /g, "").includes(last.join("")); // es. «D'Addino» = «D ADDINO»
+  return (surname || glued) && firstOk ? "ok" : "other";
+}
+const eloWho = (no) => { const r = ELO && ELO.get(no); return r ? `${r.first_name || ""} ${titleCase(r.last_name || "")}`.trim() + (r.club ? ` (${r.club})` : "") : ""; };
 // ---- giocatori ----
 function tgPlayers(P) {
   const o = tgOpts(TG.t), hasGames = (id) => TG.games.some((g) => g.p1 === id || g.p2 === id);
-  P.innerHTML = `<div class="row"><button class="pri" id="tgImport">${T("tgImport")}</button><button id="tgAdd">${T("tgAdd")}</button><button id="tgEloAuto">🏅 ${T("eloAuto")}</button><span class="mut">${T("tgPlayersN", { n: TG.players.filter((p) => !p.dropped).length })}</span>${TG.contacts ? `<button id="tgCsv">⬇ ${T("contactsCsv")}</button>` : ""}</div>
+  const bad = TG.players.map((p) => ({ p, c: eloCheck(p.name, p.elo_no) })).filter((x) => x.c === "other" || x.c === "unknown");
+  P.innerHTML = `${bad.length ? `<div class="msg err" role="alert"><b>⚠️ ${T("eloBadN", { n: bad.length })}</b><ul>${bad.map(({ p, c }) => `<li>${esc(p.name)}: ${c === "unknown" ? T("eloNotFound", { n: p.elo_no }) : T("eloOther", { n: p.elo_no, w: esc(eloWho(p.elo_no)) })}</li>`).join("")}</ul></div>` : ""}<div class="row"><button class="pri" id="tgImport">${T("tgImport")}</button><button id="tgAdd">${T("tgAdd")}</button><button id="tgEloAuto">🏅 ${T("eloAuto")}</button><span class="mut">${T("tgPlayersN", { n: TG.players.filter((p) => !p.dropped).length })}</span>${TG.contacts ? `<button id="tgCsv">⬇ ${T("contactsCsv")}</button>` : ""}</div>
     <form id="tgAddF" class="card tgaddf" hidden>
       <p class="mut">${T("tgAddHelp")}</p>
       <div class="row"><label>🏅 ${T("eloPick")}<input name="elo" list="eloDL" class="eloin" autocomplete="off"></label></div>
@@ -2738,7 +2754,7 @@ function tgPlayers(P) {
     <div class="wideonly"><table class="st tgp"><thead><tr><th>${T("firstName")} / ${T("lastName")}</th>${TG.contacts ? `<th>${T("contactsCol")}</th>` : ""}<th>${T("tgClubCol")}</th>${TG.t.team_size ? `<th>${T("teamCol")}</th>` : ""}${TG.t.fee != null ? `<th>${T("paidCol")}</th>` : ""}<th>ELO</th><th>${T("listCol")}</th><th class="n">${T("tgUnits")}</th><th class="n">${T("tgAdjust")}</th><th class="n">${T("tgTie")}</th><th>${T("tgDropped")}</th><th></th></tr></thead><tbody>` +
     TG.players.map((p) => `<tr data-pid="${p.id}" class="${p.withdraw_req && !p.dropped ? "wdrow" : ""}"><td class="tgname"><input name="first_name" value="${esc(p.first_name || "")}" maxlength="60" placeholder="${esc(T("firstName"))}" class="${p.first_name ? "" : "warnin"}" title="${p.first_name ? "" : esc(T("tgNameFull"))}"><input name="last_name" value="${esc(p.last_name || "")}" maxlength="60" placeholder="${esc(T("lastName"))}"></td>${TG.contacts ? `<td class="contact">${contactCell(TG.contacts.get(p.user_id))}</td>` : ""}<td><input name="club" value="${esc(p.club || "")}" maxlength="80"></td>
       ${TG.t.team_size ? `<td><input name="team" value="${esc(p.team || "")}" maxlength="60" style="width:9em"></td>` : ""}${TG.t.fee != null ? `<td class="n paidcell"><input type="checkbox" name="paid" ${p.paid ? "checked" : ""} aria-label="${esc(T("paidCol"))}"><input name="paid_amount" type="number" min="0" step="0.5" class="num" value="${p.paid_amount ?? ""}" placeholder="${feeNow(TG.t) ?? ""}" aria-label="${esc(T("paidAmt"))}" title="${esc(T("paidAmt"))}"></td>` : ""}
-      <td class="elocell"><input name="elo" list="eloDL" class="eloin" value="${esc(eloLabel(ELO && ELO.get(p.elo_no)))}" placeholder="${esc(T("eloPick"))}" title="${esc(T(p.elo_manual ? "eloManual" : "eloAutoHint"))}">${p.elo_no && !p.elo_manual ? `<small class="mut">${T("eloAutoTag")}</small>` : ""}</td>
+      <td class="elocell${["other", "unknown"].includes(eloCheck(p.name, p.elo_no)) ? " elobad" : ""}" ${eloCheck(p.name, p.elo_no) === "other" ? `title="${esc(T("eloOther", { n: p.elo_no, w: eloWho(p.elo_no) }))}"` : ""}><input name="elo" list="eloDL" class="eloin" value="${esc(eloLabel(ELO && ELO.get(p.elo_no)))}" placeholder="${esc(T("eloPick"))}" title="${esc(T(p.elo_manual ? "eloManual" : "eloAutoHint"))}">${p.elo_no && !p.elo_manual ? `<small class="mut">${T("eloAutoTag")}</small>` : ""}</td>
       <td class="bancell">${p.list_id ? bannerOf(p.list_id, 24) : ""}<select name="list_id"><option value="">—</option>${ids.map((i) => `<option value="${i}" ${p.list_id === i ? "selected" : ""}>${i} – ${esc(listName(LISTS[i]))}</option>`).join("")}</select></td>
       <td class="n"><input name="units" type="number" min="1" max="99" value="${p.units ?? ""}" class="num"></td><td class="n"><input name="adjust" type="number" value="${p.adjust || 0}" class="num"></td>
       <td class="n"><input name="tiebreak" type="number" min="1" value="${p.tiebreak ?? ""}" class="num"></td><td><input type="checkbox" name="dropped" ${p.dropped ? "checked" : ""} aria-label="${T("tgDropped")}"></td>
@@ -2756,6 +2772,8 @@ function tgPlayers(P) {
     const name = (F.first.value.trim() + " " + F.last.value.trim()).trim(), no = eloParse(F.elo.value);
     if (!F.first.value.trim() || !F.last.value.trim()) return toast(T("tgNameFull"));
     if (F.elo.value.trim() && (!no || !ELO.get(no))) return toast(T("eloBad"));
+    if (no && eloCheck(name, no) === "other" && F.dataset.okOther !== String(no)) { F.dataset.okOther = String(no); return toast(T("eloOtherConfirm", { n: no, w: eloWho(no), p: name })); }
+    delete F.dataset.okOther;
     const row = { tournament_id: TG.t.id, name, first_name: F.first.value.trim(), last_name: F.last.value.trim(), club: F.club.value.trim() || null, units: null };
     if (no) Object.assign(row, { elo_no: no, elo_manual: true });
     const { data, error } = await sb.from("tournament_players").insert(row).select("id").maybeSingle();

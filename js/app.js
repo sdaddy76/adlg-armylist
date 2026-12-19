@@ -1142,15 +1142,13 @@ async function sendToChecker() {
   $("bSend").disabled = true;
   try {
     const id = await saveArmy(false); if (!id) return;
-    let { data: al } = await sb.from("armylists").select("share_token").eq("id", id).single();
-    let tok = al && al.share_token;
-    if (!tok) { tok = crypto.randomUUID().replace(/-/g, ""); await sb.from("armylists").update({ share_token: tok }).eq("id", id); }
-    const sub = { tournament_id: t.id, armylist_id: id, player_name: (profile && profile.display_name) || session.user.email, club: (profile && profile.club) || null, list_id: army.list, total: v.total, valid: v.valid, text_export: exportText(), data: { army }, share_token: tok };
+    let units = null; try { units = A.cohesion(army, LISTS).breakPoint; } catch (e) {}
+    const sub = { tournament_id: t.id, armylist_id: id, player_name: (profile && profile.display_name) || session.user.email, club: (profile && profile.club) || null, list_id: army.list, total: v.total, valid: v.valid, text_export: exportText(), data: { army }, units };
     const ins = await sb.from("submissions").insert(sub).select("id").single();
     if (ins.error) { const m = ins.error.message || ""; toast(/adlg_army_locked/.test(m) ? T("errArmyLocked", { n: ls.list }) : /adlg_tour_closed/.test(m) ? T("lockedTour", { t: t.name }) : /adlg_locked/.test(m) ? T("errLocked") : T("error", { e: m })); await loadUnlocks(); render(); return; }
     if (ls.s === "unlocked") { await loadUnlocks(); render(); }
     reviewNotesPaint();
-    const r = await sb.functions.invoke("send-list", { body: { submission_id: ins.data.id, share_url: shareUrl(tok) } });
+    const r = await sb.functions.invoke("send-list", { body: { submission_id: ins.data.id, share_url: location.origin + location.pathname + "#checker" } });
     const st = r.data && r.data.status;
     if (st === "sent") toast(T("sent", { t: t.name }));
     else if (st === "not_configured" && /checker/i.test((r.data && r.data.error) || "")) toast(T("sentNoChecker", { t: t.name }));
@@ -1183,7 +1181,7 @@ async function renderMine() {
     <tr class="${lastSub[r.id] && lastSub[r.id].review_status === "rejected" ? "rnrow" : ""}" data-mrow="${r.id}" data-q="${esc((r.name + " #" + r.list_id + " " + (LISTS[r.list_id] ? listName(LISTS[r.list_id]) + " " + (LISTS[r.list_id].name_en || "") : "")).toLowerCase())}"><td><input type="checkbox" data-msel="${r.id}"></td><td><b>${esc(r.name)}</b></td><td class="bancell">${bannerOf(r.list_id, 26)}#${r.list_id} ${esc(LISTS[r.list_id] ? listName(LISTS[r.list_id]) : "")}</td><td class="n">${r.total}/${r.points}</td>
     <td><span class="badge ${r.valid ? "ok" : "ko"}">${r.valid ? T("validShort") : T("invalidShort")}</span>${r.tournament_id && TOURS.find((x) => x.id === r.tournament_id) ? `<div class="mut">${T("tournament")}: ${esc(TOURS.find((x) => x.id === r.tournament_id).name)}</div>` : ""}${lastSub[r.id] ? `<div class="mut">${T("tSentOn", { t: esc((TOURS.find((x) => x.id === lastSub[r.id].tournament_id) || {}).name || ""), d: new Date(lastSub[r.id].created_at).toLocaleDateString("it-IT", DNUM) })} · ${T("myReview")}: <span class="badge ${lastSub[r.id].review_status === "approved" ? "ok" : lastSub[r.id].review_status === "rejected" ? "ko" : ""}">${T("rv_" + lastSub[r.id].review_status)}</span></div>` : ""}${lastSub[r.id] && lastSub[r.id].review_status === "rejected" ? `<div class="rnq small">✏️ ${lastSub[r.id].review_note ? esc(lastSub[r.id].review_note) : T("rnNoText")}</div><button class="pri small" data-fixsub="${r.id}|${lastSub[r.id].tournament_id}">🛠 ${T("rnFix")}</button>` : ""}</td><td class="mut">${new Date(r.updated_at).toLocaleString("it-IT", DTNUM)}</td>
     <td class="acts"><div class="row"><button data-mopen="${r.id}">${T("open")}</button>
-      ${r.share_token ? `<button data-mcopy="${r.share_token}">${T("linkCopied").split(" ")[0]} 🔗</button><button data-munshare="${r.id}">${T("unshare")}</button>` : `<button data-mshare="${r.id}">${T("share")}</button>`}
+      ${r.share_token ? `<button data-mcopy="${r.share_token}">${T("linkCopied").split(" ")[0]} 🔗</button><button data-munshare="${r.id}" title="${esc(T("shareOnHelp"))}">${T("unshare")}</button>` : `<button data-mshare="${r.id}" title="${esc(T("shareWarn"))}">${T("share")}</button>`}
       <button data-mpub="${r.id}" data-on="${r.is_public ? 1 : 0}" title="${esc(T(r.is_public ? "libUnpubHelp" : "libPubHelp"))}">${r.is_public ? "📚 " + T("libUnpub") : "📚 " + T("libPub")}</button>
       <button data-mdel="${r.id}" data-name="${esc(r.name)}">${T("del")}</button></div></td></tr>`).join("")}</tbody></table>
     <p class="mut small">📚 ${T("libMineHelp")} <a href="#libreria">${T("libOpen")} →</a></p>`;
@@ -1216,6 +1214,15 @@ function wireMineBulk() {
     toast(T("mDeleted", { n: done })); renderMine();
   };
 }
+// lista inviata a un torneo: la vedono solo chi l'ha inviata e il list checker (il database non la dà a nessun altro)
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-subview]"); if (!b) return;
+  const { data: x, error } = await sb.from("submissions").select("player_name,list_id,text_export,data").eq("id", b.dataset.subview).maybeSingle();
+  if (error || !x) return toast(T("subPrivate"));
+  let msgs = ""; try { const keep = army; army = x.data.army; const m = A.validate(army, LISTS); army = keep;
+    msgs = m.length ? "\n\n— " + T("subChecks") + " —\n" + m.map((q) => (q.level === "err" ? "✗ " : q.level === "warn" ? "! " : "· ") + q.text).join("\n") : ""; } catch (err) {}
+  $("dlgText").textContent = (x.text_export || "") + msgs; $("dlg").showModal();
+});
 const shareUrl = (tok) => location.origin + location.pathname + "?share=" + tok;
 function copyLink(u) { try { navigator.clipboard.writeText(u).then(() => toast(T("linkCopied") + ": " + u), () => toast(u)); } catch (e) { toast(u); } }
 document.addEventListener("click", async (e) => {
@@ -2056,7 +2063,7 @@ async function showSubmissions(tid) {
   tfBox().innerHTML = `<div class="card"><div class="row"><h3 style="margin:0">${T("submissionsT")}: ${esc(t ? t.name : "")}</h3>${CT.size ? `<button id="subCsv">⬇ ${T("contactsCsv")}</button>` : ""}</div>` + (data.length ? `<div class="scrollbox"><table class="st"><thead><tr><th>${T("player")}</th><th>${T("contactsCol")}</th><th>${T("listCol")}</th><th class="n">pt</th><th></th><th>${T("tDate")}</th><th>${T("emailStatus")}</th><th></th></tr></thead><tbody>` +
     data.map((x) => `<tr><td>${esc(x.player_name || "")}</td><td>${contactCell(CT.get(x.user_id))}</td><td>#${x.list_id} ${esc(LISTS[x.list_id] ? listName(LISTS[x.list_id]) : "")}</td><td class="n">${x.total}</td><td><span class="badge ${x.valid ? "ok" : "ko"}">${x.valid ? T("validShort") : T("invalidShort")}</span></td>
       <td class="mut">${new Date(x.created_at).toLocaleString("it-IT", DTNUM)}</td><td>${T("st_" + x.email_status)}${x.email_error ? `<div class="mut">${esc(x.email_error)}</div>` : ""}</td>
-      <td>${x.share_token ? `<a href="${shareUrl(x.share_token)}" target="_blank">${T("viewList")}</a>` : ""}<details class="sub"><summary>txt</summary><pre>${esc(x.text_export)}</pre></details></td></tr>`).join("") + `</tbody></table></div>` : `<p class="mut">${T("tNone")}</p>`) + `</div>`;
+      <td><button data-subview="${x.id}">👁 ${T("viewList")}</button><details class="sub"><summary>txt</summary><pre>${esc(x.text_export)}</pre></details></td></tr>`).join("") + `</tbody></table></div>` : `<p class="mut">${T("tNone")}</p>`) + `</div>`;
   if ($("subCsv")) $("subCsv").onclick = () => { const seen = new Set();
     contactsCsv(data.filter((x) => x.user_id && !seen.has(x.user_id) && seen.add(x.user_id)).map((x) => { const c = CT.get(x.user_id) || {}; return [c.first_name, c.last_name, c.email, c.club || x.club, x.player_name, "#" + x.list_id + " " + (LISTS[x.list_id] ? listName(LISTS[x.list_id]) : "")]; }), `contatti-${(t ? t.name : "torneo").replace(/[^\w-]+/g, "_")}.csv`); };
   tfBox().scrollIntoView({ behavior: "smooth" });
@@ -2097,7 +2104,7 @@ async function renderChecker() {
         subs.map((x) => `<tr style="${x.latest ? "" : "opacity:.45"}"><td>${esc(x.player_name || "")}${x.latest ? "" : ` <span class="mut">(${T("older")})</span>`}</td><td>#${x.list_id} ${esc(LISTS[x.list_id] ? listName(LISTS[x.list_id]) : "")}</td><td class="n">${x.total}</td>
           <td><span class="badge ${x.valid ? "ok" : "ko"}">${x.valid ? T("validShort") : T("invalidShort")}</span></td><td class="mut">${new Date(x.created_at).toLocaleString("it-IT", DTNUM)}</td>
           <td><span class="badge ${x.review_status === "approved" ? "ok" : x.review_status === "rejected" ? "ko" : ""}">${T("rv_" + x.review_status)}</span>${x.review_status === "rejected" && x.review_note ? `<div class="rnq small">✏️ ${esc(x.review_note)}</div><div class="mut small">${x.note_email === "sent" ? "✉️ " + T("rnMailed") : x.note_email ? "⚠ " + T("rnMailFail") : ""}</div>` : ""}</td>
-          <td class="acts"><div class="row">${x.share_token ? `<a href="${shareUrl(x.share_token)}" target="_blank">${T("viewList")}</a>` : ""}
+          <td class="acts"><div class="row"><button data-subview="${x.id}">👁 ${T("viewList")}</button>
             <button data-review="${x.id}" data-st="approved">${T("approve")}</button><button data-rnote="${x.id}">✏️ ${T("rnAsk")}</button>
             ${x.latest && deadlinePassed(t) ? (isUnl(x) ? `<span class="badge ok">${T("unlockedB")}</span>` : `<button data-unlock="${t.id}|${x.user_id}">🔓 ${T("unlock")}</button>`) : ""}
             <details class="sub"><summary>txt</summary><pre>${esc(x.text_export)}</pre></details></div></td></tr>`).join("") + `</tbody></table>` : `<p class="mut">${T("tNone")}</p>`}
@@ -2718,7 +2725,7 @@ async function tgImport() {
   if (error) return toast(T("error", { e: error.message }));
   const have = new Set(TG.players.map((p) => p.user_id).filter(Boolean));
   const rows = (data || []).filter((x) => !have.has(x.user_id)).map((x) => {
-    let units = null; try { if (x.data && x.data.army) units = A.cohesion(x.data.army, LISTS).breakPoint; } catch (e) {}
+    let units = x.units ?? null; try { if (units == null && x.data && x.data.army) units = A.cohesion(x.data.army, LISTS).breakPoint; } catch (e) {}
     return { tournament_id: TG.t.id, user_id: x.user_id, submission_id: x.submission_id, name: x.player_name || "—", club: x.club || null, list_id: x.list_id, units };
   });
   if (!rows.length) return toast(T("tgImportNone"));

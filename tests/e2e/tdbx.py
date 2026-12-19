@@ -1,0 +1,67 @@
+# backup su Dropbox: a turno completo, al nuovo turno e a mano; area admin con le istruzioni per collegarlo
+import json, base64, time, urllib.parse as up, datetime
+from playwright.sync_api import sync_playwright
+def b64(d): return base64.urlsafe_b64encode(json.dumps(d).encode()).decode().rstrip('=')
+exp = int(time.time()) + 36000
+jwt = b64({"alg": "HS256", "typ": "JWT"}) + '.' + b64({"sub": "u1", "exp": exp, "role": "authenticated", "email": "t@t.it"}) + '.x'
+sess = {"access_token": jwt, "refresh_token": "r", "expires_at": exp, "expires_in": 36000, "token_type": "bearer", "user": {"id": "u1", "email": "t@t.it", "aud": "authenticated", "role": "authenticated"}}
+TID = "22222222-2222-2222-2222-222222222222"
+TO = [{"id": TID, "name": "Akra", "event_date": "2027-01-15", "end_date": "2027-01-17", "points": 200, "list_mode": "all", "rules": [], "published": True, "created_by": "u1", "pairing": {"mode": "fixed", "rounds": 6}}]
+PL = [{"id": "p%d" % i, "tournament_id": TID, "name": "Giocatore %02d" % i, "club": "C%d" % (i % 5), "list_id": 58, "units": 10, "dropped": False} for i in range(8)]
+now = lambda: datetime.datetime.utcnow().isoformat() + "+00:00"
+GAMES = [{"id": "g%d" % k, "tournament_id": TID, "round": 1, "table_no": k + 1, "p1": "p%d" % (2 * k), "p2": "p%d" % (2 * k + 1), "r1": None, "updated_at": now()} for k in range(4)]
+STATUS = {'linked': True}
+RPC = []
+CALLS = []
+def fn(route):
+    b = json.loads(route.request.post_data or '{}'); CALLS.append(b)
+    route.fulfill(status=200, content_type='application/json', body=json.dumps({'status': 'ok', 'path': '/x.json'}))
+def handle(route):
+    req = route.request; u = up.urlparse(req.url); path = u.path.split('/rest/v1/')[-1]; q = up.parse_qs(u.query); body = '[]'
+    if path.startswith('rpc/'):
+        RPC.append(path)
+        body = (json.dumps(STATUS) if STATUS else 'null') if 'dropbox_status' in path else ('true' if 'is_' in path else '[]')
+    elif path.startswith('tournaments'): body = json.dumps(TO)
+    elif path.startswith('tournament_players'): body = json.dumps(PL)
+    elif path.startswith('tournament_games'):
+        if req.method == 'GET':
+            rows = [g for g in GAMES if "id" not in q or g["id"] == q["id"][0][3:]]
+            body = json.dumps(rows[0] if "id" in q and 'vnd.pgrst.object' in (req.headers.get('accept') or '') else sorted(rows, key=lambda g: (g["round"], g["table_no"] or 0)))
+        elif req.method == 'PATCH':
+            gid = q["id"][0][3:]; ua = q.get("updated_at", [None])[0]; g = next(x for x in GAMES if x["id"] == gid)
+            if ua and ua[3:] != g["updated_at"]: body = '[]' if 'single' not in (req.headers.get('accept') or '') else 'null'
+            else: g.update(json.loads(req.post_data)); g["updated_at"] = now(); body = json.dumps(g if 'vnd.pgrst.object' in (req.headers.get('accept') or '') else [g])
+            if body in ('[]', 'null'): return route.fulfill(status=200, content_type='application/json', body='[]')
+        elif req.method == 'POST':
+            rows = json.loads(req.post_data); rnd = rows[0]["round"]
+            if any(g["round"] == rnd for g in GAMES): return route.fulfill(status=409, content_type='application/json', body=json.dumps({"code": "23505", "message": "duplicate key value violates unique constraint"}))
+            for i, r in enumerate(rows): GAMES.append({**r, "id": "n%d_%d" % (rnd, i), "r1": None, "updated_at": now()})
+            body = '[]'
+    elif path.startswith('profiles'): body = json.dumps([{"id": "u1", "is_admin": True, "first_name": "T", "last_name": "T", "country": "IT", "country_at": "2026-12-01T00:00:00Z"}])
+    route.fulfill(status=200, content_type='application/json', body=body)
+with sync_playwright() as p:
+    b = p.chromium.launch(); errs = []
+    ctx = b.new_context(viewport={"width": 1200, "height": 900}, locale="it-IT"); pg = ctx.new_page(); pg.on('pageerror', lambda e: errs.append(str(e)))
+    pg.route('**/rest/v1/**', handle); pg.route('**/functions/v1/**', lambda r: r.fulfill(status=200, content_type='application/json', body='{}')); pg.route('**/functions/v1/dropbox-backup', fn)
+    pg.route('**/auth/v1/**', lambda r: r.fulfill(status=200, content_type='application/json', body=json.dumps(sess["user"])))
+    pg.goto('http://localhost:8771/?test=1'); pg.evaluate("s=>{localStorage.setItem('sb-zqhyoxayjeffffbxesww-auth-token', s);localStorage.setItem('adlg-lang','it')}", json.dumps(sess))
+    pg.goto('http://localhost:8771/?test=1#tgame-%s' % TID); pg.wait_for_selector('#tgSync', timeout=15000)
+    pg.evaluate("()=>{const b=document.querySelector('[data-tgtab=rounds]'); if(b) b.click()}"); pg.wait_for_timeout(600)
+    for k, r in enumerate(['W', 'L', 'D']): pg.select_option('tr[data-gid="g%d"] [data-gk="r1"]' % k, r); pg.wait_for_timeout(300)
+    print('toast', pg.evaluate("()=>[...document.querySelectorAll('.toast,#toast')].map(e=>e.textContent).join('|')"), [g['r1'] for g in GAMES])
+    n0 = len([c for c in CALLS if c.get('action') == 'backup'])
+    pg.select_option('tr[data-gid="g3"] [data-gk="r1"]', 'W'); pg.wait_for_timeout(2500)
+    bk = [c for c in CALLS if c.get('action') == 'backup']
+    print('turno completo', n0, len(bk), bk[-1].get('round') if bk else None, bool(bk and bk[-1].get('standings_csv')), bool(bk and bk[-1].get('xlsx_b64')))
+    if n0 != 0 or len(bk) != 1 or bk[-1].get('round') != 1: errs.append('backup a turno completo mancante o ripetuto')
+    pg.evaluate("()=>{const b=document.querySelector('[data-tgtab=standings]'); b&&b.click()}"); pg.wait_for_timeout(800)
+    pg.click('#tgBk'); pg.wait_for_timeout(2500); bk = [c for c in CALLS if c.get('action') == 'backup']
+    print('manuale', len(bk), bk[-1].get('force'))
+    if len(bk) != 2 or not bk[-1].get('force'): errs.append('backup manuale mancante')
+    # area admin senza Dropbox collegato: istruzioni e campo App key
+    STATUS.clear(); STATUS.update({})
+    pg.goto('http://localhost:8771/?test=1#admin'); pg.wait_for_selector('#dbxLink', timeout=15000)
+    print('admin', pg.locator('#adDbx ol li').count())
+    if pg.locator('#adDbx ol li').count() != 5: errs.append('istruzioni Dropbox mancanti')
+    pg.locator('#adDbx').screenshot(path='/tmp/dbx_admin.png')
+    print('errs', errs); b.close()

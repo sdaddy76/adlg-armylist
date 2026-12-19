@@ -2171,6 +2171,7 @@ async function renderAdmin() {
     <h3>${T("vwTitle")}</h3><div id="adViews">${T("loading")}</div>
     <h3>🤖 ${T("aiUseTitle")}</h3><div id="adAI">${T("loading")}</div>
     <details class="adban"><summary><b>🚩 ${T("bnTitle")}</b></summary><div id="adBan">${T("loading")}</div></details>
+    <h3>💾 ${T("dbxTitle")}</h3><div id="adDbx">${T("loading")}</div>
     <h3>💬 ${T("waAdminT")}</h3><div id="adWa">${T("loading")}</div>
     <h3>📥 ${T("xiCheckTitle")}</h3><div id="adImp">${T("loading")}</div>
     <h3>${T("adUsersTitle")}</h3><div id="adUsers">${T("loading")}</div>
@@ -2189,7 +2190,7 @@ async function renderAdmin() {
     <div id="adPrev"></div>`;
   $("adNewTour").onclick = () => tourForm(null);
   renderAdminViews($("adViews"));
-  renderAdminAI($("adAI"));
+  renderAdminAI($("adAI")); renderAdminDropbox($("adDbx"));
   const adb = document.querySelector(".adban"); if (adb) adb.addEventListener("toggle", () => { if (adb.open && !adb.dataset.done) { adb.dataset.done = 1; renderAdminBanners($("adBan")); } });
   renderAdminImports($("adImp"));
   renderAdminWa($("adWa"));
@@ -2264,6 +2265,33 @@ async function xiSave() {
 }
 // Iscritti con ultimo accesso (solo admin)
 // uso dell'assistente AI (solo admin): richieste e token al giorno, con una stima del costo
+// ===== backup dei tornei su Dropbox: collegamento dell'account (admin) =====
+const DBX_REDIRECT = () => location.origin + "/dropbox.html";
+const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+async function renderAdminDropbox(box) {
+  if (!box) return;
+  // ritorno da Dropbox con il codice di autorizzazione
+  let ret = null; try { ret = JSON.parse(sessionStorage.getItem("adlg-dbx-return") || "null"); sessionStorage.removeItem("adlg-dbx-return"); } catch (e) {}
+  if (ret) { let pend = null; try { pend = JSON.parse(sessionStorage.getItem("adlg-dbx-pkce") || "null"); sessionStorage.removeItem("adlg-dbx-pkce"); } catch (e) {}
+    if (ret.error) toast(T("dbxErr", { e: ret.error }));
+    else if (pend && ret.code && ret.state === pend.state) { box.textContent = T("dbxLinking");
+      const { data, error } = await sb.functions.invoke("dropbox-backup", { body: { action: "link", app_key: pend.app_key, code: ret.code, verifier: pend.verifier, redirect_uri: DBX_REDIRECT() } });
+      toast(error || !data || !data.ok ? T("dbxErr", { e: (data && data.error) || (error && error.message) || "?" }) : T("dbxLinked", { a: data.account || "Dropbox" })); } }
+  const { data: st } = await sb.rpc("adlg_dropbox_status");
+  box.innerHTML = st && st.linked ? `<p>✅ ${T("dbxOn", { a: esc(st.account || "Dropbox"), d: new Date(st.linked_at).toLocaleString("it-IT", DTNUM) })}</p>
+      <p class="mut small">${T("dbxWhat")}</p><button id="dbxUnlink">${T("dbxUnlink")}</button>`
+    : `<p>${T("dbxOff")}</p><details open><summary>${T("dbxHowT")}</summary><ol class="small">${T("dbxHow", { r: DBX_REDIRECT() })}</ol></details>
+      <div class="row"><label>App key <input id="dbxKey" size="20" autocomplete="off" placeholder="es. a1b2c3d4e5f6g7h"></label><button class="pri" id="dbxLink">🔗 ${T("dbxLink")}</button></div>
+      <p class="mut small">${T("dbxWhat")}</p>`;
+  if ($("dbxUnlink")) $("dbxUnlink").onclick = async () => { await sb.functions.invoke("dropbox-backup", { body: { action: "unlink" } }); renderAdminDropbox(box); };
+  if ($("dbxLink")) $("dbxLink").onclick = async () => {
+    const key = $("dbxKey").value.trim(); if (!/^[a-z0-9]{8,30}$/i.test(key)) { toast(T("dbxKeyBad")); return; }
+    const verifier = b64url(crypto.getRandomValues(new Uint8Array(48))), state = b64url(crypto.getRandomValues(new Uint8Array(12)));
+    const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+    try { sessionStorage.setItem("adlg-dbx-pkce", JSON.stringify({ verifier, state, app_key: key })); } catch (e) {}
+    location.href = "https://www.dropbox.com/oauth2/authorize?" + new URLSearchParams({ client_id: key, response_type: "code", code_challenge: challenge, code_challenge_method: "S256", token_access_type: "offline", redirect_uri: DBX_REDIRECT(), state });
+  };
+}
 async function renderAdminAI(box) {
   const { data, error } = await sb.rpc("adlg_coach_usage", { p_days: 30 });
   if (error) { box.innerHTML = `<p class="err">${esc(error.message)}</p>`; return; }
@@ -2522,7 +2550,37 @@ async function tgLoad(id) {
   const [p, g, r] = await Promise.all([sb.from("tournament_players").select("*").eq("tournament_id", id).order("name"), sb.from("tournament_games").select("*").eq("tournament_id", id).order("round").order("table_no"),
     sb.from("tournament_reports").select("*").eq("tournament_id", id).eq("status", "pending").order("created_at")]);
   TG.players = p.data || []; TG.games = g.data || []; TG.reports = r.data || [];
+  if (TG.dbx == null) sb.rpc("adlg_dropbox_status").then(({ data }) => { TG.dbx = !!(data && data.linked); if (TG.dbx && TG.tab === "standings" && $("tgPane")) tgDraw(); });
   return p.error || g.error;
+}
+// ===== backup del torneo su Dropbox: a ogni turno completo, a ogni nuovo turno e a richiesta =====
+async function tgBackup(reason, round, manual) {
+  if (!TG.org || !TG.t || !TG.dbx) { if (manual) toast(T("dbxNotLinked")); return; }
+  try {
+    const o = tgOpts(TG.t); const rows = TY().standings(TG.players, TG.games, { mode: o.mode, byePts: o.byePts });
+    const maxR = Math.max(0, ...TG.games.map((g) => g.round));
+    const head = ["#", T("player"), "ELO", T("tgClubCol"), T("listCol"), T("tgPts"), T("tgOppScore"), "W", "D", "L", ...Array.from({ length: maxR }, (_, i) => T("tgR") + (i + 1))];
+    const csv = [head].concat(rows.map((r) => [r.rank, r.p.name, eloVal(r.p) || "", r.p.club || "", r.p.list_id ? `#${r.p.list_id} ${listName(LISTS[r.p.list_id])}` : "", r.total, r.oppScore, r.W, r.D, r.L,
+      ...Array.from({ length: maxR }, (_, i) => { const x = r.rounds[i + 1]; return x ? (x.pending ? "" : x.pts) : ""; })])).map((l) => l.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(";")).join("\r\n");
+    const standings = rows.map((r) => ({ rank: r.rank, id: r.p.id, name: r.p.name, total: r.total, opp: r.oppScore, W: r.W, D: r.D, L: r.L }));
+    let xlsx_b64 = null;
+    try { const load = (src) => new Promise((ok, ko) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const el = document.createElement("script"); el.src = src; el.onload = ok; el.onerror = ko; document.head.appendChild(el); });
+      if (!window.JSZip) await load("js/vendor/jszip.min.js"); if (!window.ADLG_TOURXLS) await load("js/tourxls.js");
+      const { blob } = await window.ADLG_TOURXLS.exportStandings({ t: TG.t, players: rows.map((r) => r.p), games: TG.games, opts: o });
+      const bytes = new Uint8Array(await blob.arrayBuffer()); let bin = ""; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); xlsx_b64 = btoa(bin);
+    } catch (e) { /* senza Excel il backup resta valido */ }
+    const { data, error } = await sb.functions.invoke("dropbox-backup", { body: { action: "backup", tournament_id: TG.t.id, round, reason, standings, standings_csv: csv, xlsx_b64, force: !!manual } });
+    const st = (data && data.status) || "error";
+    if (st === "ok") toast(T("dbxSaved", { n: round })); else if (st === "unchanged") { if (manual) toast(T("dbxSame")); }
+    else if (st === "not_linked") { TG.dbx = false; if (manual) toast(T("dbxNotLinked")); } else toast(T("dbxFail", { e: (data && data.error) || (error && error.message) || "?" }));
+    if ($("tgBkInfo")) tgBackupInfo();
+  } catch (e) { if (manual) toast(T("dbxFail", { e: e.message || e })); }
+}
+async function tgBackupInfo() {
+  const el = $("tgBkInfo"); if (!el || !TG.t) return;
+  const { data } = await sb.from("adlg_backup_log").select("round,created_at,ok,error").eq("tournament_id", TG.t.id).order("created_at", { ascending: false }).limit(1);
+  const b = data && data[0];
+  el.textContent = !b ? T("dbxNone") : b.ok ? T("dbxLast", { n: b.round, d: new Date(b.created_at).toLocaleString("it-IT", DTNUM) }) : T("dbxLastErr", { e: b.error || "?" });
 }
 // link condivisibili: #tgame-<id> (torneo), #tgame-<id>/classifica, #tgame-<id>/turno-3, #tgame-<id>/abbinamenti
 const TG_SUB = { classifica: "standings", standings: "standings", turni: "rounds", rounds: "rounds", turno: "rounds", matchup: "matchup" };
@@ -2830,6 +2888,7 @@ function tgRounds(P) {
     if (!row) { const { data: fresh } = await sb.from("tournament_games").select("*").eq("id", id).maybeSingle();
       if (fresh && g) Object.assign(g, fresh); toast(T("tgConflict", { t: (g && g.table_no) || "?" })); tgRounds(P); return; }
     if (g) Object.assign(g, row); tgRounds(P);
+    if (g && TG.dbx) { const rg = TG.games.filter((x) => x.round === g.round && x.p2); if (rg.length && rg.every((x) => x.r1)) tgBackup(T("dbxReasonDone"), g.round); }
     if (k === "r1" && v && TG.games.filter((x) => x.round === R && x.p2).every((x) => x.r1)) waAuto("standings", R); // turno completo: classifica
   }));
   if ($("tgUnpair")) $("tgUnpair").onclick = async () => {
@@ -2890,7 +2949,8 @@ function tgDraftDraw() {
     const { error } = await sb.from("tournament_games").insert(rows);
     if (error && (error.code === "23505" || /duplicate|unique/i.test(error.message))) { TG.draft = null; toast(T("tgRoundExists", { n: R })); await tgLoad(TG.t.id); tgDraw(); return; }
     if (error) return toast(T("error", { e: error.message }));
-    TG.draft = null; toast(T("tgPairSaved")); await tgLoad(TG.t.id); tgDraw(); waAuto("pairings", R);
+    TG.draft = null; toast(T("tgPairSaved"));
+    setTimeout(() => tgBackup(T("dbxReasonPair"), R), 1500); await tgLoad(TG.t.id); tgDraw(); waAuto("pairings", R);
   };
 }
 // segnalazioni dei giocatori per una partita, con convalida
@@ -2927,7 +2987,7 @@ function teamTable(rows) {
 function tgStandings(P) {
   const o = tgOpts(TG.t); const rows = TY().standings(TG.players, TG.games, { mode: o.mode, byePts: o.byePts });
   const maxR = Math.max(0, ...TG.games.map((g) => g.round));
-  P.innerHTML = `<div class="row"><button id="tgCsv">${T("tgCsv")}</button>${TG.org ? `<button id="tgXls">📗 ${T("tgXls")}</button>` : ""}<a class="btnlink" href="#proiettore-${TG.t.id}" target="_blank" rel="noopener">📺 ${T("pjOpen")}</a><span class="mut">${T("tgStandHelp")}</span></div>
+  P.innerHTML = `<div class="row"><button id="tgCsv">${T("tgCsv")}</button>${TG.org ? `<button id="tgXls">📗 ${T("tgXls")}</button>` : ""}${TG.org && TG.dbx ? `<button id="tgBk">💾 ${T("dbxBtn")}</button>` : ""}<a class="btnlink" href="#proiettore-${TG.t.id}" target="_blank" rel="noopener">📺 ${T("pjOpen")}</a><span class="mut">${T("tgStandHelp")}</span></div>
     <div class="wideonly"><table class="st sortable tgs"><thead><tr><th class="n" data-s="n">#</th><th data-s="t">${T("player")}</th><th class="n" data-s="n">ELO</th><th data-s="t">${T("tgClubCol")}</th><th data-s="t">${T("listCol")}</th>
       <th class="n" data-s="n">${T("tgPts")}</th><th class="n" data-s="n">${T("tgOppScore")}</th><th class="n" data-s="n">${T("oddsWin")[0]}</th><th class="n" data-s="n">${T("oddsDraw")[0]}</th><th class="n" data-s="n">${T("oddsLoss")[0]}</th>
       <th class="n" data-s="n">${T("tgGenKilled")}</th><th class="n" data-s="n">${T("tgCampsTaken")}</th>${Array.from({ length: maxR }, (_, i) => `<th class="n" data-s="n">${T("tgR")}${i + 1}</th>`).join("")}<th class="n" data-s="n">${T("tgAdjust")}</th></tr></thead><tbody>` +
@@ -2936,6 +2996,8 @@ function tgStandings(P) {
       ${Array.from({ length: maxR }, (_, i) => { const x = r.rounds[i + 1]; return `<td class="n" data-v="${x && x.pts != null ? x.pts : ""}" title="${x && x.op ? esc(pName(x.op)) : x && x.bye ? T("tgByeRow") : ""}">${x ? (x.bye ? `${x.pts}*` : x.pending ? "…" : x.pts) : ""}</td>`; }).join("")}
       <td class="n">${r.p.adjust ? (r.p.adjust > 0 ? "+" : "") + r.p.adjust : ""}</td></tr>`).join("") + `</tbody></table></div>
     <p class="mut">${T("tgStandNote", { b: o.byePts })}</p>${teamTable(rows)}`;
+  if ($("tgBk")) { $("tgBk").insertAdjacentHTML("afterend", `<span class="mut small" id="tgBkInfo"></span>`); tgBackupInfo();
+    $("tgBk").onclick = () => tgBackup(T("dbxReasonManual"), Math.max(0, ...TG.games.map((g) => g.round)), true); }
   if ($("tgXls")) $("tgXls").onclick = async () => {
     const load = (src) => new Promise((ok, ko) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
     try {

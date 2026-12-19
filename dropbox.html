@@ -1,0 +1,9 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Dropbox</title></head>
+<body style="font:16px system-ui;padding:24px">Collegamento a Dropbox in corso…
+<script>
+// ritorno dall'autorizzazione di Dropbox: il codice passa al sito (area admin), che completa il collegamento
+var q = new URLSearchParams(location.search);
+try { sessionStorage.setItem("adlg-dbx-return", JSON.stringify({ code: q.get("code"), state: q.get("state"), error: q.get("error_description") || q.get("error") })); } catch (e) {}
+location.replace("/#admin");
+</script></body></html>

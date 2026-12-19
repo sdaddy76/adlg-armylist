@@ -22,7 +22,7 @@ def handle(route):
         elif req.method == 'PATCH':
             gid = q["id"][0][3:]; ua = q.get("updated_at", [None])[0]; g = next(x for x in GAMES if x["id"] == gid)
             if ua and ua[3:] != g["updated_at"]: body = '[]' if 'single' not in (req.headers.get('accept') or '') else 'null'
-            else: g.update(json.loads(req.post_data)); g["updated_at"] = now(); body = json.dumps([g])
+            else: g.update(json.loads(req.post_data)); g["updated_at"] = now(); body = json.dumps(g if 'vnd.pgrst.object' in (req.headers.get('accept') or '') else [g])
             if body in ('[]', 'null'): return route.fulfill(status=200, content_type='application/json', body='[]')
         elif req.method == 'POST':
             rows = json.loads(req.post_data); rnd = rows[0]["round"]

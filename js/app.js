@@ -351,18 +351,21 @@ function renderFreeDeploy(cost, ar, host) {
   const terr = ar.terrain.map((t, i) => { const sh = t.t === "river" || t.t === "road" ? `border-radius:${t.h * ppu / 2}px` : t.t === "village" ? "border-radius:3px" : "border-radius:45%";
     return `<div class="fterr t-${t.t}${FREE_SEL === "t" + i ? " sel" : ""}" data-terr="${i}" tabindex="${edit ? 0 : -1}" role="img" aria-label="${esc(T("ter_" + t.t))}" style="left:${t.x * ppu}px;top:${t.y * ppu}px;width:${t.w * ppu}px;height:${t.h * ppu}px;background:${TERR[t.t]};${sh}"><span>${T("ter_" + t.t)}</span></div>`; }).join("");
   const bs = bases.map((b) => { const p = P(b); const k = tips.push({ b: { it: b.it, name: b.name, u: b.u, pr: b.pr, ui: b.ui }, CL: b.CL, ci: b.ci, ar }) - 1;
-    return `<span class="fbase dbase" data-tip="${k}" data-fkey="${esc(b.key)}" tabindex="${edit ? 0 : -1}" aria-label="${esc(b.name)}" style="left:${p.x * ppu}px;top:${p.y * ppu}px;width:${4 * ppu}px">${G.glyph(b.it, corpsColor(ar.corps[b.ci], b.ci), Math.round(4 * ppu), 0, "", b.CL, b.pr ? { q: b.pr.q, arm: b.pr.armour } : null)}</span>`; }).join("");
-  const grid = Array.from({ length: Math.floor(W / 10) - 1 }, (_, i) => `<i class="gv" style="left:${(i + 1) * 10 * ppu}px"></i>`).join("") + Array.from({ length: 7 }, (_, i) => `<i class="gh${i === 3 ? " mid" : ""}" style="top:${(i + 1) * 10 * ppu}px"></i>`).join("");
+    return `<span class="fbase dbase" data-tip="${k}" data-fkey="${esc(b.key)}" tabindex="${edit ? 0 : -1}" aria-label="${esc(b.name)}" style="left:${p.x * ppu}px;top:${p.y * ppu}px;width:${4 * ppu}px">${G.glyph(b.it, corpsColor(ar.corps[b.ci], b.ci), Math.round(4 * ppu), Math.max(2, Math.round(b.d * ppu)), "", b.CL, b.pr ? { q: b.pr.q, arm: b.pr.armour } : null)}</span>`; }).join("");
+  // griglia in UD (1 UD = 4 cm, la larghezza di una basetta): linee sottili ogni UD, più marcate ogni 5 UD
+  const UDc = 4; const grid = Array.from({ length: Math.round(W / UDc) - 1 }, (_, i) => `<i class="gv${(i + 1) % 5 ? "" : " g5"}" style="left:${(i + 1) * UDc * ppu}px"></i>`).join("")
+    + Array.from({ length: Math.round(H / UDc) - 1 }, (_, i) => `<i class="gh${(i + 1) * UDc === H / 2 ? " mid" : (i + 1) % 5 ? "" : " g5"}" style="top:${(i + 1) * UDc * ppu}px"></i>`).join("")
+    + `<span class="fscale" style="width:${5 * UDc * ppu}px">5 UD = 20 cm</span>`;
   const pal = edit ? `<div class="row noprint fpal"><span class="mut small">${T("fdAddTerr")}</span>${Object.keys(TERR).map((t) => `<button type="button" data-addterr="${t}"><i style="background:${TERR[t]}"></i>${T("ter_" + t)}</button>`).join("")}
-      <label class="small">${T("fdWidth")} <select id="fdW"><option value="120"${W === 120 ? " selected" : ""}>120 × 80 UD</option><option value="180"${W === 180 ? " selected" : ""}>180 × 80 UD</option></select></label>
+      <label class="small">${T("fdWidth")} <select id="fdW"><option value="120"${W === 120 ? " selected" : ""}>120 × 80 cm (30 × 20 UD)</option><option value="180"${W === 180 ? " selected" : ""}>180 × 80 cm (45 × 20 UD)</option></select></label>
       ${FREE_SEL && FREE_SEL[0] === "t" ? `<button type="button" id="fdBig">⤢ ${T("fdBigger")}</button><button type="button" id="fdSmall">⤡ ${T("fdSmaller")}</button><button type="button" id="fdTurn">↻ ${T("fdTurn")}</button><button type="button" id="fdDel" class="danger">🗑 ${T("fdDelTerr")}</button>` : ""}
       <button type="button" id="fdReset">↺ ${T("fdReset")}</button></div>` : "";
-  host.innerHTML = `${edit ? deployModeBar(ar) : ""}<div class="fboardwrap"><div class="fboard" style="width:${W * ppu}px;height:${H * ppu}px" aria-label="${esc(T("fdBoard", { w: W, h: H }))}">${grid}<span class="fenemy">${T("fdEnemy")}</span><span class="fown">${T("fdOwn")}</span>${terr}${bs}</div></div>
+  host.innerHTML = `${edit ? deployModeBar(ar) : ""}<div class="fboardwrap"><div class="fboard" style="width:${W * ppu}px;height:${H * ppu}px" aria-label="${esc(T("fdBoard", { w: W, h: H, uw: W / 4, uh: H / 4 }))}">${grid}<span class="fenemy">${T("fdEnemy")}</span><span class="fown">${T("fdOwn")}</span>${terr}${bs}</div></div>
     ${edit ? `<p class="mut small dhint">✋ ${T("fdHint")}</p>${pal}` : ""}`;
   wireUnitTips(host); if (!edit) return;
   wireDeployMode(host);
   const board = host.querySelector(".fboard");
-  const snap = (v) => Math.round(v * 2) / 2;
+  const snap = (v) => Math.round(v); // al centimetro
   const dragEl = (el, getXY, setXY, maxX, maxY) => {
     el.ondragstart = (e) => e.preventDefault();
     el.onpointerdown = (e) => { if (e.button > 0) return; e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (_) {}
@@ -374,7 +377,7 @@ function renderFreeDeploy(cost, ar, host) {
       el.addEventListener("pointermove", mv); el.addEventListener("pointerup", up); el.addEventListener("lostpointercapture", up); };
     // da tastiera: frecce per spostare di 1 UD (Maiusc: 5 UD)
     el.onkeydown = (e) => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!d) return; e.preventDefault();
-      const st = getXY(); const m = e.shiftKey ? 5 : 1; const x = Math.max(0, Math.min(maxX(), st.x + d[0] * m)), y = Math.max(0, Math.min(maxY(), st.y + d[1] * m));
+      const st = getXY(); const m = e.shiftKey ? 20 : 4; /* 1 UD = 4 cm, con Maiusc 5 UD */ const x = Math.max(0, Math.min(maxX(), st.x + d[0] * m)), y = Math.max(0, Math.min(maxY(), st.y + d[1] * m));
       el.style.left = x * ppu + "px"; el.style.top = y * ppu + "px"; setXY({ x, y }); saveLocal(); };
   };
   board.querySelectorAll(".fbase").forEach((el) => { const b = bases.find((x) => x.key === el.dataset.fkey);

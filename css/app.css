@@ -890,3 +890,6 @@ tr.rnrow td{background:#fdf1ee}tr.rnedit textarea{width:100%;margin:4px 0}
 .fpick summary{cursor:pointer;font-weight:600;margin:6px 0}.fpick input[type=search]{width:100%;max-width:360px;margin:6px 0}
 .ftypes{columns:4 220px;column-gap:18px;max-height:340px;overflow:auto;border:1px solid var(--line,#e2d8c2);border-radius:6px;padding:8px 10px}.fgrp{break-inside:avoid;margin-bottom:10px}.fgrp b{display:block;margin-bottom:3px}.fgrp label{display:block;font-size:13.5px;line-height:1.5}
 .flist{display:flex;flex-direction:column}.fres{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line,#e2d8c2)}.fresb{flex:1;min-width:0}.fchips{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.fboard .gv,.fboard .gh{background:rgba(255,255,255,.05)}.fboard .gv.g5,.fboard .gh.g5{background:rgba(255,255,255,.16)}
+.fscale{position:absolute;right:12px;bottom:8px;height:6px;border:1px solid rgba(255,255,255,.75);border-top:0;font-size:10px;color:rgba(255,255,255,.8);line-height:0;text-align:center;padding-top:0;pointer-events:none}
+.fscale{display:flex;align-items:flex-end;justify-content:center;padding-bottom:9px;box-sizing:content-box}

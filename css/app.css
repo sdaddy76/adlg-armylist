@@ -903,3 +903,5 @@ tr.rnrow td{background:#fdf1ee}tr.rnedit textarea{width:100%;margin:4px 0}
 /* esercito principale accanto al giocatore negli abbinamenti */
 .armytag{font-size:.82em;color:var(--mut,#666);display:flex;align-items:center;gap:4px;margin-top:2px}.armytag svg,.armytag img{flex:none}
 .entrants{margin:6px 0}
+.tgtitle{margin:0 0 6px}
+.tmap.tmapsm{height:260px}

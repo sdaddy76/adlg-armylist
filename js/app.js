@@ -1751,14 +1751,17 @@ document.addEventListener("click", (e) => {
     { label: T("shStand"), url: base + "#tgame-" + t.id + "/classifica", text: `${t.name} – ${T("tg_standings")}` },
     { label: T("shRoundsAll"), url: base + "#tgame-" + t.id + "/turni", text: `${t.name} – ${T("tg_rounds")}` }]);
 });
-function renderTournaments(arg) {
-  const B = $("tourBody");
-  let list = TOURS.filter((t) => t.published);
+function renderTournaments(arg, target) {
+  const B = target || $("tourBody");
+  // la scheda del singolo torneo si apre dentro la pagina del torneo (scheda «Info»); chi lo gestisce la vede anche prima della pubblicazione
+  let list = TOURS.filter((t) => t.published || (arg && t.id === arg && TG.org && TG.t && TG.t.id === arg));
   if (arg) list = list.filter((t) => t.id === arg);
   const head = (arg ? "" : `<div class="row guidebar"><a class="btn" href="#guida">📖 ${T("guideBtn")}</a><span class="mut">${T("guideBtnHelp")}</span></div>`) + (arg ? "" : myToursHtml());
   if (!list.length) { B.innerHTML = head + `<p class="mut">${T("noTournaments")}</p>`; wireMyTours(); return; }
   if (!arg) return renderTourList(B, head, list);
-  B.innerHTML = `<div class="row"><a href="#tournaments">← ${T("tAllTours")}</a></div><h3 class="maph">${T("mapTitle")}</h3><div id="tourMap" class="tmap" role="region" aria-label="${esc(T("mapTitle"))}"></div><p id="tourMapNote" class="mut" hidden>${T("mapNone")}</p>` + list.map((t) => `<div class="tcard" id="tc-${t.id}">
+  // nella pagina del torneo (scheda Info) la mappa della sede va in fondo, più piccola
+  const mapH = `<h3 class="maph">${T("mapTitle")}</h3><div id="tourMap" class="tmap${target ? " tmapsm" : ""}" role="region" aria-label="${esc(T("mapTitle"))}"></div><p id="tourMapNote" class="mut" hidden>${T("mapNone")}</p>`;
+  B.innerHTML = (target ? "" : `<div class="row"><a href="#tournaments">← ${T("tAllTours")}</a></div>` + mapH) + list.map((t) => `<div class="tcard" id="tc-${t.id}">
     <h3>${esc(t.name)}${t.closed ? ` <span class="badge">${T("tourClosedB")}</span>` : ""}</h3>
     <div class="row mut"><span>📅 ${esc(tourDates(t, true))}</span><span>📍 ${esc(t.location || "?")}${t.address ? ` – ${esc(t.address)}` : ""}</span><span>${t.points} pt</span>${t.lat != null ? `<button class="lnk" data-tmap="${t.id}">${T("showOnMap")}</button>` : ""}</div>
     ${staffHtml(t)}
@@ -1772,10 +1775,10 @@ function renderTournaments(arg) {
     <div class="entrants" id="entw-${t.id}" hidden><b>${T("entriesTitle")}:</b> <div id="ent-${t.id}" class="mut"></div></div>
     ${t.country && t.national_ranking ? `<p class="tfeeinfo">🏅 <a href="#ranking-${(t.event_date || "").slice(0, 4)}/${t.country}">${T("tNatYes", { c: esc(countryName(t.country)) })}</a></p>` : ""}
     ${t.fee != null || t.team_size ? `<p class="tfeeinfo">${t.fee != null ? feeInfoTxt(t) : ""}${t.team_size ? ` ${t.fee != null ? "· " : ""}👥 ${T("teamInfo", { n: t.team_size })}` : ""}</p>` : ""}
-    <div class="row"><a class="btnlink" href="#tgame-${t.id}">🏆 ${T("tgOpen")}</a><a class="btnlink" href="#tgame-${t.id}/classifica">📊 ${T("tg_standings")}</a><a class="btnlink" href="#proiettore-${t.id}" target="_blank" rel="noopener">📺 ${T("liveBtn")}</a><button data-tshare="${t.id}">🔗 ${T("shShare")}</button>${t.event_date ? `<button data-tcal="${t.id}">📅 ${T("calBtn")}</button>` : ""}<a class="btnlink" href="#trova-${t.id}">🔎 ${T("fdBtn")}</a></div>
+    <div class="row">${target ? "" : `<a class="btnlink" href="#tgame-${t.id}">🏆 ${T("tgOpen")}</a><a class="btnlink" href="#tgame-${t.id}/classifica">📊 ${T("tg_standings")}</a>`}<a class="btnlink" href="#proiettore-${t.id}" target="_blank" rel="noopener">📺 ${T("liveBtn")}</a><button data-tshare="${t.id}">🔗 ${T("shShare")}</button>${t.event_date ? `<button data-tcal="${t.id}">📅 ${T("calBtn")}</button>` : ""}<a class="btnlink" href="#trova-${t.id}">🔎 ${T("fdBtn")}</a></div>
     <div class="row treg" id="reg-${t.id}"></div>
     ${deadlinePassed(t) ? "" : `<div class="row"><button class="pri" data-tbuild="${t.id}">${T("createForT")}</button></div>`}
-  </div>`).join("");
+  </div>`).join("") + (target && list.some((t) => t.lat != null) ? mapH : "");
   renderTourMap(list); wireMyTours(); tourRegPaint(list);
   // iscritti con nome, ID ADLG, ELO ed esercito principale: pubblici quando il list checker ha chiuso le liste e le ha approvate tutte
   // (mai unità né alleati); chi gestisce il torneo li vede sempre
@@ -2673,8 +2676,8 @@ async function tgBackupInfo() {
   el.textContent = !b ? T("dbxNone") : b.ok ? T("dbxLast", { n: b.round, d: new Date(b.created_at).toLocaleString("it-IT", DTNUM) }) : T("dbxLastErr", { e: b.error || "?" });
 }
 // link condivisibili: #tgame-<id> (torneo), #tgame-<id>/classifica, #tgame-<id>/turno-3, #tgame-<id>/abbinamenti
-const TG_SUB = { classifica: "standings", standings: "standings", turni: "rounds", rounds: "rounds", turno: "rounds", matchup: "matchup" };
-function tgPath() { if (!TG.t) return ""; const sub = TG.tab === "standings" ? "/classifica" : TG.tab === "rounds" && TG.round ? "/turno-" + TG.round : TG.tab === "matchup" ? "/matchup" : ""; return "#tgame-" + TG.t.id + sub; }
+const TG_SUB = { info: "info", classifica: "standings", standings: "standings", turni: "rounds", rounds: "rounds", turno: "rounds", matchup: "matchup" };
+function tgPath() { if (!TG.t) return ""; const sub = TG.tab === "info" ? "/info" : TG.tab === "standings" ? "/classifica" : TG.tab === "rounds" && TG.round ? "/turno-" + TG.round : TG.tab === "matchup" ? "/matchup" : ""; return "#tgame-" + TG.t.id + sub; }
 function tgSyncHash() { const h = tgPath(); if (h && location.hash !== h) history.replaceState(null, "", location.pathname + location.search + h); }
 async function renderTGame(arg) {
   const B = $("tgameBody");
@@ -2682,7 +2685,7 @@ async function renderTGame(arg) {
   if (session && !(CHECKER_TOURS || []).some((x) => x.id === arg)) await loadCheckerTours();
   const t = (CHECKER_TOURS || []).find((x) => x.id === arg) || TOURS.find((x) => x.id === arg);
   if (!t) { B.innerHTML = `<p class="mut">${T("noTournaments")}</p>`; return; }
-  if (!TG.t || TG.t.id !== t.id) { TG.tab = "rounds"; TG.round = null; TG.draft = null; }
+  if (!TG.t || TG.t.id !== t.id) { TG.tab = "rounds"; TG.round = null; TG.draft = null; TG.fresh = true; }
   TG.t = t; B.textContent = T("loading");
   TG.org = false; TG.contacts = null;
   if (session) { const r = await sb.rpc("adlg_is_organizer", { p_tournament: t.id }); TG.org = !!r.data; }
@@ -2692,20 +2695,23 @@ async function renderTGame(arg) {
   if (!TG.org && !t.published) { B.innerHTML = `<p class="mut">${T("tgNotPublic")}</p>`; return; }
   const maxR = Math.max(0, ...TG.games.map((g) => g.round));
   if (TG.round == null) TG.round = Math.max(1, maxR);
+  if (!sub && TG.fresh) TG.tab = TG.games.length ? "rounds" : "info"; // torneo non ancora iniziato: si apre sulle informazioni
+  TG.fresh = false;
   if (sub) { const m = /^turno-(\d+)$/.exec(sub); if (m) { TG.tab = "rounds"; TG.round = Math.min(Math.max(1, +m[1]), Math.max(1, maxR)); } else if (TG_SUB[sub]) TG.tab = TG_SUB[sub]; }
   await eloLoad(); eloDatalist();
   tgDraw();
 }
 function tgDraw() {
   const t = TG.t, o = tgOpts(t), B = $("tgameBody");
-  const tabs = (TG.org ? ["players", "rounds", "standings", "matchup", "settings"] : ["rounds", "standings", "matchup"]);
+  const tabs = (TG.org ? ["info", "players", "rounds", "standings", "matchup", "settings"] : ["info", "rounds", "standings", "matchup"]);
   if (!tabs.includes(TG.tab)) TG.tab = tabs[0];
-  B.innerHTML = `<div class="row tgtools"><a href="#tournaments-${t.id}">← ${esc(t.name)}</a><button id="tgFollow" class="${follows()[t.id] ? "on" : ""}">🔔 ${T(follows()[t.id] ? "ntFollowing" : "ntFollow")}</button><a class="btnlink" href="#podio-${t.id}">🥇 ${T("pdOpen")}</a><button id="tgShare">🔗 ${T("shShare")}</button></div>
+  B.innerHTML = `<h2 class="tgtitle">${esc(t.name)}</h2><div class="row tgtools"><a href="#tournaments">← ${T("tg_allTours")}</a><button id="tgFollow" class="${follows()[t.id] ? "on" : ""}">🔔 ${T(follows()[t.id] ? "ntFollowing" : "ntFollow")}</button><a class="btnlink" href="#podio-${t.id}">🥇 ${T("pdOpen")}</a><button id="tgShare">🔗 ${T("shShare")}</button></div>
     ${t.closed ? `<div class="msg tclosed">🏁 ${T("tourClosedInfo")}</div>` : ""}
     ${session && (t.created_by === session.user.id || (profile && profile.is_admin)) ? `<div class="row tgclose">${tourCloseBtns(t)}</div>` : ""}
     <div class="tabs" role="tablist">${tabs.map((k) => `<button role="tab" aria-selected="${TG.tab === k}" class="${TG.tab === k ? "on" : ""}" data-tgtab="${k}">${T("tg_" + k)}</button>`).join("")}</div>
     ${TG.org ? `<p class="mut small tgsync" id="tgSync" aria-live="polite">${T("tgSyncOn")}</p>` : ""}<div id="tgPane"></div>`;
   const P = $("tgPane");
+  if (TG.tab === "info") renderTournaments(t.id, P);
   if (TG.tab === "players") tgPlayers(P);
   if (TG.tab === "rounds") tgRounds(P);
   if (TG.tab === "standings") tgStandings(P);
@@ -4295,6 +4301,8 @@ function route() {
   if (v === "builder") render();
   if (v === "mine") renderMine();
   if (v === "stats") renderStats(arg);
+  // la pagina di un torneo è una sola: #tournaments-<id> apre #tgame-<id> (info, turni, classifica…)
+  if (v === "tournaments" && arg) { location.replace(location.pathname + location.search + "#tgame-" + arg + "/info"); return; }
   if (v === "tournaments") renderTournaments(arg);
   if (v === "checker") renderChecker();
   if (v === "admin") renderAdmin();

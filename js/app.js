@@ -600,13 +600,13 @@ function renderRef() {
       const on = A.sectionEnabled(s, si, opts);
       if (s.title) html += `<tr class="sec ${on ? "" : "off"}"${s.optional ? ` data-togsec="${optKey}|${si}" style="cursor:pointer" title="${esc(T("toggleOpt"))}"` : ""}><td colspan="5">${s.optional ? (on ? "☑ " : "☐ ") : ""}${esc(s.title)}${s.optional ? (on ? "" : " " + T("optOff")) : ""}</td></tr>`;
       s.slots.forEach((sl) => {
-        const mm = sl.min === "all" ? T("all") : ally && L.allyRaw ? `${sl.min}-${sl.max}` : ally ? (() => { const a = A.scaleAlly(sl.min, sl.max); return `${a.min}-${a.max}`; })() : `${A.scaleMain(sl.min, army.points, sl.items[0].troop)}-${A.scaleMain(sl.max, army.points, sl.items[0].troop)}`;
+        const mm = sl.min === "all" ? T("all") : ally && L.allyRaw ? `${sl.min}-${sl.max}` : ally ? (() => { const a = A.scaleAlly(sl.min, sl.max); return a.optionalOne ? `(1)-${a.max}` : `${a.min}-${a.max}`; })() : `${A.scaleMain(sl.min, army.points, sl.items[0].troop)}-${A.scaleMain(sl.max, army.points, sl.items[0].troop)}`;
         // ordine delle righe come nel libro: ogni miglioria sotto l'ultima truppa a cui si applica, quelle di tutto il blocco in fondo
         const ups = (sl.upgrades || []).map((p, pi) => ({ p, pi, after: p.appliesTo && p.appliesTo.length ? Math.max(...p.appliesTo) : sl.items.length - 1 }));
         const rows = [];
         sl.items.forEach((it, ii) => { rows.push({ it, ii }); ups.filter((u) => u.after === ii).forEach((u) => rows.push(u)); });
         const tot = cnt((u) => u.slot === sl.id);
-        const unitsCell = `<td rowspan="${rows.length}" class="ucell">${mm}${sl.replaces ? `<div class="mut">${T("replaces")}</div>` : ""}${sl.items.length > 1 && tot ? `<div class="mut">${T("block", { n: tot })}</div>` : ""}</td>`;
+        const unitsCell = `<td rowspan="${rows.length}" class="ucell"${/^\(1\)/.test(mm) ? ` title="${esc(T("allyOneOpt"))}"` : ""}>${mm}${/^\(1\)/.test(mm) ? `<div class="mut">${T("allyOneShort")}</div>` : ""}${sl.replaces ? `<div class="mut">${T("replaces")}</div>` : ""}${sl.items.length > 1 && tot ? `<div class="mut">${T("block", { n: tot })}</div>` : ""}</td>`;
         rows.forEach((r, ri) => {
           const first = ri === 0, last = ri === rows.length - 1;
           const cls = `${on ? "" : "off"}${last ? " blk" : ""}`;
@@ -4346,7 +4346,7 @@ function coMins(L, points, ally) {
   A.allSlots(L).forEach((x) => {
     if (x.section.optional || x.slot.replaces) return;
     const it = x.slot.items[0]; if (!it || A.isFort(it.troop)) return;
-    const mn = ally ? A.scaleAlly(x.slot.min, x.slot.max).min : A.scaleMain(x.slot.min, points, it.troop);
+    const mn = ally ? (A.scaleAlly(x.slot.min, x.slot.max).optionalOne ? 0 : A.scaleAlly(x.slot.min, x.slot.max).min) : A.scaleMain(x.slot.min, points, it.troop);
     if (typeof mn === "number" && mn > 0) out.push({ key: x.slot.id + "|0", qty: mn });
   });
   return out;

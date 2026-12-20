@@ -2101,6 +2101,7 @@ async function renderChecker() {
   const { data: unl } = await sb.from("tournament_unlocks").select("tournament_id,user_id").in("tournament_id", ids_).is("used_at", null);
   const isUnl = (x) => (unl || []).some((u) => u.tournament_id === x.tournament_id && u.user_id === x.user_id);
   if (error) { B.textContent = T("error", { e: error.message }); return; }
+  const { data: tps } = await sb.from("tournament_players").select("id,tournament_id,user_id,name,club,list_id,units,dropped,submission_id,list_offline_at,list_offline_by").in("tournament_id", ids_).order("name");
   B.innerHTML = `<p class="mut">${T("latestNote")}</p>` + CHECKER_TOURS.map((t) => {
     const subs = data.filter((x) => x.tournament_id === t.id);
     const seen = new Set(); subs.forEach((x) => { x.latest = !seen.has(x.user_id); seen.add(x.user_id); });
@@ -2110,6 +2111,7 @@ async function renderChecker() {
       <div class="row mut"><span>📅 ${esc(tourDates(t))}</span><span>📍 ${esc(t.location || "?")}</span><span><b>${T("confirmedOf", { a: ok, n: latest.length })}</b></span>${t.lists_deadline ? `<span>${T(deadlinePassed(t) ? "deadlineClosed" : "deadlineInfo", { d: dtFmt(t.lists_deadline) })}</span>` : ""}</div>
       <label class="row"><input type="checkbox" data-entries="${t.id}" ${t.entries_public ? "checked" : ""}> ${T("publishEntries")}</label>
       <div class="row"><a class="btnlink pri" href="#tgame-${t.id}">🏆 ${T("tgManage")}</a></div>
+      ${offlineBox(t, (tps || []).filter((p) => p.tournament_id === t.id), subs)}
       ${subs.length ? `<table class="st"><thead><tr><th>${T("player")}</th><th>${T("listCol")}</th><th class="n">pt</th><th></th><th>${T("tDate")}</th><th>${T("myReview")}</th><th></th></tr></thead><tbody>` +
         subs.map((x) => `<tr style="${x.latest ? "" : "opacity:.45"}"><td>${esc(x.player_name || "")}${x.latest ? "" : ` <span class="mut">(${T("older")})</span>`}</td><td>#${x.list_id} ${esc(LISTS[x.list_id] ? listName(LISTS[x.list_id]) : "")}</td><td class="n">${x.total}</td>
           <td><span class="badge ${x.valid ? "ok" : "ko"}">${x.valid ? T("validShort") : T("invalidShort")}</span></td><td class="mut">${new Date(x.created_at).toLocaleString("it-IT", DTNUM)}</td>
@@ -2121,6 +2123,42 @@ async function renderChecker() {
     </div>`;
   }).join("");
 }
+// iscritti senza lista: il list checker registra la lista ricevuta fuori dal sito (email, carta…) con esercito e unità;
+// così il promemoria automatico arriva solo a chi non l'ha davvero mandata
+function offlineBox(t, players, subs) {
+  const sent = new Set(subs.map((x) => x.user_id).filter(Boolean));
+  const act = players.filter((p) => !p.dropped);
+  const off = act.filter((p) => p.list_offline_at);
+  const miss = act.filter((p) => !p.list_offline_at && !p.submission_id && !(p.user_id && sent.has(p.user_id)));
+  if (!off.length && !miss.length) return "";
+  const ln = (id) => `#${id} ${esc(LISTS[id] ? listName(LISTS[id]) : "?")}`;
+  return `<details class="offl"${miss.length ? " open" : ""}><summary><b>${T("offMissing", { n: miss.length })}</b>${off.length ? ` · ${T("offCount", { n: off.length })}` : ""}</summary>
+    <p class="mut small">${T("offHelp")}</p>
+    ${miss.length ? `<table class="st"><thead><tr><th>${T("player")}</th><th>${T("tgClubCol")}</th><th>${T("offList")}</th><th>${T("offUnits")}</th><th></th></tr></thead><tbody>
+      ${miss.map((p) => `<tr data-offrow="${p.id}"><td>${esc(p.name)}${p.user_id ? "" : ` <span class="mut small">(${T("offNoAcc")})</span>`}</td><td>${esc(p.club || "")}</td>
+        <td><input type="number" min="1" max="999" class="offl-l" style="width:5.5em" placeholder="n°" value="${p.list_id || ""}" aria-label="${esc(T("offList"))}"> <span class="offl-n mut small">${p.list_id ? ln(p.list_id) : ""}</span></td>
+        <td><input type="number" min="1" max="99" class="offl-u" style="width:4.5em" value="${p.units || ""}" aria-label="${esc(T("offUnits"))}"></td>
+        <td><button data-offsave="${p.id}">📥 ${T("offSave")}</button></td></tr>`).join("")}</tbody></table>` : ""}
+    ${off.length ? `<h4>${T("offDoneT")}</h4><table class="st"><tbody>${off.map((p) => `<tr><td>${esc(p.name)}</td><td>${p.list_id ? ln(p.list_id) : "?"}</td><td class="n">${p.units || "?"} ${T("offUnitsShort")}</td>
+        <td class="mut small">${new Date(p.list_offline_at).toLocaleString("it-IT", DTNUM)}${p.list_offline_by ? " · " + esc(p.list_offline_by) : ""}</td><td><button data-offundo="${p.id}">↩️ ${T("offUndo")}</button></td></tr>`).join("")}</tbody></table>` : ""}
+  </details>`;
+}
+document.addEventListener("input", (e) => {
+  const i = e.target.closest(".offl-l"); if (!i) return; const n = i.parentElement.querySelector(".offl-n"); const L = LISTS[+i.value];
+  if (n) n.textContent = L ? `#${i.value} ${listName(L)}` : i.value ? T("offBadList") : "";
+});
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-offsave]"), u = e.target.closest("[data-offundo]"); if (!b && !u) return;
+  let patch;
+  if (b) { const tr = b.closest("tr"); const l = +tr.querySelector(".offl-l").value, n = +tr.querySelector(".offl-u").value;
+    if (!LISTS[l]) return toast(T("offBadList")); if (!(n >= 1 && n <= 99)) return toast(T("offBadUnits"));
+    patch = { list_id: l, units: n, list_offline_at: new Date().toISOString(), list_offline_by: (session && session.user.email) || null };
+  } else { if (!confirm(T("offUndoAsk"))) return; patch = { list_offline_at: null, list_offline_by: null, list_id: null, units: null }; }
+  (b || u).disabled = true;
+  const { error } = await sb.from("tournament_players").update(patch).eq("id", (b || u).dataset[b ? "offsave" : "offundo"]);
+  if (error) { (b || u).disabled = false; return toast(T("error", { e: error.message })); }
+  toast(b ? T("offSaved") : T("offUndone")); renderChecker();
+});
 document.addEventListener("click", async (e) => {
   const u = e.target.closest("[data-unlock]"); if (!u) return;
   const [tid, uid] = u.dataset.unlock.split("|"); u.disabled = true;

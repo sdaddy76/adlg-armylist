@@ -1,4 +1,5 @@
 // Promemoria via email: pochi giorni prima della scadenza delle liste, scrive agli iscritti che non hanno ancora inviato la lista.
+// Non scrive a chi ha mandato la lista fuori dal sito (il list checker l'ha registrata: list_offline_at).
 // La chiama ogni giorno un'attività pianificata del database. Ogni giocatore riceve al massimo un promemoria per torneo (adlg_reminder_log).
 // SMTP con gli stessi segreti di send-list.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -32,11 +33,11 @@ Deno.serve(async (req) => {
   let sent = 0;
   for (const t of due) {
     const [{ data: pl }, { data: subs }, { data: log }] = await Promise.all([
-      admin.from("tournament_players").select("user_id,submission_id,dropped,withdraw_req").eq("tournament_id", t.id).not("user_id", "is", null),
+      admin.from("tournament_players").select("user_id,submission_id,dropped,withdraw_req,list_offline_at").eq("tournament_id", t.id).not("user_id", "is", null),
       admin.from("submissions").select("user_id").eq("tournament_id", t.id),
       admin.from("adlg_reminder_log").select("user_id").eq("tournament_id", t.id)]);
     const has = new Set((subs || []).map((s) => s.user_id)), done = new Set((log || []).map((l) => l.user_id));
-    const todo = (pl || []).filter((p) => !p.dropped && !p.withdraw_req && !p.submission_id && !has.has(p.user_id) && !done.has(p.user_id));
+    const todo = (pl || []).filter((p) => !p.dropped && !p.withdraw_req && !p.submission_id && !p.list_offline_at && !has.has(p.user_id) && !done.has(p.user_id));
     for (const p of todo) {
       const { data: u } = await admin.auth.admin.getUserById(p.user_id); const to = u?.user?.email; if (!to) continue;
       const { data: pf } = await admin.from("profiles").select("lang").eq("id", p.user_id).maybeSingle();

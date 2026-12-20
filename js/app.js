@@ -3255,7 +3255,7 @@ document.addEventListener("click", async (e) => {
 let LIVE_POLL = null;
 function liveBox(data, g) {
   const L = g.live || {}; const turn = L.turn || 1;
-  const can = (p) => !!session && (!!data.referee || !!p.me);
+  const can = () => !!session && (!!data.referee || !!g.p1.me || !!g.p2.me); // uno dei due giocatori segna le perdite di entrambi
   const card = (k, p) => { const loss = (L["loss" + k] || 0), bp = p.units || 0; const left = bp ? bp - loss : null;
     const cls = left == null ? "" : left <= 0 ? "bad" : left <= 2 ? "warn" : "";
     return `<div class="lvcard ${cls}" data-lvside="${k}"><div class="lvhead">${p.list_id ? bannerOf(p.list_id, 44) : ""}<div><b>${esc(p.name)}</b>${p.me ? ` <span class="lvme">${T("lvYou")}</span>` : ""}<br><small class="mut">${p.list_id ? `#${p.list_id} ${esc(listName(LISTS[p.list_id]))}` : ""}</small></div></div>

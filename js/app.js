@@ -3313,8 +3313,9 @@ async function renderTable(token) {
     const res = g.r1 === "W" ? T("tbWins", { n: esc(g.p1.name) }) : g.r1 === "L" ? T("tbWins", { n: esc(g.p2.name) }) : T("oddsDraw");
     B.innerHTML = h + `<p class="msg ok">${T("tbValidated")}: <b>${res}</b></p>`; return;
   }
-  const accounts = g.p1.account || g.p2.account, isMe = g.p1.me || g.p2.me;
-  if (accounts && !isMe) {
+  // il risultato lo inviano solo i due giocatori del tavolo (con il loro account), l'organizzatore o il list checker
+  const isMe = g.p1.me || g.p2.me;
+  if (!isMe && !data.referee) {
     B.innerHTML = h + `<p class="msg warn">${session ? T("tbNotYours") : T("tbLogin")}</p>${session ? "" : `<button class="pri" id="tbLogin">${T("login")}</button>`}`;
     if ($("tbLogin")) $("tbLogin").onclick = () => openAuth("login");
     return;
@@ -3333,7 +3334,6 @@ async function renderTable(token) {
         <label class="chk"><input type="radio" name="r1" value="D"> ${T("oddsDraw")}</label>
         <label class="chk"><input type="radio" name="r1" value="L"> ${T("tbWins", { n: esc(g.p2.name) })}</label></fieldset>
       ${side(1, g.p1)}${side(2, g.p2)}
-      ${!accounts ? `<label>${T("tbYourName")}<input type="text" name="reporter_name" maxlength="120" required></label>` : ""}
       <label>${T("recNote")}<input type="text" name="note" maxlength="300"></label>
       <p class="mut">${T("tbHelp")}</p>
       <button class="pri" type="submit">${T("tbSend")}</button></form>`;

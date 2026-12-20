@@ -896,3 +896,7 @@ tr.rnrow td{background:#fdf1ee}tr.rnedit textarea{width:100%;margin:4px 0}
 .ctrybig span{font-size:14px}.ctrybig .cflag{height:18px;margin-right:5px;vertical-align:-3px;border-radius:2px;box-shadow:0 0 0 1px rgba(0,0,0,.12)}
 .btnlike{display:inline-flex;align-items:center;cursor:pointer;padding:6px 12px;border:1px solid var(--line,#c9b48a);border-radius:6px;background:#fff;font:inherit}.btnlike:hover{border-color:#8a2a2a}.btnlike:focus-within{outline:3px solid #1d4ed8;outline-offset:2px}
 .elocell.elobad .eloin{border-color:#a3262c;background:#fbeaea}.elocell.elobad::after{content:" ⚠️"}
+/* semaforo delle liste: rosso non ricevuta, giallo da approvare, verde ok */
+.light{display:inline-block;width:.8em;height:.8em;border-radius:50%;vertical-align:-.05em;margin-right:5px;flex:none;box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)}
+.light.red{background:#d32f2f}.light.yellow{background:#f2b705}.light.green{background:#2e9d4b}
+.lights{gap:14px;margin:4px 0 8px}.lights .lgd{white-space:nowrap}

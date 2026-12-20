@@ -2113,7 +2113,7 @@ async function renderChecker() {
       <div class="row"><a class="btnlink pri" href="#tgame-${t.id}">🏆 ${T("tgManage")}</a></div>
       ${offlineBox(t, (tps || []).filter((p) => p.tournament_id === t.id), subs)}
       ${subs.length ? `<table class="st"><thead><tr><th>${T("player")}</th><th>${T("listCol")}</th><th class="n">pt</th><th></th><th>${T("tDate")}</th><th>${T("myReview")}</th><th></th></tr></thead><tbody>` +
-        subs.map((x) => `<tr style="${x.latest ? "" : "opacity:.45"}"><td>${esc(x.player_name || "")}${x.latest ? "" : ` <span class="mut">(${T("older")})</span>`}</td><td>#${x.list_id} ${esc(LISTS[x.list_id] ? listName(LISTS[x.list_id]) : "")}</td><td class="n">${x.total}</td>
+        subs.map((x) => `<tr style="${x.latest ? "" : "opacity:.45"}"><td>${x.latest ? listLight(x.review_status) + " " : ""}${esc(x.player_name || "")}${x.latest ? "" : ` <span class="mut">(${T("older")})</span>`}</td><td>#${x.list_id} ${esc(LISTS[x.list_id] ? listName(LISTS[x.list_id]) : "")}</td><td class="n">${x.total}</td>
           <td><span class="badge ${x.valid ? "ok" : "ko"}">${x.valid ? T("validShort") : T("invalidShort")}</span></td><td class="mut">${new Date(x.created_at).toLocaleString("it-IT", DTNUM)}</td>
           <td><span class="badge ${x.review_status === "approved" ? "ok" : x.review_status === "rejected" ? "ko" : ""}">${T("rv_" + x.review_status)}</span>${x.review_status === "rejected" && x.review_note ? `<div class="rnq small">✏️ ${esc(x.review_note)}</div><div class="mut small">${x.note_email === "sent" ? "✉️ " + T("rnMailed") : x.note_email ? "⚠ " + T("rnMailFail") : ""}</div>` : ""}</td>
           <td class="acts"><div class="row"><button data-subview="${x.id}">👁 ${T("viewList")}</button>
@@ -2135,11 +2135,11 @@ function offlineBox(t, players, subs) {
   return `<details class="offl"${miss.length ? " open" : ""}><summary><b>${T("offMissing", { n: miss.length })}</b>${off.length ? ` · ${T("offCount", { n: off.length })}` : ""}</summary>
     <p class="mut small">${T("offHelp")}</p>
     ${miss.length ? `<table class="st"><thead><tr><th>${T("player")}</th><th>${T("tgClubCol")}</th><th>${T("offList")}</th><th>${T("offUnits")}</th><th></th></tr></thead><tbody>
-      ${miss.map((p) => `<tr data-offrow="${p.id}"><td>${esc(p.name)}${p.user_id ? "" : ` <span class="mut small">(${T("offNoAcc")})</span>`}</td><td>${esc(p.club || "")}</td>
+      ${miss.map((p) => `<tr data-offrow="${p.id}"><td>${listLight("missing")} ${esc(p.name)}${p.user_id ? "" : ` <span class="mut small">(${T("offNoAcc")})</span>`}</td><td>${esc(p.club || "")}</td>
         <td><input type="number" min="1" max="999" class="offl-l" style="width:5.5em" placeholder="n°" value="${p.list_id || ""}" aria-label="${esc(T("offList"))}"> <span class="offl-n mut small">${p.list_id ? ln(p.list_id) : ""}</span></td>
         <td><input type="number" min="1" max="99" class="offl-u" style="width:4.5em" value="${p.units || ""}" aria-label="${esc(T("offUnits"))}"></td>
         <td><button data-offsave="${p.id}">📥 ${T("offSave")}</button></td></tr>`).join("")}</tbody></table>` : ""}
-    ${off.length ? `<h4>${T("offDoneT")}</h4><table class="st"><tbody>${off.map((p) => `<tr><td>${esc(p.name)}</td><td>${p.list_id ? ln(p.list_id) : "?"}</td><td class="n">${p.units || "?"} ${T("offUnitsShort")}</td>
+    ${off.length ? `<h4>${T("offDoneT")}</h4><table class="st"><tbody>${off.map((p) => `<tr><td>${listLight("offline")} ${esc(p.name)}</td><td>${p.list_id ? ln(p.list_id) : "?"}</td><td class="n">${p.units || "?"} ${T("offUnitsShort")}</td>
         <td class="mut small">${new Date(p.list_offline_at).toLocaleString("it-IT", DTNUM)}${p.list_offline_by ? " · " + esc(p.list_offline_by) : ""}</td><td><button data-offundo="${p.id}">↩️ ${T("offUndo")}</button></td></tr>`).join("")}</tbody></table>` : ""}
   </details>`;
 }
@@ -2614,6 +2614,7 @@ async function tgLoad(id) {
   const [p, g, r] = await Promise.all([sb.from("tournament_players").select("*").eq("tournament_id", id).order("name"), sb.from("tournament_games").select("*").eq("tournament_id", id).order("round").order("table_no"),
     sb.from("tournament_reports").select("*").eq("tournament_id", id).eq("status", "pending").order("created_at")]);
   TG.players = p.data || []; TG.games = g.data || []; TG.reports = r.data || [];
+  TG.ls = {}; sb.rpc("adlg_list_status", { p_tournament: id }).then(({ data }) => { TG.ls = data || {}; document.querySelectorAll(".tgp [data-light]").forEach((el) => { el.outerHTML = listLight(TG.ls[el.dataset.light]); }); const lg = $("tgLights"); if (lg) lg.innerHTML = lightsLegend(TG.players.filter((x) => !x.dropped).map((x) => TG.ls[x.id])); });
   if (TG.dbx == null) sb.rpc("adlg_dropbox_status").then(({ data }) => { TG.dbx = !!(data && data.linked); if (TG.dbx && TG.tab === "standings" && $("tgPane")) tgDraw(); });
   return p.error || g.error;
 }
@@ -2820,6 +2821,17 @@ function eloCheck(name, no) {
 }
 const eloWho = (no) => { const r = ELO && ELO.get(no); return r ? `${r.first_name || ""} ${titleCase(r.last_name || "")}`.trim() + (r.club ? ` (${r.club})` : "") : ""; };
 // ---- giocatori ----
+// semaforo della lista di un iscritto: rosso non ricevuta, giallo ricevuta da approvare (o da correggere), verde ok
+function lightKind(st) { return st === "approved" || st === "offline" ? "green" : st === "pending" || st === "rejected" ? "yellow" : st === "missing" ? "red" : ""; }
+function listLight(st, pid) {
+  const k = lightKind(st); if (!k) return `<span class="light" data-light="${pid || ""}" aria-hidden="true"></span>`;
+  const tip = T("light_" + (st === "offline" ? "offline" : st === "rejected" ? "rejected" : k));
+  return `<span class="light ${k}" role="img" aria-label="${esc(tip)}" title="${esc(tip)}"></span>`;
+}
+function lightsLegend(list) {
+  const n = { red: 0, yellow: 0, green: 0 }; list.forEach((st) => { const k = lightKind(st); if (k) n[k]++; });
+  return ["red", "yellow", "green"].map((k) => `<span class="lgd"><span class="light ${k}" aria-hidden="true"></span> ${T("light_" + k)}: <b>${n[k]}</b></span>`).join("");
+}
 function tgPlayers(P) {
   const o = tgOpts(TG.t), hasGames = (id) => TG.games.some((g) => g.p1 === id || g.p2 === id);
   const bad = TG.players.map((p) => ({ p, c: eloCheck(p.name, p.elo_no) })).filter((x) => x.c === "other" || x.c === "unknown");
@@ -2834,8 +2846,9 @@ function tgPlayers(P) {
     ${TG.players.some((p) => p.withdraw_req && !p.dropped) ? `<div class="card wdreqs"><b>⏳ ${T("wdReqTitle")}</b><ul>${TG.players.filter((p) => p.withdraw_req && !p.dropped).map((p) => `<li>${esc(p.name)} <span class="mut small">${new Date(p.withdraw_req).toLocaleString("it-IT", DTNUM)}</span>
       <button class="pri small" data-wdok="${p.id}">✓ ${T("wdApprove")}</button><button class="small" data-wdno="${p.id}">✕ ${T("wdReject")}</button></li>`).join("")}</ul><p class="mut small">${T("wdReqHelp")}</p></div>` : ""}
     <p class="mut">${T("tgPlayersHelp")}</p>
+    <div class="row lights" id="tgLights">${lightsLegend(TG.players.filter((x) => !x.dropped).map((x) => (TG.ls || {})[x.id]))}</div>
     <div class="wideonly"><table class="st tgp"><thead><tr><th>${T("firstName")} / ${T("lastName")}</th>${TG.contacts ? `<th>${T("contactsCol")}</th>` : ""}<th>${T("tgClubCol")}</th>${TG.t.team_size ? `<th>${T("teamCol")}</th>` : ""}${TG.t.fee != null ? `<th>${T("paidCol")}</th>` : ""}<th>ELO</th><th>${T("listCol")}</th><th class="n">${T("tgUnits")}</th><th class="n">${T("tgAdjust")}</th><th class="n">${T("tgTie")}</th><th>${T("tgDropped")}</th><th></th></tr></thead><tbody>` +
-    TG.players.map((p) => `<tr data-pid="${p.id}" class="${p.withdraw_req && !p.dropped ? "wdrow" : ""}"><td class="tgname"><input name="first_name" value="${esc(p.first_name || "")}" maxlength="60" placeholder="${esc(T("firstName"))}" class="${p.first_name ? "" : "warnin"}" title="${p.first_name ? "" : esc(T("tgNameFull"))}"><input name="last_name" value="${esc(p.last_name || "")}" maxlength="60" placeholder="${esc(T("lastName"))}"></td>${TG.contacts ? `<td class="contact">${contactCell(TG.contacts.get(p.user_id))}</td>` : ""}<td><input name="club" value="${esc(p.club || "")}" maxlength="80"></td>
+    TG.players.map((p) => `<tr data-pid="${p.id}" class="${p.withdraw_req && !p.dropped ? "wdrow" : ""}"><td class="tgname">${p.dropped ? `<span class="light"></span>` : (TG.ls || {})[p.id] ? listLight(TG.ls[p.id]) : listLight(null, p.id)}<input name="first_name" value="${esc(p.first_name || "")}" maxlength="60" placeholder="${esc(T("firstName"))}" class="${p.first_name ? "" : "warnin"}" title="${p.first_name ? "" : esc(T("tgNameFull"))}"><input name="last_name" value="${esc(p.last_name || "")}" maxlength="60" placeholder="${esc(T("lastName"))}"></td>${TG.contacts ? `<td class="contact">${contactCell(TG.contacts.get(p.user_id))}</td>` : ""}<td><input name="club" value="${esc(p.club || "")}" maxlength="80"></td>
       ${TG.t.team_size ? `<td><input name="team" value="${esc(p.team || "")}" maxlength="60" style="width:9em"></td>` : ""}${TG.t.fee != null ? `<td class="n paidcell"><input type="checkbox" name="paid" ${p.paid ? "checked" : ""} aria-label="${esc(T("paidCol"))}"><input name="paid_amount" type="number" min="0" step="0.5" class="num" value="${p.paid_amount ?? ""}" placeholder="${feeNow(TG.t) ?? ""}" aria-label="${esc(T("paidAmt"))}" title="${esc(T("paidAmt"))}"></td>` : ""}
       <td class="elocell${["other", "unknown"].includes(eloCheck(p.name, p.elo_no)) ? " elobad" : ""}" ${eloCheck(p.name, p.elo_no) === "other" ? `title="${esc(T("eloOther", { n: p.elo_no, w: eloWho(p.elo_no) }))}"` : ""}><input name="elo" list="eloDL" class="eloin" value="${esc(eloLabel(ELO && ELO.get(p.elo_no)))}" placeholder="${esc(T("eloPick"))}" title="${esc(T(p.elo_manual ? "eloManual" : "eloAutoHint"))}">${p.elo_no && !p.elo_manual ? `<small class="mut">${T("eloAutoTag")}</small>` : ""}</td>
       <td class="bancell">${p.list_id ? bannerOf(p.list_id, 24) : ""}<select name="list_id"><option value="">—</option>${ids.map((i) => `<option value="${i}" ${p.list_id === i ? "selected" : ""}>${i} – ${esc(listName(LISTS[i]))}</option>`).join("")}</select></td>

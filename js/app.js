@@ -2284,6 +2284,7 @@ async function renderAdminDropbox(box) {
     : `<p>${T("dbxOff")}</p><details open><summary>${T("dbxHowT")}</summary><ol class="small">${T("dbxHow", { r: DBX_REDIRECT() })}</ol></details>
       <div class="row"><label>App key <input id="dbxKey" size="20" autocomplete="off" placeholder="es. a1b2c3d4e5f6g7h"></label><button class="pri" id="dbxLink">🔗 ${T("dbxLink")}</button></div>
       <p class="mut small">${T("dbxWhat")}</p>`;
+  if (st && st.linked) { const L = document.createElement("div"); L.id = "dbxList"; box.appendChild(L); renderBackupList(L); }
   if ($("dbxUnlink")) $("dbxUnlink").onclick = async () => { await sb.functions.invoke("dropbox-backup", { body: { action: "unlink" } }); renderAdminDropbox(box); };
   if ($("dbxLink")) $("dbxLink").onclick = async () => {
     const key = $("dbxKey").value.trim(); if (!/^[a-z0-9]{8,30}$/i.test(key)) { toast(T("dbxKeyBad")); return; }
@@ -2292,6 +2293,30 @@ async function renderAdminDropbox(box) {
     try { sessionStorage.setItem("adlg-dbx-pkce", JSON.stringify({ verifier, state, app_key: key })); } catch (e) {}
     location.href = "https://www.dropbox.com/oauth2/authorize?" + new URLSearchParams({ client_id: key, response_type: "code", code_challenge: challenge, code_challenge_method: "S256", token_access_type: "offline", redirect_uri: DBX_REDIRECT(), state });
   };
+}
+// elenco dei backup di tutti i tornei, con il ripristino (solo admin)
+async function renderBackupList(box, tid) {
+  box.innerHTML = `<h4>${T("bkListT")}</h4><p class="mut">${T("loading")}</p>`;
+  let q = sb.from("adlg_backup_log").select("id,tournament_id,round,reason,path,ok,error,created_at,tournaments(name)").order("created_at", { ascending: false }).limit(300);
+  if (tid) q = q.eq("tournament_id", tid);
+  const { data, error } = await q;
+  if (error) { box.innerHTML = `<p class="err">${esc(error.message)}</p>`; return; }
+  const rows = data || []; const tours = {}; rows.forEach((r) => (tours[r.tournament_id] = (r.tournaments && r.tournaments.name) || "?"));
+  const sel = `<label>${T("bkFilter")} <select id="bkTour"><option value="">${T("bkAll")}</option>${Object.entries(tours).map(([id, n]) => `<option value="${id}"${id === tid ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label>`;
+  box.innerHTML = `<h4>${T("bkListT")}</h4><p class="mut small">${T("bkListLead")}</p>${rows.length || tid ? sel : ""}
+    ${rows.length ? `<table class="st bklist"><thead><tr><th>${T("bkWhen")}</th><th>${T("tournament")}</th><th class="n">${T("tgR")}</th><th>${T("bkWhy")}</th><th></th></tr></thead><tbody>
+    ${rows.map((r) => `<tr${r.ok ? "" : ' class="bkerr"'}><td>${new Date(r.created_at).toLocaleString("it-IT", DTNUM)}</td><td>${esc((r.tournaments && r.tournaments.name) || "?")}</td><td class="n">${r.round ?? ""}</td>
+      <td>${esc(r.reason || "")}${r.ok ? "" : ` <span class="err small">⚠ ${esc(r.error || "?")}</span>`}${r.path ? `<br><small class="mut">${esc(r.path)}</small>` : ""}</td>
+      <td>${r.ok && /\.json$/.test(r.path || "") ? `<button data-bkrestore="${r.id}">↩️ ${T("bkRestore")}</button>` : ""}</td></tr>`).join("")}</tbody></table>` : `<p class="mut">${T("dbxNone")}</p>`}`;
+  if ($("bkTour")) $("bkTour").onchange = (e) => renderBackupList(box, e.target.value || null);
+  box.querySelectorAll("[data-bkrestore]").forEach((b) => (b.onclick = async () => {
+    const r = rows.find((x) => String(x.id) === b.dataset.bkrestore); if (!r) return;
+    if (!confirm(T("bkRestoreAsk", { t: (r.tournaments && r.tournaments.name) || "?", d: new Date(r.created_at).toLocaleString("it-IT", DTNUM), n: r.round ?? "" }))) return;
+    b.disabled = true; b.textContent = T("bkRestoring");
+    const { data: d, error: e } = await sb.functions.invoke("dropbox-backup", { body: { action: "restore", log_id: r.id } });
+    if (d && d.status === "ok") toast(T("bkRestored", { p: d.players, g: d.games })); else toast(T("dbxFail", { e: (d && d.error) || (e && e.message) || "?" }));
+    renderBackupList(box, tid);
+  }));
 }
 async function renderAdminAI(box) {
   const { data, error } = await sb.rpc("adlg_coach_usage", { p_days: 30 });
@@ -2926,7 +2951,8 @@ function tgRounds(P) {
     if (!row) { const { data: fresh } = await sb.from("tournament_games").select("*").eq("id", id).maybeSingle();
       if (fresh && g) Object.assign(g, fresh); toast(T("tgConflict", { t: (g && g.table_no) || "?" })); tgRounds(P); return; }
     if (g) Object.assign(g, row); tgRounds(P);
-    if (g && TG.dbx) { const rg = TG.games.filter((x) => x.round === g.round && x.p2); if (rg.length && rg.every((x) => x.r1)) tgBackup(T("dbxReasonDone"), g.round); }
+    // turno completo: il backup su Dropbox lo fa da solo il server (anche per i risultati inseriti dai tavoli)
+    if (g && TG.dbx) { const rg = TG.games.filter((x) => x.round === g.round && x.p2); if (rg.length && rg.every((x) => x.r1)) { toast(T("dbxAutoOn", { n: g.round })); setTimeout(() => { if ($("tgBkInfo")) tgBackupInfo(); }, 6000); } }
     if (k === "r1" && v && TG.games.filter((x) => x.round === R && x.p2).every((x) => x.r1)) waAuto("standings", R); // turno completo: classifica
   }));
   if ($("tgUnpair")) $("tgUnpair").onclick = async () => {
@@ -2988,7 +3014,7 @@ function tgDraftDraw() {
     if (error && (error.code === "23505" || /duplicate|unique/i.test(error.message))) { TG.draft = null; toast(T("tgRoundExists", { n: R })); await tgLoad(TG.t.id); tgDraw(); return; }
     if (error) return toast(T("error", { e: error.message }));
     TG.draft = null; toast(T("tgPairSaved"));
-    setTimeout(() => tgBackup(T("dbxReasonPair"), R), 1500); await tgLoad(TG.t.id); tgDraw(); waAuto("pairings", R);
+    await tgLoad(TG.t.id); tgDraw(); waAuto("pairings", R);
   };
 }
 // segnalazioni dei giocatori per una partita, con convalida

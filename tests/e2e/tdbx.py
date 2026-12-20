@@ -1,4 +1,4 @@
-# backup su Dropbox: a turno completo, al nuovo turno e a mano; area admin con le istruzioni per collegarlo
+# backup su Dropbox: turno completo (lo fa il server), a mano, alla chiusura; area admin con elenco, ripristino e istruzioni
 import json, base64, time, urllib.parse as up, datetime
 from playwright.sync_api import sync_playwright
 def b64(d): return base64.urlsafe_b64encode(json.dumps(d).encode()).decode().rstrip('=')
@@ -15,7 +15,10 @@ RPC = []
 CALLS = []
 def fn(route):
     b = json.loads(route.request.post_data or '{}'); CALLS.append(b)
-    route.fulfill(status=200, content_type='application/json', body=json.dumps({'status': 'ok', 'path': '/x.json'}))
+    res = {'status': 'ok', 'players': 8, 'games': 4} if b.get('action') == 'restore' else {'status': 'ok', 'path': '/x.json'}
+    route.fulfill(status=200, content_type='application/json', body=json.dumps(res))
+LOG = [{"id": 7, "tournament_id": TID, "round": 2, "reason": "turno 2 completo", "path": "/Akra/2027-01-15 18.00 - turno 2.json", "ok": True, "error": None, "created_at": "2027-01-15T17:00:00+00:00", "tournaments": {"name": "Akra"}},
+       {"id": 6, "tournament_id": TID, "round": 1, "reason": "turno 1 completo", "path": None, "ok": False, "error": "dropbox token: expired", "created_at": "2027-01-15T14:00:00+00:00", "tournaments": {"name": "Akra"}}]
 def handle(route):
     req = route.request; u = up.urlparse(req.url); path = u.path.split('/rest/v1/')[-1]; q = up.parse_qs(u.query); body = '[]'
     if path.startswith('rpc/'):
@@ -39,6 +42,7 @@ def handle(route):
             if any(g["round"] == rnd for g in GAMES): return route.fulfill(status=409, content_type='application/json', body=json.dumps({"code": "23505", "message": "duplicate key value violates unique constraint"}))
             for i, r in enumerate(rows): GAMES.append({**r, "id": "n%d_%d" % (rnd, i), "r1": None, "updated_at": now()})
             body = '[]'
+    elif path.startswith('adlg_backup_log'): body = json.dumps(LOG)
     elif path.startswith('profiles'): body = json.dumps([{"id": "u1", "is_admin": True, "first_name": "T", "last_name": "T", "country": "IT", "country_at": "2026-12-01T00:00:00Z"}])
     route.fulfill(status=200, content_type='application/json', body=body)
 with sync_playwright() as p:
@@ -54,12 +58,14 @@ with sync_playwright() as p:
     n0 = len([c for c in CALLS if c.get('action') == 'backup'])
     pg.select_option('tr[data-gid="g3"] [data-gk="r1"]', 'W'); pg.wait_for_timeout(2500)
     bk = [c for c in CALLS if c.get('action') == 'backup']
-    print('turno completo', n0, len(bk), bk[-1].get('round') if bk else None, bool(bk and bk[-1].get('standings_csv')), bool(bk and bk[-1].get('xlsx_b64')))
-    if n0 != 0 or len(bk) != 1 or bk[-1].get('round') != 1: errs.append('backup a turno completo mancante o ripetuto')
+    toast = pg.evaluate("()=>[...document.querySelectorAll('.toast,#toast')].map(e=>e.textContent).join('|')")
+    print('turno completo', n0, len(bk), 'automatico' in toast)
+    # il turno completo lo salva il server (trigger del database): il browser non manda doppioni
+    if n0 != 0 or len(bk) != 0 or 'automatico' not in toast: errs.append('turno completo: avviso mancante o backup doppio dal browser')
     pg.evaluate("()=>{const b=document.querySelector('[data-tgtab=standings]'); b&&b.click()}"); pg.wait_for_timeout(800)
     pg.click('#tgBk'); pg.wait_for_timeout(2500); bk = [c for c in CALLS if c.get('action') == 'backup']
     print('manuale', len(bk), bk[-1].get('force'))
-    if len(bk) != 2 or not bk[-1].get('force'): errs.append('backup manuale mancante')
+    if len(bk) != 1 or not bk[-1].get('force'): errs.append('backup manuale mancante')
     if not (bk[-1].get('games_csv') or '').count('\n') >= 4: errs.append('turni e punteggi mancanti nel backup')
     # chiusura del torneo: backup finale con tutti i turni, classifica e partecipanti
     pg.on('dialog', lambda d: d.accept())
@@ -68,8 +74,18 @@ with sync_playwright() as p:
     fin = [c for c in CALLS if c.get('action') == 'backup' and c.get('final')]
     print('finale', len(fin), fin and len(fin[-1].get('standings') or []), fin and (fin[-1].get('games_csv') or '').count('\n'))
     if not fin or len(fin[-1].get('standings') or []) != len(PL): errs.append('backup finale mancante o incompleto')
+    # area admin con Dropbox collegato: elenco dei backup e ripristino
+    pg.goto('http://localhost:8771/?test=1#admin'); pg.wait_for_selector('[data-bkrestore="7"]', timeout=15000)
+    rows = pg.locator('.bklist tbody tr').count(); btns = pg.locator('[data-bkrestore]').count()
+    pg.click('[data-bkrestore="7"]'); pg.wait_for_timeout(1500)
+    rs = [c for c in CALLS if c.get('action') == 'restore']
+    toast = pg.evaluate("()=>[...document.querySelectorAll('.toast,#toast')].map(e=>e.textContent).join('|')")
+    print('ripristino', rows, btns, rs, 'ripristinato' in toast)
+    if rows != 2 or btns != 1 or not rs or rs[-1].get('log_id') != 7 or 'ripristinato' not in toast: errs.append('elenco o ripristino dei backup non funziona')
+    pg.locator('#adDbx').screenshot(path='/tmp/dbx_list.png')
     # area admin senza Dropbox collegato: istruzioni e campo App key
     STATUS.clear(); STATUS.update({})
+    pg.goto('http://localhost:8771/?test=1#tournaments'); pg.wait_for_timeout(800)
     pg.goto('http://localhost:8771/?test=1#admin'); pg.wait_for_selector('#dbxLink', timeout=15000)
     print('admin', pg.locator('#adDbx ol li').count())
     if pg.locator('#adDbx ol li').count() != 5: errs.append('istruzioni Dropbox mancanti')

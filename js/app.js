@@ -1769,7 +1769,7 @@ function renderTournaments(arg) {
     <div><b>${T("tLists")}:</b> ${tourListsHtml(t)}</div>
     <div><b>${T("tAllies")}:</b> ${alliesTxt(t)}</div>
     ${(t.rules || []).length ? `<div><b>${T("tRules")}:</b><ul>${tourRulesHtml(t)}</ul></div>` : ""}
-    ${t.entries_public ? `<div><b>${T("entriesTitle")}:</b> <div id="ent-${t.id}" class="mut">${T("loading")}</div></div>` : ""}
+    <div class="entrants" id="entw-${t.id}" hidden><b>${T("entriesTitle")}:</b> <div id="ent-${t.id}" class="mut"></div></div>
     ${t.country && t.national_ranking ? `<p class="tfeeinfo">🏅 <a href="#ranking-${(t.event_date || "").slice(0, 4)}/${t.country}">${T("tNatYes", { c: esc(countryName(t.country)) })}</a></p>` : ""}
     ${t.fee != null || t.team_size ? `<p class="tfeeinfo">${t.fee != null ? feeInfoTxt(t) : ""}${t.team_size ? ` ${t.fee != null ? "· " : ""}👥 ${T("teamInfo", { n: t.team_size })}` : ""}</p>` : ""}
     <div class="row"><a class="btnlink" href="#tgame-${t.id}">🏆 ${T("tgOpen")}</a><a class="btnlink" href="#tgame-${t.id}/classifica">📊 ${T("tg_standings")}</a><a class="btnlink" href="#proiettore-${t.id}" target="_blank" rel="noopener">📺 ${T("liveBtn")}</a><button data-tshare="${t.id}">🔗 ${T("shShare")}</button>${t.event_date ? `<button data-tcal="${t.id}">📅 ${T("calBtn")}</button>` : ""}<a class="btnlink" href="#trova-${t.id}">🔎 ${T("fdBtn")}</a></div>
@@ -1777,10 +1777,14 @@ function renderTournaments(arg) {
     ${deadlinePassed(t) ? "" : `<div class="row"><button class="pri" data-tbuild="${t.id}">${T("createForT")}</button></div>`}
   </div>`).join("");
   renderTourMap(list); wireMyTours(); tourRegPaint(list);
-  list.filter((t) => t.entries_public).forEach(async (t) => {
-    const { data } = await sb.rpc("adlg_tournament_entries", { p_tournament: t.id });
-    const el = $("ent-" + t.id); if (!el) return;
-    el.innerHTML = (data || []).length ? `<table class="st"><tbody>${data.map((x) => `<tr><td>${esc(x.player_name || "")}</td><td>#${x.list_id} ${esc(LISTS[x.list_id] ? listName(LISTS[x.list_id]) : "")}</td><td>${x.review_status === "approved" ? `<span class="badge ok">${T("rv_approved")}</span>` : ""}</td></tr>`).join("")}</tbody></table>` : T("noEntries");
+  // iscritti con nome, ID ADLG, ELO ed esercito principale: pubblici quando il list checker ha chiuso le liste e le ha approvate tutte
+  // (mai unità né alleati); chi gestisce il torneo li vede sempre
+  list.filter((t) => t.entries_public || t.lists_closed || deadlinePassed(t) || (session && (t.created_by === session.user.id || (CHECKER_TOURS || []).some((c) => c.id === t.id)))).forEach(async (t) => {
+    const { data } = await sb.rpc("adlg_tournament_entrants", { p_tournament: t.id });
+    const el = $("ent-" + t.id), w = $("entw-" + t.id); if (!el || !w || !data || !data.show) return;
+    const P = data.players || []; w.hidden = false;
+    el.innerHTML = P.length ? `${data.complete || !(session && (t.created_by === session.user.id || (CHECKER_TOURS || []).some((c) => c.id === t.id))) ? "" : `<p class="small">${T("entPartial")}</p>`}<div class="wideonly"><table class="st"><thead><tr><th>${T("player")}</th><th class="n">ID</th><th class="n">ELO</th><th>${T("listCol")}</th></tr></thead><tbody>${P.map((x) => `<tr><td>${esc(x.name || "")}</td><td class="n">${x.elo_no || ""}</td><td class="n">${x.elo || ""}</td>
+      <td class="bancell">${x.list_id && LISTS[x.list_id] ? `${bannerOf(x.list_id, 20)}${esc(listName(LISTS[x.list_id]))}` : `<span class="mut">—</span>`}</td></tr>`).join("")}</tbody></table></div>` : T("noEntries");
   });
 }
 // pagina generale: solo l'elenco con le informazioni principali; il pulsante porta alla pagina del torneo
@@ -2578,6 +2582,8 @@ const eloP = (a, b) => 1 / (1 + Math.pow(10, (b - a) / 400));
 const eloVal = (p) => (!p ? null : p.elo != null ? p.elo : ELO && p.elo_no != null && ELO.get(p.elo_no) ? ELO.get(p.elo_no).elo : null);
 const eloTag = (v) => (v ? `<span class="elo" title="ELO ADLG">${v}</span>` : "");
 // accanto ai nomi: ID del giocatore nel ranking ufficiale ADLG (art de la guerre), con l'ELO nel suggerimento
+// esercito principale del giocatore (mai alleati né unità)
+const armyTag = (p) => p && p.list_id && LISTS[p.list_id] ? `<div class="armytag">${bannerOf(p.list_id, 18)}${esc(listName(LISTS[p.list_id]))}</div>` : "";
 const idTag = (p) => { const no = p && (p.elo_no || p.player_no); if (!no) return ""; const e = p.elo || (ELO && ELO.get && ELO.get(no) && ELO.get(no).elo); return `<span class="elo adlgid" title="ID ADLG ${no}${e ? " · ELO " + e : ""}">ID ${no}</span>`; };
 const eloOdds = (a, b) => { if (!a || !b) return ""; const p = Math.round(eloP(a, b) * 100); return `<small class="eloodds" title="${esc(T("eloOddsHelp"))}">${p}% – ${100 - p}%</small>`; };
 const eloLabel = (r) => (r ? `#${r.player_no} ${r.last_name || ""} ${r.first_name || ""} (${r.elo}${r.club ? ", " + r.club : ""})` : "");
@@ -2624,8 +2630,8 @@ async function tgBackup(reason, round, manual, final) {
   try {
     const o = tgOpts(TG.t); const rows = TY().standings(TG.players, TG.games, { mode: o.mode, byePts: o.byePts });
     const maxR = Math.max(0, ...TG.games.map((g) => g.round));
-    const head = ["#", T("player"), "ELO", T("tgClubCol"), T("listCol"), T("tgPts"), T("tgOppScore"), "W", "D", "L", ...Array.from({ length: maxR }, (_, i) => T("tgR") + (i + 1))];
-    const csv = [head].concat(rows.map((r) => [r.rank, r.p.name, eloVal(r.p) || "", r.p.club || "", r.p.list_id ? `#${r.p.list_id} ${listName(LISTS[r.p.list_id])}` : "", r.total, r.oppScore, r.W, r.D, r.L,
+    const head = ["#", T("player"), "ID", "ELO", T("tgClubCol"), T("listCol"), T("tgPts"), T("tgOppScore"), "W", "D", "L", ...Array.from({ length: maxR }, (_, i) => T("tgR") + (i + 1))];
+    const csv = [head].concat(rows.map((r) => [r.rank, r.p.name, r.p.elo_no || "", eloVal(r.p) || "", r.p.club || "", r.p.list_id ? `#${r.p.list_id} ${listName(LISTS[r.p.list_id])}` : "", r.total, r.oppScore, r.W, r.D, r.L,
       ...Array.from({ length: maxR }, (_, i) => { const x = r.rounds[i + 1]; return x ? (x.pending ? "" : x.pts) : ""; })])).map((l) => l.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(";")).join("\r\n");
     const standings = rows.map((r) => ({ rank: r.rank, id: r.p.id, name: r.p.name, total: r.total, opp: r.oppScore, W: r.W, D: r.D, L: r.L }));
     // tutti i turni con i punteggi di ogni partita (punti calcolati dal database)
@@ -2960,7 +2966,7 @@ function tgRounds(P) {
   const chk = TY().checkPairs(rg, TG.players, TG.games, R);
   const num = (g, k, dis) => dis ? `<span class="tgv">${g[k] ?? ""}</span>` : `<input type="number" class="num" min="0" max="99" data-gk="${k}" value="${g[k] ?? ""}">`;
   // perdite in sola lettura: perse / unità dell'esercito (a risultato non ancora inserito, quelle segnate durante la partita)
-  const lossTxt = (g, sd) => { const l = g.r1 ? g["l" + sd] : g.live && g.live["loss" + sd]; const u = g["u" + sd]; return l == null ? "" : `<span class="tgv">${l}${u ? `<small class="mut">/${u}</small>` : ""}</span>${!g.r1 ? ` <small class="mut">${T("lvLive")}</small>` : ""}`; };
+  const lossTxt = (g, sd) => { const l = g.r1 ? g["l" + sd] : g.live && g.live["loss" + sd]; const u = TG.org ? g["u" + sd] : null; return l == null ? "" : `<span class="tgv">${l}${u ? `<small class="mut">/${u}</small>` : ""}</span>${!g.r1 ? ` <small class="mut">${T("lvLive")}</small>` : ""}`; };
   const resTxt = (g) => !g.r1 ? `<span class="mut">—</span>` : `<b>${g.r1 === "W" ? T("tgWin1") : g.r1 === "L" ? T("tgWin2") : T("oddsDraw")}</b><div class="tgsc">${pts(g, 1)} – ${pts(g, 2)}</div>`;
   const pend = TG.org ? TG.reports.filter((x) => rg.some((g) => g.id === x.game_id)) : [];
   h += `<div class="row tgtools">${timerHtml(t, R)}${TG.org ? `<label>${T("tmMinutes")} <input type="number" id="tmMin" min="10" max="300" step="5" value="${(t.pairing && t.pairing.timer && t.pairing.timer.minutes) || 150}" style="width:5em"></label>
@@ -2972,11 +2978,11 @@ function tgRounds(P) {
       <th class="n">${T("tgGenLost")} 1</th><th class="n">${T("tgGenLost")} 2</th><th>${T("tgCampLost")} 1</th><th>${T("tgCampLost")} 2</th><th class="n">${T("tgPts")} 1</th><th class="n">${T("tgPts")} 2</th></tr></thead><tbody>` +
     rg.map((g, i) => { const dis = !TG.org; const c = chk[i]; const iss = TY().issues(g, S, opts);
       const warn = org ? [c.rematch ? T("tgRematch") : "", c.sameClub ? T("tgSameClub") : "", c.dup ? T("tgDup") : ""].filter(Boolean).join(" · ") : "";
-      if (!g.p2) return `<tr data-gid="${g.id}"><td class="n">–</td><td>${esc(pName(g.p1))}</td><td colspan="${nCols + 2}" class="mut">${T("tgByeRow")}</td>
+      if (!g.p2) return `<tr data-gid="${g.id}"><td class="n">–</td><td>${esc(pName(g.p1))}${armyTag(pById(g.p1))}</td><td colspan="${nCols + 2}" class="mut">${T("tgByeRow")}</td>
         <td class="n">${org ? `<input type="number" class="num" min="0" max="200" data-gk="bye_pts" value="${g.bye_pts ?? o.byePts}" aria-label="${T("tgByePts")}" title="${T("tgByePts")}">` : `<b>${pts(g, 1)}</b>`}</td><td></td></tr>`;
-      return `<tr data-gid="${g.id}" class="${org && iss.length && g.r1 ? "warnrow" : ""}"><td class="n">${g.table_no ?? ""}</td><td>${playerLink(pById(g.p1), esc(pName(g.p1)))} ${idTag(pById(g.p1))}${pById(g.p1) && pById(g.p1).club ? `<br><small class="mut">${esc(pById(g.p1).club)}</small>` : ""}</td>
+      return `<tr data-gid="${g.id}" class="${org && iss.length && g.r1 ? "warnrow" : ""}"><td class="n">${g.table_no ?? ""}</td><td>${playerLink(pById(g.p1), esc(pName(g.p1)))} ${idTag(pById(g.p1))}${armyTag(pById(g.p1))}${pById(g.p1) && pById(g.p1).club ? `<br><small class="mut">${esc(pById(g.p1).club)}</small>` : ""}</td>
         <td>${dis ? resTxt(g) : `<select data-gk="r1" ><option value="">—</option><option value="W" ${g.r1 === "W" ? "selected" : ""}>${T("tgWin1")}</option><option value="D" ${g.r1 === "D" ? "selected" : ""}>${T("oddsDraw")}</option><option value="L" ${g.r1 === "L" ? "selected" : ""}>${T("tgWin2")}</option></select>`}<br>${eloOdds(eloVal(pById(g.p1)), eloVal(pById(g.p2)))}${org && g.p2 && !g.r1 ? `<div class="lvref">${[1, 2].map((k) => `<span>${esc((pById(k === 1 ? g.p1 : g.p2) || {}).name || "")}: <button type="button" data-lvg="${g.id}|${k}|-1">−</button><b>${(g.live && g.live["loss" + k]) || 0}</b><button type="button" data-lvg="${g.id}|${k}|1">+</button></span>`).join("")}${g.live ? `<small class="mut">${T("coTurnN")} ${g.live.turn || 1}</small>` : ""}</div>` : ""}${warn ? `<br><small class="bad">${warn}</small>` : ""}</td>
-        <td>${playerLink(pById(g.p2), esc(pName(g.p2)))} ${idTag(pById(g.p2))}${pById(g.p2) && pById(g.p2).club ? `<br><small class="mut">${esc(pById(g.p2).club)}</small>` : ""}</td>
+        <td>${playerLink(pById(g.p2), esc(pName(g.p2)))} ${idTag(pById(g.p2))}${armyTag(pById(g.p2))}${pById(g.p2) && pById(g.p2).club ? `<br><small class="mut">${esc(pById(g.p2).club)}</small>` : ""}</td>
         ${o.mode === "variable" && org ? `<td class="n">${num(g, "units1", dis)}</td><td class="n">${num(g, "units2", dis)}</td>` : ""}
         ${org ? `<td class="n">${num(g, "loss1", dis)}</td><td class="n">${num(g, "loss2", dis)}</td>` : `<td class="n">${lossTxt(g, 1)}</td><td class="n">${lossTxt(g, 2)}</td>`}<td class="n">${num(g, "gen1", dis)}</td><td class="n">${num(g, "gen2", dis)}</td>
         <td>${dis ? (g.camp1 ? "✓" : "") : `<input type="checkbox" data-gk="camp1" ${g.camp1 ? "checked" : ""} aria-label="${T("tgCampLost")} 1">`}</td><td>${dis ? (g.camp2 ? "✓" : "") : `<input type="checkbox" data-gk="camp2" ${g.camp2 ? "checked" : ""} aria-label="${T("tgCampLost")} 2">`}</td>
@@ -3103,10 +3109,10 @@ function tgStandings(P) {
   const o = tgOpts(TG.t); const rows = TY().standings(TG.players, TG.games, { mode: o.mode, byePts: o.byePts });
   const maxR = Math.max(0, ...TG.games.map((g) => g.round));
   P.innerHTML = `<div class="row"><button id="tgCsv">${T("tgCsv")}</button>${TG.org ? `<button id="tgXls">📗 ${T("tgXls")}</button>` : ""}${TG.org && TG.dbx ? `<button id="tgBk">💾 ${T("dbxBtn")}</button>` : ""}<a class="btnlink" href="#proiettore-${TG.t.id}" target="_blank" rel="noopener">📺 ${T("pjOpen")}</a><span class="mut">${T("tgStandHelp")}</span></div>
-    <div class="wideonly"><table class="st sortable tgs"><thead><tr><th class="n" data-s="n">#</th><th data-s="t">${T("player")}</th><th class="n" data-s="n">ELO</th><th data-s="t">${T("tgClubCol")}</th><th data-s="t">${T("listCol")}</th>
+    <div class="wideonly"><table class="st sortable tgs"><thead><tr><th class="n" data-s="n">#</th><th data-s="t">${T("player")}</th><th class="n" data-s="n">ID</th><th class="n" data-s="n">ELO</th><th data-s="t">${T("tgClubCol")}</th><th data-s="t">${T("listCol")}</th>
       <th class="n" data-s="n">${T("tgPts")}</th><th class="n" data-s="n">${T("tgOppScore")}</th><th class="n" data-s="n">${T("oddsWin")[0]}</th><th class="n" data-s="n">${T("oddsDraw")[0]}</th><th class="n" data-s="n">${T("oddsLoss")[0]}</th>
       <th class="n" data-s="n">${T("tgGenKilled")}</th><th class="n" data-s="n">${T("tgCampsTaken")}</th>${Array.from({ length: maxR }, (_, i) => `<th class="n" data-s="n">${T("tgR")}${i + 1}</th>`).join("")}<th class="n" data-s="n">${T("tgAdjust")}</th></tr></thead><tbody>` +
-    rows.map((r) => `<tr class="${r.p.dropped ? "dropped" : ""}"><td class="n">${r.rank}</td><td>${playerLink(r.p, esc(r.p.name))}${r.p.dropped ? ` <small class="mut">(${T("tgDropped").toLowerCase()})</small>` : ""}</td><td class="n" data-v="${eloVal(r.p) || 0}">${eloVal(r.p) || ""}</td><td>${esc(r.p.club || "")}</td><td data-v="${r.p.list_id || ""}" class="bancell">${r.p.list_id ? `${bannerOf(r.p.list_id, 24)}#${r.p.list_id} ${esc(listName(LISTS[r.p.list_id]))}` : ""}</td>
+    rows.map((r) => `<tr class="${r.p.dropped ? "dropped" : ""}"><td class="n">${r.rank}</td><td>${playerLink(r.p, esc(r.p.name))}${r.p.dropped ? ` <small class="mut">(${T("tgDropped").toLowerCase()})</small>` : ""}</td><td class="n" data-v="${r.p.elo_no || 0}">${r.p.elo_no || ""}</td><td class="n" data-v="${eloVal(r.p) || 0}">${eloVal(r.p) || ""}</td><td>${esc(r.p.club || "")}</td><td data-v="${r.p.list_id || ""}" class="bancell">${r.p.list_id ? `${bannerOf(r.p.list_id, 24)}#${r.p.list_id} ${esc(listName(LISTS[r.p.list_id]))}` : ""}</td>
       <td class="n"><b>${r.total}</b></td><td class="n">${r.oppScore}</td><td class="n">${r.W}</td><td class="n">${r.D}</td><td class="n">${r.L}</td><td class="n">${r.genKilled}</td><td class="n">${r.campsTaken}</td>
       ${Array.from({ length: maxR }, (_, i) => { const x = r.rounds[i + 1]; return `<td class="n" data-v="${x && x.pts != null ? x.pts : ""}" title="${x && x.op ? esc(pName(x.op)) : x && x.bye ? T("tgByeRow") : ""}">${x ? (x.bye ? `${x.pts}*` : x.pending ? "…" : x.pts) : ""}</td>`; }).join("")}
       <td class="n">${r.p.adjust ? (r.p.adjust > 0 ? "+" : "") + r.p.adjust : ""}</td></tr>`).join("") + `</tbody></table></div>
@@ -3124,8 +3130,8 @@ function tgStandings(P) {
     } catch (e) { toast(T("error", { e: e.message || e })); }
   };
   $("tgCsv").onclick = () => {
-    const head = ["#", T("player"), "ELO", T("tgClubCol"), T("listCol"), T("tgPts"), T("tgOppScore"), "W", "D", "L", T("tgGenKilled"), T("tgCampsTaken"), ...Array.from({ length: maxR }, (_, i) => T("tgR") + (i + 1))];
-    const lines = [head].concat(rows.map((r) => [r.rank, r.p.name, eloVal(r.p) || "", r.p.club || "", r.p.list_id ? `#${r.p.list_id} ${listName(LISTS[r.p.list_id])}` : "", r.total, r.oppScore, r.W, r.D, r.L, r.genKilled, r.campsTaken, ...Array.from({ length: maxR }, (_, i) => (r.rounds[i + 1] && r.rounds[i + 1].pts != null ? r.rounds[i + 1].pts : ""))]));
+    const head = ["#", T("player"), "ID", "ELO", T("tgClubCol"), T("listCol"), T("tgPts"), T("tgOppScore"), "W", "D", "L", T("tgGenKilled"), T("tgCampsTaken"), ...Array.from({ length: maxR }, (_, i) => T("tgR") + (i + 1))];
+    const lines = [head].concat(rows.map((r) => [r.rank, r.p.name, r.p.elo_no || "", eloVal(r.p) || "", r.p.club || "", r.p.list_id ? `#${r.p.list_id} ${listName(LISTS[r.p.list_id])}` : "", r.total, r.oppScore, r.W, r.D, r.L, r.genKilled, r.campsTaken, ...Array.from({ length: maxR }, (_, i) => (r.rounds[i + 1] && r.rounds[i + 1].pts != null ? r.rounds[i + 1].pts : ""))]));
     const csv = "﻿" + lines.map((l) => l.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(";")).join("\r\n");
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = (TG.t.name || "torneo").replace(/[^\w\- ]+/g, "") + " classifica.csv"; a.click();
   };
@@ -3210,13 +3216,13 @@ async function renderProjector(id) {
     const players = data.players || [], games = data.games || [];
     const o = tgOpts(t); const rows = TY().standings(players, games, { mode: o.mode, byePts: o.byePts });
     const R = Math.max(0, ...games.map((g) => g.round)); const rg = games.filter((g) => g.round === R).sort((a, b) => (a.table_no || 99) - (b.table_no || 99));
-    const nm = (pid) => { const p = players.find((x) => x.id === pid); return p ? esc(p.name) + " " + idTag(p) : "—"; };
+    const nm = (pid) => { const p = players.find((x) => x.id === pid); return p ? esc(p.name) + " " + idTag(p) + armyTag(p) : "—"; };
     const eo = (g) => { const a = players.find((x) => x.id === g.p1), b = players.find((x) => x.id === g.p2); return a && b && !g.r1 ? "<br>" + eloOdds(a.elo, b.elo) : ""; };
     const army = (pid) => { const p = players.find((x) => x.id === pid); return p && p.list_id && LISTS[p.list_id] ? `<small class="pjarmy">${bannerOf(p.list_id, 18)}#${p.list_id} ${esc(listName(LISTS[p.list_id]))}</small>` : ""; };
     const res = (g) => (!g.p2 ? T("tgByeRow") : g.r1 === "W" ? "1 – 0" : g.r1 === "L" ? "0 – 1" : g.r1 === "D" ? "½ – ½" : "");
     const view = pjView();
     const pRows = rg.map((g) => `<div class="pjrow pjg${g.r1 ? " done" : ""}"><span class="n">${g.table_no || ""}</span><span>${nm(g.p1)}<br>${army(g.p1)}</span><span class="pjvs">${res(g) || "vs"}${eo(g)}${liveTxt(g, () => null)}</span><span>${g.p2 ? nm(g.p2) + "<br>" + army(g.p2) : ""}</span></div>`).join("");
-    const sRows = rows.filter((r) => !r.p.dropped).map((r) => `<div class="pjrow pjs"><span class="n">${r.rank}</span><span>${esc(r.p.name)} ${idTag(r.p)}${r.p.club ? ` <small>${esc(r.p.club)}</small>` : ""}</span><span class="n"><b>${r.total}</b></span></div>`).join("");
+    const sRows = rows.filter((r) => !r.p.dropped).map((r) => `<div class="pjrow pjs"><span class="n">${r.rank}</span><span>${esc(r.p.name)} ${idTag(r.p)}${r.p.club ? ` <small>${esc(r.p.club)}</small>` : ""}${armyTag(r.p)}</span><span class="n"><b>${r.total}</b></span></div>`).join("");
     const vb = (k, lbl) => `<button data-pjv="${k}" class="${view === k ? "on" : ""}">${lbl}</button>`;
     B.innerHTML = `<div class="pjhead"><h1>${esc(t.name)}</h1>${timerFrom(t.pairing && t.pairing.timer)}
         <span class="pjviews">${vb("both", T("pjBoth"))}${vb("pairings", T("pjPairings"))}${vb("standings", T("tg_standings"))}${vb("alt", T("pjAlt"))}</span>
@@ -3934,7 +3940,7 @@ async function swLoad() {
           const me1 = g.p1 === p.id; const op = P[me1 ? g.p2 : g.p1] || {};
           const res = !g.r1 ? null : me1 ? g.r1 : ({ W: "L", L: "W", D: "D" })[g.r1];
           gs.push({ round: g.round, res, opp: op.name, oppKey: pkey(op), oppList: op.list_id, oppElo: op.elo, myElo: p.elo,
-            pts: me1 ? g.pts1 : g.pts2, ptsA: me1 ? g.pts2 : g.pts1, lossF: me1 ? g.l2 : g.l1, lossA: me1 ? g.l1 : g.l2, uMe: me1 ? g.u1 : g.u2, uOp: me1 ? g.u2 : g.u1,
+            pts: me1 ? g.pts1 : g.pts2, ptsA: me1 ? g.pts2 : g.pts1, lossF: me1 ? g.l2 : g.l1, lossA: me1 ? g.l1 : g.l2,
             genK: me1 ? g.gen2 : g.gen1, campT: me1 ? g.camp2 : g.camp1 });
         });
         out.entries.push({ key: pkey(p), pid: p.id, name: p.name, club: p.club, elo_no: p.elo_no, elo: p.elo, list: p.list_id, tour: T0, rank: s.rank, N: T0.N, total: s.total, games: gs, dropped: p.dropped });
@@ -3963,7 +3969,7 @@ function swAgg(E) {
     avgRank: mean(fin.map((e) => e.rank)), avgPct: mean(fin.map((e) => (e.rank - 1) / (e.N - 1))), best: fin.length ? Math.min(...fin.map((e) => e.rank)) : null,
     podiums: fin.filter((e) => e.rank <= 3).length, wins: fin.filter((e) => e.rank === 1).length, finished: fin.length,
     ptsAvg: mean(G.map((g) => +g.pts).filter((x) => !isNaN(x))),
-    lossF: mean(G.filter((g) => g.uOp && g.lossF != null).map((g) => g.lossF / g.uOp)), lossA: mean(G.filter((g) => g.uMe && g.lossA != null).map((g) => g.lossA / g.uMe)),
+    lossF: mean(G.filter((g) => g.lossF != null).map((g) => +g.lossF)), lossA: mean(G.filter((g) => g.lossA != null).map((g) => +g.lossA)), // in unità: la dimensione dell'esercito non è pubblica
     genK: G.reduce((a, g) => a + (+g.genK || 0), 0), campT: G.filter((g) => g.campT).length,
     plays, kindsPlayed, faced: by((g) => g.oppList), kindsFaced: by((g) => kindOf(g.oppList)), eraFaced: by((g) => (LISTS[g.oppList] ? ERA(LISTS[g.oppList]) : null)),
     eraPlayed: by((g) => (LISTS[g.list] ? ERA(LISTS[g.list]) : null)),
@@ -3993,7 +3999,7 @@ function swDetail(a, opts) {
   opts = opts || {};
   const card = (title, body, help) => `<div class="card"><h3>${title}</h3>${help ? `<p class="mut small">${help}</p>` : ""}${body}</div>`;
   let h = card(T("psResults"), `<div class="psbig">${psWdl(a.all)}</div>
-    <div class="kpis small">${a.lossF != null ? `<div class="kpi"><b>${psPct(a.lossF)}</b>${T("psLossF")}</div>` : ""}${a.lossA != null ? `<div class="kpi"><b>${psPct(a.lossA)}</b>${T("psLossA")}</div>` : ""}<div class="kpi"><b>${a.genK}</b>${T("tgGenKilled")}</div><div class="kpi"><b>${a.campT}</b>${T("tgCampsTaken")}</div></div>
+    <div class="kpis small">${a.lossF != null ? `<div class="kpi"><b>${a.lossF.toFixed(1)}</b>${T("psLossF")}</div>` : ""}${a.lossA != null ? `<div class="kpi"><b>${a.lossA.toFixed(1)}</b>${T("psLossA")}</div>` : ""}<div class="kpi"><b>${a.genK}</b>${T("tgGenKilled")}</div><div class="kpi"><b>${a.campT}</b>${T("tgCampsTaken")}</div></div>
     ${a.eloExp != null ? `<p>${T("psEloPerf", { e: psPct(a.eloExp), r: psPct(a.eloAct) })} ${a.eloAct > a.eloExp + 0.03 ? "📈" : a.eloAct < a.eloExp - 0.03 ? "📉" : ""}</p>
     <table class="st"><tbody><tr><td>${T("psVsHigher")}</td><td class="n">${a.eloUp.n}</td><td class="pswdl">${psWdl(a.eloUp)}</td></tr><tr><td>${T("psVsLower")}</td><td class="n">${a.eloDown.n}</td><td class="pswdl">${psWdl(a.eloDown)}</td></tr></tbody></table>` : ""}`);
   if (Object.keys(a.plays).length) h += card(T("psPlayed"), swBars(Object.fromEntries(Object.entries(a.plays).map(([k, v]) => [k, v])), armyLbl), T("psPlayedHelp"));

@@ -900,3 +900,6 @@ tr.rnrow td{background:#fdf1ee}tr.rnedit textarea{width:100%;margin:4px 0}
 .light{display:inline-block;width:.8em;height:.8em;border-radius:50%;vertical-align:-.05em;margin-right:5px;flex:none;box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)}
 .light.red{background:#d32f2f}.light.yellow{background:#f2b705}.light.green{background:#2e9d4b}
 .lights{gap:14px;margin:4px 0 8px}.lights .lgd{white-space:nowrap}
+/* esercito principale accanto al giocatore negli abbinamenti */
+.armytag{font-size:.82em;color:var(--mut,#666);display:flex;align-items:center;gap:4px;margin-top:2px}.armytag svg,.armytag img{flex:none}
+.entrants{margin:6px 0}

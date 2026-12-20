@@ -59,10 +59,12 @@
     return n;
   }
   function scaleAlly(min, max) {
-    // min dimezzato per difetto (1 resta 1), max dimezzato per difetto
+    // min dimezzato per difetto (1 resta 1), max dimezzato per difetto.
+    // Una truppa che nell'alleato ha minimo 1 (1 nel libro, oppure 2 o 3 dimezzati) è obbligatoria
+    // solo se l'alleato prende anche truppe con minimo 0: altrimenti si può lasciare fuori.
     if (min === "all") return { min, max, optionalOne: false };
     const m = min === 1 ? 1 : Math.floor(min / 2);
-    return { min: m, max: Math.floor(max / 2), optionalOne: min === 1 };
+    return { min: m, max: Math.floor(max / 2), optionalOne: m === 1 };
   }
 
   // ---- utilità sulla lista ----
@@ -487,17 +489,8 @@
     { const g = sameGroup(slot);
       if (g.includes(itemIdx)) { const other = units.find((u) => u.slot === slotId && u.item !== itemIdx && g.includes(u.item) && (u.qty || 1) > 0);
         if (other) return T("addSameItem",{n:LB(it),t:NM(slot.items[other.item])}); } }
-    // alleati: le truppe con minimo 0 solo dopo aver preso quelle con minimo 1 o più
-    if (mode === "ally" && slot.min === 0 && !slot.replaces) {
-      const missing = allSlots(list).filter((y) => sectionEnabled(y.section, y.si, enabled) && typeof y.slot.min === "number" && y.slot.min >= 1
-          && (y.slot.replaces ? replAllOwn(y.slot) && (replAuto(y) || cntU(y.slot.id) > 0) : !activeReplAll(list, enabled, cntU, y.slot.id)))
-        .filter((y) => {
-          const need = y.slot.min === 1 ? 1 : Math.floor(y.slot.min / 2);
-          const have = slotCount(units, y.slot.id) + replacersOf(y.slot.id).reduce((a, r) => a + slotCount(units, r.id), 0);
-          return have < need;
-        });
-      if (missing.length) return T("addAllyOrder",{list:missing.map((y) => { const need = y.slot.min === 1 ? 1 : Math.floor(y.slot.min / 2); return `${need} ${LB(y.slot.items[0])}`; }).join(", ")});
-    }
+    // alleati: le truppe si aggiungono in qualsiasi ordine; se si prendono truppe con minimo 0 senza quelle con minimo 1,
+    // lo segnala la verifica della lista (allyOrder), senza bloccare l'aggiunta
     // slot che sostituisce "tutti": usa il massimo dello slot sostituito
     if (slot.max === "all") {
       const rep = slotById(list, slot.replaces);

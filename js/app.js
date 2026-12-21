@@ -2198,7 +2198,13 @@ document.addEventListener("change", async (e) => {
     OFFX[pid] = { file_name: f.name, army: a, text_export: exportTextFor(a, t && t.id), total: cost.total, valid: !errs.length };
     tr.querySelector(".offl-l").value = a.list; tr.querySelector(".offl-u").value = units;
     tr.querySelector(".offl-l").dispatchEvent(new Event("input", { bubbles: true }));
+    // riepilogo di quello che il sito ha letto: data, alleati, generali; e gli avvisi della conversione
+    const gens = a.corps.map((c, i) => `${i + 1}: ${T(c.general.quality)}${c.general.included ? " ★" + T("included") : ""}${c.general.unreliable ? " · " + T("unreliable") : ""}`).join(" / ");
+    const allies = a.corps.filter((c) => c.ally).map((c) => `#${c.ally.list} ${esc(LISTS[c.ally.list] ? listName(LISTS[c.ally.list]) : "")}`).join(", ");
+    const warns = r.notes.filter((n) => ["xiNoMatch", "xiAllyUnknown", "xiAllyGuess", "xiYearBad", "xiYearOut", "xiNoIncl", "xiNoSpecial", "xiTooMany", "xiRenum"].includes(n.k));
     box.innerHTML = `${errs.length ? "⚠️" : "✅"} ${esc(f.name)} · ${cost.total}/${a.points} pt · ${T("offUnits")}: ${units}${r.approx ? ` · ${T("xlsInApprox", { n: r.approx })}` : ""}
+      <br>${T("offXlsDate")}: <b>${a.year != null ? `${Math.abs(a.year)} ${a.year < 0 ? T("bc") : T("ad")}` : "—"}</b> · ${T("offXlsAlly")}: <b>${allies || "—"}</b> · ${T("offXlsGen")}: ${esc(gens)}
+      ${warns.length ? `<ul class="warn">${warns.map((n) => `<li>${esc(T(n.k, n.p))}</li>`).join("")}</ul>` : ""}
       ${errs.length ? `<ul class="err">${errs.slice(0, 4).map((m) => `<li>${esc(m.text)}</li>`).join("")}${errs.length > 4 ? `<li>… +${errs.length - 4}</li>` : ""}</ul>` : ` · ${T("offXlsOk")}`}`;
   } catch (err) { delete OFFX[pid]; box.innerHTML = `<span class="err">${esc(T("xiBad", { e: err.message || err }))}</span>`; }
 });
@@ -2361,7 +2367,7 @@ async function xiSave() {
   const keep = army;
   for (const x of todo) {
     let summary = null; try { army = x.army; summary = summaryOf(); } finally { army = keep; }
-    const keep = x.notes.filter((n) => ["xiApprox", "xiNoMatch", "xiNoSpecial", "xiAllyUnknown", "xiRenum", "xiTooMany", "xiNoIncl"].includes(n.k));
+    const keep = x.notes.filter((n) => ["xiApprox", "xiNoMatch", "xiNoSpecial", "xiAllyUnknown", "xiAllyGuess", "xiYearBad", "xiYearOut", "xiRenum", "xiTooMany", "xiNoIncl"].includes(n.k));
     const row = { name: x.name, list_id: x.list.id, points: x.points, total: x.total, valid: x.valid, data: { army: x.army, importNotes: keep, importFile: x.path, importedAt: new Date().toISOString() }, summary, tournament_id: null };
     const id = byName.get(x.name);
     const r = id ? await sb.from("armylists").update(row).eq("id", id).select("id").single() : await sb.from("armylists").insert(row).select("id").single();

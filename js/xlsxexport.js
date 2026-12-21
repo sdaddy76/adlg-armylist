@@ -134,7 +134,9 @@
     // intestazione: lista, data/opzioni, terreni, giocatore
     setCell(doc, "C3", L.id);
     const opts = (army.options || []).map((si) => L.sections[si] && L.sections[si].title).filter(Boolean);
-    setCell(doc, "G3", [ctx.armyName, opts.join(", ")].filter(Boolean).join(" · ") || "");
+    // data dell'esercito (anno) e opzioni: «275 BC · Legioni di reclute»
+    const yr = army.year != null && army.year !== "" ? (army.year < 0 ? `${Math.abs(army.year)} BC` : `AD ${army.year}`) : "";
+    setCell(doc, "G3", [yr, ctx.armyName, opts.join(", ")].filter(Boolean).join(" · ") || "");
     const regions = [...new Set((L.terrain || []).map((t) => REGION[t.split(/[\s(]/)[0].toLowerCase()]).filter(Boolean))];
     ["C6", "E6", "C7", "E7"].forEach((ref, i) => setCell(doc, ref, regions[i] || "----------"));
     if (ctx.player) setCell(doc, lay.player, ctx.player);

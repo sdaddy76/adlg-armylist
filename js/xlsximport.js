@@ -53,11 +53,14 @@
     return out;
   }
   // la voce migliore per una riga del foglio: tipo e qualità uguali, meno migliorie, sezione base prima di quelle opzionali
-  function matchRow(cands, type, quality, enabled) {
+  function matchRow(cands, type, quality, enabled, desc) {
     const k = words(type);
     const hits = cands.filter((c) => c.key === k && c.q === quality);
     if (!hits.length) return fuzzy(cands, k, quality, enabled);
-    hits.sort((a, b) => (a.ups.length - b.ups.length) || ((a.optional && !enabled.has(a.si)) - (b.optional && !enabled.has(b.si))) || (a.si - b.si));
+    // più voci con lo stesso tipo: decide il nome scritto nella descrizione della riga («Cavalleria tematica – …»)
+    const dw = new Set(words(String(desc || "").split(/\s[–-]\s/)[0]).split(" ").filter((w) => w.length > 2));
+    const nameScore = (c) => { if (!dw.size) return 0; const tw = words(c.troop || c.slot.replace(/-/g, " ")).split(" ").filter((w) => w.length > 2); return tw.filter((w) => dw.has(w)).length; };
+    hits.sort((a, b) => (nameScore(b) - nameScore(a)) || (a.ups.length - b.ups.length) || ((a.optional && !enabled.has(a.si)) - (b.optional && !enabled.has(b.si))) || (a.si - b.si));
     return hits[0];
   }
 
@@ -113,8 +116,9 @@
         let gr = r + 1; if (!S(6, gr) && !S(7, gr) && (S(6, r + 2) || S(7, r + 2))) gr = r + 2;
         const ga = S(0, gr), gb = S(1, gr);
         const isAlly = /^(ally|allié|alleato|aliado|verbündet)/i.test(ga);
-        const allyTxt = isAlly ? (gb || String(ga.split(":")[1] || "").trim()) : "";
-        cur = { quality: GQ(S(6, gr)), type: S(7, gr), allyTxt, rows: [] };
+        // nome dell'alleato: dopo «Ally :» nella stessa cella o nelle celle accanto (B, C, D)
+        const allyTxt = isAlly ? (String(ga.split(":")[1] || "").trim() || gb || S(2, gr) || S(3, gr)) : "";
+        cur = { quality: GQ(S(6, gr)), type: S(7, gr), allyTxt, cmd: S(4, gr), rows: [] };
         blocks.push(cur); r = gr; continue;
       }
       if (!cur) continue;
@@ -161,15 +165,29 @@
       L = part.sort((a, b) => Math.abs(a.id - sh.id) - Math.abs(b.id - sh.id))[0] || null;
     }
     if (!L) {
-      const rows = sh.data.blocks.flatMap((b) => b.rows);
+      // solo i corpi non alleati: le truppe dell'alleato vengono da un'altra lista
+      const rows = sh.data.blocks.filter((b, i) => !(i > 0 && (b.allyTxt || /alli|allié|allea|aliad|verbünd/i.test(b.type)))).flatMap((b) => b.rows);
       const score = (X) => { const c = candidates(X, A); return rows.reduce((t, r) => t + (c.some((k) => k.key === words(r.type) && k.q === r.quality) ? r.qty : 0), 0); };
       const own = LISTS[sh.id] ? score(LISTS[sh.id]) : -1;
       const tot = rows.reduce((t, r) => t + r.qty, 0);
-      if (own < tot) { let best = null, bs = own; for (const X of all) { const v = score(X); if (v > bs) { bs = v; best = X; } } if (best) L = best; }
+      if (own < tot * .8) { let best = null, bs = own; for (const X of all) { const v = score(X); if (v > bs) { bs = v; best = X; } } if (best) L = best; }
       if (!L) L = LISTS[sh.id] || null;
     }
     if (L && L.id !== sh.id) notes.push({ k: "xiRenum", p: { a: sh.id, b: L.id, n: L.name_en || L.name } });
     return L;
+  }
+
+  // anno dal testo: negativo = a.C.; un numero senza indicazione si interpreta con il periodo della lista
+  function parseYear(txt, years) {
+    const t = String(txt || "").replace(/\u2013|\u2212/g, "-");
+    if (typeof txt === "number" && Number.isFinite(txt)) return Math.round(txt);
+    let m = t.match(/(\d{1,4})\s*(?:bc|bce|b\.c\.?|av\.?\s*j\.?\s*-?\s*c|a\.?\s*c\.?(?![a-z])|a\.?\s*de\s*c|v\.?\s*chr)/i); if (m) return -(+m[1]);
+    m = t.match(/(?:ad|a\.d\.|ap\.?\s*j\.?\s*-?\s*c|d\.?\s*c\.?(?![a-z])|n\.?\s*chr)\s*(\d{1,4})/i) || t.match(/(\d{1,4})\s*(?:ad|a\.d\.|ce|ap\.?\s*j\.?\s*-?\s*c|d\.?\s*c\.?(?![a-z])|n\.?\s*chr)/i); if (m) return +m[1];
+    m = t.match(/(^|[^\d])-\s*(\d{1,4})\b/); if (m) return -(+m[2]);
+    m = t.match(/\b(\d{2,4})\b/); if (!m) return null;
+    const n = +m[1]; if (!years) return n;
+    const inR = (y) => y >= years[0] && y <= years[1];
+    return inR(-n) && !inR(n) ? -n : inR(n) ? n : years[1] < 0 ? -n : n;
   }
 
   // dal file al modello dell'armata del sito
@@ -187,16 +205,29 @@
     used.slice(0, army.corps.length).forEach((b, bi) => {
       const c = army.corps[bi];
       let CL = L, cands = mainC, en = enabled;
+      // corpo alleato: dal nome scritto nel foglio; se il tipo di generale dice «Allied» ma il nome manca,
+      // dal nome del comandante o, in ultimo, dall'alleato permesso alla lista in cui si ritrovano le unità del corpo
+      const alliedType = /alli|allié|allea|aliad|verbünd/i.test(b.type);
+      if (bi > 0 && !b.allyTxt && alliedType) {
+        const byName = b.cmd ? allyList(b.cmd, LISTS, L) : null;
+        if (byName && byName.id !== L.id) b.allyTxt = "#" + byName.id;
+        else {
+          const score = (X) => { const c = candidates(X, A); return b.rows.reduce((t, r) => t + (c.some((k) => k.key === words(r.type) && k.q === r.quality) ? r.qty : 0), 0); };
+          let best = null, bs = 0; ((L.allies || []).map((a) => LISTS[a.list]).filter(Boolean)).forEach((X) => { const v = score(X); if (v > bs) { bs = v; best = X; } });
+          if (best) { b.allyTxt = "#" + best.id; notes.push({ k: "xiAllyGuess", p: { a: best.name_en || best.name, n: best.id } }); }
+          else notes.push({ k: "xiAllyUnknown", p: { a: "?" } });
+        }
+      }
       if (bi > 0 && b.allyTxt) {
         const AL = allyList(b.allyTxt, LISTS, L);
         if (AL && AL.id !== L.id) { c.ally = { list: AL.id, options: [] }; CL = AL; cands = candidates(AL, A); en = new Set(); }
         else notes.push({ k: "xiAllyUnknown", p: { a: b.allyTxt } });
       }
       c.general.quality = c.ally && b.quality === "Stratega" ? "Ordinario" : b.quality;
-      c.general.unreliable = !c.ally && /unr|peu fiable|unreliable/i.test(b.type);
-      const incl = /incl/i.test(b.type);
+      c.general.unreliable = !c.ally && /unr|peu fiable|unreliable|inaffidab|poco fiab|unzuverl/i.test(b.type);
+      const incl = /incl|inclu|enthalt/i.test(b.type);
       b.rows.forEach((row) => {
-        const m = matchRow(cands, row.type, row.quality, en);
+        const m = matchRow(cands, row.type, row.quality, en, row.desc);
         if (!m) { skipped += row.qty; notes.push({ k: "xiNoMatch", p: { t: row.type + (row.quality !== "O" ? " (" + (row.quality === "E" ? "Elite" : "Mediocre") + ")" : ""), n: row.qty, c: bi + 1 } }); return; }
         if (m.approx) notes.push({ k: "xiApprox", p: { c: bi + 1, t: row.type, u: A.unitLabel(CL, { slot: m.slot, item: m.item, qty: 1, upgrades: m.ups }) } });
         if (m.optional && !en.has(m.si)) { en.add(m.si); notes.push({ k: "xiOption", p: { o: CL.sections[m.si].title || "" } }); }
@@ -222,10 +253,17 @@
     if (sh.data.camp === "sacred") addSpecial(/campo sacro/i, 1, "Sacred camp");
     addSpecial(/^(fortificaz|fortificationi)/i, sh.data.fort, "Fortifications");
     addSpecial(/^ostacol/i, sh.data.obst, "Obstacles");
+    // data dell'esercito e opzioni dalla cella «Date / option» (G3): «275 BC», «-275», «AD 1066», «275 a.C.», «1066 d.C.»…
+    const dtxt = String(sh.date ?? "").trim();
+    const year = parseYear(dtxt, L.years);
+    if (year != null) army.year = year; else if (dtxt && /\d{2,4}/.test(dtxt)) notes.push({ k: "xiYearBad", p: { d: dtxt } });
+    if (year != null && L.years && (year < L.years[0] || year > L.years[1])) notes.push({ k: "xiYearOut", p: { d: dtxt } });
+    const nd = norm(dtxt);
+    (L.sections || []).forEach((S, si) => { if (S.optional && S.title && nd && nd.includes(norm(S.title)) && !enabled.has(si)) { enabled.add(si); notes.push({ k: "xiOption", p: { o: S.title } }); } });
     army.options = [...enabled];
     const approx = notes.filter((n) => n.k === "xiApprox").length;
-    return { army, list: L, points, sheet: sh.name, date: sh.date, notes, imported, skipped, approx, sheetUnits: sh.units };
+    return { army, list: L, points, sheet: sh.name, date: sh.date, year, notes, imported, skipped, approx, sheetUnits: sh.units };
   }
 
-  window.ADLG_XLSX_IMPORT = { parseWorkbook, words, upgradeEffect };
+  window.ADLG_XLSX_IMPORT = { parseWorkbook, words, upgradeEffect, parseYear };
 })();

@@ -50,10 +50,10 @@ with sync_playwright() as p:
     pg.fill('[data-offrow="p3"] .offl-l', '9999'); pg.click('[data-offsave="p3"]'); pg.wait_for_timeout(500)
     if len(PATCH) != 1: errs.append('numero di esercito non valido accettato')
     # lista arrivata in Excel: il list checker carica il file e il sito compila esercito e unità
-    pg.set_input_files('[data-offxls="p3"]', 'tests/e2e/fixtures_lista53.xlsx'); pg.wait_for_selector('[data-offrow="p3"] .offl-x:has-text("pt")', timeout=15000)
+    pg.set_input_files('[data-offxls="p3"]', 'tests/fixtures/romani_53.xlsx'); pg.wait_for_selector('[data-offrow="p3"] .offl-x:has-text("pt")', timeout=15000)
     l3 = pg.input_value('[data-offrow="p3"] .offl-l'); u3 = pg.input_value('[data-offrow="p3"] .offl-u'); info = pg.inner_text('[data-offrow="p3"] .offl-x')
     print('excel', l3, u3, info.replace('\n', ' ')[:160])
-    if l3 != '53' or not u3 or 'fixtures_lista53' not in info: errs.append('Excel non convertito')
+    if l3 != '53' or not u3 or 'romani_53' not in info: errs.append('Excel non convertito')
     pg.locator('details.offl').screenshot(path='/tmp/offl_xls.png')
     pg.click('[data-offsave="p3"]'); pg.wait_for_timeout(1500)
     print('salvato', PATCH[-1][0], PATCH[-1][1].get('list_id'), len(OFFX), OFFX and OFFX[-1].get('army', {}).get('list'), OFFX and bool(OFFX[-1].get('text_export')))

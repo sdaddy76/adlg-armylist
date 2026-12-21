@@ -19,7 +19,7 @@ jobs:
         run: |
           node tests/selectable.js
           node tests/replace_all.js
-          node tests/same_item.js && node tests/ally_min1.js && node tests/xlsx_import.js
+          node tests/same_item.js && node tests/ally_min1.js && node tests/xlsx_import.js && node tests/frac_quarter.js
           node tests/elo_check.js
       - uses: actions/setup-python@v5
         with:

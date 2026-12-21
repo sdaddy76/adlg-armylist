@@ -91,6 +91,7 @@
   function isReplAll(slot) { return !!(slot && slot.replaces && (slot.max === "all" || replAllOwn(slot))); }
   // sostituzione totale attiva per la voce baseId: opzione scelta, oppure (fuori da un'opzione) se ne è presa almeno una unità
   // con una condizione di data ("A partire dal 275 a.C. sostituisci tutti…") la sostituzione è una scelta: vale solo se la si prende
+  const yrTxt = (f, t) => { const y = (v) => `${Math.abs(v)} ${v < 0 ? T("bcShort") : T("adShort")}`; return f != null && t != null ? `${y(f)} – ${y(t)}` : f != null ? T("fromYear",{y:y(f)}) : T("untilYear",{y:y(t)}); };
   const replDated = (slot) => { const l = ((slot.items || [])[0] || {}).label || ""; return /\b\d{3,4}\b|[ad]\.\s?C\./i.test(l) || /^(a partire|prima|dopo|fino|dal|nel|tra)\b/i.test(l.trim()); };
   const replAuto = (y) => y.section.optional && !replDated(y.slot) && !y.slot.allOrNone; // "tutti o nessuno": vale solo se lo si prende
   function activeReplAll(list, enabled, cnt, baseId) {
@@ -221,7 +222,7 @@
     Object.defineProperty(c, "base", { value: list, enumerable: false });
     return (m[key] = c);
   }
-  function validateTroops(list, units, enabled, mode, points, push, where) {
+  function validateTroops(list, units, enabled, mode, points, push, where, year) {
     list = withOptLimits(list, enabled);
     // mode: "main" | "ally"
     const counts = {}; // per slot
@@ -266,6 +267,7 @@
     };
 
     let haveMinZeroPick = false; const unmetOnes = [];
+    const fracG = {}; // quote condivise tra più voci («al massimo 1/4 dei legionari e degli auxilia»)
     slots.forEach(({ slot, section, si }) => {
       if (!sectionEnabled(section, si, enabled)) return;
       const name = LB(slot.items[0]);
@@ -318,10 +320,16 @@
       if (same.length > 1) push("err", T("sameItem",{w:where,n:name,list:same.map((ii) => NM(slot.items[ii])).join(", ")}));
       // limiti per item
       slot.items.forEach((it, ii) => {
-        if (it.max == null) return;
         const n = itemCounts[slot.id + "|" + ii] || 0;
-        const m = it.max === "1/2" ? Math.floor(tot / 2) : (mode === "ally" ? Math.max(1, Math.floor(it.max / 2)) : it.max);
-        if (n > m) push("err", T("itemMax",{w:where,t:NM(it),max:m,have:n}));
+        // voce valida solo in un periodo («A partire dal 269 d.C.», «Prima del 350 d.C.»)
+        const y = year == null || year === "" ? null : +year;
+        if (n > 0 && y != null && ((it.yearFrom != null && y < it.yearFrom) || (it.yearTo != null && y > it.yearTo)))
+          push("err", T("itemYears",{w:where,t:NM(it),p:yrTxt(it.yearFrom, it.yearTo)}));
+        if (it.max == null) return;
+        const fr = typeof it.max === "string" && /^(\d+)\/(\d+)$/.exec(it.max);
+        if (fr && it.fracGroup) { const g = fracG[it.fracGroup] = fracG[it.fracGroup] || { n: 0, tot: 0, a: +fr[1], b: +fr[2], names: [], it }; g.n += n; g.tot += tot; g.names.push(name); return; }
+        const m = fr ? Math.floor(tot * +fr[1] / +fr[2]) : (mode === "ally" ? Math.max(1, Math.floor(it.max / 2)) : it.max);
+        if (n > m) push("err", T(fr ? "itemFrac" : "itemMax",{w:where,t:NM(it),max:m,have:n,f:it.max,n:name}));
       });
       // upgrade
       (slot.upgrades || []).forEach((up, upi) => {
@@ -345,6 +353,8 @@
       const n = sharedCounts[k] || 0;
       if (n > sharedMax[k].max) push("err", T("upShared",{w:where,up:UN(sharedMax[k].name),max:sharedMax[k].max,have:n}));
     });
+    Object.values(fracG).forEach((g) => { const m = Math.floor(g.tot * g.a / g.b);
+      if (g.n > m) push("err", T("itemFrac",{w:where,t:NM(g.it),max:m,have:g.n,f:g.it.max,n:g.names.join(" + ")})); });
     if (mode === "ally" && haveMinZeroPick && unmetOnes.length)
       push("err", T("allyOrder",{w:where,list:unmetOnes.join(", ")}));
 
@@ -412,7 +422,7 @@
     optGroupErrors(main, army.options).forEach((t) => push("err", t));
     // truppe dell'esercito principale
     const mainUnits = army.corps.filter((c) => !c.ally).flatMap((c) => c.units || []);
-    validateTroops(main, mainUnits, army.options, "main", pts, push, T("army"));
+    validateTroops(main, mainUnits, army.options, "main", pts, push, T("army"), army.year);
 
     // alleati
     const allies = army.corps.filter((c) => c.ally);
@@ -425,7 +435,7 @@
       if (!al) { push("err", T("allyMissing",{w:T("corps",{n:i+1})})); return; }
       if (!(main.allies || []).some((a) => a.list === c.ally.list) && c.ally.list !== army.list)
         push("warn", T("allyNotListed",{w:T("corps",{n:i+1}),l:al.name}));
-      validateTroops(al, c.units || [], c.ally.options, "ally", pts, push, T("allyW",{l:LN(al)}));
+      validateTroops(al, c.units || [], c.ally.options, "ally", pts, push, T("allyW",{l:LN(al)}), army.year);
       optGroupErrors(al, c.ally.options).forEach((t) => push("err", T("allyW",{l:LN(al)}) + ": " + t));
       if (i === 0) push("err", T("cicNotAlly"));
     });
@@ -513,7 +523,16 @@
         if (tot + 1 > lim.max) return T("addReplCount",{n:LB(rep.slot.items[0]),max:lim.max,have:tot});
       }
     }
-    if (it.max != null && it.max !== "1/2") { // il "max ½" dipende dal totale finale del blocco: lo verifica il pannello Verifica
+    // quota condivisa («al massimo 1/4 dei legionari e degli auxilia»): si blocca l'aggiunta che la supera già adesso
+    const fq = typeof it.max === "string" && /^(\d+)\/(\d+)$/.exec(it.max);
+    if (fq && it.fracGroup) {
+      let n = 0, tot = 0;
+      allSlots(list).forEach(({ slot: s2 }) => s2.items.forEach((i2, k) => { if (i2.fracGroup !== it.fracGroup) return;
+        tot += slotCount(units, s2.id); n += units.filter((u) => u.slot === s2.id && u.item === k).reduce((a, u) => a + (u.qty || 1), 0); }));
+      const m = Math.floor((tot + 1) * +fq[1] / +fq[2]);
+      if (n + 1 > m) return T("addItemFrac",{t:NM(it),f:it.max,max:m});
+    }
+    if (typeof it.max === "number") { // le quote («½», «¼») dipendono dal totale finale del blocco: le verifica il pannello Verifica
       const n = units.filter((u) => u.slot === slotId && u.item === itemIdx).reduce((a, u) => a + (u.qty || 1), 0);
       const tot = own + 1;
       const m = it.max === "1/2" ? Math.floor(tot / 2) : (mode === "ally" ? Math.max(1, Math.floor(it.max / 2)) : it.max);

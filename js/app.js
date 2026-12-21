@@ -1142,6 +1142,27 @@ function dualPaint(tt) {
   sel.onchange = () => { sel.dataset.user = tt.id; };
   fill(); if (DUAL.tid !== tt.id) dualLoad(tt).then(fill);
 }
+// ---------- ricerca di un indirizzo sulla mappa ----------
+async function geoSearch(addr, loc) {
+  const clean = (x) => String(x || "").replace(/\s+/g, " ").trim();
+  const parts = clean(addr).split(",").map(clean).filter(Boolean);
+  const tries = [];
+  const add = (q) => { q = clean(q); if (q && !tries.includes(q)) tries.push(q); };
+  const withLoc = (q) => loc && !new RegExp(loc.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i").test(q) ? `${q}, ${loc}` : q;
+  if (parts.length) add(withLoc(parts.join(", ")));
+  if (parts.length > 1) add(withLoc(parts.slice(1).join(", ")));           // senza il nome del locale («Hotel X, Via …»)
+  const nominatim = async (q) => { const r = await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=5&addressdetails=1&accept-language=" + LANG + "&q=" + encodeURIComponent(q)); if (!r.ok) throw new Error(r.status);
+    return (await r.json()).map((x) => ({ lat: +x.lat, lng: +x.lon, label: x.display_name, cc: x.address && x.address.country_code })); };
+  const photon = async (q) => { const r = await fetch("https://photon.komoot.io/api/?limit=5&lang=" + (["it", "en", "fr", "de"].includes(LANG) ? LANG : "en") + "&q=" + encodeURIComponent(q)); if (!r.ok) throw new Error(r.status);
+    return ((await r.json()).features || []).map((f) => { const p = f.properties || {}; return { lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0], cc: (p.countrycode || "").toLowerCase(),
+      label: [p.name, [p.street, p.housenumber].filter(Boolean).join(" "), p.postcode, p.city || p.town || p.village, p.country].filter(Boolean).join(", ") }; }); };
+  for (const q of tries) {
+    for (const f of [nominatim, photon]) { try { const r = await f(q); if (r.length) return r; } catch (e) { /* prova il servizio successivo */ } }
+  }
+  // ultimo tentativo: solo la città, segnalato
+  if (loc) for (const f of [nominatim, photon]) { try { const r = await f(loc); if (r.length) return [{ ...r[0], city: true }]; } catch (e) { /* niente */ } }
+  return [];
+}
 // ---------- invio al list checker ----------
 async function sendToChecker() {
   const t = tourOf(); if (!t) { toast(T("sendNeedT")); return; }
@@ -1933,6 +1954,7 @@ async function tourForm(t) {
     <label style="display:grid;margin-top:8px">${T("tDesc")}<textarea id="tfDesc">${esc(t.description || "")}</textarea></label>
     <h3>${T("tPlace")}</h3>
     <div class="row"><input type="text" id="tfAddr" style="flex:1;min-width:240px" value="${esc(t.address || "")}" placeholder="Via Roma 1, Salerno"><button type="button" id="tfGeo">${T("findOnMap")}</button><button type="button" id="tfClr">${T("clearPos")}</button></div>
+    <div id="tfGeoRes" class="georesults" role="listbox" aria-label="${esc(T("geoPick"))}"></div>
     <div class="mut">${T("mapHelp")} <span id="tfPos"></span></div>
     <div id="tfMap" class="tmap small"></div>
     <h3>${T("tSchedule")}</h3><div id="tfSched"></div>
@@ -1961,12 +1983,22 @@ async function tourForm(t) {
   $("tfClr").onclick = () => { pos = null; showPos(); };
   const natHelp = () => { const c = $("tfCountry").value; $("tfNatHelp").textContent = c ? T("tNatHelp", { c: countryName(c) }) : ""; };
   $("tfCountry").onchange = natHelp; natHelp();
+  // ricerca dell'indirizzo: più tentativi (indirizzo completo, senza il nome del locale, solo via e città, solo città)
+  // su due servizi (Nominatim e Photon); con più risultati si sceglie dall'elenco
+  const pick = (x) => { pos = { lat: x.lat, lng: x.lng }; showPos(); fm.setView([pos.lat, pos.lng], x.city ? 12 : 16); $("tfGeoRes").innerHTML = "";
+    if (x.cc && !$("tfCountry").value && $("tfCountry").querySelector(`option[value="${x.cc}"]`)) { $("tfCountry").value = x.cc; natHelp(); }
+    if (x.city) toast(T("geoCityOnly")); };
   $("tfGeo").onclick = async () => {
-    const q = [$("tfAddr").value.trim(), $("tfLoc").value.trim()].filter(Boolean).join(", "); if (!q) return;
-    try { const r = await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&addressdetails=1&accept-language=" + LANG + "&q=" + encodeURIComponent(q)); const j = await r.json();
-      if (!j.length) { toast(T("geoNotFound")); return; } pos = { lat: +j[0].lat, lng: +j[0].lon }; showPos(); fm.setView([pos.lat, pos.lng], 15);
-      const cc = j[0].address && j[0].address.country_code; if (cc && !$("tfCountry").value && $("tfCountry").querySelector(`option[value="${cc}"]`)) { $("tfCountry").value = cc; natHelp(); }
-    } catch (e) { toast(T("geoNotFound")); } };
+    const addr = $("tfAddr").value.trim(), loc = $("tfLoc").value.trim(); if (!addr && !loc) return;
+    const b = $("tfGeo"); b.disabled = true; const old = b.textContent; b.textContent = T("loading"); $("tfGeoRes").innerHTML = "";
+    try {
+      const res = await geoSearch(addr, loc);
+      if (!res.length) { toast(T("geoNotFound")); return; }
+      if (res.length === 1 || res[0].city) { pick(res[0]); return; }
+      $("tfGeoRes").innerHTML = `<p class="small mut">${T("geoPick")}</p>` + res.map((x, k) => `<button type="button" class="geoopt" data-geo="${k}">📍 ${esc(x.label)}</button>`).join("");
+      $("tfGeoRes").querySelectorAll("[data-geo]").forEach((bt) => (bt.onclick = () => pick(res[+bt.dataset.geo])));
+    } finally { b.disabled = false; b.textContent = old; }
+  };
   // programma: un riquadro per ogni giorno tra inizio e fine
   const schedNow = () => [...$("tfSched").querySelectorAll(".sday")].map((d) => ({ date: d.dataset.date, games: [...d.querySelectorAll("input[type=time]")].map((i) => ({ time: i.value })) }));
   let sched = (t.schedule || []).slice();

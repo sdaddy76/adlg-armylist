@@ -26,6 +26,7 @@ for f in sorted(glob.glob(os.path.join(here, "t*.py"))):
         if ok: break
         if attempt < 2: print("RIPROVO " + name)
     print(("OK  " if ok else "ERR ") + name + ("" if ok else "\n" + out[-1500:]))
+    if ok and isinstance(out, str): print("\n".join(l for l in out.splitlines() if l.startswith("DIAG")))
     if not ok: bad.append((name, out[-300:]))
 if srv: srv.terminate()
 print(f"\n{len(bad)} prove fallite" if bad else "\nTutte le prove sono passate")

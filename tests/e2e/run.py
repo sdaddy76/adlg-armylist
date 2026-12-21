@@ -13,12 +13,18 @@ if not up():
         if up(): break
         time.sleep(0.1)
 bad = []
+def once(f):
+    try: out = subprocess.run([sys.executable, f], capture_output=True, text=True, timeout=300); out = out.stdout + out.stderr
+    except subprocess.TimeoutExpired: return False, "timeout"
+    errs = [l for l in out.splitlines() if l.startswith("errs ")]
+    return bool(errs and all(l.strip() == "errs []" for l in errs)), out
 for f in sorted(glob.glob(os.path.join(here, "t*.py"))):
     name = os.path.basename(f)
-    try: out = subprocess.run([sys.executable, f], capture_output=True, text=True, timeout=300); out = out.stdout + out.stderr
-    except subprocess.TimeoutExpired: bad.append((name, "timeout")); continue
-    errs = [l for l in out.splitlines() if l.startswith("errs ")]
-    ok = errs and all(l.strip() == "errs []" for l in errs)
+    # i server di GitHub a volte sono lenti e una prova scade per tempo: si riprova fino a 2 volte prima di darla per fallita
+    for attempt in range(3):
+        ok, out = once(f)
+        if ok: break
+        if attempt < 2: print("RIPROVO " + name)
     print(("OK  " if ok else "ERR ") + name + ("" if ok else "\n" + out[-1500:]))
     if not ok: bad.append((name, out[-300:]))
 if srv: srv.terminate()

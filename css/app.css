@@ -906,3 +906,5 @@ tr.rnrow td{background:#fdf1ee}tr.rnedit textarea{width:100%;margin:4px 0}
 .tgtitle{margin:0 0 6px}
 .tmap.tmapsm{height:260px}
 #bSendSlot{width:auto;max-width:16em}
+.offxbtn{cursor:pointer;margin-right:4px}.offl-x{margin-top:4px;max-width:34em}.offl-x ul{margin:2px 0 0 1.1em;padding:0}
+.offpre{white-space:pre-wrap;font-size:.85em;max-height:60vh;overflow:auto;background:#fbf7ee;padding:8px;border-radius:6px}

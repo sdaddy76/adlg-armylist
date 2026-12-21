@@ -2133,6 +2133,8 @@ async function renderChecker() {
   const { data: unl } = await sb.from("tournament_unlocks").select("tournament_id,user_id").in("tournament_id", ids_).is("used_at", null);
   const isUnl = (x) => (unl || []).some((u) => u.tournament_id === x.tournament_id && u.user_id === x.user_id);
   if (error) { B.textContent = T("error", { e: error.message }); return; }
+  const { data: offx } = await sb.from("adlg_offline_lists").select("player_id,file_name,total,valid,text_export").in("tournament_id", ids_);
+  OFFX_SAVED = {}; (offx || []).forEach((x) => { OFFX_SAVED[x.player_id] = x; });
   const { data: tps } = await sb.from("tournament_players").select("id,tournament_id,user_id,name,club,list_id,units,dropped,submission_id,list_offline_at,list_offline_by").in("tournament_id", ids_).order("name");
   B.innerHTML = `<p class="mut">${T("latestNote")}</p>` + CHECKER_TOURS.map((t) => {
     const subs = data.filter((x) => x.tournament_id === t.id);
@@ -2165,17 +2167,47 @@ function offlineBox(t, players, subs) {
   const miss = act.filter((p) => !p.list_offline_at && (t.dual_lists || !p.submission_id) && !(p.user_id && (nSent[p.user_id] || new Set()).size >= need));
   if (!off.length && !miss.length) return "";
   const ln = (id) => `#${id} ${esc(LISTS[id] ? listName(LISTS[id]) : "?")}`;
-  return `<details class="offl"${miss.length ? " open" : ""}><summary><b>${T("offMissing", { n: miss.length })}</b>${off.length ? ` · ${T("offCount", { n: off.length })}` : ""}</summary>
+  return `<details class="offl" data-tid="${t.id}"${miss.length ? " open" : ""}><summary><b>${T("offMissing", { n: miss.length })}</b>${off.length ? ` · ${T("offCount", { n: off.length })}` : ""}</summary>
     <p class="mut small">${T("offHelp")}</p>
     ${miss.length ? `<table class="st"><thead><tr><th>${T("player")}</th><th>${T("tgClubCol")}</th><th>${T("offList")}</th><th>${T("offUnits")}</th><th></th></tr></thead><tbody>
       ${miss.map((p) => `<tr data-offrow="${p.id}"><td>${listLight("missing")} ${esc(p.name)}${p.user_id ? "" : ` <span class="mut small">(${T("offNoAcc")})</span>`}</td><td>${esc(p.club || "")}</td>
         <td><input type="number" min="1" max="999" class="offl-l" style="width:5.5em" placeholder="n°" value="${p.list_id || ""}" aria-label="${esc(T("offList"))}"> <span class="offl-n mut small">${p.list_id ? ln(p.list_id) : ""}</span></td>
         <td><input type="number" min="1" max="99" class="offl-u" style="width:4.5em" value="${p.units || ""}" aria-label="${esc(T("offUnits"))}"></td>
-        <td><button data-offsave="${p.id}">📥 ${T("offSave")}</button></td></tr>`).join("")}</tbody></table>` : ""}
+        <td><label class="btnlink offxbtn" title="${esc(T("offXlsHelp"))}">📄 ${T("offXls")}<input type="file" accept=".xlsx,.xlsm,.xls" data-offxls="${p.id}" hidden></label>
+          <button data-offsave="${p.id}">📥 ${T("offSave")}</button><div class="offl-x small"></div></td></tr>`).join("")}</tbody></table>` : ""}
     ${off.length ? `<h4>${T("offDoneT")}</h4><table class="st"><tbody>${off.map((p) => `<tr><td>${listLight("offline")} ${esc(p.name)}</td><td>${p.list_id ? ln(p.list_id) : "?"}</td><td class="n">${p.units || "?"} ${T("offUnitsShort")}</td>
-        <td class="mut small">${new Date(p.list_offline_at).toLocaleString("it-IT", DTNUM)}${p.list_offline_by ? " · " + esc(p.list_offline_by) : ""}</td><td><button data-offundo="${p.id}">↩️ ${T("offUndo")}</button></td></tr>`).join("")}</tbody></table>` : ""}
+        <td class="mut small">${new Date(p.list_offline_at).toLocaleString("it-IT", DTNUM)}${p.list_offline_by ? " · " + esc(p.list_offline_by) : ""}</td><td>${OFFX_SAVED[p.id] ? `<button data-offview="${p.id}">👁 ${T("offView")}</button> ` : ""}<button data-offundo="${p.id}">↩️ ${T("offUndo")}</button></td></tr>`).join("")}</tbody></table>` : ""}
   </details>`;
 }
+// lista arrivata in Excel (il file classico di ADLG): il sito la converte, compila esercito e unità e la controlla
+let OFFX = {}, OFFX_SAVED = {};
+function exportTextFor(a, tid) { const keep = [army, armyName]; try { army = JSON.parse(JSON.stringify(a)); army.tournament = tid; armyName = ""; return exportText(); } finally { [army, armyName] = keep; } }
+document.addEventListener("change", async (e) => {
+  const inp = e.target.closest("[data-offxls]"); if (!inp) return;
+  const f = inp.files[0]; inp.value = ""; if (!f) return;
+  const tr = inp.closest("tr"), box = tr.querySelector(".offl-x"), pid = inp.dataset.offxls;
+  box.textContent = T("loading");
+  try {
+    await loadXlsx(); if (!window.ADLG_XLSX_IMPORT) await new Promise((ok, ko) => { const sc = document.createElement("script"); sc.src = "js/xlsximport.js"; sc.onload = ok; sc.onerror = ko; document.head.appendChild(sc); });
+    const r = window.ADLG_XLSX_IMPORT.parseWorkbook(XLSX.read(await f.arrayBuffer()), { LISTS, A });
+    if (r.error) { delete OFFX[pid]; box.innerHTML = `<span class="err">${esc(r.error === "noList" ? T("xiNoList", { n: r.id }) : T("xiNoSheet"))}</span>`; return; }
+    const tid = tr.closest("details.offl").dataset.tid;
+    const t = TOURS.find((x) => x.id === tid) || (CHECKER_TOURS || []).find((x) => x.id === tid) || null; const a = r.army; if (t) a.tournament = t.id;
+    const cost = A.armyCost(a, LISTS), units = A.cohesion(a, LISTS).units;
+    const errs = (t ? A.tournamentCheck(a, LISTS, t, typeName) : []).concat(A.validate(a, LISTS)).filter((m) => m.level === "err");
+    OFFX[pid] = { file_name: f.name, army: a, text_export: exportTextFor(a, t && t.id), total: cost.total, valid: !errs.length };
+    tr.querySelector(".offl-l").value = a.list; tr.querySelector(".offl-u").value = units;
+    tr.querySelector(".offl-l").dispatchEvent(new Event("input", { bubbles: true }));
+    box.innerHTML = `${errs.length ? "⚠️" : "✅"} ${esc(f.name)} · ${cost.total}/${a.points} pt · ${T("offUnits")}: ${units}${r.approx ? ` · ${T("xlsInApprox", { n: r.approx })}` : ""}
+      ${errs.length ? `<ul class="err">${errs.slice(0, 4).map((m) => `<li>${esc(m.text)}</li>`).join("")}${errs.length > 4 ? `<li>… +${errs.length - 4}</li>` : ""}</ul>` : ` · ${T("offXlsOk")}`}`;
+  } catch (err) { delete OFFX[pid]; box.innerHTML = `<span class="err">${esc(T("xiBad", { e: err.message || err }))}</span>`; }
+});
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-offview]"); if (!b) return; const x = OFFX_SAVED[b.dataset.offview]; if (!x) return;
+  let d = $("offViewDlg"); if (!d) { d = document.createElement("dialog"); d.id = "offViewDlg"; d.className = "dlg"; document.body.appendChild(d); }
+  d.innerHTML = `<h3>📄 ${esc(x.file_name || "")}</h3><p class="small">${x.valid ? "✅ " + T("offXlsOk") : "⚠️ " + T("offXlsBad")} · ${x.total ?? "?"} pt</p><pre class="offpre">${esc(x.text_export || "")}</pre><div class="row"><button class="pri" data-offclose>OK</button></div>`;
+  d.querySelector("[data-offclose]").onclick = () => d.close(); d.showModal();
+});
 document.addEventListener("input", (e) => {
   const i = e.target.closest(".offl-l"); if (!i) return; const n = i.parentElement.querySelector(".offl-n"); const L = LISTS[+i.value];
   if (n) n.textContent = L ? `#${i.value} ${listName(L)}` : i.value ? T("offBadList") : "";
@@ -2188,8 +2220,12 @@ document.addEventListener("click", async (e) => {
     patch = { list_id: l, units: n, list_offline_at: new Date().toISOString(), list_offline_by: (session && session.user.email) || null };
   } else { if (!confirm(T("offUndoAsk"))) return; patch = { list_offline_at: null, list_offline_by: null, list_id: null, units: null }; }
   (b || u).disabled = true;
-  const { error } = await sb.from("tournament_players").update(patch).eq("id", (b || u).dataset[b ? "offsave" : "offundo"]);
+  const pid = (b || u).dataset[b ? "offsave" : "offundo"];
+  const { data: pr, error } = await sb.from("tournament_players").update(patch).eq("id", pid).select("tournament_id").maybeSingle();
   if (error) { (b || u).disabled = false; return toast(T("error", { e: error.message })); }
+  // lista convertita dall'Excel: si conserva (visibile solo al list checker)
+  if (b && OFFX[pid] && OFFX[pid].army.list === patch.list_id && pr) { const { error: xe } = await sb.from("adlg_offline_lists").upsert({ player_id: pid, tournament_id: pr.tournament_id, ...OFFX[pid] }); if (xe) toast(T("error", { e: xe.message })); delete OFFX[pid]; }
+  if (u) await sb.from("adlg_offline_lists").delete().eq("player_id", pid);
   toast(b ? T("offSaved") : T("offUndone")); renderChecker();
 });
 document.addEventListener("click", async (e) => {

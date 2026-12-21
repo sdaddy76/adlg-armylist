@@ -12,16 +12,20 @@ TP = [{"id": "p1", "tournament_id": TID, "user_id": "u2", "name": "Mario Rossi",
       {"id": "p2", "tournament_id": TID, "user_id": "u3", "name": "Luca Bianchi", "club": "Napoli", "dropped": False},
       {"id": "p3", "tournament_id": TID, "user_id": None, "name": "Paolo Verdi", "club": "Bari", "dropped": False},
       {"id": "p4", "tournament_id": TID, "user_id": "u4", "name": "Ritirato", "club": "", "dropped": True}]
-PATCH = []
+PATCH = []; OFFX = []
 def handle(route):
     req = route.request; u = up.urlparse(req.url); path = u.path.split('/rest/v1/')[-1]; body = '[]'
     if path.startswith('rpc/'): body = json.dumps(TO) if 'checker_tournaments' in path else 'true' if 'is_' in path else 'null'
     elif path.startswith('tournaments'): body = json.dumps(TO)
     elif path.startswith('submissions'): body = json.dumps(SUB)
+    elif path.startswith('adlg_offline_lists'):
+        if req.method == 'POST': OFFX.append(json.loads(req.post_data))
+        body = '[]'
     elif path.startswith('tournament_players'):
         if req.method == 'PATCH':
-            pid = up.parse_qs(u.query)["id"][0][3:]; d = json.loads(req.post_data); PATCH.append((pid, d)); next(p for p in TP if p["id"] == pid).update(d)
-        body = json.dumps(TP)
+            pid = up.parse_qs(u.query)["id"][0][3:]; d = json.loads(req.post_data); PATCH.append((pid, d)); row = next(p for p in TP if p["id"] == pid); row.update(d)
+            body = json.dumps(row if 'vnd.pgrst.object' in req.headers.get('accept', '') else [row])
+        else: body = json.dumps(TP)
     route.fulfill(status=200, content_type='application/json', body=body)
 with sync_playwright() as p:
     b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1300, "height": 1100}, locale="it-IT"); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
@@ -45,7 +49,16 @@ with sync_playwright() as p:
     if rows != 1 or done != 1: errs.append('elenchi non aggiornati')
     pg.fill('[data-offrow="p3"] .offl-l', '9999'); pg.click('[data-offsave="p3"]'); pg.wait_for_timeout(500)
     if len(PATCH) != 1: errs.append('numero di esercito non valido accettato')
-    pg.on('dialog', lambda d: d.accept()); pg.click('[data-offundo="p2"]'); pg.wait_for_timeout(1500)
+    # lista arrivata in Excel: il list checker carica il file e il sito compila esercito e unità
+    pg.set_input_files('[data-offxls="p3"]', 'tests/e2e/fixtures_lista53.xlsx'); pg.wait_for_selector('[data-offrow="p3"] .offl-x:has-text("pt")', timeout=15000)
+    l3 = pg.input_value('[data-offrow="p3"] .offl-l'); u3 = pg.input_value('[data-offrow="p3"] .offl-u'); info = pg.inner_text('[data-offrow="p3"] .offl-x')
+    print('excel', l3, u3, info.replace('\n', ' ')[:160])
+    if l3 != '53' or not u3 or 'fixtures_lista53' not in info: errs.append('Excel non convertito')
+    pg.locator('details.offl').screenshot(path='/tmp/offl_xls.png')
+    pg.click('[data-offsave="p3"]'); pg.wait_for_timeout(1500)
+    print('salvato', PATCH[-1][0], PATCH[-1][1].get('list_id'), len(OFFX), OFFX and OFFX[-1].get('army', {}).get('list'), OFFX and bool(OFFX[-1].get('text_export')))
+    if PATCH[-1][0] != 'p3' or not OFFX or OFFX[-1].get('army', {}).get('list') != 53 or OFFX[-1].get('player_id') != 'p3': errs.append('lista Excel non salvata')
+    pg.evaluate("()=>document.querySelectorAll('details.offl').forEach(d=>d.open=true)"); pg.on('dialog', lambda d: d.accept()); pg.click('[data-offundo="p2"]'); pg.wait_for_timeout(1500)
     print('annulla', PATCH[-1])
     if PATCH[-1][1].get('list_offline_at', 'x') is not None: errs.append('annullamento non riuscito')
     pg.locator('details.offl').screenshot(path='/tmp/offl2.png')

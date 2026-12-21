@@ -25,7 +25,7 @@ Deno.serve(async (req) => {
   const from = Deno.env.get("SMTP_FROM") || user_;
   const port = Number(Deno.env.get("SMTP_PORT") || 465);
   const now = Date.now();
-  const { data: tours } = await admin.from("tournaments").select("id,name,lists_deadline,reminder_days,published,closed,lists_closed")
+  const { data: tours } = await admin.from("tournaments").select("id,name,lists_deadline,reminder_days,published,closed,lists_closed,dual_lists")
     .eq("published", true).gt("lists_deadline", new Date(now).toISOString()).gt("reminder_days", 0);
   const due = (tours || []).filter((t) => !t.closed && !t.lists_closed && !/^test/i.test(t.name) && new Date(t.lists_deadline).getTime() - t.reminder_days * 864e5 <= now);
   if (!due.length) return json({ sent: 0 });
@@ -34,10 +34,12 @@ Deno.serve(async (req) => {
   for (const t of due) {
     const [{ data: pl }, { data: subs }, { data: log }] = await Promise.all([
       admin.from("tournament_players").select("user_id,submission_id,dropped,withdraw_req,list_offline_at").eq("tournament_id", t.id).not("user_id", "is", null),
-      admin.from("submissions").select("user_id").eq("tournament_id", t.id),
+      admin.from("submissions").select("user_id,list_no,review_status").eq("tournament_id", t.id),
       admin.from("adlg_reminder_log").select("user_id").eq("tournament_id", t.id)]);
-    const has = new Set((subs || []).map((s) => s.user_id)), done = new Set((log || []).map((l) => l.user_id));
-    const todo = (pl || []).filter((p) => !p.dropped && !p.withdraw_req && !p.submission_id && !p.list_offline_at && !has.has(p.user_id) && !done.has(p.user_id));
+    // con la doppia lista serve averle inviate entrambe (A e B)
+    const nSent: Record<string, Set<number>> = {}; (subs || []).filter((s) => s.review_status !== "rejected" || !t.dual_lists).forEach((s) => (nSent[s.user_id] ||= new Set()).add(s.list_no || 1));
+    const need = t.dual_lists ? 2 : 1, done = new Set((log || []).map((l) => l.user_id));
+    const todo = (pl || []).filter((p) => !p.dropped && !p.withdraw_req && !p.list_offline_at && (t.dual_lists || !p.submission_id) && (nSent[p.user_id]?.size || 0) < need && !done.has(p.user_id));
     for (const p of todo) {
       const { data: u } = await admin.auth.admin.getUserById(p.user_id); const to = u?.user?.email; if (!to) continue;
       const { data: pf } = await admin.from("profiles").select("lang").eq("id", p.user_id).maybeSingle();

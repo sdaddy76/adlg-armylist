@@ -138,7 +138,7 @@ function setTournament(id) {
 function tourInfoHtml(t) {
   const n = ids.filter((i) => A.tournamentAllows(LISTS[i], t)).length;
   const rules = (t.rules || []).map((r) => r.kind === "exclude" ? T("ruleExclude", { u: typeName(r.type) }) : T(r.kind === "min" ? "ruleMin" : "ruleMax", { n: r.n, u: typeName(r.type) }));
-  return `${T("tActive", { t: esc(t.name), d: tourDates(t), l: esc(t.location || "?"), n })}` +
+  return `${T("tActive", { t: esc(t.name), d: tourDates(t), l: esc(t.location || "?"), n })}` + (t.dual_lists ? `<br>📋 <b>${T("tDual")}:</b> ${T("dualBuilderHelp")}` : "") +
     (deadlinePassed(t) && closeWhy(t) !== "deadline" ? `<br>${esc(closedMsg(t))}` : t.lists_deadline ? `<br>${T(deadlinePassed(t) ? "deadlineClosed" : "deadlineInfo", { d: dtFmt(t.lists_deadline) })}` : "") +
     (t.fee != null ? `<br>${feeInfoTxt(t)}` : "") + `<br>${T("tPointsL")}: <b>${t.points}</b> · ${T("tAllies")}: <b>${alliesTxt(t)}</b>` + (rules.length ? ` · ${T("tRules")}: ${rules.map(esc).join("; ")}` : "");
 }
@@ -166,7 +166,7 @@ function render() {
     $("armyYear").placeholder = L0 && L0.years ? `${Math.abs(L0.years[0])}–${Math.abs(L0.years[1])}` : ""; }
   const tt = tourOf(); $("selTour").value = tt ? tt.id : ""; $("selPts").disabled = !!tt;
   $("tourInfo").hidden = !tt; if (tt) $("tourInfo").innerHTML = tourInfoHtml(tt);
-  $("bSend").hidden = !tt;
+  $("bSend").hidden = !tt; dualPaint(tt);
   const ls = tt ? lockState(tt) : { s: "open" };
   LOCKED = ls.s === "closed";
   if (ls.s === "unlocked" && army.list !== ls.list && LISTS[ls.list]) { const keep = army.tournament; army = A.newArmy(ls.list, tt.points, LISTS); army.tournament = keep; currentId = null; }
@@ -935,8 +935,8 @@ document.addEventListener("change", (e) => { if (e.target && e.target.id === "aE
 async function reviewNotesPaint() {
   let box = $("revNotes");
   if (!session) { if (box) box.remove(); return; }
-  const { data } = await sb.from("submissions").select("id,tournament_id,armylist_id,list_id,review_status,review_note,reviewed_at,created_at").eq("user_id", session.user.id).order("created_at", { ascending: false }).limit(200);
-  const seen = new Set(); const todo = (data || []).filter((x) => { if (!x.tournament_id || seen.has(x.tournament_id)) return false; seen.add(x.tournament_id); return x.review_status === "rejected"; })
+  const { data } = await sb.from("submissions").select("id,tournament_id,armylist_id,list_id,list_no,review_status,review_note,reviewed_at,created_at").eq("user_id", session.user.id).order("created_at", { ascending: false }).limit(200);
+  const seen = new Set(); const todo = (data || []).filter((x) => { const k = x.tournament_id + ":" + (x.list_no || 1); if (!x.tournament_id || seen.has(k)) return false; seen.add(k); return x.review_status === "rejected"; })
     .filter((x) => { const t = TOURS.find((y) => y.id === x.tournament_id); return !t || !t.closed; });
   REV_NOTES = {}; todo.forEach((x) => { REV_NOTES[x.tournament_id] = x; });
   box = $("revNotes");
@@ -1124,6 +1124,24 @@ async function saveArmy(asNew) {
   return currentId;
 }
 
+// ---------- torneo a doppia lista: ogni iscritto invia due liste (A e B) dello stesso esercito ----------
+let DUAL = { tid: null, sent: {} }; // sent[1|2] = ultima lista inviata (list_id, review_status)
+async function dualLoad(t) {
+  DUAL = { tid: t.id, sent: {} }; if (!session) return;
+  const { data } = await sb.from("submissions").select("list_no,list_id,review_status,created_at").eq("tournament_id", t.id).eq("user_id", session.user.id).order("created_at", { ascending: false });
+  (data || []).forEach((x) => { const k = x.list_no || 1; if (!DUAL.sent[k]) DUAL.sent[k] = x; });
+}
+function dualPaint(tt) {
+  const sel = $("bSendSlot"); if (!sel) return;
+  sel.hidden = !(tt && tt.dual_lists); if (sel.hidden) return;
+  const fill = () => { const cur = sel.value;
+    sel.innerHTML = [1, 2].map((k) => { const x = DUAL.sent[k]; return `<option value="${k}">${T(k === 1 ? "dualA" : "dualB")}${x ? " · " + T("dualSent", { n: x.list_id }) : ""}</option>`; }).join("");
+    // proposta: la lista non ancora inviata (se il giocatore non ha già scelto lui)
+    sel.value = sel.dataset.user === tt.id && cur ? cur : DUAL.sent[1] && !DUAL.sent[2] ? "2" : "1";
+    sel.title = T("dualHelp"); sel.setAttribute("aria-label", T("dualWhich")); };
+  sel.onchange = () => { sel.dataset.user = tt.id; };
+  fill(); if (DUAL.tid !== tt.id) dualLoad(tt).then(fill);
+}
 // ---------- invio al list checker ----------
 async function sendToChecker() {
   const t = tourOf(); if (!t) { toast(T("sendNeedT")); return; }
@@ -1133,6 +1151,9 @@ async function sendToChecker() {
   if (ls.s === "closed") { toast(T("errLocked")); render(); return; }
   if (ls.s === "unlocked" && army.list !== ls.list) { toast(T("errArmyLocked", { n: ls.list })); return; }
   if (!(profile && profile.club)) { toast(T("needClub")); openProfile(); return; }
+  // doppia lista: A e B devono essere dello stesso esercito
+  const slot = t.dual_lists ? +($("bSendSlot").value || 1) : 1;
+  if (t.dual_lists) { const o = DUAL.sent[3 - slot]; if (o && o.review_status !== "rejected" && o.list_id !== army.list) { toast(T("dualSameArmy", { n: o.list_id })); return; } }
   const v = validate();
   if (!v.valid) {
     const first = A.tournamentCheck(army, LISTS, t, typeName).concat(A.validate(army, LISTS)).find((m) => m.level === "err");
@@ -1145,10 +1166,11 @@ async function sendToChecker() {
     const id = await saveArmy(false); if (!id) return;
     let units = null; try { units = A.cohesion(army, LISTS).breakPoint; } catch (e) {}
     const sub = { tournament_id: t.id, armylist_id: id, player_name: (profile && profile.display_name) || session.user.email, club: (profile && profile.club) || null, list_id: army.list, total: v.total, valid: v.valid, text_export: exportText(), data: { army }, units };
+    if (t.dual_lists) sub.list_no = slot;
     const ins = await sb.from("submissions").insert(sub).select("id").single();
-    if (ins.error) { const m = ins.error.message || ""; toast(/adlg_army_locked/.test(m) ? T("errArmyLocked", { n: ls.list }) : /adlg_tour_closed/.test(m) ? T("lockedTour", { t: t.name }) : /adlg_locked/.test(m) ? T("errLocked") : T("error", { e: m })); await loadUnlocks(); render(); return; }
+    if (ins.error) { const m = ins.error.message || ""; toast(/adlg_army_locked/.test(m) ? T("errArmyLocked", { n: ls.list }) : /adlg_dual_army/.test(m) ? T("dualSameArmy", { n: (m.match(/#(\d+)/) || [])[1] || "?" }) : /adlg_tour_closed/.test(m) ? T("lockedTour", { t: t.name }) : /adlg_locked/.test(m) ? T("errLocked") : T("error", { e: m })); await loadUnlocks(); render(); return; }
     if (ls.s === "unlocked") { await loadUnlocks(); render(); }
-    reviewNotesPaint();
+    reviewNotesPaint(); if (t.dual_lists) { await dualLoad(t); dualPaint(t); }
     const r = await sb.functions.invoke("send-list", { body: { submission_id: ins.data.id, share_url: location.origin + location.pathname + "#checker" } });
     const st = r.data && r.data.status;
     if (st === "sent") toast(T("sent", { t: t.name }));
@@ -1774,6 +1796,7 @@ function renderTournaments(arg, target) {
     ${(t.rules || []).length ? `<div><b>${T("tRules")}:</b><ul>${tourRulesHtml(t)}</ul></div>` : ""}
     <div class="entrants" id="entw-${t.id}" hidden><b>${T("entriesTitle")}:</b> <div id="ent-${t.id}" class="mut"></div></div>
     ${t.country && t.national_ranking ? `<p class="tfeeinfo">🏅 <a href="#ranking-${(t.event_date || "").slice(0, 4)}/${t.country}">${T("tNatYes", { c: esc(countryName(t.country)) })}</a></p>` : ""}
+    ${t.dual_lists ? `<p class="tfeeinfo">📋 <b>${T("tDual")}:</b> ${T("tDualHelp")}</p>` : ""}
     ${t.fee != null || t.team_size ? `<p class="tfeeinfo">${t.fee != null ? feeInfoTxt(t) : ""}${t.team_size ? ` ${t.fee != null ? "· " : ""}👥 ${T("teamInfo", { n: t.team_size })}` : ""}</p>` : ""}
     <div class="row">${target ? "" : `<a class="btnlink" href="#tgame-${t.id}">🏆 ${T("tgOpen")}</a><a class="btnlink" href="#tgame-${t.id}/classifica">📊 ${T("tg_standings")}</a>`}<a class="btnlink" href="#proiettore-${t.id}" target="_blank" rel="noopener">📺 ${T("liveBtn")}</a><button data-tshare="${t.id}">🔗 ${T("shShare")}</button>${t.event_date ? `<button data-tcal="${t.id}">📅 ${T("calBtn")}</button>` : ""}<a class="btnlink" href="#trova-${t.id}">🔎 ${T("fdBtn")}</a></div>
     <div class="row treg" id="reg-${t.id}"></div>
@@ -1886,6 +1909,7 @@ async function tourForm(t) {
       <label>${T("tEnd")}<input type="date" id="tfEnd" value="${esc(t.end_date || t.event_date || "")}"></label>
       <label>${T("tDeadline")} *<input type="datetime-local" id="tfDead" required value="${t.lists_deadline ? (() => { const d = new Date(t.lists_deadline); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); })() : ""}"></label>
       <label>${T("tPointsL")}<select id="tfPts">${[100, 200, 300].map((p) => `<option ${t.points === p ? "selected" : ""}>${p}</option>`).join("")}</select></label>
+      <label class="chk" title="${esc(T("tDualHelp"))}"><input type="checkbox" id="tfDual" ${t.dual_lists ? "checked" : ""}> 📋 ${T("tDual")}</label>
       <label>${T("tOrganizer")}<input type="text" id="tfOrg" maxlength="120" value="${esc(orgDefault)}"></label>
       <label>${T("tCheckerName")}<input type="text" id="tfChkName" maxlength="120" value="${esc(t.checker_name || "")}"></label>
       <div class="staffpick" id="spChecker"></div>
@@ -2004,6 +2028,7 @@ async function tourForm(t) {
       Object.assign(row, { fee_early: fe, fee_early_until: fe != null ? feu : null, fee_link_early: fe != null ? fle || null : null });
       Object.assign(row, { fee, fee_link: fl || null, fee_note: $("tfFeeNote").value.trim() || null,
         team_size: +$("tfTeam").value >= 2 ? Math.min(8, +$("tfTeam").value) : null, reminder_days: +$("tfRemind").value }); }
+    if ($("tfDual")) row.dual_lists = $("tfDual").checked;
     if (!row.name) { toast(T("tName") + "?"); return; }
     if (!row.lists_deadline) { toast(T("tDeadlineNeeded")); $("tfDead").focus(); return; }
     if (row.end_date && row.event_date && row.end_date < row.event_date) { toast(T("tEnd") + "?"); return; }
@@ -2104,14 +2129,14 @@ async function renderChecker() {
   if (!CHECKER_TOURS.length) { B.innerHTML = `<p class="mut">${T("noChecker")}</p>`; return; }
   B.textContent = T("loading");
   const ids_ = CHECKER_TOURS.map((t) => t.id);
-  const { data, error } = await sb.from("submissions").select("id,tournament_id,user_id,player_name,list_id,total,valid,share_token,text_export,review_status,review_note,note_email,email_status,created_at").in("tournament_id", ids_).order("created_at", { ascending: false });
+  const { data, error } = await sb.from("submissions").select("id,tournament_id,user_id,player_name,list_id,list_no,total,valid,share_token,text_export,review_status,review_note,note_email,email_status,created_at").in("tournament_id", ids_).order("created_at", { ascending: false });
   const { data: unl } = await sb.from("tournament_unlocks").select("tournament_id,user_id").in("tournament_id", ids_).is("used_at", null);
   const isUnl = (x) => (unl || []).some((u) => u.tournament_id === x.tournament_id && u.user_id === x.user_id);
   if (error) { B.textContent = T("error", { e: error.message }); return; }
   const { data: tps } = await sb.from("tournament_players").select("id,tournament_id,user_id,name,club,list_id,units,dropped,submission_id,list_offline_at,list_offline_by").in("tournament_id", ids_).order("name");
   B.innerHTML = `<p class="mut">${T("latestNote")}</p>` + CHECKER_TOURS.map((t) => {
     const subs = data.filter((x) => x.tournament_id === t.id);
-    const seen = new Set(); subs.forEach((x) => { x.latest = !seen.has(x.user_id); seen.add(x.user_id); });
+    const seen = new Set(); subs.forEach((x) => { const k = x.user_id + ":" + (t.dual_lists ? x.list_no || 1 : 1); x.latest = !seen.has(k); seen.add(k); });
     const latest = subs.filter((x) => x.latest);
     const ok = latest.filter((x) => x.review_status === "approved").length;
     return `<div class="tcard"><h3>${esc(t.name)} ${t.published ? "" : `<span class="badge">${T("draft")}</span>`}</h3>
@@ -2120,7 +2145,7 @@ async function renderChecker() {
       <div class="row"><a class="btnlink pri" href="#tgame-${t.id}">🏆 ${T("tgManage")}</a></div>
       ${offlineBox(t, (tps || []).filter((p) => p.tournament_id === t.id), subs)}
       ${subs.length ? `<table class="st"><thead><tr><th>${T("player")}</th><th>${T("listCol")}</th><th class="n">pt</th><th></th><th>${T("tDate")}</th><th>${T("myReview")}</th><th></th></tr></thead><tbody>` +
-        subs.map((x) => `<tr style="${x.latest ? "" : "opacity:.45"}"><td>${x.latest ? listLight(x.review_status) + " " : ""}${esc(x.player_name || "")}${x.latest ? "" : ` <span class="mut">(${T("older")})</span>`}</td><td>#${x.list_id} ${esc(LISTS[x.list_id] ? listName(LISTS[x.list_id]) : "")}</td><td class="n">${x.total}</td>
+        subs.map((x) => `<tr style="${x.latest ? "" : "opacity:.45"}"><td>${x.latest ? listLight(x.review_status) + " " : ""}${esc(x.player_name || "")}${t.dual_lists ? ` <span class="badge">${x.list_no === 2 ? "B" : "A"}</span>` : ""}${x.latest ? "" : ` <span class="mut">(${T("older")})</span>`}</td><td>#${x.list_id} ${esc(LISTS[x.list_id] ? listName(LISTS[x.list_id]) : "")}</td><td class="n">${x.total}</td>
           <td><span class="badge ${x.valid ? "ok" : "ko"}">${x.valid ? T("validShort") : T("invalidShort")}</span></td><td class="mut">${new Date(x.created_at).toLocaleString("it-IT", DTNUM)}</td>
           <td><span class="badge ${x.review_status === "approved" ? "ok" : x.review_status === "rejected" ? "ko" : ""}">${T("rv_" + x.review_status)}</span>${x.review_status === "rejected" && x.review_note ? `<div class="rnq small">✏️ ${esc(x.review_note)}</div><div class="mut small">${x.note_email === "sent" ? "✉️ " + T("rnMailed") : x.note_email ? "⚠ " + T("rnMailFail") : ""}</div>` : ""}</td>
           <td class="acts"><div class="row"><button data-subview="${x.id}">👁 ${T("viewList")}</button>
@@ -2133,10 +2158,11 @@ async function renderChecker() {
 // iscritti senza lista: il list checker registra la lista ricevuta fuori dal sito (email, carta…) con esercito e unità;
 // così il promemoria automatico arriva solo a chi non l'ha davvero mandata
 function offlineBox(t, players, subs) {
-  const sent = new Set(subs.map((x) => x.user_id).filter(Boolean));
+  const nSent = {}; subs.filter((x) => x.user_id && (!t.dual_lists || x.review_status !== "rejected")).forEach((x) => { (nSent[x.user_id] = nSent[x.user_id] || new Set()).add(x.list_no || 1); });
+  const need = t.dual_lists ? 2 : 1;
   const act = players.filter((p) => !p.dropped);
   const off = act.filter((p) => p.list_offline_at);
-  const miss = act.filter((p) => !p.list_offline_at && !p.submission_id && !(p.user_id && sent.has(p.user_id)));
+  const miss = act.filter((p) => !p.list_offline_at && (t.dual_lists || !p.submission_id) && !(p.user_id && (nSent[p.user_id] || new Set()).size >= need));
   if (!off.length && !miss.length) return "";
   const ln = (id) => `#${id} ${esc(LISTS[id] ? listName(LISTS[id]) : "?")}`;
   return `<details class="offl"${miss.length ? " open" : ""}><summary><b>${T("offMissing", { n: miss.length })}</b>${off.length ? ` · ${T("offCount", { n: off.length })}` : ""}</summary>
@@ -2834,10 +2860,10 @@ function eloCheck(name, no) {
 const eloWho = (no) => { const r = ELO && ELO.get(no); return r ? `${r.first_name || ""} ${titleCase(r.last_name || "")}`.trim() + (r.club ? ` (${r.club})` : "") : ""; };
 // ---- giocatori ----
 // semaforo della lista di un iscritto: rosso non ricevuta, giallo ricevuta da approvare (o da correggere), verde ok
-function lightKind(st) { return st === "approved" || st === "offline" ? "green" : st === "pending" || st === "rejected" ? "yellow" : st === "missing" ? "red" : ""; }
+function lightKind(st) { return st === "approved" || st === "offline" ? "green" : st === "pending" || st === "rejected" ? "yellow" : st === "missing" || st === "partial" ? "red" : ""; }
 function listLight(st, pid) {
   const k = lightKind(st); if (!k) return `<span class="light" data-light="${pid || ""}" aria-hidden="true"></span>`;
-  const tip = T("light_" + (st === "offline" ? "offline" : st === "rejected" ? "rejected" : k));
+  const tip = T("light_" + (st === "offline" ? "offline" : st === "rejected" ? "rejected" : st === "partial" ? "partial" : k));
   return `<span class="light ${k}" role="img" aria-label="${esc(tip)}" title="${esc(tip)}"></span>`;
 }
 function lightsLegend(list) {

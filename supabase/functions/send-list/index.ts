@@ -30,7 +30,7 @@ Deno.serve(async (req) => {
 
   const { data: sub } = await admin.from("submissions").select("*").eq("id", body.submission_id).eq("user_id", user.id).maybeSingle();
   if (!sub) return json({ error: "not found" }, 404);
-  const { data: t } = await admin.from("tournaments").select("name, location, event_date, points").eq("id", sub.tournament_id).single();
+  const { data: t } = await admin.from("tournaments").select("name, location, event_date, points, dual_lists").eq("id", sub.tournament_id).single();
   const { data: chk } = await admin.from("tournament_checkers").select("checker_email").eq("tournament_id", sub.tournament_id).maybeSingle();
 
   const host = Deno.env.get("SMTP_HOST"), user_ = Deno.env.get("SMTP_USER"), pass = Deno.env.get("SMTP_PASS");
@@ -45,7 +45,7 @@ Deno.serve(async (req) => {
   }
 
   const player = sub.player_name || user.email;
-  const subject = `[${t?.name ?? "Torneo"}] Armylist di ${player} – #${sub.list_id}`;
+  const subject = `[${t?.name ?? "Torneo"}] Armylist di ${player} – #${sub.list_id}${t?.dual_lists ? ` – lista ${sub.list_no === 2 ? "B" : "A"}` : ""}`; // doppia lista: A o B
   const text = [
     `Torneo: ${t?.name ?? ""}${t?.event_date ? " – " + t.event_date : ""}${t?.location ? " – " + t.location : ""}`,
     `Giocatore: ${player} <${user.email}>`,

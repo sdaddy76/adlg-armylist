@@ -3371,9 +3371,18 @@ async function tgQrSheet() {
   data.sort((a, b) => a.table_no - b.table_no);
   const base = location.origin + location.pathname;
   const w = window.open("", "_blank"); if (!w) return;
-  w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(TG.t.name)} – QR</title><style>body{font-family:sans-serif;margin:0}.q{width:48%;display:inline-block;box-sizing:border-box;padding:18px;text-align:center;page-break-inside:avoid;border:1px dashed #bbb;margin:1%}.q h2{margin:4px 0;font-size:28px}.q svg{width:62%;height:auto}.q p{font-size:12px;word-break:break-all;margin:4px 0}@media print{.q{border:1px dashed #999}}</style>` +
-    data.filter((x) => x.table_no <= nT).map((x) => { const url = `${base}#table-${x.token}`; const q = qrcode(0, "M"); q.addData(url); q.make();
-      return `<div class="q"><p>${esc(TG.t.name)}</p><h2>${T("bkTable")} ${x.table_no}</h2>${q.createSvgTag({ cellSize: 6, margin: 2, scalable: true })}<p><b>${T("tbScan")}</b></p><p>${esc(url)}</p></div>`; }).join(""));
+  // 8 QR per foglio A4 (2 colonne × 4 righe), da ritagliare lungo le linee tratteggiate
+  const cells = data.filter((x) => x.table_no <= nT).map((x) => { const url = `${base}#table-${x.token}`; const q = qrcode(0, "M"); q.addData(url); q.make();
+    return `<div class="q"><p class="tn">${esc(TG.t.name)}</p><h2>${T("bkTable")} ${x.table_no}</h2>${q.createSvgTag({ cellSize: 4, margin: 1, scalable: true })}<p><b>${T("tbScan")}</b></p><p class="u">${esc(url)}</p></div>`; });
+  const pages = []; for (let i = 0; i < cells.length; i += 8) pages.push(`<section class="pg">${cells.slice(i, i + 8).join("")}</section>`);
+  w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(TG.t.name)} – QR</title><style>
+    @page{size:A4 portrait;margin:8mm}*{box-sizing:border-box}body{font-family:sans-serif;margin:0}
+    .pg{width:194mm;height:280mm;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(4,1fr);break-after:page;page-break-after:always}
+    .pg:last-child{break-after:auto;page-break-after:auto}
+    .q{border:1px dashed #999;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:2mm;overflow:hidden}
+    .q h2{margin:0 0 1mm;font-size:20pt}.q svg{width:40mm;height:40mm}.q p{margin:.6mm 0;font-size:9pt}.q .tn{font-size:8pt;color:#444}.q .u{font-size:6pt;word-break:break-all;color:#666;max-width:88mm}
+    @media screen{body{background:#ddd}.pg{background:#fff;margin:6mm auto;box-shadow:0 1px 4px rgba(0,0,0,.3)}}
+  </style>` + pages.join(""));
   w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
 }
 // convalida di un risultato segnalato da un giocatore

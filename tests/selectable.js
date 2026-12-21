@@ -11,7 +11,9 @@ for (const l of Object.values(L)) {
     sl.items.forEach((it, ii) => {
       nItems++;
       // per "sostituisci tutti" fuori opzione o slot sostituiti, l'aggiunta parte da esercito vuoto
-      const why = A.canAdd(LL, [], oo, mode, 200, sl.id, ii);
+      // voci a quota («al massimo 1/4 di …»): si aggiungono dopo qualche unità dello stesso blocco
+      const base = it.fracGroup ? [{ slot: sl.id, item: sl.items.findIndex((x) => !x.fracGroup), qty: 3, upgrades: [] }] : [];
+      const why = A.canAdd(LL, base, oo, mode, 200, sl.id, ii);
       if (why && !(sl.max === 0)) out.items.push([l.id, sl.id, it.troop, why]);
       (sl.upgrades || []).forEach((up) => {
         if (up.appliesTo && !up.appliesTo.includes(ii)) return;

@@ -1,5 +1,5 @@
 // Service worker dell'app: prima la rete (così gli aggiornamenti arrivano subito), poi la copia salvata se non c'è connessione.
-const CACHE = "adlg-v64";
+const CACHE = "adlg-v65";
 const SHELL = ["./", "index.html", "css/app.css", "js/app.js", "js/i18n.js", "js/engine.js", "js/sim.js", "js/coach.js", "js/glyphs.js", "js/banners.js", "js/kinds.js", "js/armyart.js", "js/tourney.js", "js/config.js", "js/guide.js",
   "js/vendor/supabase.js", "js/vendor/leaflet/leaflet.js", "js/vendor/leaflet/leaflet.css", "js/vendor/qrcode.js", "js/tourxls.js", "js/xlsxexport.js", "js/xlsximport.js", "data/lists.json", "data/catalog.json", "data/unit_names.json", "img/logo-adlg.png", "img/logo-fiw.png", "img/icon-192.png", "manifest.webmanifest"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => Promise.all(SHELL.map((u) => c.add(u).catch(() => {})))).then(() => self.skipWaiting())); });

@@ -1,0 +1,30 @@
+# mappa dei tornei: la bozza con la sede compare (tratteggiata) solo a chi la gestisce
+import json, base64, time, urllib.parse as up
+from playwright.sync_api import sync_playwright
+def b64(d): return base64.urlsafe_b64encode(json.dumps(d).encode()).decode().rstrip('=')
+exp=int(time.time())+36000
+jwt=b64({"alg":"HS256","typ":"JWT"})+'.'+b64({"sub":"u1","exp":exp,"role":"authenticated","email":"t@t.it"})+'.x'
+sess={"access_token":jwt,"refresh_token":"r","expires_at":exp,"expires_in":36000,"token_type":"bearer","user":{"id":"u1","email":"t@t.it","aud":"authenticated","role":"authenticated"}}
+TID="11111111-1111-1111-1111-111111111111"
+TO=[{"id":"d1","name":"Bozza Roma","location":"Roma","event_date":"2027-03-01","points":200,"published":False,"created_by":"u1","lat":41.84,"lng":12.46,"rules":[],"schedule":[]},{"id":TID,"name":"Akra","location":"Alicante","event_date":"2027-01-15","end_date":"2027-01-17","points":200,"list_mode":"lists","allowed_lists":[89,160],"period_from":-105,"period_to":950,"rules":[{"kind":"yearRequired"},{"kind":"mountedPts","n":60}],"published":True,"created_by":"u1","allies_allowed":True,"schedule":[{"date":"2027-01-15","games":[{"time":"19:00"}]},{"date":"2027-01-16","games":[{"time":""},{"time":""},{"time":""}]}],"lists_deadline":"2027-01-06T22:59:00Z","lists_closed":False,"closed":False,"pairing":{"mode":"fixed","rounds":6,"club":"custom","clubUntil":4,"clubTop":20}}]
+SAVED=[]
+def handle(route):
+    req=route.request; path=up.urlparse(req.url).path.split('/rest/v1/')[-1]; body='[]'
+    if path.startswith('rpc/'):
+        if 'set_pairing' in path: SAVED.append(req.post_data)
+        body='true' if 'is_' in path else json.dumps({"players":[],"games":[]}) if 'tournament_public' in path else '[]'
+    elif path.startswith('tournaments'):
+        if req.method in ('POST','PATCH'): SAVED.append(req.post_data); body=json.dumps({'id':TID})
+        else: body=json.dumps(TO)
+    elif path.startswith('profiles'): body=json.dumps([{"id":"u1","is_admin":True,"first_name":"T","last_name":"T","country":"IT","country_at":"2026-12-01T00:00:00Z"}])
+    route.fulfill(status=200, content_type='application/json', body=body)
+with sync_playwright() as p:
+    b=p.chromium.launch(); pg=b.new_page(viewport={"width":1300,"height":1100}, locale="it-IT"); errs=[]; pg.on('pageerror', lambda e: errs.append(str(e)))
+    pg.route('**/rest/v1/**', handle); pg.route('**/functions/v1/**', lambda r: r.fulfill(status=200, content_type='application/json', body='{}'))
+    pg.route('**/auth/v1/**', lambda r: r.fulfill(status=200, content_type='application/json', body=json.dumps(sess["user"])))
+    pg.route('**/tile.openstreetmap.org/**', lambda r: r.abort())
+    pg.goto('http://localhost:8771/?test=1'); pg.evaluate("s=>{localStorage.setItem('sb-zqhyoxayjeffffbxesww-auth-token', s);localStorage.setItem('adlg-lang','it')}", json.dumps(sess))
+    pg.goto('http://localhost:8771/?test=1#tournaments'); pg.wait_for_timeout(2000)
+    n = pg.locator('.tpin').count(); d = pg.locator('.tpin.draft').count(); print('segnaposti', n, 'bozze', d)
+    if d != 1: errs.append('la bozza non compare sulla mappa')
+    print('errs', errs); b.close()

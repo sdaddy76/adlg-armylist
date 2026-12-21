@@ -1725,7 +1725,7 @@ function schedHtml(t) {
   return `<ul class="sched">${S.map((x) => `<li><b>${esc(dFmt(x.date, { weekday: "long", day: "numeric", month: "long" }))}</b> <span class="mut">(${x.games.length === 1 ? T("dayGame1") : T("dayGames", { n: x.games.length })})</span>
     <span class="games">${x.games.map((g, i) => `<span class="game">${T("gameN", { n: i + 1 })} <b>${esc(g.time || "–")}</b></span>`).join("")}</span></li>`).join("")}</ul>`;
 }
-const PIN = (past) => L.divIcon({ className: "tpin" + (past ? " past" : ""), iconSize: [28, 38], iconAnchor: [14, 37], popupAnchor: [0, -32],
+const PIN = (past, draft) => L.divIcon({ className: "tpin" + (past ? " past" : "") + (draft ? " draft" : ""), iconSize: [28, 38], iconAnchor: [14, 37], popupAnchor: [0, -32],
   html: `<svg viewBox="0 0 28 38" width="28" height="38"><path d="M14 1C6.8 1 1.5 6.4 1.5 13.3 1.5 23 14 37 14 37s12.5-14 12.5-23.7C26.5 6.4 21.2 1 14 1z" fill="currentColor" stroke="#2b1e1c" stroke-width="1.4"/><circle cx="14" cy="13.5" r="5" fill="#e0b878" stroke="#2b1e1c" stroke-width="1"/></svg>` });
 const OSM = () => L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' });
 let TMAP = null, TMARK = {};
@@ -1737,7 +1737,7 @@ function renderTourMap(list) {
   const pts = list.filter((t) => t.lat != null && t.lng != null);
   pts.forEach((t) => {
     const past = (t.end_date || t.event_date || "9999") < today;
-    TMARK[t.id] = L.marker([t.lat, t.lng], { icon: PIN(past), title: t.name }).addTo(TMAP).bindPopup(`<div class="tpop"><b>${esc(t.name)}</b><br>${esc(tourDates(t))}<br>${esc(t.location || "")}${t.address ? `<br><span class="mut">${esc(t.address)}</span>` : ""}<br>${t.points} pt
+    TMARK[t.id] = L.marker([t.lat, t.lng], { icon: PIN(past, !t.published), title: t.name }).addTo(TMAP).bindPopup(`<div class="tpop"><b>${esc(t.name)}</b>${t.published ? "" : ` <span class="badge warn">${T("draft")}</span><br><small class="mut">${T("tDraftMap")}</small>`}<br>${esc(tourDates(t))}<br>${esc(t.location || "")}${t.address ? `<br><span class="mut">${esc(t.address)}</span>` : ""}<br>${t.points} pt
       <div class="row"><a href="#tournaments-${t.id}">${T("tOpenPage")} →</a>${past || deadlinePassed(t) ? "" : ` <button class="pri" data-tbuild="${t.id}">${T("createForT")}</button>`}</div></div>`);
   });
   if (pts.length === 1) TMAP.setView([pts[0].lat, pts[0].lng], 9, { animate: false });
@@ -1855,7 +1855,9 @@ async function renderTourList(B, head, list) {
   B.innerHTML = head + `<h3 class="maph">${T("mapTitle")}</h3><div id="tourMap" class="tmap" role="region" aria-label="${esc(T("mapTitle"))}"></div><p id="tourMapNote" class="mut" hidden>${T("mapNone")}</p>`
     + (up.length ? `<h3>${T("tUpcoming")}</h3>` + up.map(card).join("") : `<p class="mut">${T("noTournaments")}</p>`)
     + (past.length ? `<details class="tpast"><summary><b>${T("tPast")}</b> <span class="mut">(${past.length})</span></summary>${past.map(card).join("")}</details>` : "");
-  renderTourMap(list); wireMyTours();
+  // le bozze compaiono sulla mappa solo a chi le gestisce (segnaposto tratteggiato «bozza»)
+  const drafts = session ? TOURS.filter((t) => !t.published && (t.created_by === session.user.id || (profile && profile.is_admin) || (CHECKER_TOURS || []).some((c) => c.id === t.id))) : [];
+  renderTourMap(list.concat(drafts)); wireMyTours();
   await loadMyReg();
   list.forEach((t) => { const r = MYREG[t.id], el = $("regb-" + t.id); if (el && r && !r.dropped) el.innerHTML = `<span class="badge ok">✓ ${T("tRegistered")}</span>`; });
 }

@@ -909,3 +909,5 @@ tr.rnrow td{background:#fdf1ee}tr.rnedit textarea{width:100%;margin:4px 0}
 .offxbtn{cursor:pointer;margin-right:4px}.offl-x{margin-top:4px;max-width:34em}.offl-x ul{margin:2px 0 0 1.1em;padding:0}
 .offpre{white-space:pre-wrap;font-size:.85em;max-height:60vh;overflow:auto;background:#fbf7ee;padding:8px;border-radius:6px}
 .georesults{display:flex;flex-direction:column;gap:4px;margin:4px 0}.georesults .geoopt{text-align:left;font-size:.9em}
+/* bozza: segnaposto tratteggiato, visibile solo a chi gestisce il torneo */
+.tpin.draft{color:#e0b878;opacity:.9}.tpin.draft svg path{stroke-dasharray:3 2}

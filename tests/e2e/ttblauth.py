@@ -16,7 +16,7 @@ def handle(route):
 with sync_playwright() as p:
     b = p.chromium.launch(); pg = b.new_page(locale="it-IT"); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
     pg.route('**/rest/v1/**', handle); pg.route('**/auth/v1/**', lambda r: r.fulfill(status=200, content_type='application/json', body=json.dumps(sess["user"])))
-    pg.goto('http://localhost:8771/?test=1'); pg.evaluate("s=>{localStorage.setItem('sb-zqhyoxayjeffffbxesww-auth-token', s);localStorage.setItem('adlg-lang','it')}", json.dumps(sess))
+    pg.goto('http://localhost:8771/?test=1'); pg.add_init_script("localStorage.setItem('sb-zqhyoxayjeffffbxesww-auth-token', %s);localStorage.setItem('adlg-lang','it')" % json.dumps(json.dumps(sess))); pg.evaluate("s=>{localStorage.setItem('sb-zqhyoxayjeffffbxesww-auth-token', s);localStorage.setItem('adlg-lang','it')}", json.dumps(sess))
     for name, d, want in [("estraneo", info(), False), ("giocatori senza account", info(acc=False), False), ("giocatore", info(me=True), True), ("organizzatore/checker", info(ref=True), True)]:
         CASE['d'] = d; pg.goto('http://localhost:8771/?test=1#home'); pg.wait_for_timeout(200); pg.goto('http://localhost:8771/?test=1#table-abc'); pg.wait_for_selector('#tableBody h3', timeout=10000)
         form = pg.locator('#tbForm').count() > 0; anon = pg.locator('[name=reporter_name]').count()

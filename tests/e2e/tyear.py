@@ -19,7 +19,7 @@ with sync_playwright() as p:
     b=p.chromium.launch(); pg=b.new_page(viewport={"width":1300,"height":1100}, locale="it-IT"); errs=[]; pg.on('pageerror', lambda e: errs.append(str(e)))
     pg.route('**/rest/v1/**', handle); pg.route('**/functions/v1/**', lambda r: r.fulfill(status=200, content_type='application/json', body='{}'))
     pg.route('**/auth/v1/**', lambda r: r.fulfill(status=200, content_type='application/json', body=json.dumps(sess["user"])))
-    pg.goto('http://localhost:8771/?test=1'); pg.evaluate("s=>{localStorage.setItem('sb-zqhyoxayjeffffbxesww-auth-token', s);localStorage.setItem('adlg-lang','it');localStorage.removeItem('adlg-army')}", json.dumps(sess))
+    pg.goto('http://localhost:8771/?test=1'); pg.add_init_script("localStorage.setItem('sb-zqhyoxayjeffffbxesww-auth-token', %s);localStorage.setItem('adlg-lang','it')" % json.dumps(json.dumps(sess))); pg.evaluate("s=>{localStorage.setItem('sb-zqhyoxayjeffffbxesww-auth-token', s);localStorage.setItem('adlg-lang','it');localStorage.removeItem('adlg-army')}", json.dumps(sess))
     pg.goto('http://localhost:8771/?test=1#tournaments-%s'%TID); pg.wait_for_timeout(2000)
     pg.click('[data-tbuild="%s"]'%TID); pg.wait_for_timeout(1200)
     print('year ph', pg.get_attribute('#armyYear','placeholder'), pg.input_value('#armyYearE'))

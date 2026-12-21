@@ -35,7 +35,7 @@ with sync_playwright() as p:
         res = {"features": [] if 'Hotel' in q else [{"geometry": {"coordinates": [-0.481, 38.345]}, "properties": {"name": "Calle Mayor", "housenumber": "5", "city": "Alicante", "country": "España", "countrycode": "ES"}}]}
         route.fulfill(status=200, content_type='application/json', body=json.dumps(res))
     pg.route('**/nominatim.openstreetmap.org/**', nom); pg.route('**/photon.komoot.io/**', pho)
-    pg.goto('http://localhost:8771/?test=1'); pg.evaluate("s=>{localStorage.setItem('sb-zqhyoxayjeffffbxesww-auth-token', s);localStorage.setItem('adlg-lang','it')}", json.dumps(sess))
+    pg.goto('http://localhost:8771/?test=1'); pg.add_init_script("localStorage.setItem('sb-zqhyoxayjeffffbxesww-auth-token', %s);localStorage.setItem('adlg-lang','it')" % json.dumps(json.dumps(sess))); pg.evaluate("s=>{localStorage.setItem('sb-zqhyoxayjeffffbxesww-auth-token', s);localStorage.setItem('adlg-lang','it')}", json.dumps(sess))
     pg.goto('http://localhost:8771/?test=1#tournaments'); pg.wait_for_timeout(2000)
     pg.evaluate("()=>ADLG_TEST.tourForm(null)"); pg.wait_for_timeout(800)
     pg.fill('#tfLoc', 'Alicante'); pg.fill('#tfAddr', 'Hotel Meliá, Calle Mayor 5')

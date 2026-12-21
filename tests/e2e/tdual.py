@@ -23,7 +23,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1300, "height": 1000}, locale="it-IT"); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
     pg.route('**/rest/v1/**', handle); pg.route('**/functions/v1/**', lambda r: r.fulfill(status=200, content_type='application/json', body='{"status":"sent"}'))
     pg.route('**/auth/v1/**', lambda r: r.fulfill(status=200, content_type='application/json', body=json.dumps(sess["user"])))
-    pg.goto('http://localhost:8771/?test=1'); pg.evaluate("s=>{localStorage.setItem('sb-zqhyoxayjeffffbxesww-auth-token', s);localStorage.setItem('adlg-lang','it');localStorage.removeItem('adlg-army')}", json.dumps(sess))
+    pg.goto('http://localhost:8771/?test=1'); pg.add_init_script("localStorage.setItem('sb-zqhyoxayjeffffbxesww-auth-token', %s);localStorage.setItem('adlg-lang','it')" % json.dumps(json.dumps(sess))); pg.evaluate("s=>{localStorage.setItem('sb-zqhyoxayjeffffbxesww-auth-token', s);localStorage.setItem('adlg-lang','it');localStorage.removeItem('adlg-army')}", json.dumps(sess))
     pg.goto('http://localhost:8771/?test=1#builder'); pg.wait_for_timeout(1500)
     pg.select_option('#selTour', TID); pg.wait_for_timeout(500)
     pg.evaluate("()=>{const s=document.getElementById('selList'); s.value='53'; s.dispatchEvent(new Event('change',{bubbles:true}))}"); pg.wait_for_timeout(1200)

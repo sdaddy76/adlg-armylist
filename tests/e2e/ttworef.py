@@ -37,7 +37,7 @@ with sync_playwright() as p:
         ctx = b.new_context(viewport={"width": 414, "height": 860}, locale="it-IT"); pg = ctx.new_page(); pg.on('pageerror', lambda e: errs.append(str(e)))
         pg.route('**/rest/v1/**', handle); pg.route('**/functions/v1/**', lambda r: r.fulfill(status=200, content_type='application/json', body='{}'))
         pg.route('**/auth/v1/**', lambda r: r.fulfill(status=200, content_type='application/json', body=json.dumps(sess["user"])))
-        pg.goto('http://localhost:8771/?test=1'); pg.evaluate("s=>{localStorage.setItem('sb-zqhyoxayjeffffbxesww-auth-token', s);localStorage.setItem('adlg-lang','it')}", json.dumps(sess))
+        pg.goto('http://localhost:8771/?test=1'); pg.add_init_script("localStorage.setItem('sb-zqhyoxayjeffffbxesww-auth-token', %s);localStorage.setItem('adlg-lang','it')" % json.dumps(json.dumps(sess))); pg.evaluate("s=>{localStorage.setItem('sb-zqhyoxayjeffffbxesww-auth-token', s);localStorage.setItem('adlg-lang','it')}", json.dumps(sess))
         pg.goto('http://localhost:8771/?test=1#tgame-%s' % TID); pg.wait_for_selector('#tgSync', timeout=15000)
         pg.evaluate("()=>{const b=document.querySelector('[data-tgtab=rounds]'); if(b) b.click()}"); pg.wait_for_timeout(600)
         pages.append(pg)

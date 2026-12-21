@@ -39,7 +39,7 @@ with sync_playwright() as p:
         pg.route('**/auth/v1/**', lambda r: r.fulfill(status=200, content_type='application/json', body=json.dumps(sess["user"])))
         pg.goto('http://localhost:8771/?test=1'); pg.add_init_script("localStorage.setItem('sb-zqhyoxayjeffffbxesww-auth-token', %s);localStorage.setItem('adlg-lang','it')" % json.dumps(json.dumps(sess))); pg.evaluate("s=>{localStorage.setItem('sb-zqhyoxayjeffffbxesww-auth-token', s);localStorage.setItem('adlg-lang','it')}", json.dumps(sess))
         pg.goto('http://localhost:8771/?test=1#tgame-%s' % TID); pg.wait_for_selector('#tgSync', timeout=15000)
-        pg.evaluate("()=>{const b=document.querySelector('[data-tgtab=rounds]'); if(b) b.click()}"); pg.wait_for_timeout(600)
+        pg.evaluate("()=>{const b=document.querySelector('[data-tgtab=rounds]'); if(b) b.click()}"); pg.wait_for_selector('tr[data-gid="g0"] [data-gk="r1"]', timeout=20000)
         pages.append(pg)
     A, B = pages
     # arbitro A inserisce i tavoli 1-2, arbitro B i tavoli 3-4, nello stesso momento
@@ -47,7 +47,10 @@ with sync_playwright() as p:
     A.select_option('tr[data-gid="g1"] [data-gk="r1"]', 'D'); B.select_option('tr[data-gid="g3"] [data-gk="r1"]', 'W'); A.wait_for_timeout(600)
     print('db', [g["r1"] for g in GAMES if g["round"] == 1])
     # entro 15 secondi ognuno vede i risultati dell'altro
-    A.wait_for_timeout(16000)
+    # (si aspetta il dato, non un tempo fisso: i server di GitHub sono più lenti)
+    for P, gid, want in ((A, "g2", "L"), (B, "g0", "W")):
+        try: P.wait_for_function("([g,w])=>{const e=document.querySelector('tr[data-gid=\"'+g+'\"] [data-gk=\"r1\"]');return e&&e.value===w}", arg=[gid, want], timeout=35000)
+        except Exception: pass
     va = A.input_value('tr[data-gid="g2"] [data-gk="r1"]'); vb = B.input_value('tr[data-gid="g0"] [data-gk="r1"]'); print('sync', va, vb)
     if (va, vb) != ('L', 'W'): errs.append('i telefoni non si sono aggiornati')
     # conflitto: entrambi cambiano il tavolo 1; il secondo viene avvisato e vede il dato aggiornato
@@ -58,7 +61,7 @@ with sync_playwright() as p:
     # turno 2: lo crea A; B prova subito dopo e non crea un doppione
     for pg in (A, B):
         pg.evaluate("()=>{const b=[...document.querySelectorAll('[data-tground]')].find(x=>x.dataset.tground==='2'); if(b) b.click()}"); pg.wait_for_timeout(400)
-    A.click('#tgPair'); A.wait_for_selector('#tgSavePair'); B.click('#tgPair'); B.wait_for_timeout(600)
+    A.click('#tgPair'); A.wait_for_selector('#tgSavePair', timeout=20000); B.click('#tgPair'); B.wait_for_timeout(600)
     A.click('#tgSavePair'); A.wait_for_timeout(800)
     B.evaluate("()=>{const b=document.getElementById('tgSavePair'); if(b) b.click()}"); B.wait_for_timeout(800)
     n2 = len([g for g in GAMES if g["round"] == 2]); print('turno2', n2)

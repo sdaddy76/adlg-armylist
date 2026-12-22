@@ -928,3 +928,4 @@ tr.rnrow td{background:#fdf1ee}tr.rnedit textarea{width:100%;margin:4px 0}
 .fboard.hasmat .gv,.fboard.hasmat .gh{background:rgba(255,255,255,.07)}.fboard.hasmat .gv.g5,.fboard.hasmat .gh.g5{background:rgba(255,255,255,.18)}
 .fboard.hasmat .gh.mid{border-top-color:rgba(255,255,255,.35)}
 .fboard.hasmat .fenemy,.fboard.hasmat .fown{left:6%;background:rgba(0,0,0,.5);color:#fff;padding:1px 7px;border-radius:4px}
+.tform label.chk{display:flex;flex-direction:row;align-items:center;gap:8px;align-self:end;min-height:36px;cursor:pointer}.tform label.chk input{width:18px;height:18px;margin:0}

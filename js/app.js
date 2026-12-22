@@ -1093,7 +1093,13 @@ function wireAuth() {
   // «Mostra password» vale per tutti i campi indicati (in registrazione anche «Ripeti la password»)
   document.querySelectorAll("input.showpw").forEach((c) => { c.onchange = () => { c.dataset.for.split(/\s+/).forEach((id) => { if ($(id)) $(id).type = c.checked ? "text" : "password"; }); }; });
   $("pwForm").onsubmit = async (e) => { e.preventDefault(); const r = await sb.auth.updateUser({ password: $("pwNew").value }); if (r.error) toast(T("error", { e: r.error.message })); else { $("pwDlg").close(); toast(T("passwordSet")); } };
-  sb.auth.onAuthStateChange((ev, s) => { session = s; if (ev === "PASSWORD_RECOVERY" && !$("pwDlg").open) $("pwDlg").showModal(); setTimeout(onSession, 0); });
+  // il rinnovo automatico della sessione (al ritorno sulla scheda o ogni ora) non deve ridisegnare la pagina:
+  // si ricarica tutto solo se cambia davvero l'utente (accesso, uscita, altro account) o i suoi dati
+  let lastUid;
+  sb.auth.onAuthStateChange((ev, s) => { const uid = s ? s.user.id : null; session = s;
+    if (ev === "PASSWORD_RECOVERY" && !$("pwDlg").open) $("pwDlg").showModal();
+    if (ev === "TOKEN_REFRESHED" || (uid === lastUid && ev !== "USER_UPDATED" && ev !== "PASSWORD_RECOVERY")) return;
+    lastUid = uid; setTimeout(onSession, 0); });
   // link ricevuto via email (recupero password, conferma): l'indirizzo è già stato ripulito all'avvio,
   // quindi la sessione si crea qui a mano con i token letti prima (altrimenti il recupero password non apre nulla)
   if (AUTH_HASH.get("access_token") && AUTH_HASH.get("refresh_token")) {

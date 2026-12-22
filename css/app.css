@@ -920,8 +920,9 @@ tr.rnrow td{background:#fdf1ee}tr.rnedit textarea{width:100%;margin:4px 0}
 .dbase:not(.fbase){position:relative}.genflag{position:absolute;right:-6px;top:-22px;pointer-events:none;filter:drop-shadow(0 1px 1px #0008);line-height:0}
 .fbase .genflag{top:-110%;right:-8px}
 /* tappeti FIW: area di gioco con le fasce laterali (perdite a sinistra, segnaturni a destra) */
-.fboardwrap.withmat{display:flex;justify-content:center;align-items:stretch}
-.fboardwrap.withmat .fboard{margin:0}
+.fboardwrap.withmat{display:flex;justify-content:flex-start;align-items:stretch}
+.fboardwrap.withmat>*{flex:none}.fboardwrap.withmat .fboard{margin:0}
+.fboardwrap.withmat>:first-child{margin-left:auto}.fboardwrap.withmat>:last-child{margin-right:auto}
 .fboard.hasmat{background-size:100% 100%;background-repeat:no-repeat;border-radius:0;box-shadow:none}
 .fmatside{flex:none;background-size:100% 100%;background-repeat:no-repeat}
 .fboard.hasmat .gv,.fboard.hasmat .gh{background:rgba(255,255,255,.07)}.fboard.hasmat .gv.g5,.fboard.hasmat .gh.g5{background:rgba(255,255,255,.18)}

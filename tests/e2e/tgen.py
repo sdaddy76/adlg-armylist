@@ -19,6 +19,8 @@ with sync_playwright() as p:
     print('tavolo', n, 'gen', round(bb['width']), round(bb['height']), 'unità larga', round(u['width']))
     gff = pg.locator('.fbase .genflag').count(); print('stendardo tavolo', gff)
     ms = pg.locator('.fmatside').count(); bg = pg.evaluate("getComputedStyle(document.querySelector('.fboard')).backgroundImage"); print('tappeto', ms, bg[-30:])
+    rap = pg.evaluate("(()=>{const w=e=>document.querySelector(e).getBoundingClientRect().width; return [w('.fboard')/w('.fbase:not(.fgen)'), [...document.querySelectorAll('.fmatside')].map(e=>e.getBoundingClientRect().width/w('.fboard')*120)]})()"); print('scala', rap)
+    if abs(rap[0] - 30) > .2 or [round(x) for x in rap[1]] != [10, 5]: errs.append('tappeto fuori scala: %s' % rap)
     if ms != 2 or 'mats/grass.jpg' not in bg: errs.append('tappeto FIW mancante sul tavolo 120x80')
     if gff != 1: errs.append('stendardo del generale incluso mancante sul tavolo')
     if n != 2 or abs(bb['width'] - u['width']) > 1 or abs(bb['width'] - bb['height']) > 1: errs.append('basetta del generale non rotonda di 1 UD')

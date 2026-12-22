@@ -935,3 +935,32 @@ tr.rnrow td{background:#fdf1ee}tr.rnedit textarea{width:100%;margin:4px 0}
 .tform .tfnat legend{padding:0 4px}.tform .tfnat label{display:flex;flex-direction:row;align-items:center;gap:6px;cursor:pointer}
 .tform .tfnat input{width:18px;height:18px;margin:0}.tform .tfnat .small{flex-basis:100%}
 .tform>label.chk{align-self:start;margin-top:21px;min-height:34px}
+/* ===== telefono: menu compatto, pulsanti su una riga scorrevole, tabelle più dense ===== */
+.menubtn{display:none}
+@media (max-width:760px){
+  header{padding:6px 10px;gap:8px;min-height:0;row-gap:6px}
+  .brand .logo{height:44px;margin:-2px 0 -6px}.brand .sub{font-size:16px}
+  .fiwbrand span{display:none}.fiwbrand img{width:30px;height:30px}
+  .menubtn{display:inline-flex;align-items:center;gap:6px;margin-left:auto;font-size:15px;padding:6px 12px;border-radius:8px;color:#fff;background:rgba(255,255,255,.08);border:1px solid rgba(224,184,120,.6);max-width:55vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  header #nav{display:none;order:9;flex-basis:100%;grid-template-columns:1fr 1fr;gap:4px;padding:6px 0 4px}
+  header.navopen #nav{display:grid}
+  header #nav a{padding:10px 12px;border-radius:8px;background:rgba(255,255,255,.06);font-size:15px}
+  header #nav a[hidden]{display:none}
+  .hright{order:10;flex-basis:100%;margin-left:0;flex-wrap:wrap;gap:6px}
+  .hright button,.hright select{font-size:14px;padding:5px 10px}
+  /* pulsanti del costruttore: una sola riga che si scorre col dito */
+  #view-builder .toolbar{flex-wrap:nowrap;overflow-x:auto;padding:8px 10px 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity}
+  #view-builder .toolbar::-webkit-scrollbar{display:none}
+  #view-builder .toolbar>*{flex:none;white-space:nowrap;scroll-snap-align:start}
+  /* tabelle e schede: meno margini, testo un po' più compatto */
+  .card,.panel{padding-left:10px;padding-right:10px}
+  table.ref{font-size:13px}table.ref td,table.ref th{padding:4px 3px}
+  table.ref button{min-width:30px;padding:2px 0}
+  main,.view{padding-left:8px;padding-right:8px}
+  input,select,textarea{max-width:100%}
+  fieldset{min-width:0}
+}
+@media (max-width:760px){.tybox label{white-space:normal}}
+@media (max-width:760px){.tybox{columns:1}}
+@media (max-width:760px){table.ref td:first-child,table.ref th:first-child{width:46%}table.ref td:nth-child(2),table.ref td:nth-child(3){font-size:12px;white-space:nowrap}table.ref td:last-child{white-space:nowrap}table.ref td:last-child button{min-width:28px;height:28px}}
+@media (max-width:760px){table.ref td.pm{width:auto;padding:4px 2px}table.ref td.tk{width:36px;text-align:center}table.ref td.ucell{width:64px}table.ref th{font-size:12px;padding:4px 3px}}

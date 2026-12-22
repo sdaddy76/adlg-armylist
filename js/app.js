@@ -5355,3 +5355,13 @@ sb.auth.getSession().then(({ data }) => { session = data.session; onSession();
 // salto al contenuto per chi usa la tastiera (senza cambiare la pagina aperta)
 document.addEventListener("click", (e) => { const a = e.target.closest("[data-skip]"); if (!a) return; e.preventDefault();
   const v = document.querySelector(".view:not([hidden])"); if (v) { v.tabIndex = -1; v.focus(); } });
+// ---------- menu compatto sul telefono: ☰ apre e chiude le voci, il pulsante mostra la pagina aperta ----------
+(function mobileMenu() {
+  const b = document.getElementById("bMenu"), hd = b && b.closest("header"); if (!b) return;
+  const lbl = () => { const a = document.querySelector("#nav a.on"); document.getElementById("bMenuLbl").textContent = a ? a.textContent : "Menu"; };
+  const set = (open) => { hd.classList.toggle("navopen", open); b.setAttribute("aria-expanded", open ? "true" : "false"); };
+  b.onclick = () => set(!hd.classList.contains("navopen"));
+  document.getElementById("nav").addEventListener("click", (e) => { if (e.target.closest("a")) set(false); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") set(false); });
+  new MutationObserver(lbl).observe(document.getElementById("nav"), { subtree: true, attributes: true, attributeFilter: ["class"], characterData: true, childList: true }); lbl();
+})();

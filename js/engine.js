@@ -9,6 +9,9 @@
     300: { Stratega: 16, Brillante: 10, Competente: 5, Ordinario: 0, malus: 5, camp: 9 },
   };
   const GEN_VALUE = { Ordinario: 0, Competente: 1, Brillante: 2, Stratega: 3 }; // reg. pag. 24: Ordinario 0, Competente +1, Brillante +2, Stratega +3
+  // valore che il generale consuma dal valore di comando dell'esercito: lo Stratega conta solo 2, come un Brillante (reg. pag. 25),
+  // pur dando +3 ai PC del suo corpo e +1 all'iniziativa
+  const CMD_VALUE = { Ordinario: 0, Competente: 1, Brillante: 2, Stratega: 2 };
   const QUALITIES = ["Ordinario", "Competente", "Brillante", "Stratega"];
 
   // ---- hook di traduzione (impostati dall'app) ----
@@ -34,17 +37,17 @@
   }
   function commandInfo(army, lists) {
     const L = lists[army.list]; const max = L ? commandFor(listCommand(L, army.options).cmd, army.points) : 0;
-    const used = (army.corps || []).reduce((a, c) => a + (GEN_VALUE[c.general && c.general.quality] || 0), 0);
+    const used = (army.corps || []).reduce((a, c) => a + (CMD_VALUE[c.general && c.general.quality] || 0), 0);
     return { max, used, left: max - used };
   }
   // qualità che un generale può avere senza superare il valore di comando (e senza Stratega dove non ammesso)
   function generalChoices(army, lists, ci) {
     const L = lists[army.list]; const c = army.corps[ci]; const { left } = commandInfo(army, lists);
-    const cur = GEN_VALUE[c.general.quality] || 0;
+    const cur = CMD_VALUE[c.general.quality] || 0;
     return QUALITIES.map((q) => {
       let why = null;
       if (q === "Stratega" && (ci !== 0 || c.ally || !(L.strategists || []).length)) why = "strat";
-      else if ((GEN_VALUE[q] || 0) - cur > left) why = "cmd";
+      else if ((CMD_VALUE[q] || 0) - cur > left) why = "cmd";
       return { q, ok: !why, why };
     });
   }
@@ -193,7 +196,7 @@
     let gen = 0, lh = 0, li = 0;
     const strat = !!(army.corps[0] && army.corps[0].general && army.corps[0].general.quality === "Stratega");
     army.corps.forEach((c) => {
-      gen += GEN_VALUE[c.general && c.general.quality] || 0;
+      gen += CMD_VALUE[c.general && c.general.quality] || 0;
       const list = lists[c.ally ? c.ally.list : army.list];
       (c.units || []).forEach((u) => {
         const x = slotById(list, u.slot); const it = x && x.slot.items[u.item]; if (!it) return;
@@ -399,7 +402,7 @@
     let used = 0;
     army.corps.forEach((c, i) => {
       const g = c.general; const name = T("corps",{n:i + 1});
-      used += GEN_VALUE[g.quality] || 0;
+      used += CMD_VALUE[g.quality] || 0;
       if (g.quality === "Stratega") {
         if (i !== 0) push("err", T("stratOnlyCiC",{w:name}));
         if (c.ally) push("err", T("stratNoAlly",{w:name}));
@@ -636,6 +639,6 @@
     };
   }
 
-  const api = { yearCheck, mountedPoints, isMounted, tournamentAllyOk, listCommand, withOptLimits, registerAllyTables, optGroupErrors, optToggle, initiative, commandInfo, generalChoices, baseCost, tournamentAllows, tournamentCheck, tournamentCanAdd, typeCount, upFor, setI18n, T, canAdd, GEN_COST, GEN_VALUE, QUALITIES, corpsCount, commandFor, scaleMain, scaleAlly, allSlots, slotById, unitCost, unitLabel, upgradesFor, generalCost, armyCost, cohesion, cohesionKind, validate, newArmy, isFort, sectionEnabled };
+  const api = { yearCheck, mountedPoints, isMounted, tournamentAllyOk, listCommand, withOptLimits, registerAllyTables, optGroupErrors, optToggle, initiative, commandInfo, generalChoices, baseCost, tournamentAllows, tournamentCheck, tournamentCanAdd, typeCount, upFor, setI18n, T, canAdd, GEN_COST, GEN_VALUE, CMD_VALUE, QUALITIES, corpsCount, commandFor, scaleMain, scaleAlly, allSlots, slotById, unitCost, unitLabel, upgradesFor, generalCost, armyCost, cohesion, cohesionKind, validate, newArmy, isFort, sectionEnabled };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.ADLG = api;
 })(typeof window !== "undefined" ? window : globalThis);

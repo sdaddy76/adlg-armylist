@@ -5215,7 +5215,7 @@ async function runOdds(box, armyA, armyB, desc) {
   mus.filter((m) => m.net >= 0.6).slice(0, 3).forEach((m) => add(1, m.net, T("oddsNoteMu+", { a: tq(m.a, m.qa), b: tq(m.b, m.qb), la: m.lossA.toFixed(1), lb: m.lossB.toFixed(1), n: m.perBattle.toFixed(0) })));
   if (F.lineEdge > 0.25) add(1, F.lineEdge * 3, T("oddsNoteLine+", { v: F.lineEdge.toFixed(1) })); else if (F.lineEdge < -0.25) add(-1, -F.lineEdge * 3, T("oddsNoteLine-", { v: (-F.lineEdge).toFixed(1) }));
   const dc = fa.cohesion - fb.cohesion; if (dc >= 3) add(1, dc / 2, T("oddsNoteCoh+", { a: fa.cohesion, b: fb.cohesion })); else if (dc <= -3) add(-1, -dc / 2, T("oddsNoteCoh-", { a: fa.cohesion, b: fb.cohesion }));
-  if (sim.pAinit >= 0.6) add(1, (sim.pAinit - 0.5) * 4, T("oddsNoteIni+", { p: pct(sim.pAinit), t: terr(sim.terrainB) })); else if (sim.pAinit <= 0.4) add(-1, (0.5 - sim.pAinit) * 4, T("oddsNoteIni-", { p: pct(1 - sim.pAinit), t: terr(sim.terrainA) }));
+  if (sim.pAinit >= 0.6) add(1, (sim.pAinit - 0.5) * 4, T("oddsNoteIni+", { p: pct(sim.pAinit), t: terr(sim.terrainA) })); else if (sim.pAinit <= 0.4) add(-1, (0.5 - sim.pAinit) * 4, T("oddsNoteIni-", { p: pct(1 - sim.pAinit), t: terr(sim.terrainB) }));
   const ds = fa.shooters - fb.shooters; if (ds >= 4) add(1, ds / 3, T("oddsNoteShoot+")); else if (ds <= -4) add(-1, -ds / 3, T("oddsNoteShoot-"));
   const dm = fa.mounted - fb.mounted; if (dm >= 4) add(1, dm / 3, T("oddsNoteMount+")); else if (dm <= -4) add(-1, -dm / 3, T("oddsNoteMount-"));
   const dq = fa.elite + fb.mediocre - fb.elite - fa.mediocre; if (dq >= 3) add(1, dq / 2, T("oddsNoteQual+")); else if (dq <= -3) add(-1, -dq / 2, T("oddsNoteQual-"));

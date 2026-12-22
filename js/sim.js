@@ -378,19 +378,24 @@
   function estimate(SA, SB, LA, LB, opt) {
     opt = opt || {}; const N = opt.n || 2000; const rnd = rng(opt.seed || 12345);
     const run = (region, n) => { const r = { W: 0, D: 0, L: 0, turns: 0, lossA: 0, lossB: 0 }; for (let i = 0; i < n; i++) { const b = battle(SA, SB, region, rnd, opt); r[b.result]++; r.turns += b.turns; r.lossA += b.lossA; r.lossB += b.lossB; } return r; };
-    // il difensore (iniziativa più bassa) sceglie la regione tra le sue la più favorevole
-    const regA = regionsOf(LA).length ? regionsOf(LA) : ["Pianura"], regB = regionsOf(LB).length ? regionsOf(LB) : ["Pianura"];
+    // regolamento pag. 73: chi vince l'iniziativa sceglie la regione e se attaccare o difendere
+    // (in attacco una regione della lista avversaria, in difesa una della propria): sceglie la più favorevole tra tutte quelle possibili;
+    // poi i due giocatori scelgono e piazzano i pezzi di terreno di quella regione (prima il difensore)
+    const regA0 = regionsOf(LA).length ? regionsOf(LA) : ["Pianura"], regB0 = regionsOf(LB).length ? regionsOf(LB) : ["Pianura"];
+    const regA = [...new Set([...regA0, ...regB0])], regB = regA;
     const score = (r, forA) => (forA ? r.W - r.L : r.L - r.W);
     const pick = (regs, forA) => { if (regs.length === 1) return regs[0]; let best = regs[0], bs = -1e9; regs.forEach((g) => { const s = score(run(g, Math.max(150, N / 10)), forA); if (s > bs) { bs = s; best = g; } }); return best; };
     const choiceA = pick(regA, true), choiceB = pick(regB, false);
-    // probabilità che A abbia l'iniziativa (1D6 + iniziativa, i pareggi si ritirano)
-    let pAinit = 0, tot = 0; for (let x = 1; x <= 6; x++) for (let y = 1; y <= 6; y++) { const a = x + SA.initiative, b = y + SB.initiative; if (a !== b) { tot++; if (a > b) pAinit++; } }
+    // probabilità che A vinca l'iniziativa: 1D6 ciascuno, chi ha il valore più alto aggiunge la differenza (al massimo +4); i pareggi si ritirano
+    const dI = Math.max(-4, Math.min(4, (SA.initiative || 0) - (SB.initiative || 0)));
+    let pAinit = 0, tot = 0; for (let x = 1; x <= 6; x++) for (let y = 1; y <= 6; y++) { const a = x + Math.max(0, dI), b = y + Math.max(0, -dI); if (a !== b) { tot++; if (a > b) pAinit++; } }
     pAinit = tot ? pAinit / tot : 0.5;
-    const nB = Math.round(N * pAinit), nA = N - nB; // se A ha l'iniziativa, B difende e sceglie il terreno
-    opt.pairs = {}; opt.initA = false; const rA = run(choiceA, Math.max(1, nA)); opt.initA = true; const rB = run(choiceB, Math.max(1, nB)); delete opt.initA;
+    // rA: partite in cui A ha l'iniziativa (regione scelta da A); rB: partite in cui ce l'ha B (regione scelta da B)
+    const nA = Math.round(N * pAinit), nB = N - nA;
+    opt.pairs = {}; opt.initA = true; const rA = run(choiceA, Math.max(1, nA)); opt.initA = false; const rB = run(choiceB, Math.max(1, nB)); delete opt.initA;
     const N2 = nA + nB; const matchups = Object.entries(opt.pairs).map(([k, o]) => { const [x, y] = k.split("§"); const [ta, qa] = x.split("|"), [tb, qb] = y.split("|"); return { a: ta, qa, b: tb, qb, perBattle: o[0] / N2, lossA: o[1] / o[0], lossB: o[2] / o[0], net: (o[2] - o[1]) / N2 }; }).sort((p, q) => Math.abs(q.net) - Math.abs(p.net)); delete opt.pairs;
-    const W = (rA.W / Math.max(1, nA)) * (1 - pAinit) + (rB.W / Math.max(1, nB)) * pAinit;
-    const D = (rA.D / Math.max(1, nA)) * (1 - pAinit) + (rB.D / Math.max(1, nB)) * pAinit;
+    const W = (rA.W / Math.max(1, nA)) * pAinit + (rB.W / Math.max(1, nB)) * (1 - pAinit);
+    const D = (rA.D / Math.max(1, nA)) * pAinit + (rB.D / Math.max(1, nB)) * (1 - pAinit);
     const L = 1 - W - D;
     const all = { turns: (rA.turns + rB.turns) / (nA + nB), lossA: (rA.lossA + rB.lossA) / (nA + nB), lossB: (rA.lossB + rB.lossB) / (nA + nB) };
     return { W, D, L, pAinit, terrainA: choiceA, terrainB: choiceB, n: nA + nB, ...all, factors: factors(SA, SB), matchups };

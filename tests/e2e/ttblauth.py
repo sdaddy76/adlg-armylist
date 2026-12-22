@@ -18,7 +18,7 @@ with sync_playwright() as p:
     pg.route('**/rest/v1/**', handle); pg.route('**/auth/v1/**', lambda r: r.fulfill(status=200, content_type='application/json', body=json.dumps(sess["user"])))
     pg.goto('http://localhost:8771/?test=1'); pg.add_init_script("localStorage.setItem('sb-zqhyoxayjeffffbxesww-auth-token', %s);localStorage.setItem('adlg-lang','it')" % json.dumps(json.dumps(sess))); pg.evaluate("s=>{localStorage.setItem('sb-zqhyoxayjeffffbxesww-auth-token', s);localStorage.setItem('adlg-lang','it')}", json.dumps(sess))
     for name, d, want in [("estraneo", info(), False), ("giocatori senza account", info(acc=False), False), ("giocatore", info(me=True), True), ("organizzatore/checker", info(ref=True), True)]:
-        CASE['d'] = d; pg.goto('http://localhost:8771/?test=1#home'); pg.wait_for_timeout(200); pg.goto('http://localhost:8771/?test=1#table-abc'); pg.wait_for_selector('#tableBody h3', timeout=10000)
+        CASE['d'] = d; pg.goto('http://localhost:8771/?test=1#home'); pg.wait_for_selector('html[data-ready=user]', timeout=45000); pg.wait_for_timeout(200); pg.goto('http://localhost:8771/?test=1#table-abc'); pg.wait_for_selector('html[data-ready=user]', timeout=45000); pg.wait_for_selector('#tableBody h3', timeout=10000)
         form = pg.locator('#tbForm').count() > 0; anon = pg.locator('[name=reporter_name]').count()
         lv = pg.locator('[data-lvside="2"] .lvplus').count()  # perdite dell'avversario: il giocatore le segna per entrambi
         print(name, 'modulo' if form else 'bloccato', anon, 'perdite avversario', lv)

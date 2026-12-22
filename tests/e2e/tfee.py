@@ -38,7 +38,7 @@ with sync_playwright() as p:
     TO[0].update({"fee_link":"https://buy.stripe.com/test_abc","fee_link_early":"https://buy.stripe.com/test_early","fee_early_until":tomorrow}); pg.reload(); pg.wait_for_timeout(2500)
     print('stripe', pg.get_attribute('#reg-%s a.btnlink.pri'%TID, 'href'))
     # modulo: Stripe con early bird senza secondo link non si salva
-    pg.goto('http://localhost:8771/?test=1#tournaments'); pg.wait_for_timeout(1500)
+    pg.goto('http://localhost:8771/?test=1#tournaments'); pg.wait_for_selector('html[data-ready=user]', timeout=45000); pg.wait_for_timeout(1500)
     pg.evaluate("()=>ADLG_TEST.tourForm(null)"); pg.wait_for_timeout(800)
     pg.fill('#tfName','Prova quota'); pg.fill('#tfDate','2027-02-01'); pg.fill('#tfEnd','2027-02-01'); pg.fill('#tfDead','2027-01-25T20:00'); pg.check('input[name=tfNat][value="0"]')
     pg.fill('#tfFee','30'); pg.fill('#tfFeeEarly','25'); pg.fill('#tfFeeEarlyUntil','2027-01-10'); pg.fill('#tfFeeLink','https://buy.stripe.com/x')

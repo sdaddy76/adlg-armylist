@@ -32,7 +32,7 @@ with sync_playwright() as p:
     pg.route('**/rest/v1/**', handle); pg.route('**/functions/v1/**', lambda r: r.fulfill(status=200, content_type='application/json', body='{}'))
     pg.route('**/auth/v1/**', lambda r: r.fulfill(status=200, content_type='application/json', body=json.dumps(sess["user"])))
     pg.goto('http://localhost:8771/?test=1'); pg.add_init_script("localStorage.setItem('sb-zqhyoxayjeffffbxesww-auth-token', %s);localStorage.setItem('adlg-lang','it')" % json.dumps(json.dumps(sess))); pg.evaluate("s=>{localStorage.setItem('sb-zqhyoxayjeffffbxesww-auth-token', s);localStorage.setItem('adlg-lang','it')}", json.dumps(sess))
-    pg.goto('http://localhost:8771/?test=1#checker'); pg.wait_for_selector('details.offl', timeout=15000)
+    pg.goto('http://localhost:8771/?test=1#checker'); pg.wait_for_selector('html[data-ready=user]', timeout=45000); pg.wait_for_selector('details.offl', timeout=15000)
     rows = pg.locator('[data-offrow]').count(); summ = pg.inner_text('details.offl summary')
     reds = pg.locator('[data-offrow] .light.red').count(); yel = pg.locator('#checkerBody tbody tr .light.yellow').count()
     print('senza lista', rows, summ, 'semafori', reds, yel)

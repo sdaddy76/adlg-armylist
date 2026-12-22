@@ -22,8 +22,8 @@ with sync_playwright() as p:
     pg.route('**/rest/v1/**', handle); pg.route('**/functions/v1/**', fn)
     pg.route('**/auth/v1/**', lambda r: r.fulfill(status=200, content_type='application/json', body=json.dumps(sess["user"])))
     pg.goto('http://localhost:8771/?test=1'); pg.add_init_script("localStorage.setItem('sb-zqhyoxayjeffffbxesww-auth-token', %s);localStorage.setItem('adlg-lang','it')" % json.dumps(json.dumps(sess))); pg.evaluate("s=>{localStorage.setItem('sb-zqhyoxayjeffffbxesww-auth-token', s);localStorage.removeItem('adlg-coach');localStorage.setItem('adlg-lang','it')}", json.dumps(sess))
-    pg.goto('http://localhost:8771/?test=1#home'); pg.wait_for_timeout(1500); pg.evaluate("() => ADLG_TEST.setArmy(53)")
-    pg.goto('http://localhost:8771/?test=1#partita'); pg.wait_for_selector('#coOppList', timeout=15000)
+    pg.goto('http://localhost:8771/?test=1#home'); pg.wait_for_selector('html[data-ready=user]', timeout=45000); pg.wait_for_timeout(1500); pg.evaluate("() => ADLG_TEST.setArmy(53)")
+    pg.goto('http://localhost:8771/?test=1#partita'); pg.wait_for_selector('html[data-ready=user]', timeout=45000); pg.wait_for_selector('#coOppList', timeout=15000)
     pg.select_option('#coOppList', '89'); pg.wait_for_timeout(500)
     pg.wait_for_function("()=>{const e=document.querySelector('#coEloMe'); return e && e.value}", timeout=20000)  # ranking ELO caricato
     print('me', pg.input_value('#coEloMe')); pg.fill('#coEloOpp','#760 VELOTTO Francesco (1587, Briganti)'); pg.dispatch_event('#coEloOpp','change')

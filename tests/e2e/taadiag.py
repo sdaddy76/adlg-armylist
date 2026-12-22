@@ -28,7 +28,7 @@ with sync_playwright() as p:
     pg.route('**/auth/v1/**', lambda r: r.fulfill(status=200, content_type='application/json', body=json.dumps(sess["user"])))
     pg.route('**/tile.openstreetmap.org/**', lambda r: r.abort())
     pg.goto('http://localhost:8771/?test=1'); pg.add_init_script("localStorage.setItem('sb-zqhyoxayjeffffbxesww-auth-token', %s);localStorage.setItem('adlg-lang','it')" % json.dumps(json.dumps(sess))); pg.evaluate("s=>{localStorage.setItem('sb-zqhyoxayjeffffbxesww-auth-token', s);localStorage.setItem('adlg-lang','it')}", json.dumps(sess))
-    pg.goto('http://localhost:8771/?test=1&sbdebug=1#tournaments'); pg.wait_for_timeout(2000)
+    pg.goto('http://localhost:8771/?test=1&sbdebug=1#tournaments'); pg.wait_for_selector('html[data-ready=user]', timeout=45000); pg.wait_for_timeout(2000)
     st = pg.evaluate("()=>({tok: !!localStorage.getItem('sb-zqhyoxayjeffffbxesww-auth-token'), mine: !!document.getElementById('myNewTour'), user: (document.querySelector('#who,#userBox,.who')||{}).textContent||'', now: Date.now()})")
     import time as _t; print('DIAG', st, 'py', int(_t.time()*1000))
     r = pg.evaluate("""async()=>{const L=[];const c=supabase.createClient(ADLG_CONFIG.supabaseUrl,ADLG_CONFIG.supabaseKey,{auth:{storageKey:'sb-zqhyoxayjeffffbxesww-auth-token',debug:(...a)=>L.push(a.map(x=>typeof x==='string'?x:JSON.stringify(x)).join(' ').slice(0,260))}});const s=await c.auth.getSession();return {s:!!(s.data&&s.data.session),err:String(s.error||''),L:L.slice(0,40)}}""")

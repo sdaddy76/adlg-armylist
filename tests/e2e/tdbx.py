@@ -51,7 +51,7 @@ with sync_playwright() as p:
     pg.route('**/rest/v1/**', handle); pg.route('**/functions/v1/**', lambda r: r.fulfill(status=200, content_type='application/json', body='{}')); pg.route('**/functions/v1/dropbox-backup', fn)
     pg.route('**/auth/v1/**', lambda r: r.fulfill(status=200, content_type='application/json', body=json.dumps(sess["user"])))
     pg.goto('http://localhost:8771/?test=1'); pg.add_init_script("localStorage.setItem('sb-zqhyoxayjeffffbxesww-auth-token', %s);localStorage.setItem('adlg-lang','it')" % json.dumps(json.dumps(sess))); pg.evaluate("s=>{localStorage.setItem('sb-zqhyoxayjeffffbxesww-auth-token', s);localStorage.setItem('adlg-lang','it')}", json.dumps(sess))
-    pg.goto('http://localhost:8771/?test=1#tgame-%s' % TID); pg.wait_for_selector('#tgSync', timeout=15000)
+    pg.goto('http://localhost:8771/?test=1#tgame-%s' % TID); pg.wait_for_selector('html[data-ready=user]', timeout=45000); pg.wait_for_selector('#tgSync', timeout=15000)
     pg.evaluate("()=>{const b=document.querySelector('[data-tgtab=rounds]'); if(b) b.click()}"); pg.wait_for_timeout(600)
     for k, r in enumerate(['W', 'L', 'D']): pg.select_option('tr[data-gid="g%d"] [data-gk="r1"]' % k, r); pg.wait_for_timeout(300)
     print('toast', pg.evaluate("()=>[...document.querySelectorAll('.toast,#toast')].map(e=>e.textContent).join('|')"), [g['r1'] for g in GAMES])
@@ -69,13 +69,13 @@ with sync_playwright() as p:
     if not (bk[-1].get('games_csv') or '').count('\n') >= 4: errs.append('turni e punteggi mancanti nel backup')
     # chiusura del torneo: backup finale con tutti i turni, classifica e partecipanti
     pg.on('dialog', lambda d: d.accept())
-    pg.goto('http://localhost:8771/?test=1#tgame-%s' % TID); pg.wait_for_selector('[data-tclose="tour:1:%s"]' % TID, timeout=15000)
+    pg.goto('http://localhost:8771/?test=1#tgame-%s' % TID); pg.wait_for_selector('html[data-ready=user]', timeout=45000); pg.wait_for_selector('[data-tclose="tour:1:%s"]' % TID, timeout=15000)
     pg.click('[data-tclose="tour:1:%s"]' % TID); pg.wait_for_timeout(3500)
     fin = [c for c in CALLS if c.get('action') == 'backup' and c.get('final')]
     print('finale', len(fin), fin and len(fin[-1].get('standings') or []), fin and (fin[-1].get('games_csv') or '').count('\n'))
     if not fin or len(fin[-1].get('standings') or []) != len(PL): errs.append('backup finale mancante o incompleto')
     # area admin con Dropbox collegato: elenco dei backup e ripristino
-    pg.goto('http://localhost:8771/?test=1#admin'); pg.wait_for_selector('[data-bkrestore="7"]', timeout=15000)
+    pg.goto('http://localhost:8771/?test=1#admin'); pg.wait_for_selector('html[data-ready=user]', timeout=45000); pg.wait_for_selector('[data-bkrestore="7"]', timeout=15000)
     rows = pg.locator('.bklist tbody tr').count(); btns = pg.locator('[data-bkrestore]').count()
     pg.click('[data-bkrestore="7"]'); pg.wait_for_timeout(1500)
     rs = [c for c in CALLS if c.get('action') == 'restore']
@@ -85,8 +85,8 @@ with sync_playwright() as p:
     pg.locator('#adDbx').screenshot(path='/tmp/dbx_list.png')
     # area admin senza Dropbox collegato: istruzioni e campo App key
     STATUS.clear(); STATUS.update({})
-    pg.goto('http://localhost:8771/?test=1#tournaments'); pg.wait_for_timeout(800)
-    pg.goto('http://localhost:8771/?test=1#admin'); pg.wait_for_selector('#dbxLink', timeout=15000)
+    pg.goto('http://localhost:8771/?test=1#tournaments'); pg.wait_for_selector('html[data-ready=user]', timeout=45000); pg.wait_for_timeout(800)
+    pg.goto('http://localhost:8771/?test=1#admin'); pg.wait_for_selector('html[data-ready=user]', timeout=45000); pg.wait_for_selector('#dbxLink', timeout=15000)
     print('admin', pg.locator('#adDbx ol li').count())
     if pg.locator('#adDbx ol li').count() != 5: errs.append('istruzioni Dropbox mancanti')
     pg.locator('#adDbx').screenshot(path='/tmp/dbx_admin.png')

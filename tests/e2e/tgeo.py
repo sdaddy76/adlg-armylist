@@ -36,7 +36,7 @@ with sync_playwright() as p:
         route.fulfill(status=200, content_type='application/json', body=json.dumps(res))
     pg.route('**/nominatim.openstreetmap.org/**', nom); pg.route('**/photon.komoot.io/**', pho)
     pg.goto('http://localhost:8771/?test=1'); pg.add_init_script("localStorage.setItem('sb-zqhyoxayjeffffbxesww-auth-token', %s);localStorage.setItem('adlg-lang','it')" % json.dumps(json.dumps(sess))); pg.evaluate("s=>{localStorage.setItem('sb-zqhyoxayjeffffbxesww-auth-token', s);localStorage.setItem('adlg-lang','it')}", json.dumps(sess))
-    pg.goto('http://localhost:8771/?test=1#tournaments'); pg.wait_for_timeout(2000)
+    pg.goto('http://localhost:8771/?test=1#tournaments'); pg.wait_for_selector('html[data-ready=user]', timeout=45000); pg.wait_for_timeout(2000)
     pg.evaluate("()=>ADLG_TEST.tourForm(null)"); pg.wait_for_timeout(800)
     pg.fill('#tfLoc', 'Alicante'); pg.fill('#tfAddr', 'Hotel Meliá, Calle Mayor 5')
     pg.click('#tfGeo'); pg.wait_for_selector('[data-geo]', timeout=8000)

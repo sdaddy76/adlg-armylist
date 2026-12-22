@@ -24,7 +24,7 @@ with sync_playwright() as p:
     pg.route('**/auth/v1/**', lambda r: r.fulfill(status=200, content_type='application/json', body=json.dumps(sess["user"])))
     pg.route('**/tile.openstreetmap.org/**', lambda r: r.abort())
     pg.goto('http://localhost:8771/?test=1'); pg.add_init_script("localStorage.setItem('sb-zqhyoxayjeffffbxesww-auth-token', %s);localStorage.setItem('adlg-lang','it')" % json.dumps(json.dumps(sess))); pg.evaluate("s=>{localStorage.setItem('sb-zqhyoxayjeffffbxesww-auth-token', s);localStorage.setItem('adlg-lang','it')}", json.dumps(sess))
-    pg.goto('http://localhost:8771/?test=1#tournaments'); pg.wait_for_timeout(2000)
+    pg.goto('http://localhost:8771/?test=1#tournaments'); pg.wait_for_selector('html[data-ready=user]', timeout=45000); pg.wait_for_timeout(2000)
     n = pg.locator('.tpin').count(); d = pg.locator('.tpin.draft').count(); print('segnaposti', n, 'bozze', d)
     if d != 1: errs.append('la bozza non compare sulla mappa')
     print('errs', errs); b.close()

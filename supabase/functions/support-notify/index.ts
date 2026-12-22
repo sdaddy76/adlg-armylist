@@ -18,6 +18,8 @@ Deno.serve(async (req) => {
   const { data: hk } = await admin.from("adlg_hook").select("secret").eq("id", 1).maybeSingle();
   if (!hk || !hk.secret || req.headers.get("x-adlg-hook") !== hk.secret) return json({ error: "non autorizzato" }, 401);
   const b = await req.json().catch(() => ({}));
+  // diagnostica: solo i NOMI dei segreti presenti (mai i valori), per capire quale canale è configurato
+  if (b.diag) return json({ names: Object.keys(Deno.env.toObject()).filter((k) => /^(GREEN|CALLMEBOT|TELEGRAM|SUPPORT|SMTP)/i.test(k)).sort() });
 
   let s: Record<string, string | null>;
   if (b.test) s = { id: "prova", kind: "help", name: "Prova", email: null, phone: null, message: "Messaggio di prova dell'assistenza ADLG Armylist.", section: "-", page: "-", device: "-", os: "-", browser: "-", lang: "it", screen: "-", app_version: "-", context: null, created_at: new Date().toISOString() };

@@ -2642,7 +2642,7 @@ async function renderAdminSupport(box) {
   box.innerHTML = `<p class="mut">${T("supAdminHelp", { n: open })}</p>` + (rows.length ? `<div class="suplist">${rows.map((r) => `<div class="supitem ${r.status}">
     <div class="row"><b>${K[r.kind] || ""} ${esc(T("supK_" + r.kind))}</b><span class="mut small">${new Date(r.created_at).toLocaleString(LANG)}</span>${r.status === "open" ? `<span class="badge warn">${T("supOpen")}</span>` : `<span class="badge">${T("supDoneL")}</span>`}</div>
     <p class="supmsg">${esc(r.message)}</p>
-    <div class="small"><b>${esc(r.name || T("supAnon"))}</b>${r.email ? ` · <a href="mailto:${esc(r.email)}">${esc(r.email)}</a>` : ""} · 📱 <a href="https://wa.me/${esc(String(r.phone).replace(/\D/g, ""))}" target="_blank" rel="noopener">${esc(r.phone)}</a></div>
+    <div class="small"><b>${esc(r.name || T("supAnon"))}</b>${r.email ? ` · <a href="mailto:${esc(r.email)}">${esc(r.email)}</a>` : ""}${r.phone ? ` · 📱 <a href="https://wa.me/${esc(String(r.phone).replace(/\D/g, ""))}" target="_blank" rel="noopener">${esc(r.phone)}</a>` : ` · <span class="mut">${T("supNoPhone")}</span>`}</div>
     <div class="small mut">📍 ${esc(r.section || "-")} — <code>${esc(r.page || "")}</code><br>💻 ${esc([r.device, r.os, r.browser, r.screen].filter(Boolean).join(" · "))} · ${esc(r.lang || "")} · ${esc(r.app_version || "")}${r.context ? `<br>🔎 ${esc(r.context)}` : ""}${r.notified ? `<br>🔔 ${esc(r.notified)}` : ""}</div>
     <div class="row"><button type="button" data-supst="${r.id}" data-to="${r.status === "open" ? "done" : "open"}">${r.status === "open" ? "✓ " + T("supMarkDone") : T("supReopen")}</button><button type="button" data-supdel="${r.id}">${T("del")}</button></div></div>`).join("")}</div>` : `<p class="mut">${T("supNone")}</p>`);
   box.querySelectorAll("[data-supst]").forEach((b) => (b.onclick = async () => { const { error: e } = await sb.from("adlg_support").update({ status: b.dataset.to }).eq("id", b.dataset.supst); if (e) return toast(e.message); renderAdminSupport(box); }));
@@ -5577,21 +5577,24 @@ document.addEventListener("click", (e) => { const a = e.target.closest("[data-sk
     $$("supInfo").innerHTML = t("supAuto", { p: w.section || "-", d: `${d.device} · ${d.os} · ${d.browser}` });
     const me = window.ADLG_ME ? window.ADLG_ME() : null;
     if (me) { if (!$$("supName").value) $$("supName").value = me.name || ""; if (!$$("supEmail").value) $$("supEmail").value = me.email || ""; if (!$$("supPhone").value && me.phone) $$("supPhone").value = me.phone; }
-    if (me && me.loadPhone && !$$("supPhone").value) me.loadPhone().then((ph) => { if (ph && !$$("supPhone").value) $$("supPhone").value = ph; });
-    dlg.showModal(); setTimeout(() => $$("supMsg").focus(), 50);
+    if (me && me.loadPhone && !$$("supPhone").value) me.loadPhone().then((ph) => { if (ph && !$$("supPhone").value) { $$("supPhone").value = ph; okRow(); } });
+    okRow(); dlg.showModal(); setTimeout(() => $$("supMsg").focus(), 50);
   };
   const close = () => dlg.close(); $$("supClose").onclick = close; $$("supDoneClose").onclick = close;
+  const okRow = () => { $$("supOkRow").hidden = !$$("supPhone").value.trim(); }; $$("supPhone").addEventListener("input", okRow);
   $$("supForm").onsubmit = async (e) => {
     e.preventDefault(); const err = (m) => { $$("supErr").textContent = m; $$("supErr").hidden = false; };
     const msg = $$("supMsg").value.trim(), phone = $$("supPhone").value.trim(), email = $$("supEmail").value.trim();
     if (msg.length < 5) return err(t("supErrMsg"));
-    if (!/^\+?[0-9 ]{6,22}$/.test(phone)) return err(t("supErrPhone"));
-    if (!window.ADLG_ME || !window.ADLG_ME()) { if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return err(t("supErrEmail")); }
-    if (!$$("supOk").checked) return err(t("supErrOk"));
+    // cellulare facoltativo (consigliato): se c'è dev'essere valido e serve il consenso; senza accesso serve almeno un recapito
+    if (phone && !/^\+?[0-9 ]{6,22}$/.test(phone)) return err(t("supErrPhone"));
+    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return err(t("supErrEmail"));
+    if (!phone && !email && !(window.ADLG_ME && window.ADLG_ME())) return err(t("supErrContact"));
+    if (phone && !$$("supOk").checked) return err(t("supErrOk"));
     const kind = (document.querySelector("input[name=supKind]:checked") || {}).value || "bug";
     const b = $$("supSend"); b.disabled = true;
     try {
-      const row = { kind, message: msg, phone, name: $$("supName").value.trim() || null, email: email || null, lang: (document.documentElement.lang || "").slice(0, 10),
+      const row = { kind, message: msg, phone: phone || null, name: $$("supName").value.trim() || null, email: email || null, lang: (document.documentElement.lang || "").slice(0, 10),
         app_version: (window.ADLG_VERSION || "").slice(0, 40), ...info };
       const r = await window.ADLG_SUPPORT_SEND(row);
       if (r && r.error) return err(/troppe|P0001/.test(r.error.message || "") ? t("supErrMany") : t("supErrSend", { e: r.error.message || "" }));

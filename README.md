@@ -100,9 +100,9 @@ Sito per costruire, verificare e condividere le armylist di *L'Art de la Guerre*
 
 ### Assistenza
 - Pulsante **🛟 Assistenza** sempre in basso a sinistra: segnalazione di un bug, richiesta di aiuto o suggerimento.
-- Il cellulare (WhatsApp) è obbligatorio, con il consenso a essere ricontattati; senza accesso serve anche l'email.
+- Il cellulare (WhatsApp) è facoltativo ma consigliato; se lo si indica serve il consenso a essere ricontattati. Senza accesso serve almeno un recapito (email o cellulare).
 - Insieme al messaggio partono da soli la pagina e la sezione aperte, il dispositivo (PC, Mac, mobile o tablet, con sistema e browser), lo schermo, la lingua, la versione del sito e l'ultimo errore.
-- L'admin riceve l'avviso su WhatsApp e per email e gestisce le segnalazioni nell'area admin.
+- Ogni segnalazione arriva per email a info@fiw.it (e, se configurati, su WhatsApp o Telegram); l'admin le gestisce nell'area admin.
 
 ### Telefono
 - Il sito si installa come app.

@@ -1,4 +1,4 @@
-# Assistenza: il pulsante apre il modulo; numero obbligatorio; la segnalazione parte con pagina, dispositivo e contesto
+# Assistenza: il pulsante apre il modulo; cellulare facoltativo (se c'è serve il consenso); la segnalazione parte con pagina, dispositivo e contesto
 import json, sys
 from playwright.sync_api import sync_playwright
 errs = []; sent = []
@@ -16,11 +16,15 @@ with sync_playwright() as p:
         pg.goto('http://localhost:8771/?test=1#tournaments'); pg.wait_for_selector('html[data-ready=anon]', timeout=30000); pg.wait_for_timeout(500)
         pg.click('#bSupport'); pg.wait_for_selector('#supDlg[open]')
         info = pg.inner_text('#supInfo'); print(exp_dev, 'info:', info[:160])
-        pg.fill('#supMsg', 'La mappa non si vede'); pg.fill('#supEmail', 'prova@example.com'); pg.check('#supOk')
-        pg.click('#supSend'); pg.wait_for_timeout(300)
-        e1 = pg.inner_text('#supErr'); print('senza numero:', e1)
-        if 'cellulare' not in e1: errs.append('il numero dovrebbe essere obbligatorio')
-        pg.fill('#supPhone', '+39 333 1234567'); pg.click('#supSend'); pg.wait_for_timeout(800)
+        pg.fill('#supMsg', 'La mappa non si vede'); pg.click('#supSend'); pg.wait_for_timeout(300)
+        e1 = pg.inner_text('#supErr'); print('senza recapiti:', e1)
+        if 'recapito' not in e1: errs.append('senza accesso serve almeno un recapito')
+        pg.fill('#supEmail', 'prova@example.com')
+        if pg.is_visible('#supOk'): errs.append('il consenso deve comparire solo con il cellulare')
+        pg.fill('#supPhone', '+39 333 1234567'); pg.click('#supSend'); pg.wait_for_timeout(300)
+        e2 = pg.inner_text('#supErr'); print('cellulare senza consenso:', e2)
+        if 'consenso' not in e2: errs.append('con il cellulare serve il consenso')
+        pg.check('#supOk'); pg.click('#supSend'); pg.wait_for_timeout(800)
         done = pg.is_visible('#supDone'); print('inviata:', done)
         if not done or not sent: errs.append('segnalazione non inviata (%s)' % exp_dev)
         else:

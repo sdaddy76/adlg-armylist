@@ -265,8 +265,11 @@
   }
 
   // profondità della basetta (fronte 40), come nello schema del regolamento
-  const DEPTH = { li: 20, fort: 20, obst: 20, pike: 40, eleph: 40, art: 40, chariot: 40, lchariot: 40, camp: 40, wagon: 80 };
-  const depthOf = (f) => DEPTH[f] || 30;
+  // profondità delle basette in mm per il 15 mm (regolamento pag. 7): fanteria leggera 20, fanteria pesante, leva e cavalleria 30,
+  // fanteria media (spadaccini e lancieri medi, arcieri, balestrieri, archibugieri, giavellottieri), picchieri, carri, elefanti, artiglieria 40,
+  // carro da guerra e accampamento 80
+  const DEPTH = { li: 20, fort: 20, obst: 20, pike: 40, eleph: 40, art: 40, chariot: 40, lchariot: 40, camp: 80, wagon: 80, bow: 40, jav: 40 };
+  const depthOf = (f, it) => { const t = ((it && it.type) || "").toLowerCase(); if (/^medium /.test(t)) return 40; return DEPTH[f] || 30; };
 
   // alfiere: asta e drappo con i colori dello stendardo dell'esercito
   function bearerFlag(x, y, P, k = 1) {
@@ -352,7 +355,7 @@
     return s;
   }
   function glyph(it, color, w = 34, h, title, L, q) {
-    const f = family(it), D = depthOf(f);
+    const f = family(it), D = depthOf(f, it);
     const c = color || "#8a8f84";
     const seedStr = f + "|" + ((it && it.troop) || "") + "|" + ((it && it.label) || "") + "|" + (L ? L.id : "");
     let seed = 7; for (const ch of seedStr) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;

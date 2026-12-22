@@ -274,7 +274,7 @@ function renderDeploy(cost, shrink = 1, pass = 0, ar = army, host = $("deploy"))
       const si = CL.sections.flatMap((S) => S.slots).findIndex((sl) => sl.id === u.slot);
       const k = f === "camp" ? "camp" : f === "fort" || f === "obst" ? "terr" : f === "lh" || f === "lcamel" ? "lh" : MOUNTED.has(f) ? "cav" : f === "li" ? "li" : "foot";
       const pr = unitProf(it, u);
-      for (let i = 0; i < u.qty; i++) g[k].push({ it, name, d: G.depthOf(f), si: si * 100 + u.item, ui, u, pr }); });
+      for (let i = 0; i < u.qty; i++) g[k].push({ it, name, d: G.depthOf(f, it), si: si * 100 + u.item, ui, u, pr }); });
     g.foot.sort((p, q) => p.si - q.si);
     // le truppe leggere stanno nella fascia avanzata (fino a 7 UD), il resto nella linea principale (entro 5 UD)
     return { ci, c, CL, col, side, g, n: g.cav.length + g.foot.length, l2: [] };
@@ -352,7 +352,7 @@ function freeBases(ar) {
   ar.corps.forEach((c, ci) => { const CL = LISTS[c.ally ? c.ally.list : ar.list];
     (c.units || []).forEach((u, ui) => { const x = A.slotById(CL, u.slot); const it = x && x.slot.items[u.item]; if (!it) return;
       const f = G.family(it); const pr = unitProf(it, u); const name = troopName(it);
-      for (let k = 0; k < u.qty; k++) out.push({ ci, ui, u, it, f, CL, pr, name, key: freeKey(ci, u, k), w: 4, d: Math.max(1, G.depthOf(f) / 10) }); }); });
+      for (let k = 0; k < u.qty; k++) out.push({ ci, ui, u, it, f, CL, pr, name, key: freeKey(ci, u, k), w: 4, d: Math.max(1, G.depthOf(f, it) / 10) }); }); });
   return out;
 }
 // posizioni di partenza: come la vista in linea, comando per comando lungo il proprio bordo

@@ -1898,8 +1898,9 @@ const PIN = (past, draft) => L.divIcon({ className: "tpin" + (past ? " past" : "
   html: `<svg viewBox="0 0 28 38" width="28" height="38"><path d="M14 1C6.8 1 1.5 6.4 1.5 13.3 1.5 23 14 37 14 37s12.5-14 12.5-23.7C26.5 6.4 21.2 1 14 1z" fill="currentColor" stroke="#2b1e1c" stroke-width="1.4"/><circle cx="14" cy="13.5" r="5" fill="#e0b878" stroke="#2b1e1c" stroke-width="1"/></svg>` });
 const OSM = () => L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' });
 let TMAP = null, TMARK = {};
-function renderTourMap(list) {
-  const box = $("tourMap"); if (!box || typeof L === "undefined") return;
+// root: il contenitore della pagina (elenco tornei o pagina del singolo torneo), così si usa la mappa visibile e non un'altra con lo stesso id
+function renderTourMap(list, root) {
+  const box = (root && root.querySelector("#tourMap")) || $("tourMap"); if (!box || typeof L === "undefined") return;
   if (TMAP) { TMAP.stop(); TMAP.remove(); TMAP = null; }
   TMAP = L.map(box, { scrollWheelZoom: false }).setView([42.5, 12.5], 5); OSM().addTo(TMAP); TMARK = {};
   const today = new Date().toISOString().slice(0, 10);
@@ -1911,11 +1912,11 @@ function renderTourMap(list) {
   });
   if (pts.length === 1) TMAP.setView([pts[0].lat, pts[0].lng], 9, { animate: false });
   else if (pts.length > 1) TMAP.fitBounds(L.latLngBounds(pts.map((t) => [t.lat, t.lng])), { padding: [40, 40], maxZoom: 9, animate: false });
-  $("tourMapNote").hidden = !!pts.length;
+  { const note = (root && root.querySelector("#tourMapNote")) || $("tourMapNote"); if (note) note.hidden = !!pts.length; }
   const me = TMAP; setTimeout(() => { if (TMAP === me) TMAP.invalidateSize({ animate: false }); }, 60);
 }
 document.addEventListener("click", (e) => {
-  const a = e.target.closest("[data-tmap]"); if (a && TMAP && TMARK[a.dataset.tmap]) { $("tourMap").scrollIntoView({ behavior: "smooth" }); TMAP.setView(TMARK[a.dataset.tmap].getLatLng(), 11); TMARK[a.dataset.tmap].openPopup(); return; }
+  const a = e.target.closest("[data-tmap]"); if (a && TMAP && TMARK[a.dataset.tmap]) { (TMAP.getContainer() || $("tourMap")).scrollIntoView({ behavior: "smooth" }); TMAP.setView(TMARK[a.dataset.tmap].getLatLng(), 11); TMARK[a.dataset.tmap].openPopup(); return; }
   const g = e.target.closest("[data-tgo]"); if (g) { e.preventDefault(); const c = $("tc-" + g.dataset.tgo); if (c) { c.scrollIntoView({ behavior: "smooth" }); c.classList.add("hl"); setTimeout(() => c.classList.remove("hl"), 1600); } }
 });
 function renderGuide() {
@@ -1992,7 +1993,7 @@ function renderTournaments(arg, target) {
     <div class="row treg" id="reg-${t.id}"></div>
     ${deadlinePassed(t) ? "" : `<div class="row"><button class="pri" data-tbuild="${t.id}">${T("createForT")}</button></div>`}
   </div>`).join("") + (target && list.some((t) => t.lat != null) ? mapH : "");
-  renderTourMap(list); wireMyTours(); tourRegPaint(list);
+  renderTourMap(list, B); wireMyTours(); tourRegPaint(list);
   // iscritti con nome, ID ADLG, ELO ed esercito principale: pubblici quando il list checker ha chiuso le liste e le ha approvate tutte
   // (mai unità né alleati); chi gestisce il torneo li vede sempre
   list.filter((t) => t.entries_public || t.lists_closed || deadlinePassed(t) || (session && (t.created_by === session.user.id || (CHECKER_TOURS || []).some((c) => c.id === t.id)))).forEach(async (t) => {
@@ -2036,7 +2037,7 @@ async function renderTourList(B, head, all) {
   $("tfPast").onchange = (e) => { TFILT.past = e.target.checked; refilter(); };
   // le bozze compaiono sulla mappa solo a chi le gestisce (segnaposto tratteggiato «bozza»)
   const drafts = session ? TOURS.filter((t) => !t.published && (t.created_by === session.user.id || (profile && profile.is_admin) || (CHECKER_TOURS || []).some((c) => c.id === t.id))) : [];
-  renderTourMap(list.concat(drafts.filter((t) => !TFILT.cc || t.country === TFILT.cc)).filter((t) => TFILT.past || !(tourEnded(t) || t.closed))); wireMyTours();
+  renderTourMap(list.concat(drafts.filter((t) => !TFILT.cc || t.country === TFILT.cc)).filter((t) => TFILT.past || !(tourEnded(t) || t.closed)), B); wireMyTours();
   await loadMyReg();
   list.forEach((t) => { const r = MYREG[t.id], el = $("regb-" + t.id); if (el && r && !r.dropped) el.innerHTML = `<span class="badge ok">✓ ${T("tRegistered")}</span>`; });
 }

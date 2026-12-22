@@ -360,10 +360,12 @@ function freeDefaults(ar, bases, W, H) {
   const { order } = deployOrder(ar); const seg = W / order.length; const pos = {};
   order.forEach((ci, i) => { const mine = bases.filter((b) => b.ci === ci); const light = mine.filter((b) => b.f === "li" || b.f === "lh" || b.f === "lcamel"); const main = mine.filter((b) => !light.includes(b));
     const row = (arr, y) => { const w = arr.length * 4; let x = Math.max(1, i * seg + (seg - w) / 2);
-      arr.forEach((b) => { pos[b.key] = { x: Math.min(W - 4, x), y: y - b.d }; x += 4; }); };
+      arr.forEach((b) => { pos[b.key] = { x: Math.min(W - 4, x), y }; x += 4; }); };
+    // schieramento: il fronte delle truppe sulla linea a 5 UD (20 cm) dal proprio bordo, le truppe leggere sulla linea a 7 UD (28 cm);
+    // le file successive (se il comando non sta in una riga) si dispongono dietro
     const perRow = Math.max(1, Math.floor((seg - 2) / 4));
-    for (let r = 0; r * perRow < main.length; r++) row(main.slice(r * perRow, (r + 1) * perRow), H - 4 - r * 4.5);
-    row(light, H - 4 - Math.ceil(main.length / perRow) * 4.5 - 5); });
+    for (let r = 0; r * perRow < main.length; r++) row(main.slice(r * perRow, (r + 1) * perRow), H - 20 + r * 4.5);
+    for (let r = 0; r * perRow < light.length; r++) row(light.slice(r * perRow, (r + 1) * perRow), H - 28 + r * 4.5); });
   return pos;
 }
 const FREE_MATS = ["desert", "grass"]; // il primo è il predefinito; // img/mats/<nome>.jpg, -loss.jpg, -turn.jpg

@@ -343,12 +343,12 @@ function freeDefaults(ar, bases, W, H) {
     row(light, H - 4 - Math.ceil(main.length / perRow) * 4.5 - 5); });
   return pos;
 }
-const FREE_MATS = ["grass", "desert"]; // img/mats/<nome>.jpg, -loss.jpg, -turn.jpg
+const FREE_MATS = ["desert", "grass"]; // il primo è il predefinito; // img/mats/<nome>.jpg, -loss.jpg, -turn.jpg
 function renderFreeDeploy(cost, ar, host) {
   const edit = host.id === "deploy" && ar === army && !LOCKED;
   const W = ar.tableW || (ar.points >= 300 ? 180 : 120), H = 80;
   // tappeti FIW 135 × 80 cm: area di gioco 120 × 80 al centro, spazio per le perdite a sinistra (10 cm) e segnaturni a destra (5 cm)
-  const mat = W === 120 && FREE_MATS.includes(ar.mat || "grass") ? (ar.mat || "grass") : "";
+  const mat = W === 120 && FREE_MATS.includes(ar.mat || FREE_MATS[0]) ? (ar.mat || FREE_MATS[0]) : "";
   const hostW = host.clientWidth || ($("armyArea") && $("armyArea").clientWidth) || 900;
   const ppu = Math.max(3, Math.min(12, (hostW - 24) / (W + (mat ? 15 : 0))));
   const bases = freeBases(ar); const def = freeDefaults(ar, bases, W, H);

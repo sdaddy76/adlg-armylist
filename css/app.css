@@ -965,3 +965,27 @@ tr.rnrow td{background:#fdf1ee}tr.rnedit textarea{width:100%;margin:4px 0}
 @media (max-width:760px){table.ref td:first-child,table.ref th:first-child{width:46%}table.ref td:nth-child(2),table.ref td:nth-child(3){font-size:12px;white-space:nowrap}table.ref td:last-child{white-space:nowrap}table.ref td:last-child button{min-width:28px;height:28px}}
 @media (max-width:760px){table.ref td.pm{width:auto;padding:4px 2px}table.ref td.tk{width:36px;text-align:center}table.ref td.ucell{width:64px}table.ref th{font-size:12px;padding:4px 3px}}
 .tfilt{gap:14px;align-items:center;margin:6px 0 4px;flex-wrap:wrap}.tfilt label.chk{display:flex;align-items:center;gap:6px;cursor:pointer}
+/* telefono: la tabella delle truppe non può mai essere più larga dello schermo (altrimenti il browser rimpicciolisce tutta la pagina) */
+@media (max-width:760px){
+  table.ref{width:100%;max-width:100%;table-layout:fixed}
+  table.ref thead th:nth-child(1){width:auto}
+  table.ref thead th:nth-child(2){width:42px}
+  table.ref thead th:nth-child(3){width:52px}
+  table.ref thead th:nth-child(4){width:40px}
+  table.ref thead th:nth-child(5){width:66px}
+  table.ref th,table.ref td{overflow-wrap:anywhere;word-break:normal}
+  table.ref td:first-child,table.ref th:first-child{width:auto}
+  table.ref td:nth-child(2),table.ref td:nth-child(3){white-space:normal}
+  table.ref thead th{font-size:11px;white-space:normal;line-height:1.15}
+  html,body{max-width:100%;overflow-x:hidden}
+}
+@media (max-width:760px){
+  .ftypes{columns:1}.ftypes label{white-space:normal}
+  table.st{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}
+  .dline{flex-wrap:wrap}
+}
+@media (max-width:760px){.ftypes,.tybox{columns:auto;column-count:auto;column-width:auto}.fgrp{width:auto}}
+@media (max-width:760px){
+  table.ref thead th{overflow-wrap:normal;font-size:10px;padding:4px 2px;letter-spacing:-.2px}
+  table.ref thead th:nth-child(2){width:44px}table.ref thead th:nth-child(3){width:56px}table.ref thead th:nth-child(4){width:48px}table.ref thead th:nth-child(5){width:62px}
+}

@@ -98,6 +98,12 @@ Sito per costruire, verificare e condividere le armylist di *L'Art de la Guerre*
   - nome, cognome, club o città, ELO;
   - cellulare WhatsApp, visibile solo a te, se vuoi ricevere abbinamenti e classifica.
 
+### Assistenza
+- Pulsante **🛟 Assistenza** sempre in basso a sinistra: segnalazione di un bug, richiesta di aiuto o suggerimento.
+- Il cellulare (WhatsApp) è obbligatorio, con il consenso a essere ricontattati; senza accesso serve anche l'email.
+- Insieme al messaggio partono da soli la pagina e la sezione aperte, il dispositivo (PC, Mac, mobile o tablet, con sistema e browser), lo schermo, la lingua, la versione del sito e l'ultimo errore.
+- L'admin riceve l'avviso su WhatsApp e per email e gestisce le segnalazioni nell'area admin.
+
 ### Telefono
 - Il sito si installa come app.
 - Menu compatto ☰ che mostra la pagina aperta.

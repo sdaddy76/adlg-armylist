@@ -995,3 +995,18 @@ tr.rnrow td{background:#fdf1ee}tr.rnedit textarea{width:100%;margin:4px 0}
 .dmode #dmMulti.on{background:#2f7de1;color:#fff;border-color:#2f7de1}.msel-sep{width:8px}
 .dghost .dgcount{position:absolute;right:-8px;top:-8px;background:#2f7de1;color:#fff;border-radius:10px;font-size:12px;padding:1px 6px}
 .upfor{font-size:11px;color:var(--mut,#8a7f6a);font-style:italic}
+/* assistenza: pulsante fisso in basso a sinistra, modulo e lista admin */
+.supbtn{position:fixed;left:14px;bottom:14px;z-index:50;border-radius:999px;padding:8px 14px;background:#7a2c34;color:#fff;border:0;box-shadow:0 3px 10px rgba(0,0,0,.25);font-size:14px;cursor:pointer}
+.supbtn:hover{background:#5e1f26}.supbtn:focus-visible{outline:3px solid #e0b878;outline-offset:2px}
+@media (max-width:760px){.supbtn{padding:10px 12px;left:10px;bottom:10px}.supbtn .suplbl{display:none}}
+@media print{.supbtn{display:none}}
+body.projector .supbtn{display:none}
+.supform textarea{width:100%;min-height:110px}
+.supgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px}
+.supkind{display:flex;flex-wrap:wrap;gap:6px 16px;border:1px solid var(--line,#d8c6a8);border-radius:6px;padding:6px 10px}
+.supkind label{display:flex;align-items:center;gap:6px;cursor:pointer}
+.supinfo{font-size:13px}
+.suplist{display:grid;gap:8px}.supitem{border:1px solid var(--line,#d8c6a8);border-left:4px solid #c0392b;border-radius:6px;padding:8px 10px;background:#fffdf7}
+.supitem.done{border-left-color:#3c8d40;opacity:.8}.supmsg{white-space:pre-wrap;margin:4px 0}
+.supform label.chk{display:flex;align-items:flex-start;gap:8px;flex-direction:row}.supform label.chk input{width:20px;height:20px;flex:none;margin:1px 0 0}
+body{padding-bottom:64px}

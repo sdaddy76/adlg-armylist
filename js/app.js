@@ -82,6 +82,12 @@ function TD(s) {
 }
 function applyI18n() {
   A.setI18n(I.M[LANG], { troop: troopName, label: labelName, up: upName, list: listName, td: TD });
+  // per il modulo di assistenza (fuori da questo blocco)
+  window.ADLG_T = T;
+  window.ADLG_ME = () => (session ? { name: profile ? [profile.first_name, profile.last_name].filter(Boolean).join(" ") || profile.display_name || "" : "", email: session.user.email || "",
+    loadPhone: async () => { try { const { data } = await sb.from("adlg_wa_contacts").select("phone").eq("user_id", session.user.id).maybeSingle(); return data && data.phone; } catch (e) { return null; } } } : null);
+  window.ADLG_SUPPORT_SEND = async (row) => { if (!navigator.onLine) return { error: { message: T("offlineNow") } }; try { const k = await caches.keys(); row.app_version = (k.find((x) => /^adlg-v/.test(x)) || "").slice(0, 40); } catch (e) {}
+    return sb.from("adlg_support").insert(row); };
   document.documentElement.lang = LANG;
   document.querySelectorAll("[data-t]").forEach((el) => { el.textContent = T(el.dataset.t); });
   document.querySelectorAll("[data-tp]").forEach((el) => { el.placeholder = T(el.dataset.tp); });
@@ -2525,6 +2531,7 @@ async function renderAdmin() {
   const c = await sb.rpc("adlg_admin_counts");
   const k = c.data || {};
   B.innerHTML = `<div class="kpis"><div class="kpi"><b>${k.users ?? "–"}</b>${T("users")}</div><div class="kpi"><b>${k.lists ?? "–"}</b>${T("savedLists")}</div></div>
+    <h3>🛟 ${T("supAdminT")}</h3><div id="adSup">${T("loading")}</div>
     <h3>${T("vwTitle")}</h3><div id="adViews">${T("loading")}</div>
     <h3>🤖 ${T("aiUseTitle")}</h3><div id="adAI">${T("loading")}</div>
     <details class="adban"><summary><b>🚩 ${T("bnTitle")}</b></summary><div id="adBan">${T("loading")}</div></details>
@@ -2546,7 +2553,7 @@ async function renderAdmin() {
       <label class="pri"><span>${T("chooseFile")}:</span> <input type="file" id="adFile" accept=".xlsx,.xls,.csv"></label></div>
     <div id="adPrev"></div>`;
   $("adNewTour").onclick = () => tourForm(null);
-  renderAdminViews($("adViews"));
+  renderAdminSupport($("adSup")); renderAdminViews($("adViews"));
   renderAdminAI($("adAI")); renderAdminDropbox($("adDbx"));
   const adb = document.querySelector(".adban"); if (adb) adb.addEventListener("toggle", () => { if (adb.open && !adb.dataset.done) { adb.dataset.done = 1; renderAdminBanners($("adBan")); } });
   renderAdminImports($("adImp"));
@@ -2625,6 +2632,22 @@ async function xiSave() {
 // ===== backup dei tornei su Dropbox: collegamento dell'account (admin) =====
 const DBX_REDIRECT = () => location.origin + "/dropbox.html";
 const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+// segnalazioni di assistenza: le più recenti in alto, aperte prima; numero con collegamento a WhatsApp
+async function renderAdminSupport(box) {
+  const { data, error } = await sb.from("adlg_support").select("*").order("created_at", { ascending: false }).limit(200);
+  if (error) { box.innerHTML = `<p class="msg err">${esc(error.message)}</p>`; return; }
+  const rows = (data || []).sort((a, b) => (a.status === b.status ? 0 : a.status === "open" ? -1 : 1));
+  const open = rows.filter((r) => r.status === "open").length;
+  const K = { bug: "🐞", help: "🙋", idea: "💡" };
+  box.innerHTML = `<p class="mut">${T("supAdminHelp", { n: open })}</p>` + (rows.length ? `<div class="suplist">${rows.map((r) => `<div class="supitem ${r.status}">
+    <div class="row"><b>${K[r.kind] || ""} ${esc(T("supK_" + r.kind))}</b><span class="mut small">${new Date(r.created_at).toLocaleString(LANG)}</span>${r.status === "open" ? `<span class="badge warn">${T("supOpen")}</span>` : `<span class="badge">${T("supDoneL")}</span>`}</div>
+    <p class="supmsg">${esc(r.message)}</p>
+    <div class="small"><b>${esc(r.name || T("supAnon"))}</b>${r.email ? ` · <a href="mailto:${esc(r.email)}">${esc(r.email)}</a>` : ""} · 📱 <a href="https://wa.me/${esc(String(r.phone).replace(/\D/g, ""))}" target="_blank" rel="noopener">${esc(r.phone)}</a></div>
+    <div class="small mut">📍 ${esc(r.section || "-")} — <code>${esc(r.page || "")}</code><br>💻 ${esc([r.device, r.os, r.browser, r.screen].filter(Boolean).join(" · "))} · ${esc(r.lang || "")} · ${esc(r.app_version || "")}${r.context ? `<br>🔎 ${esc(r.context)}` : ""}${r.notified ? `<br>🔔 ${esc(r.notified)}` : ""}</div>
+    <div class="row"><button type="button" data-supst="${r.id}" data-to="${r.status === "open" ? "done" : "open"}">${r.status === "open" ? "✓ " + T("supMarkDone") : T("supReopen")}</button><button type="button" data-supdel="${r.id}">${T("del")}</button></div></div>`).join("")}</div>` : `<p class="mut">${T("supNone")}</p>`);
+  box.querySelectorAll("[data-supst]").forEach((b) => (b.onclick = async () => { const { error: e } = await sb.from("adlg_support").update({ status: b.dataset.to }).eq("id", b.dataset.supst); if (e) return toast(e.message); renderAdminSupport(box); }));
+  box.querySelectorAll("[data-supdel]").forEach((b) => (b.onclick = async () => { if (!confirm(T("supDelQ"))) return; const { error: e } = await sb.from("adlg_support").delete().eq("id", b.dataset.supdel); if (e) return toast(e.message); renderAdminSupport(box); }));
+}
 async function renderAdminDropbox(box) {
   if (!box) return;
   // ritorno da Dropbox con il codice di autorizzazione
@@ -5506,4 +5529,73 @@ document.addEventListener("click", (e) => { const a = e.target.closest("[data-sk
   document.getElementById("nav").addEventListener("click", (e) => { if (e.target.closest("a")) set(false); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") set(false); });
   new MutationObserver(lbl).observe(document.getElementById("nav"), { subtree: true, attributes: true, attributeFilter: ["class"], characterData: true, childList: true }); lbl();
+})();
+
+// ---------- assistenza e segnalazioni: modulo con pagina, dispositivo e contesto raccolti in automatico; avviso all'admin dal server ----------
+(function supportDesk() {
+  const $$ = (id) => document.getElementById(id); const dlg = $$("supDlg"), btn = $$("bSupport"); if (!dlg || !btn) return;
+  let lastErr = "";
+  window.addEventListener("error", (e) => { lastErr = String((e && e.message) || "").slice(0, 160); });
+  window.addEventListener("unhandledrejection", (e) => { lastErr = String((e && e.reason && (e.reason.message || e.reason)) || "").slice(0, 160); });
+  const device = () => {
+    const ua = navigator.userAgent || "", touch = navigator.maxTouchPoints > 1;
+    let dev, os;
+    if (/iPhone|iPod/.test(ua)) { dev = "Mobile"; os = "iPhone iOS " + ((ua.match(/OS (\d+[_\d]*)/) || [])[1] || "").replace(/_/g, "."); }
+    else if (/iPad/.test(ua) || (/Macintosh/.test(ua) && touch)) { dev = "Tablet"; os = "iPad"; }
+    else if (/Android/.test(ua)) { dev = /Mobile/.test(ua) ? "Mobile" : "Tablet"; os = "Android " + ((ua.match(/Android ([\d.]+)/) || [])[1] || ""); }
+    else if (/Macintosh|Mac OS X/.test(ua)) { dev = "Mac"; os = "macOS " + ((ua.match(/Mac OS X ([\d_]+)/) || [])[1] || "").replace(/_/g, "."); }
+    else if (/Windows/.test(ua)) { dev = "PC"; os = "Windows"; }
+    else if (/CrOS/.test(ua)) { dev = "PC"; os = "ChromeOS"; }
+    else if (/Linux/.test(ua)) { dev = "PC"; os = "Linux"; }
+    else { dev = touch ? "Mobile" : "PC"; os = "?"; }
+    const m = (re) => (ua.match(re) || [])[1];
+    const br = m(/Edg\/([\d]+)/) ? "Edge " + m(/Edg\/([\d]+)/) : m(/OPR\/([\d]+)/) ? "Opera " + m(/OPR\/([\d]+)/) : m(/SamsungBrowser\/([\d]+)/) ? "Samsung Internet " + m(/SamsungBrowser\/([\d]+)/)
+      : m(/CriOS\/([\d]+)/) ? "Chrome " + m(/CriOS\/([\d]+)/) : m(/FxiOS\/([\d]+)/) ? "Firefox " + m(/FxiOS\/([\d]+)/) : m(/Firefox\/([\d]+)/) ? "Firefox " + m(/Firefox\/([\d]+)/)
+      : m(/Chrome\/([\d]+)/) ? "Chrome " + m(/Chrome\/([\d]+)/) : m(/Version\/([\d.]+).*Safari/) ? "Safari " + m(/Version\/([\d.]+).*Safari/) : "?";
+    const app = (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone ? " · app" : "";
+    return { device: dev, os: os.trim(), browser: br + app, screen: `${screen.width}×${screen.height} (${innerWidth}×${innerHeight})` };
+  };
+  const where = () => {
+    const v = [...document.querySelectorAll(".view")].find((x) => !x.hidden);
+    const nav = document.querySelector("#nav a.on");
+    const h2 = v && v.querySelector("h2, h3");
+    const section = [nav ? nav.textContent.trim() : (v ? v.id.replace("view-", "") : "?"), h2 && (!nav || h2.textContent.trim() !== nav.textContent.trim()) ? h2.textContent.trim() : ""].filter(Boolean).join(" › ").slice(0, 200);
+    let ctx = "";
+    try {
+      const a = JSON.parse(localStorage.getItem("adlg-army") || "null"); const ar = a && a.army;
+      if (v && v.id === "view-builder" && ar && ar.list) ctx = `lista #${ar.list} · ${ar.points} pt${ar.tournament ? " · torneo " + ar.tournament : ""}${a.currentId ? " · salvata " + a.currentId : ""}`;
+      const tg = (location.hash.match(/^#tgame-([0-9a-f-]{36})/) || [])[1]; if (tg) ctx = "torneo " + tg;
+    } catch (e) {}
+    if (lastErr) ctx = (ctx ? ctx + " · " : "") + "ultimo errore: " + lastErr;
+    return { page: (location.pathname + location.hash).slice(0, 300), section, context: ctx.slice(0, 600) };
+  };
+  const t = (k, p) => (window.ADLG_T ? window.ADLG_T(k, p) : k);
+  let info = null;
+  btn.onclick = async () => {
+    const w = where(), d = device(); info = { ...w, ...d };
+    $$("supForm").hidden = false; $$("supDone").hidden = true; $$("supErr").hidden = true;
+    $$("supInfo").innerHTML = t("supAuto", { p: w.section || "-", d: `${d.device} · ${d.os} · ${d.browser}` });
+    const me = window.ADLG_ME ? window.ADLG_ME() : null;
+    if (me) { if (!$$("supName").value) $$("supName").value = me.name || ""; if (!$$("supEmail").value) $$("supEmail").value = me.email || ""; if (!$$("supPhone").value && me.phone) $$("supPhone").value = me.phone; }
+    if (me && me.loadPhone && !$$("supPhone").value) me.loadPhone().then((ph) => { if (ph && !$$("supPhone").value) $$("supPhone").value = ph; });
+    dlg.showModal(); setTimeout(() => $$("supMsg").focus(), 50);
+  };
+  const close = () => dlg.close(); $$("supClose").onclick = close; $$("supDoneClose").onclick = close;
+  $$("supForm").onsubmit = async (e) => {
+    e.preventDefault(); const err = (m) => { $$("supErr").textContent = m; $$("supErr").hidden = false; };
+    const msg = $$("supMsg").value.trim(), phone = $$("supPhone").value.trim(), email = $$("supEmail").value.trim();
+    if (msg.length < 5) return err(t("supErrMsg"));
+    if (!/^\+?[0-9 ]{6,22}$/.test(phone)) return err(t("supErrPhone"));
+    if (!window.ADLG_ME || !window.ADLG_ME()) { if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return err(t("supErrEmail")); }
+    if (!$$("supOk").checked) return err(t("supErrOk"));
+    const kind = (document.querySelector("input[name=supKind]:checked") || {}).value || "bug";
+    const b = $$("supSend"); b.disabled = true;
+    try {
+      const row = { kind, message: msg, phone, name: $$("supName").value.trim() || null, email: email || null, lang: (document.documentElement.lang || "").slice(0, 10),
+        app_version: (window.ADLG_VERSION || "").slice(0, 40), ...info };
+      const r = await window.ADLG_SUPPORT_SEND(row);
+      if (r && r.error) return err(/troppe|P0001/.test(r.error.message || "") ? t("supErrMany") : t("supErrSend", { e: r.error.message || "" }));
+      $$("supMsg").value = ""; $$("supOk").checked = false; $$("supForm").hidden = true; $$("supDone").hidden = false;
+    } catch (x) { err(t("supErrSend", { e: String(x.message || x) })); } finally { b.disabled = false; }
+  };
 })();

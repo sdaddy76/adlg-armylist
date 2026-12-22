@@ -226,6 +226,28 @@
   </form>
 </dialog>
 
+<button type="button" id="bSupport" class="supbtn noprint" aria-haspopup="dialog"><span aria-hidden="true">🛟</span> <span class="suplbl" data-t="supBtn">Assistenza</span></button>
+<dialog id="supDlg" class="wide" aria-labelledby="supTitle">
+  <h2 id="supTitle" data-t="supTitle">Assistenza e segnalazioni</h2>
+  <form id="supForm" class="authform supform" novalidate>
+    <fieldset class="supkind"><legend data-t="supKind">Di cosa si tratta?</legend>
+      <label><input type="radio" name="supKind" value="bug" checked> <span data-t="supBug">🐞 Qualcosa non funziona</span></label>
+      <label><input type="radio" name="supKind" value="help"> <span data-t="supHelp">🙋 Ho bisogno di aiuto</span></label>
+      <label><input type="radio" name="supKind" value="idea"> <span data-t="supIdea">💡 Suggerimento</span></label></fieldset>
+    <label><span data-t="supMsg">Descrivi cosa è successo o di cosa hai bisogno</span><textarea id="supMsg" rows="5" maxlength="4000" required></textarea></label>
+    <div class="supgrid">
+      <label><span data-t="supName">Nome e cognome</span><input id="supName" maxlength="120" autocomplete="name"></label>
+      <label><span data-t="supEmail">Email</span><input id="supEmail" type="email" maxlength="200" autocomplete="email"></label>
+      <label><span data-t="supPhone">Cellulare (WhatsApp) *</span><input id="supPhone" type="tel" maxlength="22" required autocomplete="tel" placeholder="+39 333 1234567"></label>
+    </div>
+    <label class="chk"><input type="checkbox" id="supOk" required> <span data-t="supConsent">Acconsento a essere ricontattato a questo numero (WhatsApp o telefono) per questa segnalazione</span></label>
+    <div class="msg supinfo" id="supInfo"></div>
+    <p id="supErr" class="msg err" hidden></p>
+    <div class="row"><button class="pri" type="submit" id="supSend" data-t="supSend">Invia la segnalazione</button><button type="button" id="supClose" data-t="close">Chiudi</button></div>
+  </form>
+  <div id="supDone" hidden><p class="msg ok" data-t="supThanks">Grazie! La segnalazione è arrivata: ti ricontatteremo al numero che hai indicato.</p><div class="row"><button type="button" class="pri" id="supDoneClose" data-t="close">Chiudi</button></div></div>
+</dialog>
+
 <dialog id="pwDlg">
   <h2 data-t="newPassword">Nuova password</h2>
   <form id="pwForm" class="authform"><label><span data-t="password">Password</span><input type="password" id="pwNew" minlength="6" required autocomplete="new-password"></label>

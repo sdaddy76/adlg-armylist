@@ -15,7 +15,7 @@
   const QUALITIES = ["Ordinario", "Competente", "Brillante", "Stratega"];
 
   // ---- hook di traduzione (impostati dall'app) ----
-  let MSG = {}; let HOOK = { troop: (it) => it.troop, label: (it) => it.label || it.troop, up: (n) => n, list: (l) => l.name };
+  let MSG = {}; let HOOK = { td: (x) => x, troop: (it) => it.troop, label: (it) => it.label || it.troop, up: (n) => n, list: (l) => l.name };
   function T(k, p) { let s = (MSG[k] != null ? MSG[k] : k); for (const key in (p || {})) s = s.split("{" + key + "}").join(p[key]); return s; }
   const NM = (it) => HOOK.troop(it), LB = (it) => HOOK.label(it), UN = (n) => HOOK.up(n), LN = (l) => HOOK.list(l);
   function setI18n(messages, hooks) { MSG = messages || {}; Object.assign(HOOK, hooks || {}); }
@@ -367,18 +367,18 @@
       const sum = (ids) => (ids || []).reduce((a, id) => a + c(id), 0);
       if (r.type === "ratio") {
         const allowed = Math.floor(sum(r.of) / r.per) * r.max;
-        if (c(r.slot) > allowed) push("err", T("ruleRatio",{w:where,text:r.text,max:allowed,have:c(r.slot)}));
+        if (c(r.slot) > allowed) push("err", T("ruleRatio",{w:where,text:HOOK.td(r.text),max:allowed,have:c(r.slot)}));
       } else if (r.type === "max_combined") {
         const m = mode === "ally" ? Math.floor(r.max / 2) : r.max;
-        if (sum(r.slots) > m) push("err", T("ruleHave",{w:where,text:r.text,have:sum(r.slots)}));
+        if (sum(r.slots) > m) push("err", T("ruleHave",{w:where,text:HOOK.td(r.text),have:sum(r.slots)}));
       } else if (r.type === "max_items_upgrade") {
         const n = (r.slots || []).reduce((a, id) => a + ((upByName[r.upgrade] || {})[id] || 0), 0);
-        if (n > r.max) push("err", T("ruleHave",{w:where,text:r.text,have:n}));
+        if (n > r.max) push("err", T("ruleHave",{w:where,text:HOOK.td(r.text),have:n}));
       } else if (r.type === "requires") {
-        if (c(r.slot) > 0 && c(r.requires) < (r.min || 1)) push("err", T("ruleText",{w:where,text:r.text}));
+        if (c(r.slot) > 0 && c(r.requires) < (r.min || 1)) push("err", T("ruleText",{w:where,text:HOOK.td(r.text)}));
       } else if (r.type === "manual") {
         if (/tutti identici|stesso tipo/i.test(r.text) && slots.some(({ slot }) => sameGroup(slot).length > 1)) return; // controllato in automatico
-        push("info", T("ruleManual",{w:where,text:r.text}));
+        push("info", T("ruleManual",{w:where,text:HOOK.td(r.text)}));
       }
     });
     return counts;
@@ -419,7 +419,7 @@
       if (!(c.units || []).length) push("err", T("corpsEmpty",{w:name}));
     });
     if (used > cmd) push("err", T("command",{u:used,c:cmd}));
-    else if (lc.cond && used > commandFor(lc.base, pts)) push("warn", T("commandCond",{c:cmd,cond:lc.cond}));
+    else if (lc.cond && used > commandFor(lc.base, pts)) push("warn", T("commandCond",{c:cmd,cond:HOOK.td(lc.cond)}));
 
     // opzioni alternative / obbligatorie (es. "Scegli tra: …", "Deve essere scelta una delle opzioni")
     optGroupErrors(main, army.options).forEach((t) => push("err", t));

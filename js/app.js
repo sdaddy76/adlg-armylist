@@ -58,8 +58,24 @@ function upName(n) {
   return done ? s : n;
 }
 function listName(L) { return LANG === "it" ? L.name : (L.name_en || L.name); }
+// testi delle liste (note, opzioni, alleati, strateghi, regole): dizionario data/lists_i18n.json, poi anni e frasi di data in automatico
+let LTX = {};
+const ERA_TXT = { en: ["BC", "AD"], fr: ["av. J.-C.", "apr. J.-C."], es: ["a.C.", "d.C."], de: ["v. Chr.", "n. Chr."] };
+const ERA_PH = [[/^a partire dal\s+/i, { en: "From ", fr: "À partir de ", es: "A partir del ", de: "Ab " }], [/^(dal|dall')\s*/i, { en: "From ", fr: "À partir de ", es: "Desde ", de: "Ab " }],
+  [/^(solo )?prima del(l')?\s*/i, { en: "Before ", fr: "Avant ", es: "Antes del ", de: "Vor " }], [/^(solo )?dopo il\s+/i, { en: "After ", fr: "Après ", es: "Después del ", de: "Nach " }],
+  [/^fino al(l')?\s*/i, { en: "Until ", fr: "Jusqu'en ", es: "Hasta el ", de: "Bis " }], [/^verso il\s+/i, { en: "Around ", fr: "Vers ", es: "Hacia el ", de: "Um " }]];
+const eraFix = (s) => { const e = ERA_TXT[LANG]; return e ? s.replace(/(\d+)\s*a\.\s?C\./g, `$1 ${e[0]}`).replace(/(\d+)\s*d\.\s?C\./g, `$1 ${e[1]}`) : s; };
+function TD(s) {
+  if (!s || LANG === "it" || typeof s !== "string") return s;
+  const d = LTX[s]; if (d && d[LANG]) return d[LANG];
+  if (/^[\d\s.,–\-ac.dC/]+$/i.test(s.replace(/[ad]\.\s?C\./g, ""))) return eraFix(s); // solo date: «307 - 425 d.C.»
+  for (const [re, tr] of ERA_PH) if (re.test(s)) { const rest = s.replace(re, ""); if (/^[\d\s–\-]+([ad]\.\s?C\.)?\s*$/.test(rest)) return tr[LANG] + eraFix(rest); }
+  const m = s.match(/^(.+?)\s*\(([^()]*\d[^()]*)\)$/); // strateghi: «Nome (dal–al d.C.)»: si traducono solo gli anni
+  if (m && /[ad]\.\s?C\./.test(m[2])) return `${m[1]} (${eraFix(m[2].replace(/^Occidente\s/, { en: "West ", fr: "Occident ", es: "Occidente ", de: "West " }[LANG] || "").replace(/^Oriente\s/, { en: "East ", fr: "Orient ", es: "Oriente ", de: "Ost " }[LANG] || ""))})`;
+  return s;
+}
 function applyI18n() {
-  A.setI18n(I.M[LANG], { troop: troopName, label: labelName, up: upName, list: listName });
+  A.setI18n(I.M[LANG], { troop: troopName, label: labelName, up: upName, list: listName, td: TD });
   document.documentElement.lang = LANG;
   document.querySelectorAll("[data-t]").forEach((el) => { el.textContent = T(el.dataset.t); });
   document.querySelectorAll("[data-tp]").forEach((el) => { el.placeholder = T(el.dataset.tp); });
@@ -71,6 +87,7 @@ function applyI18n() {
 // ---------- dati ----------
 async function loadData() {
   const [l, c, n] = await Promise.all(["data/lists.json", "data/catalog.json", "data/unit_names.json"].map((u) => fetch(u).then((r) => r.json())));
+  fetch("data/lists_i18n.json").then((r) => r.ok ? r.json() : {}).then((d) => { LTX = d || {}; if (LANG !== "it" && Object.keys(LTX).length) { try { setupBuilder(); render(); } catch (e) {} } }).catch(() => {});
   LISTS = A.registerAllyTables(l); if (window.BANNERS && BANNERS.registerLists) BANNERS.registerLists(LISTS); CATALOG = c; ids = Object.keys(LISTS).map(Number).sort((a, b) => a - b);
   n.forEach((r) => (NAMES[r.type_key.trim()] = r));
 }
@@ -137,7 +154,7 @@ function setTournament(id) {
 }
 function tourInfoHtml(t) {
   const n = ids.filter((i) => A.tournamentAllows(LISTS[i], t)).length;
-  const rules = (t.rules || []).map((r) => r.kind === "exclude" ? T("ruleExclude", { u: typeName(r.type) }) : T(r.kind === "min" ? "ruleMin" : "ruleMax", { n: r.n, u: typeName(r.type) }));
+  const rules = tourRuleTexts(t); // tutte le regole (cavalleria, alleati, anno…), come nella pagina del torneo
   return `${T("tActive", { t: esc(t.name), d: tourDates(t), l: esc(t.location || "?"), n })}` + (t.dual_lists ? `<br>📋 <b>${T("tDual")}:</b> ${T("dualBuilderHelp")}` : "") +
     (deadlinePassed(t) && closeWhy(t) !== "deadline" ? `<br>${esc(closedMsg(t))}` : t.lists_deadline ? `<br>${T(deadlinePassed(t) ? "deadlineClosed" : "deadlineInfo", { d: dtFmt(t.lists_deadline) })}` : "") +
     (t.fee != null ? `<br>${feeInfoTxt(t)}` : "") + `<br>${T("tPointsL")}: <b>${t.points}</b> · ${T("tAllies")}: <b>${alliesTxt(t)}</b>` + (rules.length ? ` · ${T("tRules")}: ${rules.map(esc).join("; ")}` : "");
@@ -191,9 +208,9 @@ function render() {
     saveLocal(); return;
   }
   armyLook(L);
-  $("listInfo").innerHTML = `<b>#${L.id} ${esc(L.name)}</b>${L.name_en ? ` <i>(${esc(L.name_en)})</i>` : ""} · ${esc(L.dates)}${subPeriod(L.id) ? ` · ${T(subPeriod(L.id)[0])}` : ""} · ${T("colTerr")}: ${esc(listTerr(L))} · ${T("command")} +${L.command}${L.commandAlt ? ` (+${L.commandAlt.value} ${esc(L.commandAlt.cond)})` : ""}` +
+  $("listInfo").innerHTML = `<b>#${L.id} ${esc(L.name)}</b>${L.name_en ? ` <i>(${esc(L.name_en)})</i>` : ""} · ${esc(TD(L.dates))}${subPeriod(L.id) ? ` · ${T(subPeriod(L.id)[0])}` : ""} · ${T("colTerr")}: ${esc(listTerr(L))} · ${T("command")} +${L.command}${L.commandAlt ? ` (+${L.commandAlt.value} ${esc(L.commandAlt.cond)})` : ""}` +
     (army.points !== 200 ? " " + T("cmdAt", { p: army.points, c: A.commandFor(L.command, army.points) }) : "") +
-    (L.strategists.length ? ` · ${T("strategist")}: ${esc(L.strategists.join(", "))}` : "");
+    (L.strategists.length ? ` · ${T("strategist")}: ${esc(L.strategists.map(TD).join(", "))}` : "");
   $("optBox").innerHTML = optionBoxes(L, army.options, "main");
   renderAllyBox(L); renderCorps(); renderRef(); validate(); renderField(); saveLocal();
 }
@@ -209,7 +226,7 @@ function renderField() {
   renderDeploy(cost);
   $("field").innerHTML = `<div class="fhead">
       <div class="ftitle">${bannerOf(L.id, 92, "fbanner")}<div><h2>${esc(armyName || listName(L))}</h2>
-        <p>#${L.id} ${esc(L.name)}${L.name_en && LANG !== "it" ? "" : ""} · ${esc(L.dates)} · ${esc(listTerr(L))}${tt ? ` · <span class="ftour">${esc(tt.name)}</span>` : ""}</p></div></div>
+        <p>#${L.id} ${esc(L.name)}${L.name_en && LANG !== "it" ? "" : ""} · ${esc(TD(L.dates))} · ${esc(listTerr(L))}${tt ? ` · <span class="ftour">${esc(tt.name)}</span>` : ""}</p></div></div>
       <div class="fpts ${over ? "over" : ""}"><b>${cost.total}</b><small>/ ${pts} pt</small><div class="pbar">${seg}</div>
         <div class="fcoh">${(() => { const k = A.cohesion(army, LISTS), m = A.commandInfo(army, LISTS); return `${k.units} ${T("unitsWord")} · ${T("armyBreak")}: <b>${k.breakPoint}</b> · ${T("cmdValue")}: <b>+${m.used}/+${m.max}</b> · ${T("initiative")}: <b>${A.initiative(army, LISTS).total}</b>`; })()}</div></div>
     </div>`;
@@ -547,17 +564,17 @@ function renderAllyBox(L) {
   let h = `<b>${T("allies")}</b> <span class="mut">${T("alliesHelp", { n: maxA, p: army.points })}</span>`;
   if (!allowed.length) { $("allyBox").innerHTML = h + `<div class="mut">${T("noAllies")}</div>`; return; }
   current.forEach(({ c, ci }) => { const a = allowed.find((x) => x.list === c.ally.list);
-    h += `<div class="row"><span class="badge">${T("corps", { n: ci + 1 })}</span> ${LISTS[c.ally.list] && LISTS[c.ally.list].virtual ? "" : `#${c.ally.list} `}${esc(listName(LISTS[c.ally.list]))}${a && a.condition ? ` <span class="mut">– ${esc(a.condition)}</span>` : ""} <button data-allyrm="${ci}">${T("removeAlly")}</button></div>`; });
+    h += `<div class="row"><span class="badge">${T("corps", { n: ci + 1 })}</span> ${LISTS[c.ally.list] && LISTS[c.ally.list].virtual ? "" : `#${c.ally.list} `}${esc(listName(LISTS[c.ally.list]))}${a && a.condition ? ` <span class="mut">– ${esc(TD(a.condition))}</span>` : ""} <button data-allyrm="${ci}">${T("removeAlly")}</button></div>`; });
   const free = army.corps.map((c, ci) => ({ c, ci })).filter((x) => x.ci > 0 && !x.c.ally);
   if (current.length < maxA && free.length) {
-    h += `<div class="row"><label>${T("addAlly")} <select id="allySel">${allowed.map((a) => `<option value="${a.list}">${a.internal ? "" : `#${a.list} `}${esc(listName(LISTS[a.list]))}${a.condition ? " – " + esc(a.condition) : ""}</option>`).join("")}</select></label>
+    h += `<div class="row"><label>${T("addAlly")} <select id="allySel">${allowed.map((a) => `<option value="${a.list}">${a.internal ? "" : `#${a.list} `}${esc(listName(LISTS[a.list]))}${a.condition ? " – " + esc(TD(a.condition)) : ""}</option>`).join("")}</select></label>
       <label>${T("as")} <select id="allyCorps">${free.map((x) => `<option value="${x.ci}">${T("corps", { n: x.ci + 1 })}${x.c.units.length ? " " + T("willEmpty") : ""}</option>`).join("")}</select></label>
       <button class="pri" id="allyAdd">${T("add")}</button></div>`;
   }
   $("allyBox").innerHTML = h;
 }
 function optionBoxes(L, opts, key) {
-  return (L.sections || []).map((s, si) => s.optional && !s.allyTable ? `<label><input type="checkbox" data-opt="${key}" data-si="${si}" ${opts.includes(si) ? "checked" : ""}> ${esc(s.title)}</label>` : "").join(" ");
+  return (L.sections || []).map((s, si) => s.optional && !s.allyTable ? `<label><input type="checkbox" data-opt="${key}" data-si="${si}" ${opts.includes(si) ? "checked" : ""}> ${esc(TD(s.title))}</label>` : "").join(" ");
 }
 
 function renderCorps() {
@@ -629,7 +646,7 @@ function renderRef() {
     L.sections.forEach((s, si) => {
       if (s.allyTable) return; // tabella alleata del libro: si sceglie come alleato, sotto "Alleati"
       const on = A.sectionEnabled(s, si, opts);
-      if (s.title) html += `<tr class="sec ${on ? "" : "off"}"${s.optional ? ` data-togsec="${optKey}|${si}" style="cursor:pointer" title="${esc(T("toggleOpt"))}"` : ""}><td colspan="5">${s.optional ? (on ? "☑ " : "☐ ") : ""}${esc(s.title)}${s.optional ? (on ? "" : " " + T("optOff")) : ""}</td></tr>`;
+      if (s.title) html += `<tr class="sec ${on ? "" : "off"}"${s.optional ? ` data-togsec="${optKey}|${si}" style="cursor:pointer" title="${esc(T("toggleOpt"))}"` : ""}><td colspan="5">${s.optional ? (on ? "☑ " : "☐ ") : ""}${esc(TD(s.title))}${s.optional ? (on ? "" : " " + T("optOff")) : ""}</td></tr>`;
       s.slots.forEach((sl) => {
         const mm = sl.min === "all" ? T("all") : ally && L.allyRaw ? `${sl.min}-${sl.max}` : ally ? (() => { const a = A.scaleAlly(sl.min, sl.max); return a.optionalOne ? `(1)-${a.max}` : `${a.min}-${a.max}`; })() : `${A.scaleMain(sl.min, army.points, sl.items[0].troop)}-${A.scaleMain(sl.max, army.points, sl.items[0].troop)}`;
         // ordine delle righe come nel libro: ogni miglioria sotto l'ultima truppa a cui si applica, quelle di tutto il blocco in fondo
@@ -670,8 +687,8 @@ function renderRef() {
   if ([...$("addTo").options].some((o) => o.value === prev)) $("addTo").value = prev;
   paintAddTo();
   const ML = LISTS[army.list];
-  $("refNotes").innerHTML = (ML.notes || []).map((n) => `<li>${esc(n)}</li>`).join("") +
-    ((ML.allies || []).length ? `<li><b>${T("allies")}:</b> ${ML.allies.map((a) => LISTS[a.list] ? `<a href="#" data-goto="${a.list}">#${a.list} ${esc(listName(LISTS[a.list]))}</a>` : `${a.list ? "#" + a.list : ""} ${esc(a.name)}`).join(" · ")}</li>` : "");
+  $("refNotes").innerHTML = (ML.notes || []).map((n) => `<li>${esc(TD(n))}</li>`).join("") +
+    ((ML.allies || []).length ? `<li><b>${T("allies")}:</b> ${ML.allies.map((a) => LISTS[a.list] ? `<a href="#" data-goto="${a.list}">#${a.list} ${esc(listName(LISTS[a.list]))}</a>` : `${a.list ? "#" + a.list : ""} ${esc(TD(a.name))}`).join(" · ")}</li>` : "");
 }
 
 // corpo scelto per le nuove unità: pulsanti colorati al posto del menu a tendina
@@ -1087,7 +1104,9 @@ function wireAuth() {
           if (x.error) { toast(/not confirmed/i.test(x.error.code + x.error.message) ? T("signupNotYet") : authErr(x.error)); return; }
           $("authDlg").close(); toast(T("welcome")); }; } // registrazione riuscita: si aspetta l'email
     }
-    else $("authMsg").textContent = T("resetSent");
+    else { // email inviata: si torna al modulo di accesso, con l'email già scritta e l'avviso ben visibile
+      authMode = "login"; paintAuth(); $("aEmail").value = email; $("aPass").value = "";
+      $("authMsg").textContent = T("resetSent"); toast(T("resetSent")); setTimeout(() => $("aPass").focus(), 50); }
   };
   // "Mostra password": la spunta rende leggibile il campo collegato (login, registrazione, nuova password)
   // «Mostra password» vale per tutti i campi indicati (in registrazione anche «Ripeti la password»)
@@ -1684,13 +1703,13 @@ async function renderArmyStats(O, id) {
   if (session) { const r = await sb.rpc("adlg_stats_army", { p_list: id }); if (r.error) { O.textContent = T("error", { e: r.error.message }); return; } d = r.data; }
   const use = {}; ((d && d.units) || []).forEach((u) => (use[u.key] = u));
   const n = d ? +d.n_lists : 0;
-  let h = `<h3 class="bhead">${bannerOf(id, 56)}#${id} ${esc(listName(L))} <span class="mut">${esc(L.dates)}</span> <a href="#" data-goto="${id}" class="mut">→ ${T("openInBuilder")}</a></h3>` + `<p class="mut">${subPeriod(id) ? T(subPeriod(id)[0]) + " · " : ""}${T("colTerr")}: ${esc(listTerr(L))}</p>`;
+  let h = `<h3 class="bhead">${bannerOf(id, 56)}#${id} ${esc(listName(L))} <span class="mut">${esc(TD(L.dates))}</span> <a href="#" data-goto="${id}" class="mut">→ ${T("openInBuilder")}</a></h3>` + `<p class="mut">${subPeriod(id) ? T(subPeriod(id)[0]) + " · " : ""}${T("colTerr")}: ${esc(listTerr(L))}</p>`;
   if (!session) h += `<p class="msg info">${T("statsLoginShort")}</p>`;
   else if (!n) h += `<p class="mut">${T("noData")}</p>`;
   else h += `<div class="kpis"><div class="kpi"><b>${d.n_lists}</b>${T("nLists")}</div><div class="kpi"><b>${d.pct_of_all}%</b>${T("pctLists")}</div><div class="kpi"><b>${d.n_players}</b>${T("players")}</div><div class="kpi"><b>${d.avg_total}</b>${T("avgPts")}</div><div class="kpi"><b>${d.pct_valid}%</b>${T("pctValid")}</div><div class="kpi"><b>${d.avg_units}</b>${T("avgUnits")}</div></div>`;
   h += `<p class="mut">${T("allUnitsOfList")}</p><table class="st"><thead><tr><th>${T("colTroop")}</th><th class="n">${T("colPts")}</th><th class="n">${T("colUnits")}</th>${session ? `<th class="n">${T("pctListsUsing")}</th><th></th><th class="n">${T("avgQty")}</th><th class="n">${T("pctUnits")}</th>` : ""}</tr></thead><tbody>`;
   L.sections.forEach((s) => {
-    if (s.title) h += `<tr class="sec"><td colspan="${session ? 7 : 3}"><b>${esc(s.title)}</b></td></tr>`;
+    if (s.title) h += `<tr class="sec"><td colspan="${session ? 7 : 3}"><b>${esc(TD(s.title))}</b></td></tr>`;
     s.slots.forEach((sl) => sl.items.forEach((it, ii) => {
       const u = use[sl.id + "|" + ii]; const p = u ? +u.pct_lists : 0;
       h += `<tr><td>${it.label ? `<span class="lbl">${esc(it.label)}</span> – ` : ""}${esc(troopName(it))}</td><td class="n">${it.cost}</td><td class="n">${ii === 0 ? (sl.min === "all" ? T("all") : sl.min + "-" + sl.max) : ""}</td>` +
@@ -1728,7 +1747,7 @@ async function renderTypeStats(O, key) {
   rows.forEach((r) => {
     const first = last !== r.L.id; last = r.L.id; const u = use[r.L.id];
     h += `<tr class="${first ? "" : "cont"}"><td class="n">${r.L.id}</td><td data-v="${esc(listName(r.L))}"><a href="#stats-${r.L.id}">${esc(listName(r.L))}</a> <a href="#" data-goto="${r.L.id}" class="mut" title="${T("openInBuilder")}">→</a></td>
-      <td class="mut">${esc(r.s.title || T("baseSection"))}</td><td>${esc(r.it.label || "")}</td><td>${q[r.it.quality] || ""}${r.it.max != null ? ` (max ${esc(r.it.max)})` : ""}</td>
+      <td class="mut">${esc(TD(r.s.title) || T("baseSection"))}</td><td>${esc(r.it.label || "")}</td><td>${q[r.it.quality] || ""}${r.it.max != null ? ` (max ${esc(r.it.max)})` : ""}</td>
       <td class="n">${r.it.cost}</td><td class="n">${r.sl.min === "all" ? T("all") : r.sl.min + "-" + r.sl.max}</td>
       ${session ? `<td class="n">${u ? u.pct_lists + "%" : "0%"}</td><td class="barcell">${u ? bar(u.pct_lists) : ""}</td>` : ""}</tr>`;
   });
@@ -1749,9 +1768,10 @@ function tourListsHtml(t) {
   return T("tAllLists");
 }
 const alliesTxt = (t) => t.allies_required ? T("alliesReq") : t.allies_allowed ? T("alliesYes") : T("alliesNo");
+function tourRuleTexts(t) { return (t.rules || []).map((x) => x.kind === "mountedPts" ? T("ruleMounted", { n: x.n }) : x.kind === "allyOnly" ? T("ruleAllyOnly", { l: compactNums(x.lists) }) : x.kind === "alliesInList" ? T("ruleAlliesIn") : x.kind === "yearRequired" ? T("ruleYear", { p: t.period_from != null || t.period_to != null ? ` (${[t.period_from, t.period_to].map((y) => y == null ? "…" : Math.abs(y) + " " + (y < 0 ? T("bc") : T("ad"))).join(" – ")})` : "" })
+    : x.kind === "exclude" ? T("ruleExclude", { u: typeName(x.type) }) : T(x.kind === "min" ? "ruleMin" : "ruleMax", { n: x.n, u: typeName(x.type) })); }
 function tourRulesHtml(t) {
-  const r = (t.rules || []).map((x) => x.kind === "mountedPts" ? T("ruleMounted", { n: x.n }) : x.kind === "allyOnly" ? T("ruleAllyOnly", { l: compactNums(x.lists) }) : x.kind === "alliesInList" ? T("ruleAlliesIn") : x.kind === "yearRequired" ? T("ruleYear", { p: t.period_from != null || t.period_to != null ? ` (${[t.period_from, t.period_to].map((y) => y == null ? "…" : Math.abs(y) + " " + (y < 0 ? T("bc") : T("ad"))).join(" – ")})` : "" })
-    : x.kind === "exclude" ? T("ruleExclude", { u: typeName(x.type) }) : T(x.kind === "min" ? "ruleMin" : "ruleMax", { n: x.n, u: typeName(x.type) }));
+  const r = tourRuleTexts(t);
   return r.length ? r.map((x) => `<li>${esc(x)}</li>`).join("") : "";
 }
 // ---- date, programma e mappa dei tornei ----
@@ -3845,7 +3865,7 @@ function printArmy() {
     .kp{display:flex;gap:10px;margin:8px 0;flex-wrap:wrap}.kp div{border:1px solid #c9b48a;border-radius:6px;padding:4px 10px;text-align:center}.kp b{display:block;font-size:16pt}
     .pc{break-inside:avoid}.ok{color:#2f6b3a}.err{color:#b3261e}svg.glyph{vertical-align:middle}.foot{margin-top:12px;font-size:9pt;color:#666;display:flex;justify-content:space-between}
     .sig{margin-top:20px;display:flex;gap:40px}.sig div{flex:1;border-top:1px solid #999;padding-top:2px;font-size:9pt;color:#666}</style></head><body>${G.defs()}${window.BANNERS ? window.BANNERS.defs() : ""}
-    <header>${bannerOf(army.list, 110)}<div><h1>${esc(armyName || listName(L))}</h1><div>ADLG V4 · #${L.id} ${esc(L.name)}${L.name_en ? ` (${esc(L.name_en)})` : ""} · ${esc(L.dates)}</div>
+    <header>${bannerOf(army.list, 110)}<div><h1>${esc(armyName || listName(L))}</h1><div>ADLG V4 · #${L.id} ${esc(L.name)}${L.name_en ? ` (${esc(L.name_en)})` : ""} · ${esc(TD(L.dates))}</div>
       <div>${tourOf() ? `${T("tournament")}: <b>${esc(tourOf().name)}</b> · ` : ""}${who ? `${T("player")}: <b>${esc(who)}</b>` : ""}</div>${opts.length ? `<div>${T("exportOpts")}: ${esc(opts.join(", "))}</div>` : ""}</div></header>
     <div class="kp"><div><b>${cost.total}/${army.points}</b>pt</div><div><b>${k.units}</b>${T("unitsWord")}</div><div><b>${k.breakPoint}</b>${T("armyBreak")}</div><div><b>${A.initiative(army, LISTS).total}</b>${T("initiative")}</div><div><b>+${m.used}/+${m.max}</b>${T("cmdValue")}</div><div><b>${esc(listTerr(L))}</b>${T("colTerr")}</div></div>
     ${corps}
@@ -4686,7 +4706,7 @@ async function coDrawHand() {
         const more = []; A.allSlots(Lx).forEach((x) => x.slot.items.forEach((I, ii) => { const k = x.slot.id + "|" + ii; if (I.general && !opts.some((o) => o.k.split("|").slice(0, 2).join("|") === k) && !more.some((m) => m.k === k)) more.push({ k, n: labelName(I), t: troopName(I) }); }));
         const dup = new Set(more.filter((m, j) => more.some((z, jj) => jj !== j && z.n === m.n)).map((m) => m.n)); more.forEach((m) => { if (dup.has(m.n)) m.n += " – " + m.t; });
         return `<label>${T("included")} <select data-coinc="${i}"><option value="">${T("coNotIncl")}</option>${opts.map((o) => `<option value="${esc(o.k)}" ${c.inc === o.k ? "selected" : ""}>★ ${esc(o.n)}</option>`).join("")}${more.length ? `<optgroup label="${esc(T("coInclAdd"))}">${more.map((o) => `<option value="${esc(o.k)}">${esc(o.n)}</option>`).join("")}</optgroup>` : ""}</select></label>${!opts.length && !more.length ? `<span class="mut small">${T("coInclNone")}</span>` : ""}`; })()}
-      ${i > 0 && allowed.length ? `<label>${T("coAllyOf")} <select data-coally="${i}"><option value="">${T("coNoAlly")}</option>${allowed.map((x) => `<option value="${x.list}" ${c.ally === x.list ? "selected" : ""} ${!c.ally && allyCorps.length >= maxAllies ? "disabled" : ""}>#${x.list} ${esc(listName(LISTS[x.list]))}${x.condition ? " (" + esc(x.condition) + ")" : ""}</option>`).join("")}</select></label>` : ""}</div>`).join("")}</div>
+      ${i > 0 && allowed.length ? `<label>${T("coAllyOf")} <select data-coally="${i}"><option value="">${T("coNoAlly")}</option>${allowed.map((x) => `<option value="${x.list}" ${c.ally === x.list ? "selected" : ""} ${!c.ally && allyCorps.length >= maxAllies ? "disabled" : ""}>#${x.list} ${esc(listName(LISTS[x.list]))}${x.condition ? " (" + esc(TD(x.condition)) + ")" : ""}</option>`).join("")}</select></label>` : ""}</div>`).join("")}</div>
     <div id="coHandPts" class="copts"></div>
     <div class="scrollbox cohand"><table class="st"><thead><tr><th></th><th>${esc(listName(L))}</th>${mainCorps.map((x) => `<th class="n">${cName(x.i)}</th>`).join("")}${mainCorps.length > 1 ? `<th class="n">${T("coTot")}</th>` : ""}</tr></thead>
       <tbody>${rowsHtml(L, false, mainCorps.map((x) => x.i))}</tbody></table>

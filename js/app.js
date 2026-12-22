@@ -292,7 +292,7 @@ function renderDeploy(cost, shrink = 1, pass = 0, ar = army, host = $("deploy"))
       ${HT ? `<div class="dl dterr" style="height:${HT}px">${x.g.terr.map((b) => base(b, x.col, x.CL, x.ci)).join("")}</div>` : ""}
       <div class="dl d1" style="height:${Math.max(H1, 20)}px">${L1[i].map((b) => base(b, x.col, x.CL, x.ci)).join("") || `<span class="fempty">${T(drag ? "dragHere" : "noUnits")}</span>`}</div>
       ${H2 ? `<div class="dl d2" style="height:${H2}px">${x.l2.map((b) => base(b, x.col, x.CL, x.ci)).join("")}</div>` : ""}
-      <div class="dlabel"><span class="flag" style="background:${x.col}"></span><b>${x.ci === 0 ? T("corpsCiC") : T("corps", { n: x.ci + 1 })}</b>
+      <div class="dlabel">${x.c.general && !x.c.general.included ? `<span class="dbase dgen" data-tip="${tips.push({ gen: true, ci: x.ci, ar }) - 1}" tabindex="0" role="button" aria-label="${esc((x.ci === 0 ? T("genCiC") : T("genOf", { n: x.ci + 1 })) + " – " + T(x.c.general.quality))}" style="--cc:${x.col};width:${bw}px;height:${bw}px">★</span>` : ""}<span class="flag" style="background:${x.col}"></span><b>${x.ci === 0 ? T("corpsCiC") : T("corps", { n: x.ci + 1 })}</b>
       <span>${T(x.c.general.quality)}${x.c.ally ? " · " + esc(listName(x.CL)) : ""} · ${cost.perCorps[x.ci]} pt</span></div></div>`).join("");
   const camps = C.flatMap((x) => x.g.camp.map((b) => base(b, x.col, x.CL, x.ci))).join("");
   // linea tratteggiata che separa le due zone di schieramento (reg. pag. 78)
@@ -351,6 +351,14 @@ function renderFreeDeploy(cost, ar, host) {
   const tips = []; host._tips = tips;
   const terr = ar.terrain.map((t, i) => { const sh = t.t === "river" || t.t === "road" ? `border-radius:${t.h * ppu / 2}px` : t.t === "village" ? "border-radius:3px" : "border-radius:45%";
     return `<div class="fterr t-${t.t}${FREE_SEL === "t" + i ? " sel" : ""}" data-terr="${i}" tabindex="${edit ? 0 : -1}" role="img" aria-label="${esc(T("ter_" + t.t))}" style="left:${t.x * ppu}px;top:${t.y * ppu}px;width:${t.w * ppu}px;height:${t.h * ppu}px;background:${TERR[t.t]};${sh}"><span>${T("ter_" + t.t)}</span></div>`; }).join("");
+  // generali non inclusi in un'unità: basetta rotonda di 1 UD (4 cm) dietro al proprio comando
+  const gens = ar.corps.map((c, ci) => ({ c, ci })).filter((x) => x.c.general && !x.c.general.included).map((x) => {
+    const mine = bases.filter((b) => b.ci === x.ci).map(P); const cx = mine.length ? mine.reduce((a, p) => a + p.x, 0) / mine.length : W / 2;
+    const maxY = mine.length ? Math.max(...mine.map((p) => p.y)) : H - 10;
+    return { ...x, key: `${x.ci}|gen`, def: { x: Math.max(0, Math.min(W - 4, Math.round(cx))), y: Math.max(0, Math.min(H - 4, Math.round(maxY + 4.5))) } }; });
+  const GP = (g) => ar.place[g.key] || g.def;
+  const gs = gens.map((g) => { const p = GP(g); const k = tips.push({ gen: true, ci: g.ci, ar }) - 1;
+    return `<span class="fbase fgen dbase" data-tip="${k}" data-fgen="${esc(g.key)}" tabindex="${edit ? 0 : -1}" aria-label="${esc((g.ci === 0 ? T("genCiC") : T("genOf", { n: g.ci + 1 })) + " – " + T(g.c.general.quality))}" style="left:${p.x * ppu}px;top:${p.y * ppu}px;width:${4 * ppu}px;height:${4 * ppu}px;--cc:${corpsColor(g.c, g.ci)}">★</span>`; }).join("");
   const bs = bases.map((b) => { const p = P(b); const k = tips.push({ b: { it: b.it, name: b.name, u: b.u, pr: b.pr, ui: b.ui }, CL: b.CL, ci: b.ci, ar }) - 1;
     return `<span class="fbase dbase" data-tip="${k}" data-fkey="${esc(b.key)}" tabindex="${edit ? 0 : -1}" aria-label="${esc(b.name)}" style="left:${p.x * ppu}px;top:${p.y * ppu}px;width:${4 * ppu}px">${G.glyph(b.it, corpsColor(ar.corps[b.ci], b.ci), Math.round(4 * ppu), Math.max(2, Math.round(b.d * ppu)), "", b.CL, b.pr ? { q: b.pr.q, arm: b.pr.armour } : null)}</span>`; }).join("");
   // griglia in UD (1 UD = 4 cm, la larghezza di una basetta): linee sottili ogni UD, più marcate ogni 5 UD
@@ -361,7 +369,7 @@ function renderFreeDeploy(cost, ar, host) {
       <label class="small">${T("fdWidth")} <select id="fdW"><option value="120"${W === 120 ? " selected" : ""}>120 × 80 cm (30 × 20 UD)</option><option value="180"${W === 180 ? " selected" : ""}>180 × 80 cm (45 × 20 UD)</option></select></label>
       ${FREE_SEL && FREE_SEL[0] === "t" ? `<button type="button" id="fdBig">⤢ ${T("fdBigger")}</button><button type="button" id="fdSmall">⤡ ${T("fdSmaller")}</button><button type="button" id="fdTurn">↻ ${T("fdTurn")}</button><button type="button" id="fdDel" class="danger">🗑 ${T("fdDelTerr")}</button>` : ""}
       <button type="button" id="fdReset">↺ ${T("fdReset")}</button></div>` : "";
-  host.innerHTML = `${edit ? deployModeBar(ar) : ""}<div class="fboardwrap"><div class="fboard" style="width:${W * ppu}px;height:${H * ppu}px" aria-label="${esc(T("fdBoard", { w: W, h: H, uw: W / 4, uh: H / 4 }))}">${grid}<span class="fenemy">${T("fdEnemy")}</span><span class="fown">${T("fdOwn")}</span>${terr}${bs}</div></div>
+  host.innerHTML = `${edit ? deployModeBar(ar) : ""}<div class="fboardwrap"><div class="fboard" style="width:${W * ppu}px;height:${H * ppu}px" aria-label="${esc(T("fdBoard", { w: W, h: H, uw: W / 4, uh: H / 4 }))}">${grid}<span class="fenemy">${T("fdEnemy")}</span><span class="fown">${T("fdOwn")}</span>${terr}${bs}${gs}</div></div>
     ${edit ? `<p class="mut small dhint">✋ ${T("fdHint")}</p>${pal}` : ""}`;
   wireUnitTips(host); if (!edit) return;
   wireDeployMode(host);
@@ -381,7 +389,9 @@ function renderFreeDeploy(cost, ar, host) {
       const st = getXY(); const m = e.shiftKey ? 20 : 4; /* 1 UD = 4 cm, con Maiusc 5 UD */ const x = Math.max(0, Math.min(maxX(), st.x + d[0] * m)), y = Math.max(0, Math.min(maxY(), st.y + d[1] * m));
       el.style.left = x * ppu + "px"; el.style.top = y * ppu + "px"; setXY({ x, y }); saveLocal(); };
   };
-  board.querySelectorAll(".fbase").forEach((el) => { const b = bases.find((x) => x.key === el.dataset.fkey);
+  board.querySelectorAll(".fgen").forEach((el) => { const g = gens.find((x) => x.key === el.dataset.fgen);
+    dragEl(el, () => GP(g), (xy) => { ar.place[g.key] = xy; }, () => W - 4, () => H - 4); });
+  board.querySelectorAll(".fbase:not(.fgen)").forEach((el) => { const b = bases.find((x) => x.key === el.dataset.fkey);
     dragEl(el, () => P(b), (xy) => { ar.place[b.key] = xy; }, () => W - 4, () => H - b.d); });
   board.querySelectorAll(".fterr").forEach((el) => { const i = +el.dataset.terr; const t = ar.terrain[i];
     el.addEventListener("click", () => { if (FREE_SEL !== "t" + i) { FREE_SEL = "t" + i; renderFreeDeploy(cost, ar, host); const n = host.querySelector(`[data-terr="${i}"]`); if (n) n.focus(); } });
@@ -411,7 +421,19 @@ function unitProf(it, u) {
 // finestra con dati e informazioni dell'unità: si apre passando sopra la basetta (o toccandola)
 let TIP_EL = null;
 function hideUnitTip() { if (TIP_EL) TIP_EL.hidden = true; }
+// generale: basetta rotonda Ø 1 UD; valore, costo e tipo come nella scheda dell'unità
+function genTipHtml(x) {
+  const { ci, ar } = x; const c = ar.corps[ci]; const g = c.general || {}; const CL = LISTS[c.ally ? c.ally.list : ar.list];
+  const row = (k, v) => v === "" || v == null ? "" : `<tr><th>${k}</th><td>${v}</td></tr>`;
+  const val = A.GEN_VALUE[g.quality] || 0, cost = A.generalCost(g, ar.points, !!c.ally);
+  const kind = [c.ally ? T("genAllied") : "", g.unreliable ? T("unreliable") : "", g.included ? T("genIncluded") : ""].filter(Boolean).join(" · ") || T("genNormal");
+  return `<div class="uthead"><span class="genpin" style="--cc:${corpsColor(c, ci)}">★</span><div><b>${ci === 0 ? T("genCiC") : T("genOf", { n: ci + 1 })}</b><br><small class="mut">${esc(listName(CL))}</small></div></div>
+    <div class="utbadges"><span class="ub">${T(g.quality || "Ordinario")}</span>${g.unreliable ? `<span class="ub warn">${T("unreliable")}</span>` : ""}${c.ally ? `<span class="ub">${T("genAllied")}</span>` : ""}</div>
+    <table class="uttab">${row(T("genValue"), "+" + val)}${row(T("tipCost"), cost + " pt")}${row(T("genKind"), kind)}${row(T("genBase"), T("genBaseTxt"))}
+    ${row(T("tipCorps"), ci === 0 ? T("corpsCiC") : T("corps", { n: ci + 1 }))}</table>`;
+}
 function unitTipHtml(x) {
+  if (x.gen) return genTipHtml(x);
   const { b, CL, ci, ar } = x; const p = b.pr; const S = window.ADLG_SIM;
   const c = ar.corps[ci]; const gen = c && c.general && c.general.included && c.general.includedIn === b.ui;
   const cost = b.u ? A.unitCost(CL, b.u, ar.points) : null;
@@ -1032,8 +1054,10 @@ function wireAuth() {
     let r;
     try {
     if (authMode !== "forgot") { try { localStorage.setItem(REMEMBER_KEY, $("aRemember").checked ? "1" : "0"); } catch (e) {} }
-    if (authMode === "login") r = await sb.auth.signInWithPassword({ email, password: pw, options: { captchaToken } });
-    else if (authMode === "register") r = await sb.auth.signUp({ email, password: pw, options: { data: { first_name: $("aFirst").value.trim(), last_name: $("aLast").value.trim(), elo_no: eloParse($("aElo").value) || undefined, display_name: [$("aFirst").value.trim(), $("aLast").value.trim()].filter(Boolean).join(" ") || email.split("@")[0] }, emailRedirectTo: location.origin + location.pathname, captchaToken } });
+    // se il server (o il telefono) non risponde, dopo 25 secondi si sblocca il modulo invece di restare fermo
+    const limit = (p) => Promise.race([p, new Promise((ok) => setTimeout(() => ok({ error: { code: "timeout", message: T("authTimeout") } }), 25000))]);
+    if (authMode === "login") r = await limit(sb.auth.signInWithPassword({ email, password: pw, options: { captchaToken } }));
+    else if (authMode === "register") r = await limit(sb.auth.signUp({ email, password: pw, options: { data: { first_name: $("aFirst").value.trim(), last_name: $("aLast").value.trim(), elo_no: eloParse($("aElo").value) || undefined, display_name: [$("aFirst").value.trim(), $("aLast").value.trim()].filter(Boolean).join(" ") || email.split("@")[0] }, emailRedirectTo: location.origin + location.pathname, captchaToken } }));
     else r = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname, captchaToken });
     } catch (ex) { r = { error: { message: String(ex.message || ex) } }; }
     finally { authBusy = false; $("aSubmit").disabled = false; }
@@ -1046,12 +1070,19 @@ function wireAuth() {
     if (authMode === "login") { $("authDlg").close(); }
     else if (authMode === "register") {
       if (r.data.session) $("authDlg").close();
-      else { $("authMsg").textContent = T("signupDone"); $("aSubmit").disabled = true; resendLink(email); } // registrazione riuscita: si aspetta l'email
+      else { $("authMsg").textContent = T("signupDone"); $("aSubmit").disabled = true; resendLink(email);
+        // nell'app installata il link dell'email si apre nel browser: qui si torna e si accede con le stesse credenziali
+        $("authMsg").insertAdjacentHTML("beforeend", `<div class="row"><button type="button" class="pri" id="aConfirmed">${T("signupConfirmedLogin")}</button></div>`);
+        $("aConfirmed").onclick = async () => { const b = $("aConfirmed"); b.disabled = true;
+          const x = await sb.auth.signInWithPassword({ email, password: pw }); b.disabled = false;
+          if (x.error) { toast(/not confirmed/i.test(x.error.code + x.error.message) ? T("signupNotYet") : authErr(x.error)); return; }
+          $("authDlg").close(); toast(T("welcome")); }; } // registrazione riuscita: si aspetta l'email
     }
     else $("authMsg").textContent = T("resetSent");
   };
   // "Mostra password": la spunta rende leggibile il campo collegato (login, registrazione, nuova password)
-  document.querySelectorAll("input.showpw").forEach((c) => { c.onchange = () => { $(c.dataset.for).type = c.checked ? "text" : "password"; }; });
+  // «Mostra password» vale per tutti i campi indicati (in registrazione anche «Ripeti la password»)
+  document.querySelectorAll("input.showpw").forEach((c) => { c.onchange = () => { c.dataset.for.split(/\s+/).forEach((id) => { if ($(id)) $(id).type = c.checked ? "text" : "password"; }); }; });
   $("pwForm").onsubmit = async (e) => { e.preventDefault(); const r = await sb.auth.updateUser({ password: $("pwNew").value }); if (r.error) toast(T("error", { e: r.error.message })); else { $("pwDlg").close(); toast(T("passwordSet")); } };
   sb.auth.onAuthStateChange((ev, s) => { session = s; if (ev === "PASSWORD_RECOVERY" && !$("pwDlg").open) $("pwDlg").showModal(); setTimeout(onSession, 0); });
   // link ricevuto via email (recupero password, conferma): l'indirizzo è già stato ripulito all'avvio,

@@ -1,6 +1,7 @@
 // Avviso all'admin per ogni nuova segnalazione di assistenza (tabella adlg_support).
 // La chiama solo il trigger del database (intestazione x-adlg-hook = adlg_hook.secret), mai il browser.
 // WhatsApp: servizio gratuito CallMeBot verso il proprio numero (segreti CALLMEBOT_PHONE e CALLMEBOT_APIKEY).
+// Telegram: segreti TELEGRAM_BOT_TOKEN e TELEGRAM_CHAT_ID (bot creato con @BotFather).
 // Email: stessi segreti SMTP delle altre funzioni (SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM), destinatario SUPPORT_EMAIL.
 // Con { test: true } (sempre con la chiave interna) manda un messaggio di prova.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -51,6 +52,17 @@ Deno.serve(async (req) => {
       out.push(r.ok && !/error|invalid|not/i.test(t.slice(0, 300)) ? "whatsapp:ok" : `whatsapp:errore ${r.status} ${t.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 120)}`);
     } catch (e) { out.push("whatsapp:errore " + String(e).slice(0, 120)); }
   } else out.push("whatsapp:non configurato");
+
+  // Telegram (bot ufficiale, gratuito): segreti TELEGRAM_BOT_TOKEN e TELEGRAM_CHAT_ID
+  const tgTok = Deno.env.get("TELEGRAM_BOT_TOKEN"), tgChat = Deno.env.get("TELEGRAM_CHAT_ID");
+  if (tgTok && tgChat) {
+    try {
+      const r = await fetch(`https://api.telegram.org/bot${tgTok}/sendMessage`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ chat_id: tgChat, text: text.slice(0, 4000), disable_web_page_preview: true }) });
+      const d = await r.json().catch(() => ({}));
+      out.push(r.ok && d.ok ? "telegram:ok" : `telegram:errore ${r.status} ${String(d.description || "").slice(0, 120)}`);
+    } catch (e) { out.push("telegram:errore " + String(e).slice(0, 120)); }
+  }
 
   // Email
   const host = Deno.env.get("SMTP_HOST"), user_ = Deno.env.get("SMTP_USER"), pass = Deno.env.get("SMTP_PASS");

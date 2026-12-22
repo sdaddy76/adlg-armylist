@@ -17,7 +17,7 @@ const authStore = {
   setItem: (k, v) => { try { if (rememberOn()) { localStorage.setItem(k, v); sessionStorage.removeItem(k); } else { sessionStorage.setItem(k, v); localStorage.removeItem(k); } } catch (e) {} },
   removeItem: (k) => { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch (e) {} },
 };
-const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { storage: authStore, persistSession: true, autoRefreshToken: true } });
+const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { storage: authStore, persistSession: true, autoRefreshToken: true, debug: /[?&]sbdebug=1/.test(location.search) } }); // sbdebug=1: log dell'accesso (solo per le prove)
 
 // ---------- stato ----------
 let LANG = (() => { try { return localStorage.getItem("adlg-lang") || (navigator.language || "it").slice(0, 2); } catch (e) { return "it"; } })();

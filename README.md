@@ -49,6 +49,7 @@ Sito per costruire, verificare e condividere le armylist di *L'Art de la Guerre*
 - **Posizione di partenza:** fronte delle truppe sulla linea a 5 UD, truppe leggere a 7 UD.
 - **Terreni:** collina, bosco, campi, palude, terreno accidentato, villaggio, fiume, strada. Si possono spostare, ridimensionare e ruotare.
 - **Movimenti:** basette e terreni si trascinano o si spostano con le frecce (1 UD, oppure 5 UD con Maiusc). Le posizioni si salvano con la lista.
+- **Selezione multipla:** in entrambe le viste si selezionano più basette con Ctrl/⌘ o Maiusc + clic, oppure col pulsante «Selezione multipla» sul telefono; sul tavolo libero anche con un riquadro trascinato su una zona vuota. Trascinandone una si spostano tutte: nella vista in linea in un altro comando, sul tavolo libero mantenendo le distanze (anche con le frecce).
 
 ### Le mie armylist
 - Liste salvate nell'account, disponibili da qualsiasi dispositivo.

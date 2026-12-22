@@ -353,13 +353,25 @@ function renderDeploy(cost, shrink = 1, pass = 0, ar = army, host = $("deploy"))
 const TERR = { hill: "#b39b62", wood: "#3d6b34", field: "#c8b45c", marsh: "#5f8a80", rough: "#8c7b5e", village: "#9a6848", river: "#4a7fb2", road: "#a2957a" };
 const TERR_SIZE = { hill: [16, 10], wood: [14, 10], field: [16, 12], marsh: [14, 9], rough: [14, 9], village: [8, 8], river: [40, 4], road: [40, 3] };
 let FREE_SEL = null;
+// selezione di più basette (vista in linea e tavolo libero): Ctrl/⌘ o Maiusc + clic, oppure la modalità «Selezione multipla» per il tocco
+let MSEL_MODE = false; const LSEL = new Set(), FSEL = new Set();
+const selSet = () => (army && army.free ? FSEL : LSEL);
 function deployModeBar(ar) {
   return `<div class="row noprint dmode" role="group" aria-label="${esc(T("fdMode"))}"><span class="mut small">${T("fdMode")}</span>
     <button type="button" data-dmode="line" class="${ar.free ? "" : "on"}" aria-pressed="${!ar.free}">${T("fdLine")}</button>
-    <button type="button" data-dmode="free" class="${ar.free ? "on" : ""}" aria-pressed="${!!ar.free}">${T("fdFree")}</button></div>`;
+    <button type="button" data-dmode="free" class="${ar.free ? "on" : ""}" aria-pressed="${!!ar.free}">${T("fdFree")}</button>
+    <span class="msel-sep"></span><button type="button" id="dmMulti" class="${MSEL_MODE ? "on" : ""}" aria-pressed="${MSEL_MODE}" title="${esc(T("mselHelp"))}">☑ ${T("mselMode")}</button>
+    <span id="dmSelInfo" class="mut small" aria-live="polite"></span><button type="button" id="dmSelClr" class="lnk" hidden>${T("mselClear")}</button></div>`;
+}
+function selInfo(host) {
+  const n = selSet().size, i = host.querySelector("#dmSelInfo"), c = host.querySelector("#dmSelClr"); if (!i) return;
+  i.textContent = n ? T("mselCount", { n }) : ""; c.hidden = !n;
 }
 function wireDeployMode(host) {
-  host.querySelectorAll("[data-dmode]").forEach((b) => (b.onclick = () => { army.free = b.dataset.dmode === "free"; if (!army.free) FREE_SEL = null; saveLocal(); renderDeploy(A.armyCost(army, LISTS)); }));
+  host.querySelectorAll("[data-dmode]").forEach((b) => (b.onclick = () => { army.free = b.dataset.dmode === "free"; if (!army.free) FREE_SEL = null; LSEL.clear(); FSEL.clear(); saveLocal(); renderDeploy(A.armyCost(army, LISTS)); }));
+  const mb = host.querySelector("#dmMulti"); if (mb) mb.onclick = () => { MSEL_MODE = !MSEL_MODE; mb.classList.toggle("on", MSEL_MODE); mb.setAttribute("aria-pressed", MSEL_MODE); };
+  const cb = host.querySelector("#dmSelClr"); if (cb) cb.onclick = () => { LSEL.clear(); FSEL.clear(); host.querySelectorAll(".msel").forEach((x) => x.classList.remove("msel")); selInfo(host); };
+  selInfo(host);
 }
 const freeKey = (ci, u, k) => `${ci}|${u.slot}|${u.item}|${[...(u.upgrades || [])].sort().join("+")}#${k}`;
 function freeBases(ar) {
@@ -423,24 +435,58 @@ function renderFreeDeploy(cost, ar, host) {
   wireDeployMode(host);
   const board = host.querySelector(".fboard");
   const snap = (v) => Math.round(v); // al centimetro
-  const dragEl = (el, getXY, setXY, maxX, maxY) => {
+  // basette e generali selezionabili: key → { el, get, set, maxX, maxY }
+  const REG = {};
+  [...FSEL].forEach((k) => { if (!board.querySelector(`[data-fkey="${CSS.escape(k)}"],[data-fgen="${CSS.escape(k)}"]`)) FSEL.delete(k); });
+  const toggleSel = (k, on) => { if (on === undefined ? !FSEL.has(k) : on) FSEL.add(k); else FSEL.delete(k); if (REG[k]) REG[k].el.classList.toggle("msel", FSEL.has(k)); selInfo(host); };
+  // sposta il gruppo selezionato di (dx, dy) cm, fermandosi ai bordi del tavolo per tutte le basette
+  const groupBounds = (mem) => { let lo = -1e9, hi = 1e9, lo2 = -1e9, hi2 = 1e9;
+    mem.forEach((m) => { lo = Math.max(lo, -m.xy0.x); hi = Math.min(hi, m.maxX() - m.xy0.x); lo2 = Math.max(lo2, -m.xy0.y); hi2 = Math.min(hi2, m.maxY() - m.xy0.y); }); return [lo, hi, lo2, hi2]; };
+  const groupMembers = () => [...FSEL].filter((k) => REG[k]).map((k) => ({ ...REG[k], k, xy0: { ...REG[k].get() } }));
+  const placeGroup = (mem, dx, dy, commit) => { const [lo, hi, lo2, hi2] = groupBounds(mem); dx = Math.max(lo, Math.min(hi, dx)); dy = Math.max(lo2, Math.min(hi2, dy));
+    mem.forEach((m) => { const xy = { x: m.xy0.x + dx, y: m.xy0.y + dy }; m.el.style.left = xy.x * ppu + "px"; m.el.style.top = xy.y * ppu + "px"; if (commit) m.set(xy); }); };
+  const dragEl = (el, getXY, setXY, maxX, maxY, key) => {
+    if (key) { REG[key] = { el, get: getXY, set: setXY, maxX, maxY }; el.classList.toggle("msel", FSEL.has(key)); }
     el.ondragstart = (e) => e.preventDefault();
-    el.onpointerdown = (e) => { if (e.button > 0) return; e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (_) {}
+    el.onpointerdown = (e) => { if (e.button > 0) return; e.preventDefault(); e.stopPropagation(); try { el.setPointerCapture(e.pointerId); } catch (_) {}
+      const toggle = key && (MSEL_MODE || e.ctrlKey || e.metaKey || e.shiftKey), mem = key && FSEL.size > 1 && FSEL.has(key) ? groupMembers() : null;
       const r = board.getBoundingClientRect(); const st = getXY(); const ox = (e.clientX - r.left) / ppu - st.x, oy = (e.clientY - r.top) / ppu - st.y; let moved = false;
       const mv = (ev) => { const x = Math.max(0, Math.min(maxX(), snap((ev.clientX - r.left) / ppu - ox))), y = Math.max(0, Math.min(maxY(), snap((ev.clientY - r.top) / ppu - oy)));
-        if (!moved && Math.hypot(x - st.x, y - st.y) < 0.5) return; moved = true; hideUnitTip(); el.style.left = x * ppu + "px"; el.style.top = y * ppu + "px"; el._xy = { x, y }; };
+        if (!moved && Math.hypot(x - st.x, y - st.y) < 0.5) return; moved = true; hideUnitTip();
+        if (mem) { el._d = { dx: snap((ev.clientX - r.left) / ppu - ox) - st.x, dy: snap((ev.clientY - r.top) / ppu - oy) - st.y }; placeGroup(mem, el._d.dx, el._d.dy, false); return; }
+        el.style.left = x * ppu + "px"; el.style.top = y * ppu + "px"; el._xy = { x, y }; };
       const up = () => { el.removeEventListener("pointermove", mv); el.removeEventListener("pointerup", up); el.removeEventListener("lostpointercapture", up);
-        if (moved && el._xy) { setXY(el._xy); saveLocal(); } else if (e.pointerType !== "mouse" && el.dataset.tip) showUnitTip(el, host); el._xy = null; };
+        if (moved && mem && el._d) { placeGroup(mem, el._d.dx, el._d.dy, true); saveLocal(); }
+        else if (moved && el._xy) { setXY(el._xy); saveLocal(); }
+        else if (toggle) toggleSel(key);
+        else if (e.pointerType !== "mouse" && el.dataset.tip) showUnitTip(el, host);
+        el._xy = null; el._d = null; };
       el.addEventListener("pointermove", mv); el.addEventListener("pointerup", up); el.addEventListener("lostpointercapture", up); };
-    // da tastiera: frecce per spostare di 1 UD (Maiusc: 5 UD)
-    el.onkeydown = (e) => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!d) return; e.preventDefault();
-      const st = getXY(); const m = e.shiftKey ? 20 : 4; /* 1 UD = 4 cm, con Maiusc 5 UD */ const x = Math.max(0, Math.min(maxX(), st.x + d[0] * m)), y = Math.max(0, Math.min(maxY(), st.y + d[1] * m));
+    // da tastiera: frecce per spostare di 1 UD (Maiusc: 5 UD); se la basetta è selezionata con altre, si sposta tutto il gruppo
+    el.onkeydown = (e) => { if (e.key === "Escape" && FSEL.size) { FSEL.clear(); Object.values(REG).forEach((m) => m.el.classList.remove("msel")); selInfo(host); return; }
+      const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!d) return; e.preventDefault();
+      const m = e.shiftKey ? 20 : 4; /* 1 UD = 4 cm, con Maiusc 5 UD */
+      if (key && FSEL.size > 1 && FSEL.has(key)) { placeGroup(groupMembers(), d[0] * m, d[1] * m, true); saveLocal(); return; }
+      const st = getXY(); const x = Math.max(0, Math.min(maxX(), st.x + d[0] * m)), y = Math.max(0, Math.min(maxY(), st.y + d[1] * m));
       el.style.left = x * ppu + "px"; el.style.top = y * ppu + "px"; setXY({ x, y }); saveLocal(); };
   };
   board.querySelectorAll(".fgen").forEach((el) => { const g = gens.find((x) => x.key === el.dataset.fgen);
-    dragEl(el, () => GP(g), (xy) => { ar.place[g.key] = xy; }, () => W - 4, () => H - 4); });
+    dragEl(el, () => GP(g), (xy) => { ar.place[g.key] = xy; }, () => W - 4, () => H - 4, g.key); });
   board.querySelectorAll(".fbase:not(.fgen)").forEach((el) => { const b = bases.find((x) => x.key === el.dataset.fkey);
-    dragEl(el, () => P(b), (xy) => { ar.place[b.key] = xy; }, () => W - 4, () => H - b.d); });
+    dragEl(el, () => P(b), (xy) => { ar.place[b.key] = xy; }, () => W - 4, () => H - b.d, b.key); });
+  // riquadro di selezione: trascinando su una zona vuota del tavolo (col mouse, o col dito in «Selezione multipla»); un clic sul vuoto deseleziona
+  board.addEventListener("pointerdown", (e) => {
+    if (e.button > 0 || e.target.closest(".fbase,.fterr,.fgen")) return; if (e.pointerType !== "mouse" && !MSEL_MODE) return;
+    e.preventDefault(); const r = board.getBoundingClientRect(), x0 = e.clientX - r.left, y0 = e.clientY - r.top; let box = null;
+    const mv = (ev) => { const x1 = ev.clientX - r.left, y1 = ev.clientY - r.top; if (!box && Math.hypot(x1 - x0, y1 - y0) < 5) return;
+      if (!box) { box = document.createElement("div"); box.className = "fselbox"; board.appendChild(box); }
+      Object.assign(box.style, { left: Math.min(x0, x1) + "px", top: Math.min(y0, y1) + "px", width: Math.abs(x1 - x0) + "px", height: Math.abs(y1 - y0) + "px" }); };
+    const up = (ev) => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up);
+      if (!box) { if (!e.shiftKey && !e.ctrlKey && !e.metaKey && FSEL.size) { FSEL.clear(); Object.values(REG).forEach((m) => m.el.classList.remove("msel")); selInfo(host); } return; }
+      const b0 = box.getBoundingClientRect(); box.remove(); if (!e.shiftKey && !e.ctrlKey && !e.metaKey) FSEL.clear();
+      Object.entries(REG).forEach(([k, m]) => { const q = m.el.getBoundingClientRect(); if (q.left < b0.right && q.right > b0.left && q.top < b0.bottom && q.bottom > b0.top) FSEL.add(k); m.el.classList.toggle("msel", FSEL.has(k)); });
+      selInfo(host); };
+    window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up); });
   board.querySelectorAll(".fterr").forEach((el) => { const i = +el.dataset.terr; const t = ar.terrain[i];
     el.addEventListener("click", () => { if (FREE_SEL !== "t" + i) { FREE_SEL = "t" + i; renderFreeDeploy(cost, ar, host); const n = host.querySelector(`[data-terr="${i}"]`); if (n) n.focus(); } });
     dragEl(el, () => t, (xy) => { t.x = xy.x; t.y = xy.y; FREE_SEL = "t" + i; }, () => W - t.w, () => H - t.h);
@@ -551,18 +597,31 @@ function moveUnitTo(from, ui, to) {
   if (u.qty <= 0) { A1.units.splice(ui, 1); if (A1.general.includedIn === ui) A1.general.includedIn = null; else if (A1.general.includedIn > ui) A1.general.includedIn--; }
   return true;
 }
+// sposta più basette insieme nel comando «to»: dall'ultima unità alla prima, così gli indici non cambiano durante gli spostamenti
+function moveManyTo(keys, to) {
+  const list = [...keys].map((k) => k.split("|").map(Number)).filter(([ci]) => ci !== to).sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+  let n = 0; list.forEach(([ci, ui]) => { if (moveUnitTo(ci, ui, to)) n++; }); return n;
+}
 function wireDeployDrag(host) {
+  const cnt = {}, all = new Set();
+  host.querySelectorAll(".dbase.drag").forEach((el) => { const k0 = el.dataset.ci + "|" + el.dataset.ui; cnt[k0] = (cnt[k0] || 0) + 1; el.dataset.sk = k0 + "|" + (cnt[k0] - 1); all.add(el.dataset.sk); });
+  [...LSEL].forEach((k) => { if (!all.has(k)) LSEL.delete(k); });
+  const corpsName = (to) => (to === 0 ? T("corpsCiC") : T("corps", { n: to + 1 }));
+  const dropMany = (to) => { const n = moveManyTo(LSEL, to); LSEL.clear(); if (n) { render(); toast(T("mselMoved", { n, c: corpsName(to) })); } };
   host.querySelectorAll(".dbase.drag").forEach((el) => {
+    el.classList.toggle("msel", LSEL.has(el.dataset.sk));
+    el.addEventListener("keydown", (e) => { if (LSEL.size > 1 && LSEL.has(el.dataset.sk) && /^[1-9]$/.test(e.key) && army.corps[+e.key - 1]) { e.stopImmediatePropagation(); e.preventDefault(); dropMany(+e.key - 1); } }, true);
     el.ondragstart = (e) => e.preventDefault(); // niente trascinamento nativo del browser
     el.onpointerdown = (e) => {
       if (e.button > 0 || e.isPrimary === false) return; e.preventDefault();
+      const toggle = MSEL_MODE || e.ctrlKey || e.metaKey || e.shiftKey, group = LSEL.size > 1 && LSEL.has(el.dataset.sk);
       try { el.setPointerCapture(e.pointerId); } catch (_) {}
       const from = +el.dataset.ci, ui = +el.dataset.ui; const r0 = el.getBoundingClientRect(); const sx = e.clientX, sy = e.clientY;
       let ghost = null, over = null, done = false;
       const move = (ev) => {
         if (!ghost && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) return;
         hideUnitTip();
-        if (!ghost) { ghost = el.cloneNode(true); ghost.className = "dghost"; ghost.style.width = r0.width + "px"; document.body.appendChild(ghost); el.classList.add("dragging"); }
+        if (!ghost) { ghost = el.cloneNode(true); ghost.className = "dghost"; ghost.style.width = r0.width + "px"; if (group) ghost.insertAdjacentHTML("beforeend", `<b class="dgcount">${LSEL.size}</b>`); document.body.appendChild(ghost); el.classList.add("dragging"); }
         ghost.style.left = ev.clientX - r0.width / 2 + "px"; ghost.style.top = ev.clientY - r0.height / 2 + "px";
         ghost.hidden = true; const t = document.elementFromPoint(ev.clientX, ev.clientY); ghost.hidden = false;
         const c = t && t.closest(".dcorps"); if (over && over !== c) over.classList.remove("dover"); over = c && host.contains(c) ? c : null; if (over) over.classList.add("dover");
@@ -571,8 +630,10 @@ function wireDeployDrag(host) {
         window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up);
         el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("lostpointercapture", up);
         if (done) return; done = true;
+        if (!ghost && toggle) { const k = el.dataset.sk; if (LSEL.has(k)) LSEL.delete(k); else LSEL.add(k); el.classList.toggle("msel", LSEL.has(k)); selInfo(host.closest("#deploy") || host); return; }
         if (!ghost && e.pointerType !== "mouse") showUnitTip(el, host); // tocco senza trascinare: apre la scheda dell'unità
         if (ghost) ghost.remove(); el.classList.remove("dragging"); if (over) over.classList.remove("dover");
+        if (ghost && over && group) { dropMany(+over.dataset.ci); return; }
         if (ghost && over && +over.dataset.ci !== from && moveUnitTo(from, ui, +over.dataset.ci)) { render(); toast(T("dragDone", { c: +over.dataset.ci === 0 ? T("corpsCiC") : T("corps", { n: +over.dataset.ci + 1 }) })); }
       };
       window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);

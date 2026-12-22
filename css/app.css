@@ -989,3 +989,8 @@ tr.rnrow td{background:#fdf1ee}tr.rnedit textarea{width:100%;margin:4px 0}
   table.ref thead th{overflow-wrap:normal;font-size:10px;padding:4px 2px;letter-spacing:-.2px}
   table.ref thead th:nth-child(2){width:44px}table.ref thead th:nth-child(3){width:56px}table.ref thead th:nth-child(4){width:48px}table.ref thead th:nth-child(5){width:62px}
 }
+/* selezione multipla delle basette */
+.dbase.msel,.fbase.msel{outline:3px solid #2f7de1;outline-offset:1px;box-shadow:0 0 0 5px rgba(47,125,225,.25);z-index:3}
+.fselbox{position:absolute;border:2px dashed #2f7de1;background:rgba(47,125,225,.12);pointer-events:none;z-index:6}
+.dmode #dmMulti.on{background:#2f7de1;color:#fff;border-color:#2f7de1}.msel-sep{width:8px}
+.dghost .dgcount{position:absolute;right:-8px;top:-8px;background:#2f7de1;color:#fff;border-radius:10px;font-size:12px;padding:1px 6px}

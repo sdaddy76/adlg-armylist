@@ -1924,6 +1924,7 @@ function renderGuide() {
   $("gStart").onclick = (e) => { e.preventDefault(); if (!session) return openAuth("login"); location.hash = "#tournaments"; setTimeout(() => { const b = $("myNewTour"); if (b) b.click(); }, 200); };
   window.scrollTo(0, 0);
 }
+let ADMIN_OTHERS_OPEN = false, PENDING_TEDIT = null;
 function myToursHtml() {
   if (!session) return `<div class="card mytours"><p class="mut">${T("orgLogin")} <a href="#guida">${T("guideLink")}</a></p></div>`;
   const me = session.user.id;
@@ -1934,6 +1935,9 @@ function myToursHtml() {
   return `<div class="card mytours"><div class="row"><h3 style="margin:0">${T("myTours")}</h3><button class="pri" id="myNewTour">${T("orgNew")}</button></div>
     <p class="mut">${T("orgHelp")} <a href="#guida">${T("guideLink")}</a></p>
     ${mine.length || staff.length ? `<table class="st"><tbody>${mine.map((t) => row(t, true)).join("")}${staff.map((t) => row(t, false)).join("")}</tbody></table>` : ""}
+    ${(() => { // l'admin può modificare anche i tornei degli altri organizzatori, pubblicati e aperti compresi
+      const others = profile && profile.is_admin ? TOURS.filter((t) => t.created_by !== me) : [];
+      return others.length ? `<details class="adothers"${ADMIN_OTHERS_OPEN ? " open" : ""}><summary><b>${T("adOtherTours")}</b> <span class="mut">(${others.length})</span></summary><table class="st"><tbody>${others.map((t) => row(t, true)).join("")}</tbody></table></details>` : ""; })()}
     <div id="myTourForm"></div></div>`;
 }
 // chiusura dell'invio liste e del torneo (solo chi ha creato il torneo o l'admin: la tabella lo consente solo a loro)
@@ -1990,10 +1994,12 @@ function renderTournaments(arg, target) {
     ${t.dual_lists ? `<p class="tfeeinfo">📋 <b>${T("tDual")}:</b> ${T("tDualHelp")}</p>` : ""}
     ${t.fee != null || t.team_size ? `<p class="tfeeinfo">${t.fee != null ? feeInfoTxt(t) : ""}${t.team_size ? ` ${t.fee != null ? "· " : ""}👥 ${T("teamInfo", { n: t.team_size })}` : ""}</p>` : ""}
     <div class="row">${target ? "" : `<a class="btnlink" href="#tgame-${t.id}">🏆 ${T("tgOpen")}</a><a class="btnlink" href="#tgame-${t.id}/classifica">📊 ${T("tg_standings")}</a>`}<a class="btnlink" href="#proiettore-${t.id}" target="_blank" rel="noopener">📺 ${T("liveBtn")}</a><button data-tshare="${t.id}">🔗 ${T("shShare")}</button>${t.event_date ? `<button data-tcal="${t.id}">📅 ${T("calBtn")}</button>` : ""}<a class="btnlink" href="#trova-${t.id}">🔎 ${T("fdBtn")}</a></div>
+    ${session && (t.created_by === session.user.id || (profile && profile.is_admin)) ? `<div class="row"><button type="button" data-tpedit="${t.id}">✏️ ${T("tEditTour")}</button></div>` : ""}
     <div class="row treg" id="reg-${t.id}"></div>
     ${deadlinePassed(t) ? "" : `<div class="row"><button class="pri" data-tbuild="${t.id}">${T("createForT")}</button></div>`}
   </div>`).join("") + (target && list.some((t) => t.lat != null) ? mapH : "");
   renderTourMap(list, B); wireMyTours(); tourRegPaint(list);
+  B.querySelectorAll("[data-tpedit]").forEach((b) => (b.onclick = () => { PENDING_TEDIT = b.dataset.tpedit; ADMIN_OTHERS_OPEN = true; location.hash = "#tournaments"; }));
   // iscritti con nome, ID ADLG, ELO ed esercito principale: pubblici quando il list checker ha chiuso le liste e le ha approvate tutte
   // (mai unità né alleati); chi gestisce il torneo li vede sempre
   list.filter((t) => t.entries_public || t.lists_closed || deadlinePassed(t) || (session && (t.created_by === session.user.id || (CHECKER_TOURS || []).some((c) => c.id === t.id)))).forEach(async (t) => {
@@ -2038,6 +2044,7 @@ async function renderTourList(B, head, all) {
   // le bozze compaiono sulla mappa solo a chi le gestisce (segnaposto tratteggiato «bozza»)
   const drafts = session ? TOURS.filter((t) => !t.published && (t.created_by === session.user.id || (profile && profile.is_admin) || (CHECKER_TOURS || []).some((c) => c.id === t.id))) : [];
   renderTourMap(list.concat(drafts.filter((t) => !TFILT.cc || t.country === TFILT.cc)).filter((t) => TFILT.past || !(tourEnded(t) || t.closed)), B); wireMyTours();
+  if (PENDING_TEDIT) { const te = TOURS.find((x) => x.id === PENDING_TEDIT); PENDING_TEDIT = null; if (te) { TF_HOST = "myTourForm"; tourForm(te); } }
   await loadMyReg();
   list.forEach((t) => { const r = MYREG[t.id], el = $("regb-" + t.id); if (el && r && !r.dropped) el.innerHTML = `<span class="badge ok">✓ ${T("tRegistered")}</span>`; });
 }

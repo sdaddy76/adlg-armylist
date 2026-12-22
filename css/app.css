@@ -1010,3 +1010,4 @@ body.projector .supbtn{display:none}
 .supitem.done{border-left-color:#3c8d40;opacity:.8}.supmsg{white-space:pre-wrap;margin:4px 0}
 .supform label.chk{display:flex;align-items:flex-start;gap:8px;flex-direction:row}.supform label.chk input{width:20px;height:20px;flex:none;margin:1px 0 0}
 body{padding-bottom:64px}
+.dualstat .badge{margin-right:4px}

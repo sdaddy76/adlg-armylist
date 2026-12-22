@@ -181,7 +181,7 @@ function setTournament(id) {
 function tourInfoHtml(t) {
   const n = ids.filter((i) => A.tournamentAllows(LISTS[i], t)).length;
   const rules = tourRuleTexts(t); // tutte le regole (cavalleria, alleati, anno…), come nella pagina del torneo
-  return `${T("tActive", { t: esc(t.name), d: tourDates(t), l: esc(t.location || "?"), n })}` + (t.dual_lists ? `<br>📋 <b>${T("tDual")}:</b> ${T("dualBuilderHelp")}` : "") +
+  return `${T("tActive", { t: esc(t.name), d: tourDates(t), l: esc(t.location || "?"), n })}` + (t.dual_lists ? `<br>📋 <b>${T("tDual")}:</b> ${T("dualBuilderHelp")} <span id="dualStat" class="dualstat"></span>` : "") +
     (deadlinePassed(t) && closeWhy(t) !== "deadline" ? `<br>${esc(closedMsg(t))}` : t.lists_deadline ? `<br>${T(deadlinePassed(t) ? "deadlineClosed" : "deadlineInfo", { d: dtFmt(t.lists_deadline) })}` : "") +
     (t.fee != null ? `<br>${feeInfoTxt(t)}` : "") + `<br>${T("tPointsL")}: <b>${t.points}</b> · ${T("tAllies")}: <b>${alliesTxt(t)}</b>` + (rules.length ? ` · ${T("tRules")}: ${rules.map(esc).join("; ")}` : "");
 }
@@ -1039,7 +1039,7 @@ function wireBuilder() {
   $("bCopy").onclick = () => { try { navigator.clipboard.writeText($("dlgText").textContent).then(() => toast(T("copied")), () => toast(T("copyFail"))); } catch (e) { toast(T("copyFail")); } };
   $("bSave").onclick = () => saveArmy(false);
   $("bSaveAs").onclick = () => saveArmy(true);
-  $("bSend").onclick = sendToChecker;
+  $("bSend").onclick = () => sendToChecker();
   $("selTour").onchange = () => setTournament($("selTour").value || null);
 }
 
@@ -1301,20 +1301,23 @@ async function saveArmy(asNew, silent) {
 // ---------- torneo a doppia lista: ogni iscritto invia due liste (A e B) dello stesso esercito ----------
 let DUAL = { tid: null, sent: {} }; // sent[1|2] = ultima lista inviata (list_id, review_status)
 async function dualLoad(t) {
-  DUAL = { tid: t.id, sent: {} }; if (!session) return;
+  DUAL = { tid: t.id, uid: session ? session.user.id : null, sent: {} }; if (!session) return;
   const { data } = await sb.from("submissions").select("list_no,list_id,review_status,created_at").eq("tournament_id", t.id).eq("user_id", session.user.id).order("created_at", { ascending: false });
   (data || []).forEach((x) => { const k = x.list_no || 1; if (!DUAL.sent[k]) DUAL.sent[k] = x; });
 }
 function dualPaint(tt) {
   const sel = $("bSendSlot"); if (!sel) return;
-  sel.hidden = !(tt && tt.dual_lists); if (sel.hidden) return;
+  sel.hidden = true; // la scelta A/B ora si fa al momento dell'invio
+  const paintStat = () => { const b = $("dualStat"); if (!b || !(tt && tt.dual_lists)) return;
+    b.innerHTML = [1, 2].map((k) => { const x = DUAL.sent[k]; return `<span class="badge${x ? "" : " warn"}">${T(k === 1 ? "dualA" : "dualB")}: ${x ? esc(T("dualSent", { n: x.list_id }) + " (" + T("light_" + ({ approved: "green", rejected: "rejected" }[x.review_status] || "yellow")) + ")") : T("dualSlotEmpty")}</span>`; }).join(" "); };
+  if (!(tt && tt.dual_lists)) return;
   const fill = () => { const cur = sel.value;
     sel.innerHTML = [1, 2].map((k) => { const x = DUAL.sent[k]; return `<option value="${k}">${T(k === 1 ? "dualA" : "dualB")}${x ? " · " + T("dualSent", { n: x.list_id }) : ""}</option>`; }).join("");
     // proposta: la lista non ancora inviata (se il giocatore non ha già scelto lui)
     sel.value = sel.dataset.user === tt.id && cur ? cur : DUAL.sent[1] && !DUAL.sent[2] ? "2" : "1";
     sel.title = T("dualHelp"); sel.setAttribute("aria-label", T("dualWhich")); };
   sel.onchange = () => { sel.dataset.user = tt.id; };
-  fill(); if (DUAL.tid !== tt.id) dualLoad(tt).then(fill);
+  fill(); paintStat(); if (DUAL.tid !== tt.id || DUAL.uid !== (session ? session.user.id : null)) dualLoad(tt).then(() => { fill(); paintStat(); });
 }
 // ---------- ricerca di un indirizzo sulla mappa ----------
 async function geoSearch(addr, loc) {
@@ -1338,7 +1341,7 @@ async function geoSearch(addr, loc) {
   return [];
 }
 // ---------- invio al list checker ----------
-async function sendToChecker() {
+async function sendToChecker(slotPick) {
   const t = tourOf(); if (!t) { toast(T("sendNeedT")); return; }
   if (!army.list) { toast(T("emptyTitle")); return; }
   if (!session) { toast(T("saveLogin")); openAuth("login"); return; }
@@ -1346,8 +1349,13 @@ async function sendToChecker() {
   if (ls.s === "closed") { toast(T("errLocked")); render(); return; }
   if (ls.s === "unlocked" && army.list !== ls.list) { toast(T("errArmyLocked", { n: ls.list })); return; }
   if (!(profile && profile.club)) { toast(T("needClub")); openProfile(); return; }
-  // doppia lista: A e B devono essere dello stesso esercito
-  const slot = t.dual_lists ? +($("bSendSlot").value || 1) : 1;
+  // doppia lista: si sceglie sempre in modo esplicito se si invia la Lista A o la Lista B (con lo stato di quelle già inviate)
+  if (t.dual_lists && !slotPick) {
+    await dualLoad(t);
+    const st = (k) => { const x = DUAL.sent[k]; return x ? T("dualSlotSent", { n: x.list_id, s: T("light_" + ({ approved: "green", rejected: "rejected" }[x.review_status] || "yellow")) }) : T("dualSlotEmpty"); };
+    return pickMenu([1, 2].map((k) => ({ label: `📋 ${T("dualSendAs", { l: T(k === 1 ? "dualA" : "dualB") })} — ${st(k)}`, fn: () => sendToChecker(k) })));
+  }
+  const slot = t.dual_lists ? slotPick : 1;
   if (t.dual_lists) { const o = DUAL.sent[3 - slot]; if (o && o.review_status !== "rejected" && o.list_id !== army.list) { toast(T("dualSameArmy", { n: o.list_id })); return; } }
   const v = validate();
   if (!v.valid) {

@@ -61,15 +61,21 @@ function listName(L) { return LANG === "it" ? L.name : (L.name_en || L.name); }
 // testi delle liste (note, opzioni, alleati, strateghi, regole): dizionario data/lists_i18n.json, poi anni e frasi di data in automatico
 let LTX = {};
 const ERA_TXT = { en: ["BC", "AD"], fr: ["av. J.-C.", "apr. J.-C."], es: ["a.C.", "d.C."], de: ["v. Chr.", "n. Chr."] };
-const ERA_PH = [[/^a partire dal\s+/i, { en: "From ", fr: "À partir de ", es: "A partir del ", de: "Ab " }], [/^(dal|dall')\s*/i, { en: "From ", fr: "À partir de ", es: "Desde ", de: "Ab " }],
+const ERA_PH = [[/^a partire dal(l['’])?\s*/i, { en: "From ", fr: "À partir de ", es: "A partir del ", de: "Ab " }], [/^(dall['’]|dal)\s*/i, { en: "From ", fr: "À partir de ", es: "Desde ", de: "Ab " }],
   [/^(solo )?prima del(l')?\s*/i, { en: "Before ", fr: "Avant ", es: "Antes del ", de: "Vor " }], [/^(solo )?dopo il\s+/i, { en: "After ", fr: "Après ", es: "Después del ", de: "Nach " }],
-  [/^fino al(l')?\s*/i, { en: "Until ", fr: "Jusqu'en ", es: "Hasta el ", de: "Bis " }], [/^verso il\s+/i, { en: "Around ", fr: "Vers ", es: "Hacia el ", de: "Um " }]];
+  [/^(fino al(l['’])?|fino)\s*/i, { en: "Until ", fr: "Jusqu'en ", es: "Hasta el ", de: "Bis " }], [/^verso il\s+/i, { en: "Around ", fr: "Vers ", es: "Hacia el ", de: "Um " }],
+  [/^(solo )?(dopo l['’]|dopo|dop il|post)\s*/i, { en: "After ", fr: "Après ", es: "Después del ", de: "Nach " }], [/^pre\s+/i, { en: "Before ", fr: "Avant ", es: "Antes del ", de: "Vor " }],
+  [/^(solo )?(nell['’]|nel)\s*/i, { en: "In ", fr: "En ", es: "En ", de: "" }], [/^from\s+/i, { en: "From ", fr: "À partir de ", es: "Desde ", de: "Ab " }]];
 const eraFix = (s) => { const e = ERA_TXT[LANG]; return e ? s.replace(/(\d+)\s*a\.\s?C\./g, `$1 ${e[0]}`).replace(/(\d+)\s*d\.\s?C\./g, `$1 ${e[1]}`) : s; };
 function TD(s) {
   if (!s || LANG === "it" || typeof s !== "string") return s;
   const d = LTX[s]; if (d && d[LANG]) return d[LANG];
   if (/^[\d\s.,–\-ac.dC/]+$/i.test(s.replace(/[ad]\.\s?C\./g, ""))) return eraFix(s); // solo date: «307 - 425 d.C.»
   for (const [re, tr] of ERA_PH) if (re.test(s)) { const rest = s.replace(re, ""); if (/^[\d\s–\-]+([ad]\.\s?C\.)?\s*$/.test(rest)) return tr[LANG] + eraFix(rest); }
+  // intervalli: «dal 1213 al 1236», «dall'80 al 72 a.C.», «tra il 1420 ed il 1457», «da 1256 al 1276»
+  const Y = "(\\d+)(\\s*[ad]\\.\\s?C\\.)?";
+  const rg = s.match(new RegExp(`^(?:solo )?(?:dal|dall['’]|da|tra il|tra l['’])\\s*${Y}\\s+(?:al|all['’]|ed il|e il|ed l['’]|e l['’]|a)\\s*${Y}\\s*$`, "i"));
+  if (rg) { const w = { en: ["From ", " to "], fr: ["De ", " à "], es: ["Del ", " al "], de: ["", " bis "] }[LANG]; if (w) return eraFix(w[0] + rg[1] + (rg[2] || "") + w[1] + rg[3] + (rg[4] || "")); }
   const m = s.match(/^(.+?)\s*\(([^()]*\d[^()]*)\)$/); // strateghi: «Nome (dal–al d.C.)»: si traducono solo gli anni
   if (m && /[ad]\.\s?C\./.test(m[2])) return `${m[1]} (${eraFix(m[2].replace(/^Occidente\s/, { en: "West ", fr: "Occident ", es: "Occidente ", de: "West " }[LANG] || "").replace(/^Oriente\s/, { en: "East ", fr: "Orient ", es: "Oriente ", de: "Ost " }[LANG] || ""))})`;
   return s;

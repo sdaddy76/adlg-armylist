@@ -343,11 +343,14 @@ function freeDefaults(ar, bases, W, H) {
     row(light, H - 4 - Math.ceil(main.length / perRow) * 4.5 - 5); });
   return pos;
 }
+const FREE_MATS = ["grass", "desert"]; // img/mats/<nome>.jpg, -loss.jpg, -turn.jpg
 function renderFreeDeploy(cost, ar, host) {
   const edit = host.id === "deploy" && ar === army && !LOCKED;
   const W = ar.tableW || (ar.points >= 300 ? 180 : 120), H = 80;
+  // tappeti FIW 135 × 80 cm: area di gioco 120 × 80 al centro, spazio per le perdite a sinistra (10 cm) e segnaturni a destra (5 cm)
+  const mat = W === 120 && FREE_MATS.includes(ar.mat || "grass") ? (ar.mat || "grass") : "";
   const hostW = host.clientWidth || ($("armyArea") && $("armyArea").clientWidth) || 900;
-  const ppu = Math.max(3, Math.min(12, (hostW - 24) / W));
+  const ppu = Math.max(3, Math.min(12, (hostW - 24) / (W + (mat ? 15 : 0))));
   const bases = freeBases(ar); const def = freeDefaults(ar, bases, W, H);
   ar.place = ar.place || {}; ar.terrain = ar.terrain || [];
   const P = (b) => ar.place[b.key] || def[b.key];
@@ -370,10 +373,11 @@ function renderFreeDeploy(cost, ar, host) {
     + Array.from({ length: Math.round(H / UDc) - 1 }, (_, i) => `<i class="gh${(i + 1) * UDc === H / 2 ? " mid" : (i + 1) % 5 ? "" : " g5"}" style="top:${(i + 1) * UDc * ppu}px"></i>`).join("")
     + `<span class="fscale" style="width:${5 * UDc * ppu}px">5 UD = 20 cm</span>`;
   const pal = edit ? `<div class="row noprint fpal"><span class="mut small">${T("fdAddTerr")}</span>${Object.keys(TERR).map((t) => `<button type="button" data-addterr="${t}"><i style="background:${TERR[t]}"></i>${T("ter_" + t)}</button>`).join("")}
+      ${W === 120 ? `<label class="small">${T("fdMat")} <select id="fdMat">${[...FREE_MATS, "none"].map((m) => `<option value="${m}"${(mat || "none") === m ? " selected" : ""}>${T("mat_" + m)}</option>`).join("")}</select></label>` : ""}
       <label class="small">${T("fdWidth")} <select id="fdW"><option value="120"${W === 120 ? " selected" : ""}>120 × 80 cm (30 × 20 UD)</option><option value="180"${W === 180 ? " selected" : ""}>180 × 80 cm (45 × 20 UD)</option></select></label>
       ${FREE_SEL && FREE_SEL[0] === "t" ? `<button type="button" id="fdBig">⤢ ${T("fdBigger")}</button><button type="button" id="fdSmall">⤡ ${T("fdSmaller")}</button><button type="button" id="fdTurn">↻ ${T("fdTurn")}</button><button type="button" id="fdDel" class="danger">🗑 ${T("fdDelTerr")}</button>` : ""}
       <button type="button" id="fdReset">↺ ${T("fdReset")}</button></div>` : "";
-  host.innerHTML = `${edit ? deployModeBar(ar) : ""}<div class="fboardwrap"><div class="fboard" style="width:${W * ppu}px;height:${H * ppu}px" aria-label="${esc(T("fdBoard", { w: W, h: H, uw: W / 4, uh: H / 4 }))}">${grid}<span class="fenemy">${T("fdEnemy")}</span><span class="fown">${T("fdOwn")}</span>${terr}${bs}${gs}</div></div>
+  host.innerHTML = `${edit ? deployModeBar(ar) : ""}<div class="fboardwrap${mat ? " withmat" : ""}">${mat ? `<div class="fmatside" style="width:${10 * ppu}px;height:${H * ppu}px;background-image:url(img/mats/${mat}-loss.jpg)" title="${esc(T("matLoss"))}"></div>` : ""}<div class="fboard${mat ? " hasmat" : ""}" style="width:${W * ppu}px;height:${H * ppu}px${mat ? `;background-image:url(img/mats/${mat}.jpg)` : ""}" aria-label="${esc(T("fdBoard", { w: W, h: H, uw: W / 4, uh: H / 4 }))}">${grid}<span class="fenemy">${T("fdEnemy")}</span><span class="fown">${T("fdOwn")}</span>${terr}${bs}${gs}</div>${mat ? `<div class="fmatside" style="width:${5 * ppu}px;height:${H * ppu}px;background-image:url(img/mats/${mat}-turn.jpg)" title="${esc(T("matTurn"))}"></div>` : ""}</div>
     ${edit ? `<p class="mut small dhint">✋ ${T("fdHint")}</p>${pal}` : ""}`;
   wireUnitTips(host); if (!edit) return;
   wireDeployMode(host);
@@ -413,6 +417,7 @@ function renderFreeDeploy(cost, ar, host) {
   if ($("fdDel")) $("fdDel").onclick = () => { ar.terrain.splice(+FREE_SEL.slice(1), 1); FREE_SEL = null; again(); };
   $("fdReset").onclick = () => { ar.place = {}; again(); toast(T("fdResetDone")); };
   $("fdW").onchange = (e) => { ar.tableW = +e.target.value; ar.place = {}; again(); };
+  if ($("fdMat")) $("fdMat").onchange = (e) => { ar.mat = e.target.value; saveLocal(); again(); };
   board.addEventListener("click", (e) => { if (e.target === board && FREE_SEL) { FREE_SEL = null; again(); } });
 }
 // profilo di gioco di un'unità (qualità, armatura, coesione, tiro, abilità) dal simulatore

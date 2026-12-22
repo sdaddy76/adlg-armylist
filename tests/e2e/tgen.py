@@ -18,6 +18,8 @@ with sync_playwright() as p:
     g = pg.locator('.fgen'); n = g.count(); bb = g.first.bounding_box(); u = pg.locator('.fbase:not(.fgen)').first.bounding_box()
     print('tavolo', n, 'gen', round(bb['width']), round(bb['height']), 'unità larga', round(u['width']))
     gff = pg.locator('.fbase .genflag').count(); print('stendardo tavolo', gff)
+    ms = pg.locator('.fmatside').count(); bg = pg.evaluate("getComputedStyle(document.querySelector('.fboard')).backgroundImage"); print('tappeto', ms, bg[-30:])
+    if ms != 2 or 'mats/grass.jpg' not in bg: errs.append('tappeto FIW mancante sul tavolo 120x80')
     if gff != 1: errs.append('stendardo del generale incluso mancante sul tavolo')
     if n != 2 or abs(bb['width'] - u['width']) > 1 or abs(bb['width'] - bb['height']) > 1: errs.append('basetta del generale non rotonda di 1 UD')
     g.first.hover(); pg.wait_for_timeout(300); g.first.focus(); pg.wait_for_timeout(400)

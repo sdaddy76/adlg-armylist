@@ -758,7 +758,9 @@ function renderRef() {
           } else {
             const { p } = r;
             const n = cnt((u) => u.slot === sl.id && (!p.appliesTo || p.appliesTo.includes(u.item)) && (u.upgrades || []).includes(p.name));
-            html += `<tr class="${cls}"><td class="mut">&nbsp;&nbsp;${esc(upName(p.name))}${p.max != null ? ` (max ${esc(p.max)}${p.shared ? " " + T("inTotal") : ""})` : ""}${p.mode === "all_half_none" ? " " + T("allHalfNone") : p.mode === "all_or_none" ? " " + T("allOrNone") : ""}</td><td>${p.cost > 0 ? "+" : ""}${p.cost} ${upRef(p)}</td>${first ? unitsCell : ""}<td class="noprint tk">${n ? `<b>${n}</b>` : ""}</td>
+            const forW = (() => { const ids = sl.items.map((_, i) => i).filter((i) => !p.appliesTo || p.appliesTo.includes(i)); if (sl.items.length < 2) return "";
+              return ids.length === sl.items.length ? ` <span class="upfor">${T("upForAll")}</span>` : ` <span class="upfor">${T("upForSome", { t: ids.map((i) => troopName(sl.items[i])).join(", ") })}</span>`; })();
+            html += `<tr class="${cls}"><td class="mut">&nbsp;&nbsp;${esc(upName(p.name))}${forW}${p.max != null ? ` (max ${esc(p.max)}${p.shared ? " " + T("inTotal") : ""})` : ""}${p.mode === "all_half_none" ? " " + T("allHalfNone") : p.mode === "all_or_none" ? " " + T("allOrNone") : ""}</td><td>${p.cost > 0 ? "+" : ""}${p.cost} ${upRef(p)}</td>${first ? unitsCell : ""}<td class="noprint tk">${n ? `<b>${n}</b>` : ""}</td>
               <td class="noprint pm">${(() => { const elig = cnt((u) => u.slot === sl.id && (!p.appliesTo || p.appliesTo.includes(u.item))); const spec = `${L.id}|${esc(sl.id)}|${r.pi}|${ally ? 1 : 0}`;
                 return `<button class="add" data-uprem="${spec}" title="${T("removeOne")}" ${n ? "" : "disabled"}>−</button><button class="add" data-upadd="${spec}" title="${T("addOne")}" ${on ? "" : "disabled"}>+</button>`; })()}</td></tr>`;
           }
@@ -869,20 +871,17 @@ function sheetUpgrade(spec, on) {
   const corps = army.corps.map((c, ci) => ({ c, ci })).filter(({ c }) => +isAlly ? (c.ally && String(c.ally.list) === lid) : !c.ally).sort((a, b) => (b.ci === sel) - (a.ci === sel));
   const L = LISTS[/:/.test(lid) ? lid : +lid]; const x = A.slotById(L, slot); const p = x.slot.upgrades[+pi];
   const applies = (u) => u.slot === slot && (!p.appliesTo || p.appliesTo.includes(u.item));
-  let lastWhy = null;
+  // la miglioria vale per più truppe del blocco: se ce n'è più d'una possibile si sceglie a quale (es. supporto a spadaccini medi, pesanti o A2M)
+  let lastWhy = null; const cands = {};
   for (const { c } of corps) {
     for (let ui = 0; ui < c.units.length; ui++) {
       const u = c.units[ui]; if (!applies(u)) continue;
       const has = u.upgrades.includes(p.name); if (has === on) continue;
       if (on) { const why = checkAdd(c, u.slot, u.item, p.name); if (why) { lastWhy = why; continue; } }
-      setUpgrade(c, ui, p.name, on); render(); return;
+      (cands[u.item] = cands[u.item] || []).push({ c, ui, qty: u.qty });
     }
   }
-  if (!on) return;
-  if (lastWhy) { toast(T("cannot", { r: lastWhy })); return; }
-  // nessuna unità da migliorare: aggiungo una nuova unità già migliorata
-  const items = x.slot.items.map((it, ii) => ({ it, ii })).filter(({ ii }) => !p.appliesTo || p.appliesTo.includes(ii));
-  const addNew = (ii) => {
+  function addNew(ii) {
     let ci = sel; if (!corps.some((k) => k.ci === ci)) ci = corps[0].ci; const c = army.corps[ci];
     let why = checkAdd(c, slot, ii); if (why) { toast(T("cannotAdd", { r: why })); return; }
     // aggiungo l'unità, poi verifico la miglioria contando anche lei (es. "max ½")
@@ -891,7 +890,25 @@ function sheetUpgrade(spec, on) {
     if (why) { c.units.pop(); toast(T("cannotAdd", { r: why })); return; }
     setUpgrade(c, k, p.name, true);
     render();
-  };
+  }
+  const doIt = (ii) => { const k = cands[ii][0]; setUpgrade(k.c, k.ui, p.name, on); render(); };
+  const kinds = Object.keys(cands).map(Number);
+  const items0 = x.slot.items.map((it, ii) => ({ it, ii })).filter(({ ii }) => !p.appliesTo || p.appliesTo.includes(ii));
+  if (!on) {
+    if (kinds.length === 1) return doIt(kinds[0]); if (!kinds.length) return;
+    return pickMenu(kinds.map((ii) => ({ label: `${troopName(x.slot.items[ii])} − ${upName(p.name)} (${cands[ii].reduce((a, k) => a + k.qty, 0)})`, fn: () => doIt(ii) })));
+  }
+  if (kinds.length && (kinds.length > 1 || items0.length > 1)) {
+    // truppe già prese senza la miglioria, più (in fondo) le altre truppe del blocco da aggiungere già migliorate
+    const opts = kinds.map((ii) => ({ label: `${troopName(x.slot.items[ii])} + ${upName(p.name)} (${T("upOnTaken", { n: cands[ii].reduce((a, k) => a + k.qty, 0) })})`, fn: () => doIt(ii) }));
+    items0.filter(({ ii }) => !kinds.includes(ii)).forEach(({ it, ii }) => opts.push({ label: `${T("upNewUnit")}: ${troopName(it)} + ${upName(p.name)}`, fn: () => addNew(ii) }));
+    if (opts.length === 1) return opts[0].fn();
+    return pickMenu(opts);
+  }
+  if (kinds.length === 1) return doIt(kinds[0]);
+  if (lastWhy) { toast(T("cannot", { r: lastWhy })); return; }
+  // nessuna unità da migliorare: aggiungo una nuova unità già migliorata
+  const items = x.slot.items.map((it, ii) => ({ it, ii })).filter(({ ii }) => !p.appliesTo || p.appliesTo.includes(ii));
   if (items.length === 1) return addNew(items[0].ii);
   pickMenu(items.map(({ it, ii }) => ({ label: `${troopName(it)} + ${upName(p.name)}`, fn: () => addNew(ii) })));
 }

@@ -994,3 +994,4 @@ tr.rnrow td{background:#fdf1ee}tr.rnedit textarea{width:100%;margin:4px 0}
 .fselbox{position:absolute;border:2px dashed #2f7de1;background:rgba(47,125,225,.12);pointer-events:none;z-index:6}
 .dmode #dmMulti.on{background:#2f7de1;color:#fff;border-color:#2f7de1}.msel-sep{width:8px}
 .dghost .dgcount{position:absolute;right:-8px;top:-8px;background:#2f7de1;color:#fff;border-radius:10px;font-size:12px;padding:1px 6px}
+.upfor{font-size:11px;color:var(--mut,#8a7f6a);font-style:italic}

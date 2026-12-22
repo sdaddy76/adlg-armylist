@@ -33,6 +33,7 @@ with sync_playwright() as p:
     import time as _t; print('DIAG', st, 'py', int(_t.time()*1000))
     r = pg.evaluate("""async()=>{const L=[];const c=supabase.createClient(ADLG_CONFIG.supabaseUrl,ADLG_CONFIG.supabaseKey,{auth:{storageKey:'sb-zqhyoxayjeffffbxesww-auth-token',debug:(...a)=>L.push(a.map(x=>typeof x==='string'?x:JSON.stringify(x)).join(' ').slice(0,260))}});const s=await c.auth.getSession();return {s:!!(s.data&&s.data.session),err:String(s.error||''),L:L.slice(0,40)}}""")
     print('DIAG fresh', r['s'], r['err'])
+    print('DIAG locks', pg.evaluate("async()=>JSON.stringify(await navigator.locks.query())"))
     for l in r['L']: print('DIAG dbg', l)
     for l in [x for x in LOG if not x.startswith('console error: Failed to load')][:30]: print('DIAG', l)
     print('errs []'); b.close()

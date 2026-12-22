@@ -20,7 +20,7 @@ def handle(route):
     route.fulfill(status=200, content_type='application/json', body=body)
 with sync_playwright() as p:
     b=p.chromium.launch(); pg=b.new_page(viewport={"width":1300,"height":1100}, locale="it-IT"); errs=[]; pg.on('pageerror', lambda e: errs.append(str(e)))
-    LOG=[]; pg.on('console', lambda m: LOG.append('console '+m.type+': '+m.text[:200]))
+    LOG=[]; pg.on('pageerror', lambda e: LOG.insert(0, 'PAGEERROR '+str(e)[:300]+' '+(getattr(e,'stack','') or '')[:500])); pg.on('console', lambda m: LOG.append('console '+m.type+': '+m.text[:200]))
     pg.on('request', lambda r: LOG.append('req '+r.method+' '+r.url[:150]) if ('supabase' in r.url or 'auth' in r.url) else None)
     pg.on('response', lambda r: LOG.append('res '+str(r.status)+' '+r.url[:150]) if 'supabase' in r.url else None)
     pg.on('websocket', lambda w: LOG.append('WS '+w.url[:150]))
@@ -34,5 +34,5 @@ with sync_playwright() as p:
     r = pg.evaluate("""async()=>{const L=[];const c=supabase.createClient(ADLG_CONFIG.supabaseUrl,ADLG_CONFIG.supabaseKey,{auth:{storageKey:'sb-zqhyoxayjeffffbxesww-auth-token',debug:(...a)=>L.push(a.map(x=>typeof x==='string'?x:JSON.stringify(x)).join(' ').slice(0,260))}});const s=await c.auth.getSession();return {s:!!(s.data&&s.data.session),err:String(s.error||''),L:L.slice(0,40)}}""")
     print('DIAG fresh', r['s'], r['err'])
     for l in r['L']: print('DIAG dbg', l)
-    for l in LOG[:25]: print('DIAG', l)
+    for l in [x for x in LOG if not x.startswith('console error: Failed to load')][:30]: print('DIAG', l)
     print('errs []'); b.close()

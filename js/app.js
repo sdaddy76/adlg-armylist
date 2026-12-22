@@ -284,15 +284,18 @@ function renderDeploy(cost, shrink = 1, pass = 0, ar = army, host = $("deploy"))
   const L1 = C.map(line), H1 = Math.max(0, ...L1.map(hOf)), H2 = Math.max(0, ...C.map((x) => hOf(x.l2))), HT = Math.max(0, ...C.map((x) => hOf(x.g.terr)));
   const drag = host.id === "deploy" && ar === army && !LOCKED; // nel costruttore le basette si spostano da un corpo all'altro
   const tips = []; host._tips = tips; // dati di ogni basetta per la finestra informativa
-  const base = (b, col, CL, ci) => { const k = tips.push({ b, CL, ci, ar }) - 1; const q = b.pr ? { q: b.pr.q, arm: b.pr.armour } : null;
+  const genSeen = new Set(); // generale incluso: stendardo dell'esercito sulla prima basetta dell'unità
+  const genFlag = (ci, ui, CL) => { const c = ci != null && ar.corps[ci]; if (!c || !c.general || !c.general.included || c.general.includedIn !== ui || genSeen.has(ci)) return ""; genSeen.add(ci);
+    return `<span class="genflag" title="${esc(T("genIncludedHere"))}">${bannerOf(CL && CL.id || ar.list, 26)}</span>`; };
+  const base = (b, col, CL, ci) => { const k = tips.push({ b, CL, ci, ar }) - 1; const q = b.pr ? { q: b.pr.q, arm: b.pr.armour } : null; const gf = genFlag(ci, b.ui, CL);
     const al = `${b.name}${b.pr ? " – " + T("tipQ_" + b.pr.q) + (b.pr.armour ? ", " + T("tipArm" + b.pr.armour) : "") : ""}`;
-    return `<span class="dbase${drag && ci != null ? " drag" : ""}" data-tip="${k}" tabindex="0" role="button" aria-label="${esc(al)}${drag && ci != null ? esc(" – " + T("a11yMove")) : ""}" ${drag && ci != null ? `data-ci="${ci}" data-ui="${b.ui}"` : ""}>${G.glyph(b.it, col, bw, 0, "", CL, q)}</span>`; };
+    return `<span class="dbase${drag && ci != null ? " drag" : ""}" data-tip="${k}" tabindex="0" role="button" aria-label="${esc(al)}${drag && ci != null ? esc(" – " + T("a11yMove")) : ""}" ${drag && ci != null ? `data-ci="${ci}" data-ui="${b.ui}"` : ""}>${G.glyph(b.it, col, bw, 0, "", CL, q)}${gf}</span>`; };
   const cols = C.map((x, i) => `<div class="dcorps" data-ci="${x.ci}" style="--cc:${x.col}">
       ${HF ? `<div class="dl dfront" style="height:${HF}px;margin-bottom:${GAP}px">${LF[i].map((b) => base(b, x.col, x.CL, x.ci)).join("")}</div>` : ""}
       ${HT ? `<div class="dl dterr" style="height:${HT}px">${x.g.terr.map((b) => base(b, x.col, x.CL, x.ci)).join("")}</div>` : ""}
       <div class="dl d1" style="height:${Math.max(H1, 20)}px">${L1[i].map((b) => base(b, x.col, x.CL, x.ci)).join("") || `<span class="fempty">${T(drag ? "dragHere" : "noUnits")}</span>`}</div>
       ${H2 ? `<div class="dl d2" style="height:${H2}px">${x.l2.map((b) => base(b, x.col, x.CL, x.ci)).join("")}</div>` : ""}
-      <div class="dlabel">${x.c.general && !x.c.general.included ? `<span class="dbase dgen" data-tip="${tips.push({ gen: true, ci: x.ci, ar }) - 1}" tabindex="0" role="button" aria-label="${esc((x.ci === 0 ? T("genCiC") : T("genOf", { n: x.ci + 1 })) + " – " + T(x.c.general.quality))}" style="--cc:${x.col};width:${bw}px;height:${bw}px">★</span>` : ""}<span class="flag" style="background:${x.col}"></span><b>${x.ci === 0 ? T("corpsCiC") : T("corps", { n: x.ci + 1 })}</b>
+      <div class="dlabel">${x.c.general && !x.c.general.included ? `<span class="dbase dgen" data-tip="${tips.push({ gen: true, ci: x.ci, ar }) - 1}" tabindex="0" role="button" aria-label="${esc((x.ci === 0 ? T("genCiC") : T("genOf", { n: x.ci + 1 })) + " – " + T(x.c.general.quality))}" style="--cc:${x.col};width:${Math.round(bw * .45)}px;height:${Math.round(bw * .45)}px">★</span>` : ""}<span class="flag" style="background:${x.col}"></span><b>${x.ci === 0 ? T("corpsCiC") : T("corps", { n: x.ci + 1 })}</b>
       <span>${T(x.c.general.quality)}${x.c.ally ? " · " + esc(listName(x.CL)) : ""} · ${cost.perCorps[x.ci]} pt</span></div></div>`).join("");
   const camps = C.flatMap((x) => x.g.camp.map((b) => base(b, x.col, x.CL, x.ci))).join("");
   // linea tratteggiata che separa le due zone di schieramento (reg. pag. 78)
@@ -360,7 +363,8 @@ function renderFreeDeploy(cost, ar, host) {
   const gs = gens.map((g) => { const p = GP(g); const k = tips.push({ gen: true, ci: g.ci, ar }) - 1;
     return `<span class="fbase fgen dbase" data-tip="${k}" data-fgen="${esc(g.key)}" tabindex="${edit ? 0 : -1}" aria-label="${esc((g.ci === 0 ? T("genCiC") : T("genOf", { n: g.ci + 1 })) + " – " + T(g.c.general.quality))}" style="left:${p.x * ppu}px;top:${p.y * ppu}px;width:${4 * ppu}px;height:${4 * ppu}px;--cc:${corpsColor(g.c, g.ci)}">★</span>`; }).join("");
   const bs = bases.map((b) => { const p = P(b); const k = tips.push({ b: { it: b.it, name: b.name, u: b.u, pr: b.pr, ui: b.ui }, CL: b.CL, ci: b.ci, ar }) - 1;
-    return `<span class="fbase dbase" data-tip="${k}" data-fkey="${esc(b.key)}" tabindex="${edit ? 0 : -1}" aria-label="${esc(b.name)}" style="left:${p.x * ppu}px;top:${p.y * ppu}px;width:${4 * ppu}px">${G.glyph(b.it, corpsColor(ar.corps[b.ci], b.ci), Math.round(4 * ppu), Math.max(2, Math.round(b.d * ppu)), "", b.CL, b.pr ? { q: b.pr.q, arm: b.pr.armour } : null)}</span>`; }).join("");
+    return `<span class="fbase dbase" data-tip="${k}" data-fkey="${esc(b.key)}" tabindex="${edit ? 0 : -1}" aria-label="${esc(b.name)}" style="left:${p.x * ppu}px;top:${p.y * ppu}px;width:${4 * ppu}px">${G.glyph(b.it, corpsColor(ar.corps[b.ci], b.ci), Math.round(4 * ppu), Math.max(2, Math.round(b.d * ppu)), "", b.CL, b.pr ? { q: b.pr.q, arm: b.pr.armour } : null)}${(() => { const g = ar.corps[b.ci].general; // generale incluso: stendardo sulla prima basetta dell'unità
+      return g && g.included && g.includedIn === b.ui && /#0$/.test(b.key) ? `<span class="genflag" title="${esc(T("genIncludedHere"))}">${bannerOf(b.CL && b.CL.id || ar.list, Math.max(22, Math.round(4 * ppu * .8)))}</span>` : ""; })()}</span>`; }).join("");
   // griglia in UD (1 UD = 4 cm, la larghezza di una basetta): linee sottili ogni UD, più marcate ogni 5 UD
   const UDc = 4; const grid = Array.from({ length: Math.round(W / UDc) - 1 }, (_, i) => `<i class="gv${(i + 1) % 5 ? "" : " g5"}" style="left:${(i + 1) * UDc * ppu}px"></i>`).join("")
     + Array.from({ length: Math.round(H / UDc) - 1 }, (_, i) => `<i class="gh${(i + 1) * UDc === H / 2 ? " mid" : (i + 1) % 5 ? "" : " g5"}" style="top:${(i + 1) * UDc * ppu}px"></i>`).join("")

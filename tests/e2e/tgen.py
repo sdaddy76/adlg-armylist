@@ -3,7 +3,7 @@ import json
 from playwright.sync_api import sync_playwright
 army = {"list": 53, "points": 200, "options": [], "corps": [
   {"ally": None, "general": {"quality": "Competente"}, "units": [{"slot": "hastati-principes", "item": 0, "qty": 6, "upgrades": []}]},
-  {"ally": None, "general": {"quality": "Ordinario"}, "units": [{"slot": "equites", "item": 0, "qty": 2, "upgrades": []}]},
+  {"ally": None, "general": {"quality": "Ordinario", "included": True, "includedIn": 0}, "units": [{"slot": "equites", "item": 0, "qty": 2, "upgrades": []}]},
   {"ally": None, "general": {"quality": "Ordinario", "unreliable": True}, "units": [{"slot": "velites", "item": 0, "qty": 2, "upgrades": []}]}]}
 with sync_playwright() as p:
     b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1300, "height": 1000}, locale="it-IT"); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
@@ -12,11 +12,14 @@ with sync_playwright() as p:
     pg.add_init_script("localStorage.setItem('adlg-lang','it'); if(!sessionStorage.getItem('x')){sessionStorage.setItem('x','1');localStorage.setItem('adlg-army', %s)}" % json.dumps(json.dumps({"army": army})))
     pg.goto('http://localhost:8771/?test=1#builder'); pg.wait_for_selector('#deploy .dcorps', timeout=15000)
     nl = pg.locator('#deploy .dgen').count(); print('linea', nl)
-    if nl != 3: errs.append('generali mancanti nella vista in linea: %d' % nl)
+    gfl = pg.locator('#deploy .genflag').count(); print('stendardo linea', gfl)
+    if nl != 2 or gfl != 1: errs.append('generali nella vista in linea: %d segnalini, %d stendardi' % (nl, gfl))
     pg.click('[data-dmode="free"]'); pg.wait_for_selector('.fgen', timeout=5000)
     g = pg.locator('.fgen'); n = g.count(); bb = g.first.bounding_box(); u = pg.locator('.fbase:not(.fgen)').first.bounding_box()
     print('tavolo', n, 'gen', round(bb['width']), round(bb['height']), 'unità larga', round(u['width']))
-    if n != 3 or abs(bb['width'] - u['width']) > 1 or abs(bb['width'] - bb['height']) > 1: errs.append('basetta del generale non rotonda di 1 UD')
+    gff = pg.locator('.fbase .genflag').count(); print('stendardo tavolo', gff)
+    if gff != 1: errs.append('stendardo del generale incluso mancante sul tavolo')
+    if n != 2 or abs(bb['width'] - u['width']) > 1 or abs(bb['width'] - bb['height']) > 1: errs.append('basetta del generale non rotonda di 1 UD')
     g.first.hover(); pg.wait_for_timeout(300); g.first.focus(); pg.wait_for_timeout(400)
     tip = pg.inner_text('.unittip') if pg.locator('.unittip').count() else ''
     print('scheda', tip.replace('\n', ' | ')[:200])

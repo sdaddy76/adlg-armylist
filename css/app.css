@@ -916,3 +916,6 @@ tr.rnrow td{background:#fdf1ee}tr.rnedit textarea{width:100%;margin:4px 0}
 .dlabel .dgen{margin-right:6px;vertical-align:middle}
 .fgen{position:absolute;font-size:clamp(8px,1.6vw,14px)}
 .genpin{display:inline-flex;width:28px;height:28px;border-radius:50%;background:var(--cc,#7a1f1f);color:#ffe9a8;align-items:center;justify-content:center;margin-right:8px}
+/* generale incluso in un'unità: stendardo dell'esercito sulla basetta */
+.dbase:not(.fbase){position:relative}.genflag{position:absolute;right:-6px;top:-22px;pointer-events:none;filter:drop-shadow(0 1px 1px #0008);line-height:0}
+.fbase .genflag{top:-110%;right:-8px}

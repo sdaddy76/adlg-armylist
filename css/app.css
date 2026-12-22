@@ -964,3 +964,4 @@ tr.rnrow td{background:#fdf1ee}tr.rnedit textarea{width:100%;margin:4px 0}
 @media (max-width:760px){.tybox{columns:1}}
 @media (max-width:760px){table.ref td:first-child,table.ref th:first-child{width:46%}table.ref td:nth-child(2),table.ref td:nth-child(3){font-size:12px;white-space:nowrap}table.ref td:last-child{white-space:nowrap}table.ref td:last-child button{min-width:28px;height:28px}}
 @media (max-width:760px){table.ref td.pm{width:auto;padding:4px 2px}table.ref td.tk{width:36px;text-align:center}table.ref td.ucell{width:64px}table.ref th{font-size:12px;padding:4px 3px}}
+.tfilt{gap:14px;align-items:center;margin:6px 0 4px;flex-wrap:wrap}.tfilt label.chk{display:flex;align-items:center;gap:6px;cursor:pointer}

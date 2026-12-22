@@ -1915,9 +1915,16 @@ function tourStatus(t) {
   if (deadlinePassed(t)) return `<span class="badge ko">${T("tListsClosedB")}</span>`;
   return `<span class="badge ok">${T("tOpenB")}</span>`;
 }
-async function renderTourList(B, head, list) {
+// filtri della pagina tornei: di norma solo i tornei futuri (anche sulla mappa) e tutte le nazioni
+const TFILT = (() => { try { return JSON.parse(sessionStorage.getItem("adlg-tfilt")) || {}; } catch (e) { return {}; } })();
+async function renderTourList(B, head, all) {
   const today = new Date().toISOString().slice(0, 10);
+  const ccs = [...new Set(all.map((t) => t.country).filter(Boolean))].sort((a, b) => countryName(a).localeCompare(countryName(b)));
+  if (TFILT.cc && !ccs.includes(TFILT.cc)) TFILT.cc = "";
+  const list = TFILT.cc ? all.filter((t) => t.country === TFILT.cc) : all;
   const up = list.filter((t) => !(tourEnded(t) || t.closed)), past = list.filter((t) => tourEnded(t) || t.closed).reverse();
+  const filt = `<div class="row tfilt"><label>${T("tfCountryF")} <select id="tfCc"><option value="">${T("tfAllCountries")}</option>${ccs.map((c) => `<option value="${esc(c)}"${TFILT.cc === c ? " selected" : ""}>${esc(countryName(c))}</option>`).join("")}</select></label>
+    <label class="chk"><input type="checkbox" id="tfPast"${TFILT.past ? " checked" : ""}> ${T("tfShowPast")}</label></div>`;
   const card = (t) => `<div class="tcard tshort" id="tc-${t.id}">
     <div class="row tshead"><h3><a href="#tournaments-${t.id}">${esc(t.name)}</a></h3>${tourStatus(t)}<span id="regb-${t.id}"></span></div>
     <div class="row mut"><span>📅 ${esc(tourDates(t, true))}</span><span>📍 ${esc(t.location || "?")}</span><span>${t.points} pt</span>${t.lat != null ? `<button class="lnk" data-tmap="${t.id}">${T("showOnMap")}</button>` : ""}</div>
@@ -1925,12 +1932,15 @@ async function renderTourList(B, head, list) {
     ${t.lists_deadline && !t.closed && !tourEnded(t) ? `<div class="small"><b>${T("tDeadline")}:</b> ${esc(dtFmt(t.lists_deadline))}</div>` : ""}
     <div class="row"><a class="btnlink pri" href="#tournaments-${t.id}">${T(t.closed || tourEnded(t) ? "tOpenPast" : "tOpenPage")} →</a><a class="btnlink" href="#tgame-${t.id}/classifica">📊 ${T("tg_standings")}</a><button data-tshare="${t.id}">🔗 ${T("shShare")}</button></div>
   </div>`;
-  B.innerHTML = head + `<h3 class="maph">${T("mapTitle")}</h3><div id="tourMap" class="tmap" role="region" aria-label="${esc(T("mapTitle"))}"></div><p id="tourMapNote" class="mut" hidden>${T("mapNone")}</p>`
+  B.innerHTML = head + filt + `<h3 class="maph">${T("mapTitle")}</h3><div id="tourMap" class="tmap" role="region" aria-label="${esc(T("mapTitle"))}"></div><p id="tourMapNote" class="mut" hidden>${T("mapNone")}</p>`
     + (up.length ? `<h3>${T("tUpcoming")}</h3>` + up.map(card).join("") : `<p class="mut">${T("noTournaments")}</p>`)
-    + (past.length ? `<details class="tpast"><summary><b>${T("tPast")}</b> <span class="mut">(${past.length})</span></summary>${past.map(card).join("")}</details>` : "");
+    + (past.length && TFILT.past ? `<details class="tpast" open><summary><b>${T("tPast")}</b> <span class="mut">(${past.length})</span></summary>${past.map(card).join("")}</details>` : "");
+  const refilter = () => { try { sessionStorage.setItem("adlg-tfilt", JSON.stringify(TFILT)); } catch (e) {} renderTourList(B, head, all); };
+  $("tfCc").onchange = (e) => { TFILT.cc = e.target.value; refilter(); };
+  $("tfPast").onchange = (e) => { TFILT.past = e.target.checked; refilter(); };
   // le bozze compaiono sulla mappa solo a chi le gestisce (segnaposto tratteggiato «bozza»)
   const drafts = session ? TOURS.filter((t) => !t.published && (t.created_by === session.user.id || (profile && profile.is_admin) || (CHECKER_TOURS || []).some((c) => c.id === t.id))) : [];
-  renderTourMap(list.concat(drafts)); wireMyTours();
+  renderTourMap(list.concat(drafts.filter((t) => !TFILT.cc || t.country === TFILT.cc)).filter((t) => TFILT.past || !(tourEnded(t) || t.closed))); wireMyTours();
   await loadMyReg();
   list.forEach((t) => { const r = MYREG[t.id], el = $("regb-" + t.id); if (el && r && !r.dropped) el.innerHTML = `<span class="badge ok">✓ ${T("tRegistered")}</span>`; });
 }

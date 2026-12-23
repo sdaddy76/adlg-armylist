@@ -1068,3 +1068,8 @@ body{padding-bottom:64px}
 /* avviso di nuova versione */
 .updbar{position:fixed;left:50%;transform:translateX(-50%);top:10px;z-index:1000;display:flex;gap:12px;align-items:center;background:#2b2118;color:#fff;padding:9px 10px 9px 16px;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.3);font-size:15px;max-width:calc(100vw - 20px)}
 .updbar button{background:#f3e6bf;color:#2b2118;border:0;border-radius:6px;padding:7px 12px;font-weight:700;cursor:pointer}
+/* piè di pagina: rimando al regolamento e al sito ufficiale */
+.sitefoot{max-width:1100px;margin:28px auto 90px;padding:14px 18px;border-top:1px solid var(--line);font-size:14px;line-height:1.5;color:#4a3f30}
+.sitefoot p{margin:0 0 6px}
+.sitefoot a{font-weight:600}
+@media print{.sitefoot{display:none}}

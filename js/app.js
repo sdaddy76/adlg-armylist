@@ -89,6 +89,8 @@ function applyI18n() {
   window.ADLG_SUPPORT_SEND = async (row) => { if (!navigator.onLine) return { error: { message: T("offlineNow") } }; try { const k = await caches.keys(); row.app_version = (k.find((x) => /^adlg-v/.test(x)) || "").slice(0, 40); } catch (e) {}
     return sb.from("adlg_support").insert(row); };
   document.documentElement.lang = LANG;
+  // rimando al sito ufficiale e al regolamento (L'Art de la Guerre è un'opera di Hervé Caille)
+  { const f = document.getElementById("siteFoot"); if (f) f.innerHTML = `<p>${esc(T("footNeed"))} <a href="https://artdelaguerre.fr/" target="_blank" rel="noopener">artdelaguerre.fr ↗</a></p><p class="mut">${esc(T("footFree"))}</p>`; }
   document.querySelectorAll("[data-t]").forEach((el) => { el.textContent = T(el.dataset.t); });
   document.querySelectorAll("[data-tp]").forEach((el) => { el.placeholder = T(el.dataset.tp); });
   $("appTitle").textContent = T("title"); document.title = T("title");

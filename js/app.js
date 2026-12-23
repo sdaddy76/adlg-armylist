@@ -1286,7 +1286,8 @@ async function onSession() {
   if (session) { const { data } = await sb.from("profiles").select("*").eq("id", session.user.id).maybeSingle(); profile = data;
     sb.rpc("adlg_seen").then(() => {}); // ultimo accesso (registrato al più ogni 5 minuti)
     // nazione dall'indirizzo IP (lato server), aggiornata al più una volta al mese
-    if (profile && (!profile.country || !profile.country_at || Date.now() - new Date(profile.country_at).getTime() > 30 * 864e5)) sb.functions.invoke("geo-country").then((r) => { if (r.data && r.data.country) profile.country = r.data.country; }).catch(() => {}); }
+    // solo con un accesso ancora valido e una volta per sessione (con il token scaduto il server rispondeva 401)
+    if (profile && !window.__geoAsked && session && (session.expires_at || 0) * 1000 > Date.now() + 60000 && (!profile.country || !profile.country_at || Date.now() - new Date(profile.country_at).getTime() > 30 * 864e5) && (window.__geoAsked = true)) sb.functions.invoke("geo-country").then((r) => { if (r.data && r.data.country) profile.country = r.data.country; }).catch(() => {}); }
   const whoName = session ? (profile && profile.display_name) || session.user.email : "";
   // accanto al nome della Federazione Italiana Wargame compare il suo sigillo
   $("who").hidden = !session; $("who").title = T("profileTitle");

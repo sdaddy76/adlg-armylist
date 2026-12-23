@@ -27,6 +27,7 @@
   async function loadSide(k) {
     const s = ST[k];
     if (s.src === "cur") s.army = AP().army ? JSON.parse(JSON.stringify(AP().army)) : null;
+    else if (s.src === "bot") { const ids = Object.keys(LISTS).filter((x) => /^\d+$/.test(x)).map(Number); const id = +s.botList || ids[Math.floor(Math.random() * ids.length)]; s.list = id; s.army = SIM().typicalArmy(id, (ST.A.army && ST.A.army.points) || 200, LISTS, A); }
     else if (s.src === "typ") { const id = s.list || (k === "B" ? 87 : 130); s.list = id; s.army = SIM().typicalArmy(id, (ST.A.army && ST.A.army.points) || 200, LISTS, A); }
     else if (s.src === "mine" && s.mineId) {
       const { data, error } = await sb.from("armylists").select("id,name,data").eq("id", s.mineId).single();
@@ -58,10 +59,11 @@
 
   function sidePanel(k) {
     const s = ST[k], ar = armyOf(s);
-    const opts = [["cur", T("sfSrcCur")], ["typ", T("sfSrcTyp")]].concat(session ? [["mine", T("sfSrcMine")]] : []);
+    const opts = [["cur", T("sfSrcCur")], ["typ", T("sfSrcTyp")]].concat(session ? [["mine", T("sfSrcMine")]] : []).concat(k === "B" ? [["bot", "🤖 " + T("sfSrcBot")]] : []);
     const ids = Object.keys(LISTS).filter((x) => /^\d+$/.test(x)).map(Number).sort((a, b) => a - b);
     const src = `<label>${T("sfSrc")} <select data-sf="src" data-k="${k}">${opts.map(([v, l]) => `<option value="${v}"${s.src === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
       ${s.src === "typ" ? `<label><select data-sf="list" data-k="${k}">${ids.map((i) => `<option value="${i}"${+s.list === i ? " selected" : ""}>#${i} ${esc(listName(LISTS[i]))}</option>`).join("")}</select></label>` : ""}
+      ${s.src === "bot" ? `<label><select data-sf="botlist" data-k="${k}"><option value="">${T("sfBotRandom")}</option>${ids.map((i) => `<option value="${i}"${+s.botList === i ? " selected" : ""}>#${i} ${esc(listName(LISTS[i]))}</option>`).join("")}</select></label>` : ""}
       ${s.src === "mine" ? `<label><select data-sf="mine" data-k="${k}"><option value="">—</option>${(mine || []).map((m) => `<option value="${m.id}"${s.mineId === m.id ? " selected" : ""}>${esc(m.name)} (#${m.list_id})</option>`).join("")}</select></label>` : ""}`;
     if (!ar) return `<div class="card sfside sf-${k}"><h3>${k === "A" ? T("sfSideA") : T("sfSideB")}</h3><div class="row wrapr">${src}</div><p class="mut">${T("sfNoArmy")}</p></div>`;
     const cost = A.armyCost(ar, LISTS); const inp = sideInput(ar);
@@ -71,9 +73,25 @@
     return `<div class="card sfside sf-${k}"><h3><span class="sfdot" style="background:${COL[k]}"></span>${k === "A" ? T("sfSideA") : T("sfSideB")}</h3>
       <div class="row wrapr">${src}</div>
       <p><b>${esc(s.src === "mine" && s.name ? s.name : listTitle(ar))}</b> · ${cost.total}/${ar.points} pt · ${T("initiative")} ${A.initiative(ar, LISTS).total}</p>
-      <p class="mut small">${T("sfDeploy")}: ${inp.free ? T("sfDeployFree") : T("sfDeployAuto")}</p>
+      ${s.src === "bot" ? `<p class="mut">🤖 ${T("sfBotNote")}</p></div>` : `<p class="mut small">${T("sfDeploy")}: ${inp.free ? T("sfDeployFree") : T("sfDeployAuto")}</p>
       <label>${T("sfPosture")} <select data-sf="post" data-k="${k}">${posts.map((p) => `<option value="${p}"${s.posture === p ? " selected" : ""}>${T("post_" + p)}</option>`).join("")}</select></label>
-      <div class="sfords"><b>${T("sfOrders")}</b>${corps}</div></div>`;
+      <div class="sfords"><b>${T("sfOrders")}</b>${corps}</div></div>`}`;
+  }
+
+  // ---------- il bot: ordini e atteggiamento dalla composizione dei corpi e dal confronto con l'avversario ----------
+  function botPlan(ar, foe) {
+    const S = SIM().armyUnits(ar, LISTS, A), F = SIM().armyUnits(foe, LISTS, A);
+    const line = (arr) => arr.filter((u) => !u.p.light);
+    const edgeOf = (us) => { const fl = line(F.units); if (!us.length || !fl.length) return 0; let e = 0; us.forEach((x) => fl.forEach((y) => { e += SIM().cf(x.p, y.p, true) - SIM().cf(y.p, x.p, true) + (SIM().firstTurn(x.p, y.p, 0) - SIM().firstTurn(y.p, x.p, 0)) * .5; })); return e / (us.length * fl.length); };
+    const all = edgeOf(line(S.units)); const posture = all > .3 ? "aggressive" : all < -.3 ? "cautious" : "balanced";
+    const orders = {}; const order = ar.corps.length >= 2 ? [1, 0, ...ar.corps.map((_, i) => i).slice(2)] : [0]; // posizione dei corpi da sinistra a destra
+    ar.corps.forEach((c, ci) => { const us = S.units.filter((u) => u.corps === ci); if (!us.length) return;
+      const light = us.filter((u) => u.p.light).length / us.length, mounted = us.filter((u) => u.p.mounted && !u.p.light).length / us.length, pos = order.indexOf(ci);
+      if (light >= .6) orders[ci] = "skirmish";
+      else if (mounted >= .5 && pos !== Math.floor(order.length / 2) && order.length > 1) orders[ci] = pos === 0 ? "flankL" : "flankR"; // cavalleria sulle ali: aggira
+      else { const e = edgeOf(line(us)); orders[ci] = e >= -.2 ? "attack" : "hold"; }
+    });
+    return { orders, posture };
   }
 
   // tiro d'iniziativa (pag. 73): 1D6 + differenza d'iniziativa (al massimo +4), i pareggi si ritirano
@@ -96,6 +114,7 @@
     const seed = 1 + Math.floor(Math.random() * 999999); const rnd = SIM().rng(seed * 7 + 3);
     const ini = rollInitiative(arA, arB, rnd); const regs = regionsFor(arA, arB);
     const region = ST.region !== "auto" && regs.includes(ST.region) ? ST.region : chooseRegion(ini.win === "A" ? arA : arB, regs);
+    if (ST.B.src === "bot") { const pl = botPlan(arB, arA); ST.B.orders = pl.orders; ST.B.posture = pl.posture; }
     ST.prep = { seed, ini, region, terrain: BT().makeTerrain(region, 120, 80, rnd), off: { A: {}, B: {} }, uoff: { A: {}, B: {} } };
     ST.res = null;
   }
@@ -107,7 +126,7 @@
     const iA = sideInput(arA, off.A, ST.prep.uoff.A), iB = sideInput(arB, off.B, ST.prep.uoff.B);
     const res = BT().play({ S: iA.S, place: iA.place, orders: ST.A.orders, posture: ST.A.posture }, { S: iB.S, place: iB.place, orders: ST.B.orders, posture: ST.B.posture },
       { seed, region, terrain, initA: ini.win === "A" });
-    ST.res = { res, ini, region, arA: JSON.parse(JSON.stringify(arA)), arB: JSON.parse(JSON.stringify(arB)), score: BT().score(res) };
+    ST.res = { res, ini, region, bot: ST.B.src === "bot" ? { orders: { ...ST.B.orders }, posture: ST.B.posture } : null, arA: JSON.parse(JSON.stringify(arA)), arB: JSON.parse(JSON.stringify(arB)), score: BT().score(res) };
     ST.play = { f: 0, t: 0, on: false };
   }
 
@@ -121,11 +140,12 @@
     return `<g class="sfu${gone ? " gone" : ""}${eng ? " eng" : ""}" data-u="${k}" transform="translate(${x} ${y})"><g${rot}>${g || `<rect width="4" height="${u.d}" fill="${col}"/>`}</g>
       <rect class="sfbd" x="0" y="0" width="4" height="${u.d}" fill="none" stroke="${u.side === "A" ? COL.A : COL.B}" stroke-width=".35"/>${coh < 99 && !gone ? `<text x="2" y="${u.d / 2 + .5}" class="sfcoh">${coh}</text>` : ""}</g>`;
   }
+  const matOf = (region) => (region === "Deserto" || region === "Steppa" ? "desert" : "grass");
+  const matSvg = (region) => `<image href="img/mats/${matOf(region)}.jpg" x="0" y="0" width="120" height="80" preserveAspectRatio="none"/>`;
   function boardSvg(r) {
     const { res } = r; const W = res.W, H = res.H;
     const terr = res.terrain.map((t) => `<rect class="sft t-${t.t}" x="${t.x}" y="${t.y}" width="${t.w}" height="${t.h}" rx="${t.t === "village" ? .6 : Math.min(t.w, t.h) / 2.2}"><title>${esc(T("ter_" + t.t))}</title></rect>`).join("");
-    const grid = Array.from({ length: Math.floor(W / 4) - 1 }, (_, i) => `<line x1="${(i + 1) * 4}" y1="0" x2="${(i + 1) * 4}" y2="${H}" class="sfg${(i + 1) % 5 ? "" : " g5"}"/>`).join("");
-    return `<svg id="sfBoard" class="sfboard" viewBox="-1 -1 ${W + 2} ${H + 2}" role="img" aria-label="${esc(T("sfReplay"))}"><rect x="0" y="0" width="${W}" height="${H}" class="sfmat"/>${grid}${terr}<g id="sfUnits"></g></svg>`;
+    return `<svg id="sfBoard" class="sfboard" viewBox="-1 -1 ${W + 2} ${H + 2}" role="img" aria-label="${esc(T("sfReplay"))}">${matSvg(r.region)}${terr}<g id="sfUnits"></g></svg>`;
   }
   function drawFrame(r, f, t) { // t ∈ [0,1): interpolazione verso la fase successiva
     const host = document.getElementById("sfUnits"); if (!host) return;
@@ -162,18 +182,15 @@
   function deployHtml() {
     const P = ST.prep; const W = 120, H = 80;
     const terr = P.terrain.map((t) => `<rect class="sft t-${t.t}" x="${t.x}" y="${t.y}" width="${t.w}" height="${t.h}" rx="${t.t === "village" ? .6 : Math.min(t.w, t.h) / 2.2}"><title>${esc(T("ter_" + t.t))}</title></rect>`).join("");
-    const grid = Array.from({ length: Math.floor(W / 4) - 1 }, (_, i) => `<line x1="${(i + 1) * 4}" y1="0" x2="${(i + 1) * 4}" y2="${H}" class="sfg${(i + 1) % 5 ? "" : " g5"}"/>`).join("");
-    const zones = `<rect x="0" y="${ZONE}" width="${W}" height="${H - ZONE}" class="sfzone sf-zA"/><rect x="0" y="0" width="${W}" height="${H - ZONE}" class="sfzone sf-zB"/>
-      <line x1="0" y1="${ZMAIN}" x2="${W}" y2="${ZMAIN}" class="sfzl"/><line x1="0" y1="${H - ZMAIN}" x2="${W}" y2="${H - ZMAIN}" class="sfzl"/>`;
     let units = "";
     for (const k of SIDES) { const ar = armyOf(ST[k]); const inp = sideInput(ar, P.off[k], P.uoff[k]);
       inp.S.units.forEach((u) => { const p = inp.place[u.key]; if (!p) return; const x = k === "A" ? p.x : W - p.x - 4, y = k === "A" ? p.y : H - p.y - u.d;
-        const fake = { u: [[x, y, u.p.coh, 0, 0]] }; units += unitSvg({ side: k, it: u.it, list: u.list, corps: u.corps, d: u.d }, fake, 0, ar).replace('class="sfu', `data-dk="${k}" data-dc="${u.corps}" data-key="${esc(u.key)}" class="sfdrag sfu`); }); }
+        const fake = { u: [[x, y, u.p.coh, 0, 0]] }; units += unitSvg({ side: k, it: u.it, list: u.list, corps: u.corps, d: u.d }, fake, 0, ar).replace('class="sfu', ST[k].src === "bot" ? 'class="sfbot sfu' : `data-dk="${k}" data-dc="${u.corps}" data-key="${esc(u.key)}" class="sfdrag sfu`); }); }
     const r = P.ini; const who = (s) => (s === "A" ? T("sfSideAShort") : T("sfSideBShort"));
     return `<div class="card sfprep"><h3>${T("sfPrepTitle")}</h3>
       <p>${T("sfInit", { s: who(r.win), a: r.a, b: r.b, r: T("reg_" + P.region) })}. ${T("sfTerrDone", { n: P.terrain.length })}</p>
       <p class="mut small">${T("sfDeployHelp")}</p>
-      <svg id="sfDeploy" class="sfboard" viewBox="-1 -1 ${W + 2} ${H + 2}" role="img" aria-label="${esc(T("sfPrepTitle"))}"><rect x="0" y="0" width="${W}" height="${H}" class="sfmat"/>${zones}${grid}${terr}<g>${units}</g></svg>
+      <svg id="sfDeploy" class="sfboard" viewBox="-1 -1 ${W + 2} ${H + 2}" role="img" aria-label="${esc(T("sfPrepTitle"))}">${matSvg(P.region)}${terr}<g>${units}</g></svg>
       <label class="sfwhole"><input type="checkbox" id="sfWhole"${ST.whole ? " checked" : ""}> ${T("sfWhole")}</label>
       <div class="row sfctl"><button type="button" id="sfDepReset">${T("sfDepReset")}</button><button type="button" class="pri" id="sfGo">⚔ ${T("sfPlayGo")}</button><button type="button" id="sfNewGame">🎲 ${T("sfNewGame")}</button></div></div>`;
   }
@@ -232,12 +249,25 @@
         <button type="button" id="sfPlay" class="pri">▶</button><button type="button" id="sfNext" aria-label="${esc(T("sfNext"))}">▶|</button>
         <input type="range" id="sfSlider" min="0" max="${res.frames.length - 1}" value="0" aria-label="${esc(T("sfPhaseSel"))}"><span id="sfPh" class="mut"></span></div>
       <p class="mut small">${T("sfLegend")}</p>
+      ${r.bot ? `<p class="small"><b>🤖 ${T("sfBotPlan")}</b> ${T("post_" + r.bot.posture)} · ${r.arB.corps.map((c, ci) => r.bot.orders[ci] ? `${esc(corpsName(r.arB, ci))}: ${T("ord_" + r.bot.orders[ci])}` : "").filter(Boolean).join(" · ")}</p>` : ""}
       <h4>${T("sfReport")}</h4><ol id="sfLog" class="sflog">${report(r)}</ol>
       <p class="mut small">${T("sfDisclaimer")}</p></div>`;
   }
 
+  // area di prova: aperta all'amministratore o a chi inserisce la password (ne è salvata solo l'impronta SHA-256)
+  const PASS_HASH = "3e8bd71336f7b3afec82b558202dcbc3bb6c88037c53b5f2007774b6a28abad7";
+  const unlocked = () => { const p = AP().profile; if (p && p.is_admin) return true; try { return localStorage.getItem("adlg-sfida") === PASS_HASH; } catch (e) { return false; } };
+  const sha = async (t) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  function paintNav() { const a = document.querySelector('[data-nav="sfida"]'); if (a) a.hidden = !unlocked(); }
   async function renderSfida() {
-    sync(); const host = document.getElementById("sfidaBody"); if (!host) return;
+    sync(); const host = document.getElementById("sfidaBody"); if (!host) return; paintNav();
+    if (!unlocked()) {
+      host.innerHTML = `<div class="card sflock"><h2>🔒 ${T("sfTitle")}</h2><p>${T("sfLocked")}</p>
+        <form id="sfPassF" class="row wrapr"><label>${T("sfPass")} <input type="password" id="sfPass" autocomplete="off"></label><button class="pri" type="submit">${T("sfUnlock")}</button></form><p id="sfPassErr" class="err" hidden>${T("sfPassBad")}</p></div>`;
+      host.querySelector("#sfPassF").onsubmit = async (e) => { e.preventDefault(); const h = await sha(host.querySelector("#sfPass").value.trim());
+        if (h === PASS_HASH) { try { localStorage.setItem("adlg-sfida", h); } catch (x) {} renderSfida(); } else host.querySelector("#sfPassErr").hidden = false; };
+      return;
+    }
     if (!BT() || !SIM()) { host.innerHTML = `<p>${T("error", { e: "battle.js" })}</p>`; return; }
     if (session && mine === null) { const { data } = await sb.from("armylists").select("id,name,list_id").eq("owner", session.user.id).order("updated_at", { ascending: false }).limit(200); mine = data || []; }
     for (const k of SIDES) if (!ST[k].army) await loadSide(k);
@@ -257,15 +287,16 @@
       const k = el.dataset.k, s = k && ST[k]; const v = el.value;
       if (el.dataset.sf === "src") { s.src = v; s.army = null; if (v === "mine") s.mineId = (mine && mine[0] && mine[0].id) || null; await loadSide(k); }
       if (el.dataset.sf === "list") { s.list = +v; s.army = null; await loadSide(k); }
+      if (el.dataset.sf === "botlist") { s.botList = v ? +v : null; s.army = null; await loadSide(k); }
       if (el.dataset.sf === "mine") { s.mineId = v || null; s.army = null; await loadSide(k); }
       if (el.dataset.sf === "ord") s.orders[+el.dataset.ci] = v;
       if (el.dataset.sf === "post") s.posture = v;
       if (el.dataset.sf === "region") ST.region = v;
-      if (["src", "list", "mine", "region"].includes(el.dataset.sf)) { ST.prep = null; ST.res = null; }
+      if (["src", "list", "mine", "region", "botlist"].includes(el.dataset.sf)) { ST.prep = null; ST.res = null; }
       renderSfida();
     }));
     const pp = host.querySelector("#sfPrep"); if (pp) pp.onclick = () => { prepare(); renderSfida().then(() => { const d = document.querySelector(".sfprep"); if (d) d.scrollIntoView({ behavior: "smooth" }); }); };
-    const go = host.querySelector("#sfGo"); if (go) go.onclick = () => { const bad = ST.prep && (deployProblem("A") || deployProblem("B")); if (bad) { AP().toast(T(bad)); return; } fight(); renderSfida().then(() => { ST.play.on = true; ST.play.last = 0; paintBtns(); requestAnimationFrame(playLoop); const o = document.getElementById("sfOut"); if (o) o.scrollIntoView({ behavior: "smooth" }); }); };
+    const go = host.querySelector("#sfGo"); if (go) go.onclick = () => { const bad = ST.prep && (deployProblem("A") || (ST.B.src !== "bot" && deployProblem("B"))); if (bad) { AP().toast(T(bad)); return; } fight(); renderSfida().then(() => { ST.play.on = true; ST.play.last = 0; paintBtns(); requestAnimationFrame(playLoop); const o = document.getElementById("sfOut"); if (o) o.scrollIntoView({ behavior: "smooth" }); }); };
     const r = ST.res; if (!r) return; const F = r.res.frames;
     const set = (f) => { ST.play.on = false; ST.play.f = Math.max(0, Math.min(F.length - 1, f)); ST.play.t = 0; drawFrame(r, ST.play.f, 0); paintBtns(); };
     host.querySelector("#sfFirst").onclick = () => set(0);
@@ -277,6 +308,8 @@
   }
 
   window.renderSfida = renderSfida;
+  // la voce di menu compare solo a chi ha accesso (controllo ripetuto dopo l'accesso dell'utente)
+  setInterval(paintNav, 3000); setTimeout(paintNav, 800);
   // apertura diretta di #sfida: il router ha già girato prima che questo file fosse caricato; aspetta i dati delle liste
   if (/^#sfida/.test(location.hash)) { let n = 0; const go = () => { if (AP().LISTS && Object.keys(AP().LISTS).length) renderSfida(); else if (n++ < 100) setTimeout(go, 100); }; go(); }
   window.__sfidaTest = { fight, ST, sideInput };

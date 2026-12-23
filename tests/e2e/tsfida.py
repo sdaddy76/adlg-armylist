@@ -1,5 +1,7 @@
 # «Sfida di prova»: scelta degli eserciti, ordini, battaglia, replay e resoconto (PC in italiano, telefono in spagnolo)
 from playwright.sync_api import sync_playwright
+import re
+HASH=re.search(r'PASS_HASH = "([0-9a-f]{64})"', open('js/sfida.js').read()).group(1)
 import sys
 with sync_playwright() as p:
   b=p.chromium.launch(); allerrs=[]
@@ -10,6 +12,15 @@ with sync_playwright() as p:
     pg.goto('http://localhost:8771/?test=1'); pg.evaluate(f"()=>{{localStorage.clear();localStorage.setItem('adlg-lang','{lang}')}}")
     pg.goto('http://localhost:8771/?test=1#home'); pg.wait_for_timeout(1000); pg.evaluate("()=>ADLG_TEST.setArmy(155)")
     pg.goto('http://localhost:8771/?test=1#sfida'); pg.wait_for_timeout(1500)
+    # area bloccata: serve la password (qui si usa l'impronta salvata, la password non sta nei test)
+    if pg.locator('#sfPass').count() != 1: errs.append('pagina non protetta')
+    if pg.locator('[data-nav="sfida"]').is_visible(): errs.append('voce di menu visibile senza accesso')
+    pg.fill('#sfPass', 'sbagliata'); pg.click('#sfPassF button'); pg.wait_for_timeout(300)
+    if pg.locator('#sfPassErr').is_hidden(): errs.append('password sbagliata accettata')
+    pg.evaluate(f"()=>localStorage.setItem('adlg-sfida','{HASH}')")
+    pg.goto('http://localhost:8771/?test=1#home'); pg.wait_for_timeout(800); pg.evaluate("()=>ADLG_TEST.setArmy(155)")
+    pg.goto('http://localhost:8771/?test=1#sfida'); pg.wait_for_timeout(1500)
+    if not pg.locator('[data-nav="sfida"]').is_visible() and pg.viewport_size['width'] > 800: errs.append('voce di menu nascosta dopo l\'accesso')
     print('body', pg.locator('#sfidaBody').inner_text()[:200], errs)
     # avversario: lista 87; ordini
     pg.select_option('[data-sf="list"][data-k="B"]', '87'); pg.wait_for_timeout(500)
@@ -32,6 +43,13 @@ with sync_playwright() as p:
     terr=pg.evaluate("()=>window.__SFIDA.prep.terrain.length")
     pg.click('#sfGo'); pg.wait_for_timeout(2500)
     if pg.evaluate("()=>window.__SFIDA.res.res.terrain.length") != terr: errs.append('terreno diverso tra partita creata e battaglia')
+    # contro il bot: niente ordini da scegliere, basette del bot non trascinabili, piano mostrato dopo la battaglia
+    pg.select_option('[data-sf="src"][data-k="B"]', 'bot'); pg.wait_for_timeout(500)
+    if pg.locator('[data-sf="ord"][data-k="B"]').count(): errs.append('ordini del bot modificabili')
+    pg.click('#sfPrep'); pg.wait_for_timeout(600)
+    if pg.locator('#sfDeploy .sfbot').count() < 5 or pg.locator('#sfDeploy .sfdrag[data-dk="B"]').count(): errs.append('basette del bot trascinabili')
+    pg.click('#sfGo'); pg.wait_for_timeout(1500)
+    if '🤖' not in pg.locator('.sfres').inner_text(): errs.append('piano del bot non mostrato')
     print(lang, pg.locator('.sfhead').inner_text().replace('\n',' | ')[:200])
     print('log', pg.locator('#sfLog > li').count(), pg.locator('#sfLog > li').first.inner_text()[:160].replace('\n',' '))
     pg.locator('#sfOut').scroll_into_view_if_needed(); pg.wait_for_timeout(3000)

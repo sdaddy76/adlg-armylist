@@ -361,7 +361,7 @@ const TERR = { hill: "#b39b62", wood: "#3d6b34", field: "#c8b45c", marsh: "#5f8a
 const TERR_SIZE = { hill: [16, 10], wood: [14, 10], field: [16, 12], marsh: [14, 9], rough: [14, 9], village: [8, 8], river: [40, 4], road: [40, 3] };
 // ponte verso le pagine in file separati (js/sfida.js): solo lettura dei dati e delle funzioni del costruttore
 window.ADLG_APP = {
-  get LISTS() { return LISTS; }, get army() { return army; }, get session() { return session; }, sb, A, G, T, esc,
+  get LISTS() { return LISTS; }, get army() { return army; }, get session() { return session; }, get profile() { return profile; }, sb, A, G, T, esc,
   listName, troopName, corpsColor, freeKey: (...a) => freeKey(...a), freeBases: (ar) => freeBases(ar), freeDefaults: (...a) => freeDefaults(...a), toast: (m) => toast(m),
 };
 let FREE_SEL = null;

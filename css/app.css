@@ -842,6 +842,7 @@ tr.rnrow td{background:#fdf1ee}tr.rnedit textarea{width:100%;margin:4px 0}
 .cchips{display:flex;flex-wrap:wrap;gap:8px}
 .cchip{display:flex;align-items:center;gap:8px;padding:6px 12px 6px 8px;border:2px solid #d8ccae;border-radius:8px;background:#fff;cursor:pointer;text-align:left;line-height:1.15;font:inherit;color:inherit}
 .cchip small{display:block;font-size:11px;color:#6a5a3a}
+.cchip .ccshort{display:none}
 .cchip .ccsw{width:14px;height:28px;border-radius:3px;background:var(--cc);flex:none}
 .cchip:hover{border-color:var(--cc)}
 .cchip.on{border-color:var(--cc);background:color-mix(in srgb,var(--cc) 16%,#fff);box-shadow:0 0 0 2px var(--cc)}
@@ -978,6 +979,7 @@ tr.rnrow td{background:#fdf1ee}tr.rnedit textarea{width:100%;margin:4px 0}
   table.ref td:nth-child(2),table.ref td:nth-child(3){white-space:normal}
   table.ref thead th{font-size:11px;white-space:normal;line-height:1.15}
   html,body{max-width:100%;overflow-x:hidden}
+  @supports (overflow:clip){html,body{overflow-x:clip}} /* clip non blocca la barra fissa dei corpi */
 }
 @media (max-width:760px){
   .ftypes{columns:1}.ftypes label{white-space:normal}
@@ -1014,3 +1016,49 @@ body{padding-bottom:64px}
 /* scambio delle truppe con il corpo del generale in capo */
 .corp .mkcinc{font-size:.82rem;padding:3px 9px;margin:0 0 6px;border-radius:6px;border:1px solid var(--cc,#999);background:transparent;cursor:pointer}
 .corp .mkcinc:hover,.corp .mkcinc:focus-visible{background:color-mix(in srgb,var(--cc,#999) 15%,transparent)}
+/* barra fissa dei corpi: punti spesi e iniziativa a destra */
+.cpstat{margin-left:auto;display:flex;gap:12px;align-items:center;font-size:14px;white-space:nowrap}
+.cpstat b{font-size:16px}
+.cpstat.over b:first-child{color:var(--ko,#b3261e)}
+@media(max-width:700px){
+  .cpick{gap:6px 8px;padding:6px 8px;margin:4px 0 8px}
+  .cpick .cplab{display:none}
+  .cchips{gap:5px;flex:1 1 100%;flex-wrap:nowrap}
+  .cchip{padding:4px 6px 4px 5px;gap:5px;flex:1 1 0;min-width:0;font-size:13px}
+  .cchip>span:last-child{min-width:0;overflow:hidden}
+  .cchip b,.cchip small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cchip small{font-size:10px}
+  .cchip .cclong{display:none}.cchip .ccshort{display:inline}
+  .cchip .ccsw{display:none}
+  .cchip{border-left:5px solid var(--cc)!important;font-size:12px;letter-spacing:-.2px}
+  .cpstat{width:100%;justify-content:space-between;font-size:13px}
+}
+/* ricerca lista: suggerimenti */
+.qbox{position:relative;display:inline-block;max-width:100%}
+.qbox input{max-width:100%}
+.qsug{position:absolute;left:0;top:calc(100% + 2px);z-index:40;min-width:100%;width:max-content;max-width:min(440px,92vw);max-height:60vh;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:6px;box-shadow:0 6px 20px rgba(0,0,0,.18);display:grid;padding:3px}
+.qsug[hidden]{display:none}
+.qsug button{border:0;background:none;text-align:left;padding:8px 10px;border-radius:4px;font:inherit;cursor:pointer;white-space:normal}
+.qsug button b{display:inline-block;min-width:2.4em}
+.qsug button small{color:#6a5a3a;margin-left:4px}
+.qsug button.on,.qsug button:hover{background:var(--gold,#f3e6bf)}
+.qsug .qnone{padding:8px 10px}
+/* Le mie liste: nome cliccabile; su schermo stretto ogni lista è una scheda */
+#mineBody a.mopen{color:inherit;text-decoration:underline;text-decoration-color:#c9b98f;text-underline-offset:3px}
+#mineBody a.mopen:hover{color:var(--accent,#8b1e1e)}
+@media(max-width:700px){
+  #mineBody table.st{display:block;width:100%;border:0}
+  #mineBody table.st thead{display:none}
+  #mineBody table.st tbody{display:block}
+  #mineBody table.st tr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:10px;margin:0 0 10px;border:1px solid var(--line);border-radius:8px;background:#fff}
+  #mineBody table.st tr[hidden]{display:none}
+  #mineBody table.st td{display:block;padding:0;border:0;min-width:0;overflow-wrap:anywhere}
+  #mineBody td.mck{grid-row:1}
+  #mineBody td.mname{grid-column:2/4;grid-row:1;font-size:16px}
+  #mineBody td{grid-column:1/-1}
+  #mineBody td.n{grid-column:auto}
+  #mineBody td.acts .row{flex-wrap:wrap;gap:6px}
+  #mineBody td.acts button{padding:6px 10px}
+  #mineBody .mbulk{flex-wrap:wrap}
+  #mineBody .mbulk input[type=search]{min-width:0!important;width:100%}
+}

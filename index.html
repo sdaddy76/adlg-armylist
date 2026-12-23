@@ -102,7 +102,7 @@
         <div id="tourInfo" class="tourinfo" hidden></div>
         <div id="lockBox" class="lockbox" role="status" hidden></div>
         <div class="row">
-          <label><span data-t="searchList">Cerca lista</span> <input type="text" id="q" list="dl" style="width:280px"></label><datalist id="dl"></datalist>
+          <label class="qwrap"><span data-t="searchList">Cerca lista</span> <span class="qbox"><input type="search" id="q" autocomplete="off" enterkeyhint="search" role="combobox" aria-autocomplete="list" aria-controls="qSug" aria-expanded="false" style="width:280px"><span id="qSug" class="qsug" role="listbox" hidden></span></span></label>
           <label class="mut"><span data-t="orSelect">oppure</span> <select id="selList"></select></label>
           <label><span data-t="points">Punteggio</span> <select id="selPts"><option>100</option><option selected>200</option><option>300</option></select></label>
           <label><span data-t="armyName">Nome armata</span> <input type="text" id="armyName"></label>

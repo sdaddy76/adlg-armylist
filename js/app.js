@@ -148,7 +148,6 @@ function allowedIds() { const t = tourOf(); return t ? ids.filter((i) => A.tourn
 function setupBuilder() {
   const ok = allowedIds();
   $("selList").innerHTML = `<option value="">— ${T("chooseArmy")} —</option>` + ok.map((i) => `<option value="${i}">${i} – ${esc(listName(LISTS[i]))} (${esc(LISTS[i].dates)})</option>`).join("");
-  $("dl").innerHTML = ok.map((i) => `<option value="${i} – ${esc(LISTS[i].name)}${LISTS[i].name_en ? " / " + esc(LISTS[i].name_en) : ""}">`).join("");
   $("selTour").innerHTML = `<option value="">${T("noTournament")}</option>` + TOURS.filter((t) => t.published || (profile && profile.is_admin) || (army && army.tournament === t.id)).map((t) => `<option value="${t.id}">${esc(t.name)}${t.published ? "" : " (" + T("draft") + ")"}${t.event_date ? " – " + tourDates(t) : ""}${t.location ? " – " + esc(t.location) : ""}</option>`).join("");
   $("selTour").value = (army && army.tournament) || "";
 }
@@ -732,8 +731,10 @@ function renderRef() {
   const prev = $("addTo") ? $("addTo").value : "0";
   const pc = A.armyCost(army, LISTS).perCorps || [];
   const chips = army.corps.map((c, ci) => { const nU = (c.units || []).reduce((a, u) => a + u.qty, 0);
-    return `<button type="button" class="cchip" data-addto="${ci}" style="--cc:${corpsColor(c, ci)}"><span class="ccsw"></span><span><b>${ci === 0 ? T("corps1") : T("corps", { n: ci + 1 })}</b>${c.ally ? `<small>${esc(listName(LISTS[c.ally.list]))}</small>` : ""}<small>${T("chipInfo", { u: nU, p: pc[ci] || 0 })}</small></span></button>`; }).join("");
-  let html = `<div class="cpick noprint"><span class="cplab">➕ ${T("addTo")}</span><div class="cchips">${chips}</div><select id="addTo" hidden>${targets}</select></div>`;
+    return `<button type="button" class="cchip" data-addto="${ci}" style="--cc:${corpsColor(c, ci)}"><span class="ccsw"></span><span><b>${ci === 0 ? `<span class="cclong">${T("corps1")}</span><span class="ccshort" title="${esc(T("corps1"))}">${T("corps", { n: 1 })} ★</span>` : T("corps", { n: ci + 1 })}</b>${c.ally ? `<small>${esc(listName(LISTS[c.ally.list]))}</small>` : ""}<small>${T("chipInfo", { u: nU, p: pc[ci] || 0 })}</small></span></button>`; }).join("");
+  const tot = A.armyCost(army, LISTS).total; // punti spesi e iniziativa: sempre visibili nella barra fissa mentre si scorre l'elenco
+  const stat = `<span class="cpstat${tot > army.points ? " over" : ""}"><span><b>${tot}/${army.points}</b> pt</span><span>${T("initiative")} <b>${A.initiative(army, LISTS).total}</b></span></span>`;
+  let html = `<div class="cpick noprint"><span class="cplab">➕ ${T("addTo")}</span><div class="cchips">${chips}</div>${stat}<select id="addTo" hidden>${targets}</select></div>`;
   const shown = [{ L: LISTS[army.list], opts: army.options, ally: false }];
   army.corps.forEach((c) => { if (c.ally && !shown.some((s) => s.ally && s.L.id === c.ally.list)) shown.push({ L: LISTS[c.ally.list], opts: c.ally.options, ally: true }); });
   shown.forEach(({ L: L0, opts, ally }) => {
@@ -1018,10 +1019,33 @@ document.addEventListener("change", (e) => {
 });
 
 function wireBuilder() {
-  $("q").addEventListener("change", () => { const v = $("q").value.trim().toLowerCase(); if (!v) return;
-    let id = parseInt(v, 10);
-    if (!LISTS[id]) { const w = v.replace(/^\d+\s*–\s*/, "").split(" / ")[0]; id = ids.find((i) => (LISTS[i].name + " " + (LISTS[i].name_en || "")).toLowerCase().includes(w)); }
-    if (id && LISTS[id]) { $("q").value = ""; openList(id); window.scrollTo(0, 0); } else toast(T("notFound", { q: v })); });
+  // ricerca per numero o nome (italiano, inglese o lingua attuale, senza accenti): suggerimenti propri,
+  // perché la <datalist> non funziona su Firefox per Android
+  const fold = (x) => String(x || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const qMatches = (v) => { const q = fold(v).trim(); if (!q) return [];
+    const ok = allowedIds(); const num = /^\d+$/.test(q);
+    const hay = (i) => fold(`${LISTS[i].name} ${LISTS[i].name_en || ""} ${listName(LISTS[i])}`);
+    const words = q.replace(/^\d+\s*[–-]?\s*/, "").split(/\s+/).filter(Boolean);
+    const exact = num ? ok.filter((i) => String(i) === q) : [];
+    const pre = num ? ok.filter((i) => String(i).startsWith(q) && String(i) !== q) : [];
+    const byName = words.length ? ok.filter((i) => words.every((w) => { const h = hay(i); return h.includes(w) || (w.length >= 5 && h.includes(w.slice(0, -2))); })) : [];
+    return [...new Set([...exact, ...pre, ...byName])].slice(0, 12); };
+  const qHide = () => { $("qSug").hidden = true; $("q").setAttribute("aria-expanded", "false"); };
+  const qPick = (id) => { qHide(); if (id && LISTS[id]) { $("q").value = ""; $("q").blur(); openList(+id || id); window.scrollTo(0, 0); } };
+  $("q").addEventListener("input", () => { const m = qMatches($("q").value);
+    if (!$("q").value.trim()) return qHide();
+    $("qSug").innerHTML = m.length ? m.map((i, k) => `<button type="button" role="option" data-qpick="${i}"${k === 0 ? ' class="on"' : ""}><b>${i}</b> ${esc(listName(LISTS[i]))} <small>${esc(LISTS[i].dates || "")}</small></button>`).join("")
+      : `<div class="mut qnone">${esc(T("notFound", { q: $("q").value.trim() }))}</div>`;
+    $("qSug").hidden = false; $("q").setAttribute("aria-expanded", "true"); });
+  $("q").addEventListener("keydown", (e) => { const bs = [...$("qSug").querySelectorAll("[data-qpick]")]; const cur = bs.findIndex((b) => b.classList.contains("on"));
+    if (e.key === "Escape") return qHide();
+    if ((e.key === "ArrowDown" || e.key === "ArrowUp") && bs.length) { e.preventDefault(); const n = (cur + (e.key === "ArrowDown" ? 1 : -1) + bs.length) % bs.length; bs.forEach((b, k) => b.classList.toggle("on", k === n)); return; }
+    if (e.key === "Enter") { e.preventDefault(); const m = qMatches($("q").value); const b = bs[cur >= 0 ? cur : 0];
+      if (b) qPick(b.dataset.qpick); else if (m.length) qPick(m[0]); else if ($("q").value.trim()) toast(T("notFound", { q: $("q").value.trim() })); } });
+  // pointerdown: la scelta avviene prima che il campo perda il fuoco (sul telefono il blur chiuderebbe l'elenco)
+  $("qSug").addEventListener("pointerdown", (e) => { const b = e.target.closest("[data-qpick]"); if (b) { e.preventDefault(); qPick(b.dataset.qpick); } });
+  $("qSug").addEventListener("click", (e) => { const b = e.target.closest("[data-qpick]"); if (b) qPick(b.dataset.qpick); });
+  $("q").addEventListener("blur", () => setTimeout(qHide, 200));
   $("selList").onchange = () => { if ($("selList").value) openList(+$("selList").value); };
   $("selPts").onchange = () => { if (!army.list) { army.points = +$("selPts").value; render(); return; } const old = army; army = A.newArmy(old.list, +$("selPts").value, LISTS); army.options = old.options; army.corps.forEach((c, i) => { if (old.corps[i]) Object.assign(c, old.corps[i]); }); render(); };
   $("armyName").oninput = (e) => { armyName = e.target.value; saveLocal(); updateSaveBtn(); };
@@ -1418,7 +1442,7 @@ async function renderMine() {
       <label><input type="checkbox" id="mAll"> ${T("mSelAll")}</label><span class="mut" id="mCount"></span>
       <button id="mDelSel" disabled>🗑 ${T("mDelSel")}</button><button id="mCmp" disabled title="${esc(T("lcHelp"))}">⚖ ${T("cmpBtn")}</button></div><div id="mCompare" class="card" hidden></div>
     <table class="st"><thead><tr><th></th><th>${T("armyName")}</th><th>${T("listCol")}</th><th class="n">pt</th><th></th><th>${T("updated")}</th><th></th></tr></thead><tbody>${data.map((r) => `
-    <tr class="${lastSub[r.id] && lastSub[r.id].review_status === "rejected" ? "rnrow" : ""}" data-mrow="${r.id}" data-q="${esc((r.name + " #" + r.list_id + " " + (LISTS[r.list_id] ? listName(LISTS[r.list_id]) + " " + (LISTS[r.list_id].name_en || "") : "")).toLowerCase())}"><td><input type="checkbox" data-msel="${r.id}"></td><td><b>${esc(r.name)}</b></td><td class="bancell">${bannerOf(r.list_id, 26)}#${r.list_id} ${esc(LISTS[r.list_id] ? listName(LISTS[r.list_id]) : "")}</td><td class="n">${r.total}/${r.points}</td>
+    <tr class="${lastSub[r.id] && lastSub[r.id].review_status === "rejected" ? "rnrow" : ""}" data-mrow="${r.id}" data-q="${esc((r.name + " #" + r.list_id + " " + (LISTS[r.list_id] ? listName(LISTS[r.list_id]) + " " + (LISTS[r.list_id].name_en || "") : "")).toLowerCase())}"><td class="mck"><input type="checkbox" data-msel="${r.id}" aria-label="${esc(r.name)}"></td><td class="mname"><a href="#builder" class="mopen" data-mopen="${r.id}" title="${esc(T("open"))}"><b>${esc(r.name)}</b></a></td><td class="bancell">${bannerOf(r.list_id, 26)}#${r.list_id} ${esc(LISTS[r.list_id] ? listName(LISTS[r.list_id]) : "")}</td><td class="n">${r.total}/${r.points}</td>
     <td><span class="badge ${r.valid ? "ok" : "ko"}">${r.valid ? T("validShort") : T("invalidShort")}</span>${r.tournament_id && TOURS.find((x) => x.id === r.tournament_id) ? `<div class="mut">${T("tournament")}: ${esc(TOURS.find((x) => x.id === r.tournament_id).name)}</div>` : ""}${lastSub[r.id] ? `<div class="mut">${T("tSentOn", { t: esc((TOURS.find((x) => x.id === lastSub[r.id].tournament_id) || {}).name || ""), d: new Date(lastSub[r.id].created_at).toLocaleDateString("it-IT", DNUM) })} · ${T("myReview")}: <span class="badge ${lastSub[r.id].review_status === "approved" ? "ok" : lastSub[r.id].review_status === "rejected" ? "ko" : ""}">${T("rv_" + lastSub[r.id].review_status)}</span></div>` : ""}${lastSub[r.id] && lastSub[r.id].review_status === "rejected" ? `<div class="rnq small">✏️ ${lastSub[r.id].review_note ? esc(lastSub[r.id].review_note) : T("rnNoText")}</div><button class="pri small" data-fixsub="${r.id}|${lastSub[r.id].tournament_id}">🛠 ${T("rnFix")}</button>` : ""}</td><td class="mut">${new Date(r.updated_at).toLocaleString("it-IT", DTNUM)}</td>
     <td class="acts"><div class="row"><button data-mopen="${r.id}">${T("open")}</button>
       ${r.share_token ? `<button data-mcopy="${r.share_token}">${T("linkCopied").split(" ")[0]} 🔗</button><button data-munshare="${r.id}" title="${esc(T("shareOnHelp"))}">${T("unshare")}</button>` : `<button data-mshare="${r.id}" title="${esc(T("shareWarn"))}">${T("share")}</button>`}
@@ -1466,7 +1490,8 @@ document.addEventListener("click", async (e) => {
 const shareUrl = (tok) => location.origin + location.pathname + "?share=" + tok;
 function copyLink(u) { try { navigator.clipboard.writeText(u).then(() => toast(T("linkCopied") + ": " + u), () => toast(u)); } catch (e) { toast(u); } }
 document.addEventListener("click", async (e) => {
-  const t = e.target.closest("button"); if (!t) return;
+  const t = e.target.closest("button,a.mopen"); if (!t) return;
+  if (t.matches("a.mopen")) e.preventDefault(); // il nome della lista apre il costruttore come «Apri»
   if (t.dataset.mopen) { const { data, error } = await sb.from("armylists").select("*").eq("id", t.dataset.mopen).single(); if (error) return toast(T("error", { e: error.message }));
     army = data.data.army; armyName = data.name; currentId = data.id; markSaved(); location.hash = "#builder"; render(); return; }
   if (t.dataset.mshare) { const tok = crypto.randomUUID().replace(/-/g, ""); const { error } = await sb.from("armylists").update({ share_token: tok }).eq("id", t.dataset.mshare); if (error) return toast(T("error", { e: error.message })); copyLink(shareUrl(tok)); renderMine(); return; }

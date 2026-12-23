@@ -5581,6 +5581,8 @@ document.addEventListener("click", (e) => { const a = e.target.closest("[data-sk
 // ---------- assistenza e segnalazioni: modulo con pagina, dispositivo e contesto raccolti in automatico; avviso all'admin dal server ----------
 (function supportDesk() {
   const $$ = (id) => document.getElementById(id); const dlg = $$("supDlg"), btn = $$("bSupport"); if (!dlg || !btn) return;
+  const tip = () => { const f = window.ADLG_T; if (f) { btn.title = f("supBtnTitle"); btn.setAttribute("aria-label", f("supBtnTitle")); } };
+  ["pointerenter", "focus"].forEach((ev) => btn.addEventListener(ev, tip)); setTimeout(tip, 1500);
   let lastErr = "";
   window.addEventListener("error", (e) => { lastErr = String((e && e.message) || "").slice(0, 160); });
   window.addEventListener("unhandledrejection", (e) => { lastErr = String((e && e.reason && (e.reason.message || e.reason)) || "").slice(0, 160); });

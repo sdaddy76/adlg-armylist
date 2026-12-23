@@ -359,6 +359,11 @@ function renderDeploy(cost, shrink = 1, pass = 0, ar = army, host = $("deploy"))
 // ===== schieramento libero sul tavolo, con terreno (misure in UD: basetta larga 4 UD) =====
 const TERR = { hill: "#b39b62", wood: "#3d6b34", field: "#c8b45c", marsh: "#5f8a80", rough: "#8c7b5e", village: "#9a6848", river: "#4a7fb2", road: "#a2957a" };
 const TERR_SIZE = { hill: [16, 10], wood: [14, 10], field: [16, 12], marsh: [14, 9], rough: [14, 9], village: [8, 8], river: [40, 4], road: [40, 3] };
+// ponte verso le pagine in file separati (js/sfida.js): solo lettura dei dati e delle funzioni del costruttore
+window.ADLG_APP = {
+  get LISTS() { return LISTS; }, get army() { return army; }, get session() { return session; }, sb, A, G, T, esc,
+  listName, troopName, corpsColor, freeKey: (...a) => freeKey(...a), freeBases: (ar) => freeBases(ar), freeDefaults: (...a) => freeDefaults(...a), toast: (m) => toast(m),
+};
 let FREE_SEL = null;
 // selezione di più basette (vista in linea e tavolo libero): Ctrl/⌘ o Maiusc + clic, oppure la modalità «Selezione multipla» per il tocco
 let MSEL_MODE = false; const LSEL = new Set(), FSEL = new Set();
@@ -4705,7 +4710,7 @@ ADLG – {{1}}: turno {{2}}, {{3}}. La partita si chiude alla fine del turno del
 function route() {
   const h = (location.hash || "#home").slice(1);
   const i = h.indexOf("-"); const view = i < 0 ? h : h.slice(0, i); const arg = i < 0 ? null : h.slice(i + 1);
-  const v = ["home", "builder", "mine", "tournaments", "stats", "checker", "admin", "tgame", "table", "guida", "partita", "proiettore", "giocatore", "podio", "analisi", "giocatori", "club", "libreria", "ranking", "trova"].includes(view) ? view : "home";
+  const v = ["home", "builder", "mine", "tournaments", "stats", "checker", "admin", "tgame", "table", "guida", "partita", "proiettore", "giocatore", "podio", "analisi", "giocatori", "club", "libreria", "ranking", "trova", "sfida"].includes(view) ? view : "home";
   document.querySelectorAll(".view").forEach((s) => (s.hidden = s.id !== "view-" + v));
   document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", a.dataset.nav === v));
   if (!/[?&]test=1/.test(location.search)) trackView(v, arg);
@@ -4731,6 +4736,7 @@ function route() {
   if (v === "libreria") renderLibrary(arg);
   if (v === "ranking") renderRanking(arg);
   if (v === "trova") renderFinder(arg);
+  if (v === "sfida" && window.renderSfida) window.renderSfida();
   document.body.classList.toggle("projector", v === "proiettore");
 }
 window.addEventListener("hashchange", route);

@@ -1,0 +1,216 @@
+// «Sfida di prova»: due eserciti, ordini ai comandi e atteggiamento; il sistema gioca la battaglia astratta (js/battle.js)
+// e mostra punteggio, replay animato sul tavolo e resoconto fase per fase.
+// Usa le funzioni del costruttore (app.js, stesso ambito globale): LISTS, A, G, T, esc, sb, session, army, freeBases, freeDefaults…
+(function () {
+  "use strict";
+  const BT = () => window.ADLG_BATTLE, SIM = () => window.ADLG_SIM;
+  // dati e funzioni del costruttore (app.js) tramite il ponte window.ADLG_APP
+  const AP = () => window.ADLG_APP || {};
+  const A = window.ADLG, G = window.GLYPHS;
+  let LISTS = {}, session = null, sb = null;
+  const sync = () => { const p = AP(); LISTS = p.LISTS || {}; session = p.session || null; sb = p.sb || null; };
+  const T = (k, p) => AP().T(k, p), esc = (s) => AP().esc(s), listName = (L) => AP().listName(L), troopName = (it) => AP().troopName(it);
+  const corpsColor = (c, ci) => AP().corpsColor(c, ci), freeKey = (...a) => AP().freeKey(...a), freeBases = (ar) => AP().freeBases(ar), freeDefaults = (...a) => AP().freeDefaults(...a);
+  const SIDES = ["A", "B"];
+  const COL = { A: "#2f5d8a", B: "#8b2e2e" };
+  // stato della pagina (resta finché non si ricarica)
+  const LANGLOW = (x) => (document.documentElement.lang === "de" ? x : x.charAt(0).toLowerCase() + x.slice(1));
+  const ST = window.__SFIDA = window.__SFIDA || { A: { src: "cur" }, B: { src: "typ", list: null }, region: "auto", seed: null, res: null, play: null };
+  let mine = null; // liste salvate dell'utente
+
+  const armyOf = (s) => s.army || null;
+  const corpsName = (ar, ci) => { const c = ar.corps[ci]; return (ci === 0 ? T("corps", { n: 1 }) + " ★" : T("corps", { n: ci + 1 })) + (c.ally ? ` (${T("allyBadge")} #${c.ally.list})` : ""); };
+  const nUnits = (c) => (c.units || []).reduce((a, u) => a + (u.qty || 1), 0);
+  const listTitle = (ar) => { const L = LISTS[ar.list]; return L ? `#${L.id} ${listName(L)}` : "?"; };
+
+  // carica l'esercito scelto per un lato
+  async function loadSide(k) {
+    const s = ST[k];
+    if (s.src === "cur") s.army = AP().army ? JSON.parse(JSON.stringify(AP().army)) : null;
+    else if (s.src === "typ") { const id = s.list || (k === "B" ? 87 : 130); s.list = id; s.army = SIM().typicalArmy(id, (ST.A.army && ST.A.army.points) || 200, LISTS, A); }
+    else if (s.src === "mine" && s.mineId) {
+      const { data, error } = await sb.from("armylists").select("id,name,data").eq("id", s.mineId).single();
+      s.army = error || !data || !data.data ? null : JSON.parse(JSON.stringify(data.data.army || data.data)); s.name = data && data.name;
+    }
+    if (s.army) { s.orders = s.orders && s.ordersFor === s.army.list ? s.orders : {}; s.ordersFor = s.army.list; s.posture = s.posture || "balanced"; }
+  }
+
+  // dall'esercito del costruttore alle unità del motore, con la chiave della basetta e la profondità (cm)
+  function sideInput(ar) {
+    const S = SIM().armyUnits(ar, LISTS, A); let i = 0;
+    const CAMP = (tr) => /^(campo fortificato|accampamento fortificato|campo sacro)/i.test(tr || "");
+    ar.corps.forEach((c, ci) => { const L = LISTS[c.ally ? c.ally.list : ar.list]; if (!L) return;
+      (c.units || []).forEach((u) => { const x = A.slotById(L, u.slot); const it = x && x.slot.items[u.item]; if (!it) return;
+        if (CAMP(it.troop) || /^(fortificazion|fortificationi|ostacol|campo|accampamento)/i.test(it.troop || "") || !it.type) return;
+        for (let k = 0; k < (u.qty || 1); k++) { const su = S.units[i++]; if (!su) return; su.key = freeKey(ci, u, k); su.d = Math.max(1, G.depthOf(G.family(it), it) / 10); su.ci = ci; } }); });
+    // posizioni: quelle del tavolo libero del costruttore, se l'esercito è stato schierato; altrimenti quelle predefinite
+    const W = 120, H = 80; const bases = freeBases(ar); const def = freeDefaults(ar, bases, W, H);
+    const place = {}; bases.forEach((b) => { place[b.key] = (ar.free && ar.place && ar.place[b.key]) || def[b.key]; });
+    return { S, place, free: !!(ar.free && ar.place && Object.keys(ar.place).length) };
+  }
+
+  function regionsFor(arA, arB) { const r = new Set([...SIM().regionsOf(LISTS[arA.list] || {}), ...SIM().regionsOf(LISTS[arB.list] || {})]); return r.size ? [...r] : ["Pianura"]; }
+
+  function sidePanel(k) {
+    const s = ST[k], ar = armyOf(s);
+    const opts = [["cur", T("sfSrcCur")], ["typ", T("sfSrcTyp")]].concat(session ? [["mine", T("sfSrcMine")]] : []);
+    const ids = Object.keys(LISTS).filter((x) => /^\d+$/.test(x)).map(Number).sort((a, b) => a - b);
+    const src = `<label>${T("sfSrc")} <select data-sf="src" data-k="${k}">${opts.map(([v, l]) => `<option value="${v}"${s.src === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
+      ${s.src === "typ" ? `<label><select data-sf="list" data-k="${k}">${ids.map((i) => `<option value="${i}"${+s.list === i ? " selected" : ""}>#${i} ${esc(listName(LISTS[i]))}</option>`).join("")}</select></label>` : ""}
+      ${s.src === "mine" ? `<label><select data-sf="mine" data-k="${k}"><option value="">—</option>${(mine || []).map((m) => `<option value="${m.id}"${s.mineId === m.id ? " selected" : ""}>${esc(m.name)} (#${m.list_id})</option>`).join("")}</select></label>` : ""}`;
+    if (!ar) return `<div class="card sfside sf-${k}"><h3>${k === "A" ? T("sfSideA") : T("sfSideB")}</h3><div class="row wrapr">${src}</div><p class="mut">${T("sfNoArmy")}</p></div>`;
+    const cost = A.armyCost(ar, LISTS); const inp = sideInput(ar);
+    const ords = BT().ORDERS, posts = BT().POSTURES;
+    const corps = ar.corps.map((c, ci) => nUnits(c) ? `<label class="sford"><span><span class="sfdot" style="background:${corpsColor(c, ci)}"></span>${esc(corpsName(ar, ci))} <small class="mut">${T("sfUnits", { n: nUnits(c) })}</small></span>
+      <select data-sf="ord" data-k="${k}" data-ci="${ci}">${ords.map((o) => `<option value="${o}"${(s.orders[ci] || "attack") === o ? " selected" : ""}>${T("ord_" + o)}</option>`).join("")}</select></label>` : "").join("");
+    return `<div class="card sfside sf-${k}"><h3><span class="sfdot" style="background:${COL[k]}"></span>${k === "A" ? T("sfSideA") : T("sfSideB")}</h3>
+      <div class="row wrapr">${src}</div>
+      <p><b>${esc(s.src === "mine" && s.name ? s.name : listTitle(ar))}</b> · ${cost.total}/${ar.points} pt · ${T("initiative")} ${A.initiative(ar, LISTS).total}</p>
+      <p class="mut small">${T("sfDeploy")}: ${inp.free ? T("sfDeployFree") : T("sfDeployAuto")}</p>
+      <label>${T("sfPosture")} <select data-sf="post" data-k="${k}">${posts.map((p) => `<option value="${p}"${s.posture === p ? " selected" : ""}>${T("post_" + p)}</option>`).join("")}</select></label>
+      <div class="sfords"><b>${T("sfOrders")}</b>${corps}</div></div>`;
+  }
+
+  // tiro d'iniziativa (pag. 73): 1D6 + differenza d'iniziativa (al massimo +4), i pareggi si ritirano
+  function rollInitiative(arA, arB, rnd) {
+    const dI = Math.max(-4, Math.min(4, A.initiative(arA, LISTS).total - A.initiative(arB, LISTS).total));
+    for (let k = 0; k < 20; k++) { const a = 1 + Math.floor(rnd() * 6) + Math.max(0, dI), b = 1 + Math.floor(rnd() * 6) + Math.max(0, -dI); if (a !== b) return { win: a > b ? "A" : "B", a, b }; }
+    return { win: "A", a: 1, b: 0 };
+  }
+  // chi vince l'iniziativa sceglie la regione più adatta al suo esercito: aperta se ha molti montati, chiusa se ha molta fanteria
+  function chooseRegion(ar, regs) {
+    const S = SIM().armyUnits(ar, LISTS, A); const m = S.units.filter((u) => u.p.mounted).length / Math.max(1, S.units.length);
+    const pref = m > 0.4 ? ["Steppa", "Pianura", "Deserto", "Montagna", "Foresta"] : m < 0.2 ? ["Foresta", "Montagna", "Pianura", "Deserto", "Steppa"] : ["Pianura", "Deserto", "Montagna", "Steppa", "Foresta"];
+    return pref.find((r) => regs.includes(r)) || regs[0];
+  }
+
+  function fight() {
+    sync();
+    const arA = armyOf(ST.A), arB = armyOf(ST.B); if (!arA || !arB) return;
+    const seed = ST.seed || (1 + Math.floor(Math.random() * 999999)); ST.seed = seed;
+    const rnd = SIM().rng(seed * 7 + 3);
+    const ini = rollInitiative(arA, arB, rnd); const regs = regionsFor(arA, arB);
+    const region = ST.region !== "auto" && regs.includes(ST.region) ? ST.region : chooseRegion(ini.win === "A" ? arA : arB, regs);
+    const iA = sideInput(arA), iB = sideInput(arB);
+    const res = BT().play({ S: iA.S, place: iA.place, orders: ST.A.orders, posture: ST.A.posture }, { S: iB.S, place: iB.place, orders: ST.B.orders, posture: ST.B.posture },
+      { seed, region, initA: ini.win === "A" });
+    ST.res = { res, ini, region, arA: JSON.parse(JSON.stringify(arA)), arB: JSON.parse(JSON.stringify(arB)), score: BT().score(res) };
+    ST.play = { f: 0, t: 0, on: false };
+  }
+
+  // ---------- replay ----------
+  function unitSvg(u, fr, k, ar) {
+    const [x, y, coh, gone, eng] = fr.u[k]; const it = u.it; const c = ar && ar.corps[u.corps];
+    const col = u.side === "A" ? (c ? corpsColor(c, u.corps) : COL.A) : COL.B;
+    let g = it ? G.glyph(it, col, 34, null, "", LISTS[u.list]) : "";
+    g = g.replace(/^<svg([^>]*?) width="[^"]*" height="[^"]*"/, `<svg$1 x="0" y="0" width="4" height="${u.d}" preserveAspectRatio="none"`);
+    const rot = u.side === "B" ? ` transform="rotate(180 2 ${u.d / 2})"` : "";
+    return `<g class="sfu${gone ? " gone" : ""}${eng ? " eng" : ""}" data-u="${k}" transform="translate(${x} ${y})"><g${rot}>${g || `<rect width="4" height="${u.d}" fill="${col}"/>`}</g>
+      <rect class="sfbd" x="0" y="0" width="4" height="${u.d}" fill="none" stroke="${u.side === "A" ? COL.A : COL.B}" stroke-width=".35"/>${coh < 99 && !gone ? `<text x="2" y="${u.d / 2 + .5}" class="sfcoh">${coh}</text>` : ""}</g>`;
+  }
+  function boardSvg(r) {
+    const { res } = r; const W = res.W, H = res.H;
+    const terr = res.terrain.map((t) => `<rect class="sft t-${t.t}" x="${t.x}" y="${t.y}" width="${t.w}" height="${t.h}" rx="${t.t === "village" ? .6 : Math.min(t.w, t.h) / 2.2}"><title>${esc(T("ter_" + t.t))}</title></rect>`).join("");
+    const grid = Array.from({ length: Math.floor(W / 4) - 1 }, (_, i) => `<line x1="${(i + 1) * 4}" y1="0" x2="${(i + 1) * 4}" y2="${H}" class="sfg${(i + 1) % 5 ? "" : " g5"}"/>`).join("");
+    return `<svg id="sfBoard" class="sfboard" viewBox="-1 -1 ${W + 2} ${H + 2}" role="img" aria-label="${esc(T("sfReplay"))}"><rect x="0" y="0" width="${W}" height="${H}" class="sfmat"/>${grid}${terr}<g id="sfUnits"></g></svg>`;
+  }
+  function drawFrame(r, f, t) { // t ∈ [0,1): interpolazione verso la fase successiva
+    const host = document.getElementById("sfUnits"); if (!host) return;
+    const F = r.res.frames; const a = F[f], b = F[Math.min(F.length - 1, f + 1)]; const ease = t * t * (3 - 2 * t);
+    const fr = { u: a.u.map((p, k) => { const q = b.u[k]; return t && f + 1 < F.length ? [p[0] + (q[0] - p[0]) * ease, p[1] + (q[1] - p[1]) * ease, t > .5 ? q[2] : p[2], t > .7 ? q[3] : p[3], t > .5 ? q[4] : p[4]] : p; }) };
+    host.innerHTML = r.res.units.map((u, k) => unitSvg(u, fr, k, u.side === "A" ? r.arA : r.arB)).join("");
+    const cur = t > .5 && f + 1 < F.length ? f + 1 : f;
+    const lab = document.getElementById("sfPh"); if (lab) lab.textContent = T("sfPhase", { n: F[cur].ph, t: F.length - 1 });
+    const la = document.getElementById("sfLA"), lb = document.getElementById("sfLB");
+    if (la) la.style.width = Math.min(100, (F[cur].lossA / r.res.cohA) * 100) + "%"; if (lb) lb.style.width = Math.min(100, (F[cur].lossB / r.res.cohB) * 100) + "%";
+    const sl = document.getElementById("sfSlider"); if (sl && document.activeElement !== sl) sl.value = cur;
+    document.querySelectorAll("#sfLog [data-ph]").forEach((li) => li.classList.toggle("on", +li.dataset.ph === F[cur].ph));
+  }
+  function playLoop() {
+    const r = ST.res, P = ST.play; if (!r || !P.on) return; const F = r.res.frames;
+    const now = performance.now(); const dt = Math.min(100, now - (P.last || now)); P.last = now;
+    P.t += dt / 1300; if (P.t >= 1) { P.t = 0; P.f++; } if (P.f >= F.length - 1) { P.f = F.length - 1; P.t = 0; P.on = false; drawFrame(r, P.f, 0); paintBtns(); return; }
+    drawFrame(r, P.f, P.t); requestAnimationFrame(playLoop);
+  }
+  const paintBtns = () => { const b = document.getElementById("sfPlay"); if (b) { b.textContent = ST.play.on ? "⏸" : "▶"; b.setAttribute("aria-label", ST.play.on ? T("sfPause") : T("sfPlayBtn")); } };
+
+  // ---------- resoconto ----------
+  function nameOf(r, id) { const u = r.res.units.find((x) => x.id === id); if (!u) return "?"; const ar = u.side === "A" ? r.arA : r.arB;
+    const who = u.side === "A" ? T("sfSideAShort") : T("sfSideBShort"); const nm = u.label && u.label !== u.troop ? `${u.label}` : (u.it ? troopName(u.it) : u.troop);
+    return `<span class="sfn sf-${u.side}">${esc(nm)}</span> <small class="mut">(${who}, ${esc(corpsName(ar, u.corps))})</small>`; }
+  function report(r) {
+    const E = r.res.events; const F = r.res.frames; const out = [];
+    for (let ph = 1; ph < F.length; ph++) {
+      const e = E.filter((x) => x.ph === ph); const lines = [];
+      e.filter((x) => x.k === "flank").forEach((x) => lines.push(T("evFlank", { a: nameOf(r, x.a), b: nameOf(r, x.b) })));
+      e.filter((x) => x.k === "rout").forEach((x) => lines.push(x.b ? T("evRout", { a: nameOf(r, x.a), b: nameOf(r, x.b) }) : T("evRoutShot", { a: nameOf(r, x.a) })));
+      e.filter((x) => x.k === "genLost").forEach((x) => { const u = r.res.units.find((y) => y.id === x.a); lines.push(T("evGenLost", { s: u.side === "A" ? T("sfSideAShort") : T("sfSideBShort"), c: x.c + 1 })); });
+      e.filter((x) => x.k === "break").forEach((x) => lines.push(`<b>${x.s === "AB" ? T("evBreakBoth") : T("evBreak", { s: x.s === "A" ? T("sfSideAShort") : T("sfSideBShort") })}</b>`));
+      const n = (k) => e.filter((x) => x.k === k).length;
+      const sum = T("evSum", { c: n("charge") + n("flank"), m: n("melee"), s: n("shot"), v: n("evade"), r: n("rally") });
+      out.push(`<li data-ph="${ph}" tabindex="0"><b>${T("sfPhase", { n: ph, t: F.length - 1 })}</b> — <span class="mut">${sum}</span>${lines.length ? `<ul>${lines.map((l) => `<li>${l}</li>`).join("")}</ul>` : ""}</li>`);
+    }
+    return out.join("");
+  }
+
+  function resultHtml(r) {
+    const { res, ini, region, score } = r; const nA = listTitle(r.arA), nB = listTitle(r.arB);
+    const head = res.result === "D" ? T("sfDraw") : T("sfWin", { s: res.result === "W" ? T("sfSideAShort") : T("sfSideBShort") });
+    return `<div class="card sfres"><div class="sfhead"><div><h3>${head}${res.broke ? ` <small class="mut">· ${res.broke === "AB" ? T("sfByBoth") : (LANGLOW(T("evBreak", { s: res.broke === "A" ? T("sfSideAShort") : T("sfSideBShort") })))}</small>` : ` <small class="mut">· ${T("sfByTime")}</small>`}</h3>
+        <p class="mut small">${T("sfInit", { s: ini.win === "A" ? T("sfSideAShort") : T("sfSideBShort"), a: ini.a, b: ini.b, r: T("reg_" + region) || region })} · ${T("sfSeed")} ${res.seed}</p></div>
+        <div class="sfscore"><span class="sf-A">${score[0]}</span>–<span class="sf-B">${score[1]}</span></div></div>
+      <div class="sfloss"><div><span class="sfn sf-A">${esc(nA)}</span><div class="sfbar"><i id="sfLA" style="background:${COL.A}"></i></div><small>${T("sfLoss", { l: res.lossA, c: res.cohA })}</small></div>
+        <div><span class="sfn sf-B">${esc(nB)}</span><div class="sfbar"><i id="sfLB" style="background:${COL.B}"></i></div><small>${T("sfLoss", { l: res.lossB, c: res.cohB })}</small></div></div>
+      ${boardSvg(r)}
+      <div class="row sfctl"><button type="button" id="sfFirst" aria-label="${esc(T("sfFirst"))}">⏮</button><button type="button" id="sfPrev" aria-label="${esc(T("sfPrev"))}">◀</button>
+        <button type="button" id="sfPlay" class="pri">▶</button><button type="button" id="sfNext" aria-label="${esc(T("sfNext"))}">▶|</button>
+        <input type="range" id="sfSlider" min="0" max="${res.frames.length - 1}" value="0" aria-label="${esc(T("sfPhaseSel"))}"><span id="sfPh" class="mut"></span></div>
+      <p class="mut small">${T("sfLegend")}</p>
+      <h4>${T("sfReport")}</h4><ol id="sfLog" class="sflog">${report(r)}</ol>
+      <p class="mut small">${T("sfDisclaimer")}</p></div>`;
+  }
+
+  async function renderSfida() {
+    sync(); const host = document.getElementById("sfidaBody"); if (!host) return;
+    if (!BT() || !SIM()) { host.innerHTML = `<p>${T("error", { e: "battle.js" })}</p>`; return; }
+    if (session && mine === null) { const { data } = await sb.from("armylists").select("id,name,list_id").eq("owner", session.user.id).order("updated_at", { ascending: false }).limit(200); mine = data || []; }
+    for (const k of SIDES) if (!ST[k].army) await loadSide(k);
+    const arA = armyOf(ST.A), arB = armyOf(ST.B); const regs = arA && arB ? regionsFor(arA, arB) : [];
+    host.innerHTML = `<h2>⚔ ${T("sfTitle")}</h2><p class="mut">${T("sfIntro")}</p>
+      <div class="sfgrid">${sidePanel("A")}${sidePanel("B")}</div>
+      <div class="card row wrapr sfgo"><label>${T("sfRegion")} <select data-sf="region"><option value="auto">${T("sfRegionAuto")}</option>${regs.map((r) => `<option value="${r}"${ST.region === r ? " selected" : ""}>${esc(T("reg_" + r) || r)}</option>`).join("")}</select></label>
+        <button type="button" class="pri" id="sfGo"${arA && arB ? "" : " disabled"}>⚔ ${T("sfPlayGo")}</button>
+        ${ST.res ? `<button type="button" id="sfAgain">🎲 ${T("sfAgain")}</button>` : ""}</div>
+      <div id="sfOut">${ST.res ? resultHtml(ST.res) : ""}</div>`;
+    wire(host);
+    if (ST.res) { drawFrame(ST.res, ST.play.f, 0); paintBtns(); }
+  }
+
+  function wire(host) {
+    host.querySelectorAll("[data-sf]").forEach((el) => (el.onchange = async () => {
+      const k = el.dataset.k, s = k && ST[k]; const v = el.value;
+      if (el.dataset.sf === "src") { s.src = v; s.army = null; if (v === "mine") s.mineId = (mine && mine[0] && mine[0].id) || null; await loadSide(k); }
+      if (el.dataset.sf === "list") { s.list = +v; s.army = null; await loadSide(k); }
+      if (el.dataset.sf === "mine") { s.mineId = v || null; s.army = null; await loadSide(k); }
+      if (el.dataset.sf === "ord") s.orders[+el.dataset.ci] = v;
+      if (el.dataset.sf === "post") s.posture = v;
+      if (el.dataset.sf === "region") ST.region = v;
+      renderSfida();
+    }));
+    const go = host.querySelector("#sfGo"); if (go) go.onclick = () => { ST.seed = null; fight(); renderSfida().then(() => { ST.play.on = true; ST.play.last = 0; paintBtns(); requestAnimationFrame(playLoop); const o = document.getElementById("sfOut"); if (o) o.scrollIntoView({ behavior: "smooth" }); }); };
+    const ag = host.querySelector("#sfAgain"); if (ag) ag.onclick = () => go.onclick();
+    const r = ST.res; if (!r) return; const F = r.res.frames;
+    const set = (f) => { ST.play.on = false; ST.play.f = Math.max(0, Math.min(F.length - 1, f)); ST.play.t = 0; drawFrame(r, ST.play.f, 0); paintBtns(); };
+    host.querySelector("#sfFirst").onclick = () => set(0);
+    host.querySelector("#sfPrev").onclick = () => set(ST.play.f - 1);
+    host.querySelector("#sfNext").onclick = () => set(ST.play.f + 1);
+    host.querySelector("#sfSlider").oninput = (e) => set(+e.target.value);
+    host.querySelector("#sfPlay").onclick = () => { if (ST.play.on) { ST.play.on = false; paintBtns(); return; } if (ST.play.f >= F.length - 1) ST.play.f = 0; ST.play.on = true; ST.play.last = 0; paintBtns(); requestAnimationFrame(playLoop); };
+    host.querySelectorAll("#sfLog > li[data-ph]").forEach((li) => (li.onclick = () => set(+li.dataset.ph)));
+  }
+
+  window.renderSfida = renderSfida;
+  // apertura diretta di #sfida: il router ha già girato prima che questo file fosse caricato; aspetta i dati delle liste
+  if (/^#sfida/.test(location.hash)) { let n = 0; const go = () => { if (AP().LISTS && Object.keys(AP().LISTS).length) renderSfida(); else if (n++ < 100) setTimeout(go, 100); }; go(); }
+  window.__sfidaTest = { fight, ST, sideInput };
+})();

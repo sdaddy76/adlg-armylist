@@ -1073,3 +1073,39 @@ body{padding-bottom:64px}
 .sitefoot p{margin:0 0 6px}
 .sitefoot a{font-weight:600}
 @media print{.sitefoot{display:none}}
+/* ---------- Sfida di prova (battaglia astratta) ---------- */
+.sfgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:760px){.sfgrid{grid-template-columns:1fr}}
+.sfside h3{display:flex;align-items:center;gap:8px;margin-top:0}
+.sfside.sf-A{border-top:4px solid #2f5d8a}.sfside.sf-B{border-top:4px solid #8b2e2e}
+.sfdot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.sfside label{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap;margin:4px 0}
+.sfside select{max-width:100%}
+.sfords{display:grid;gap:6px;margin-top:8px}
+.sford{display:flex!important;justify-content:space-between;gap:10px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:#fffdf7}
+.sfgo{margin-top:14px;align-items:center;gap:12px}
+.sfres{margin-top:14px}
+.sfhead{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.sfhead h3{margin:0 0 4px}
+.sfscore{font:700 34px/1 Georgia,serif;white-space:nowrap}
+.sfscore .sf-A,.sfn.sf-A{color:#2f5d8a}.sfscore .sf-B,.sfn.sf-B{color:#8b2e2e}
+.sfn{font-weight:600}
+.sfloss{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:10px 0}
+.sfbar{height:8px;background:#eee6d3;border-radius:4px;overflow:hidden;margin:3px 0}
+.sfbar i{display:block;height:100%;width:0;transition:width .3s}
+.sfboard{width:100%;height:auto;display:block;border-radius:8px;box-shadow:inset 0 0 0 2px #4a3a26;background:#6f8f4e}
+.sfmat{fill:#b8a06a}
+.sfg{stroke:rgba(0,0,0,.08);stroke-width:.08}.sfg.g5{stroke:rgba(0,0,0,.18);stroke-width:.12}
+.sft{opacity:.85;stroke:rgba(0,0,0,.25);stroke-width:.15}
+.sft.t-hill{fill:#9c8450}.sft.t-wood{fill:#3d6b34}.sft.t-field{fill:#c8b45c}.sft.t-marsh{fill:#5f8a80}.sft.t-rough{fill:#8c7b5e}.sft.t-village{fill:#9a6848}.sft.t-river{fill:#4a7fb2}.sft.t-road{fill:#a2957a}
+.sfu{transition:opacity .4s}.sfu.gone{opacity:0}
+.sfu.eng .sfbd{stroke:#f4d03f;stroke-width:.6}
+.sfcoh{font:700 1.7px sans-serif;fill:#fff;text-anchor:middle;paint-order:stroke;stroke:#000;stroke-width:.35px}
+.sfctl{margin:10px 0;gap:8px;align-items:center;flex-wrap:wrap}
+.sfctl button{min-width:40px}
+.sfctl input[type=range]{flex:1;min-width:120px}
+.sflog{padding-left:20px}
+.sflog>li{padding:6px 8px;border-radius:6px;cursor:pointer;margin-bottom:4px}
+.sflog>li.on{background:#f3e6bf}
+.sflog ul{margin:4px 0 0;padding-left:18px}
+@media(max-width:760px){.sfloss{grid-template-columns:1fr}.sfscore{font-size:26px}}

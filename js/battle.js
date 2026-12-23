@@ -1,0 +1,258 @@
+// Battaglia astratta ADLG giocata dal sistema, per la «sfida di prova» e il torneo virtuale.
+// Ogni giocatore fornisce: esercito schierato sul tavolo (posizioni in cm sul proprio bordo), un ordine per ogni corpo
+// e un atteggiamento. Il motore gioca fino a 12 fasi: movimento secondo gli ordini, tiro, contatto, mischia,
+// rotte e recupero, finché un esercito raggiunge il punto di rottura. I combattimenti usano i fattori del simulatore
+// (js/sim.js); il movimento è astratto (niente zone di controllo né conformazione: settori e distanze).
+// Ogni fase viene registrata (posizioni ed eventi) per il replay e il resoconto.
+(function (root) {
+  "use strict";
+  const SIM = root.ADLG_SIM || (typeof require !== "undefined" ? require("./sim.js") : null);
+
+  const ORDERS = ["attack", "hold", "flankL", "flankR", "reserve", "skirmish"];
+  const POSTURES = ["cautious", "balanced", "aggressive"];
+  const BW = 4; // larghezza di una basetta (1 UD = 4 cm)
+  // movimento per fase in UD (semplificato dal regolamento)
+  const SPEED = { LI: 3, LMI: 2.5, MI: 2.5, HI: 2, WWg: 1, Art: 0.5, LH: 5, Cv: 4, HCh: 3, Ct: 3, Kn: 3, El: 2, SCh: 4 };
+  // gittata in UD
+  const RANGE = { bow: 4, longbow: 4, xbow: 4, firearm: 3, sling: 3, javelin: 1, art: 8 };
+  // terreno: 1 = accidentato, 2 = difficile (per il combattimento e il movimento)
+  const TERR_LEVEL = { wood: 2, marsh: 2, village: 2, rough: 1, field: 1, river: 1, hill: 0, road: 0 };
+  // pezzi di terreno tipici di ogni regione (pag. 74, semplificato)
+  const REGION_PIECES = {
+    Pianura: ["field", "hill", "rough", "village"], Foresta: ["wood", "wood", "marsh", "hill"], Montagna: ["hill", "hill", "rough", "wood"],
+    Steppa: ["hill", "rough"], Deserto: ["rough", "hill", "village"],
+  };
+  const SIZE = { hill: [16, 10], wood: [14, 10], field: [16, 12], marsh: [14, 9], rough: [14, 9], village: [8, 8], river: [40, 4], road: [40, 3] };
+
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const ovl = (a, b) => Math.min(a.x + BW, b.x + BW) - Math.max(a.x, b.x); // sovrapposizione laterale in cm
+
+  // terreno automatico della regione: 2-4 pezzi nella fascia centrale, mai sulle zone di schieramento
+  function makeTerrain(region, W, H, rnd) {
+    const kinds = REGION_PIECES[region] || REGION_PIECES.Pianura; const n = region === "Steppa" ? 2 : 2 + Math.floor(rnd() * 3);
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const t = kinds[Math.floor(rnd() * kinds.length)]; const [w, h] = SIZE[t];
+      for (let k = 0; k < 20; k++) {
+        const x = Math.round(4 + rnd() * (W - w - 8)), y = Math.round(H / 2 - h / 2 + (rnd() - 0.5) * 24);
+        if (!out.some((o) => x < o.x + o.w + 4 && o.x < x + w + 4 && y < o.y + o.h + 4 && o.y < y + h + 4)) { out.push({ t, x, y, w, h }); break; }
+      }
+    }
+    return out;
+  }
+
+  // schieramento automatico: comando per comando lungo il proprio bordo (come il tavolo libero del costruttore)
+  function autoDeploy(units, W, H) {
+    const corps = [...new Set(units.map((u) => u.corps))]; const order = corps.length >= 2 ? [corps[1], corps[0], ...corps.slice(2)] : corps;
+    const seg = W / Math.max(1, order.length); const pos = {};
+    order.forEach((ci, i) => {
+      const mine = units.filter((u) => u.corps === ci); const light = mine.filter((u) => u.p.light), main = mine.filter((u) => !u.p.light);
+      const perRow = Math.max(1, Math.floor((seg - 2) / BW));
+      const row = (arr, y) => { let x = Math.max(1, i * seg + (seg - arr.length * BW) / 2); arr.forEach((u) => { pos[u.key] = { x: Math.min(W - BW, x), y }; x += BW; }); };
+      for (let r = 0; r * perRow < main.length; r++) row(main.slice(r * perRow, (r + 1) * perRow), H - 20 + r * 4.5);
+      for (let r = 0; r * perRow < light.length; r++) row(light.slice(r * perRow, (r + 1) * perRow), H - 28 + r * 4.5);
+    });
+    return pos;
+  }
+
+  // ---------- la partita ----------
+  // side = { S: SIM.armyUnits(...) con u.key e u.d (profondità in cm), place: { key: {x,y} } (cm, bordo proprio in basso),
+  //          orders: { corpsIndex: "attack"|... }, posture: "balanced", name }
+  // opt = { seed, W, H, terrain, maxPhases }
+  function play(sideA, sideB, opt) {
+    opt = opt || {}; const W = opt.W || 120, H = opt.H || 80, MAXP = opt.maxPhases || 12;
+    const rnd = SIM.rng(opt.seed || 1);
+    const terrain = opt.terrain || makeTerrain(opt.region || "Pianura", W, H, rnd);
+    const mk = (side, tag) => {
+      const auto = autoDeploy(side.S.units, W, H);
+      return side.S.units.map((u, i) => {
+        const d = u.d || 3; const p0 = (side.place && side.place[u.key]) || auto[u.key] || { x: W / 2, y: H - 20 };
+        const x = tag === "A" ? p0.x : W - p0.x - BW, y = tag === "A" ? p0.y : H - p0.y - d; // B guarda dall'altro lato del tavolo
+        return { id: tag + i, side: tag, key: u.key, p: u.p, corps: u.corps, label: u.label, troop: u.troop, it: u.it, list: u.list, d, x, y, coh: u.p.coh,
+          gone: false, opp: null, first: false, flanked: false, moved: 0, flankDone: false };
+      });
+    };
+    const A = mk(sideA, "A"), B = mk(sideB, "B"); const ALL = [...A, ...B];
+    const SIDE = { A: { arr: A, foe: B, cfg: sideA, dir: -1 }, B: { arr: B, foe: A, cfg: sideB, dir: 1 } };
+    const gensOf = (cfg, arr) => cfg.S.gens.map((g) => { const pool = arr.filter((u) => u.corps === g.corps); const pick = pool.find((u) => !u.p.light && !u.p.expendable) || pool[0]; return { ...g, unit: pick || null, lost: false }; });
+    SIDE.A.gens = gensOf(sideA, A); SIDE.B.gens = gensOf(sideB, B);
+    const cohTot = (s) => SIDE[s].arr.filter((u) => !u.p.expendable).length + (SIDE[s].cfg.S.camp ? 1 : 0);
+    SIDE.A.coh = cohTot("A"); SIDE.B.coh = cohTot("B");
+    const lossOf = (s) => SIDE[s].arr.reduce((a, u) => a + (u.p.expendable ? 0 : u.gone ? 2 : u.coh < u.p.coh ? 1 : 0), 0) + SIDE[s].gens.reduce((a, g) => a + (g.lost ? 1 + g.value : 0), 0);
+    const alive = (arr) => arr.filter((u) => !u.gone);
+    const front = (u) => (u.side === "A" ? u.y : u.y + u.d); // bordo anteriore
+    const gap = (a, b) => (a.side === "A" ? a.y - (b.y + b.d) : b.y - (a.y + a.d)); // distanza tra i fronti (cm)
+    const terrAt = (u) => { let lv = 0; terrain.forEach((t) => { if (u.x + BW > t.x && u.x < t.x + t.w && u.y + u.d > t.y && u.y < t.y + t.h) lv = Math.max(lv, TERR_LEVEL[t.t] || 0); }); return lv; };
+    const onHill = (u) => terrain.some((t) => t.t === "hill" && u.x + BW > t.x && u.x < t.x + t.w && u.y + u.d > t.y && u.y < t.y + t.h);
+    const phases = []; const events = []; let phase = 0;
+    const ev = (k, o) => events.push({ ph: phase, k, ...o });
+    const snap = () => phases.push({ ph: phase, u: ALL.map((u) => [Math.round(u.x * 10) / 10, Math.round(u.y * 10) / 10, u.coh, u.gone ? 1 : 0, u.opp ? 1 : 0]), lossA: lossOf("A"), lossB: lossOf("B") });
+    snap();
+
+    // ordine effettivo di un corpo in questa fase (atteggiamento e riserva)
+    const orderOf = (u) => {
+      const cfg = SIDE[u.side].cfg; let o = (cfg.orders && cfg.orders[u.corps]) || "attack"; const post = cfg.posture || "balanced";
+      const corpsHurt = SIDE[u.side].arr.some((x) => x.corps === u.corps && (x.gone || x.coh < x.p.coh));
+      if (o === "reserve" && (phase >= 4 || corpsHurt)) o = "attack";
+      if (o === "hold" && post === "aggressive" && phase >= 4) o = "attack";
+      if (o === "attack" && post === "cautious" && phase <= 1) o = "hold";
+      if (u.p.light && o !== "flankL" && o !== "flankR" && o !== "reserve") o = o === "hold" ? "hold" : "skirmish";
+      return o;
+    };
+    const speedOf = (u) => { let s = (SPEED[u.p.cat] || 2) * BW; const lv = terrAt(u); if (lv === 2 && !(u.p.cat === "LI" || u.p.cat === "MI" || u.p.cat === "LMI")) s *= 0.5; else if (lv === 1 && u.p.mounted) s *= 0.75; return s; };
+    // nemico più vicino lungo il fronte (preferisce chi è davanti)
+    const nearestFoe = (u, filt) => { let best = null, bd = 1e9; alive(SIDE[u.side].foe).forEach((e) => { if (filt && !filt(e)) return; const dx = Math.abs(e.x - u.x), dy = Math.max(0, gap(u, e)); const d = dy + dx * 1.5; if (d < bd) { bd = d; best = e; } }); return best; };
+    const engage = (u, e, flank) => {
+      if (e.opp && e.opp !== u) { // già impegnato di fronte: chi arriva appoggia o colpisce sul fianco
+        if (flank && !e.flanked) { e.flanked = u; u.helpFlank = e; ev("flank", { a: u.id, b: e.id }); }
+        else { u.helpSup = e; }
+        return;
+      }
+      u.opp = e; e.opp = u; u.first = e.first = true; if (flank) { e.flanked = u; ev("flank", { a: u.id, b: e.id }); } else ev("charge", { a: u.id, b: e.id });
+    };
+    const evade = (u, from) => { // le truppe leggere sfuggono alla carica (pag. 46)
+      const back = speedOf(u) * 0.8; u.y = clamp(u.y - SIDE[u.side].dir * back, 0, H - u.d); ev("evade", { a: u.id, b: from.id });
+    };
+    const rout = (u, by) => {
+      if (u.gone) return; u.gone = true; u.coh = 0; ev("rout", { a: u.id, b: by ? by.id : null });
+      ALL.forEach((x) => { if (x.opp === u) { x.opp = null; x.first = false; } if (x.helpSup === u) x.helpSup = null; if (x.helpFlank === u) x.helpFlank = null; if (x.flanked === u) x.flanked = false; });
+      u.opp = null; u.flanked = false;
+      const g = SIDE[u.side].gens.find((g) => g.unit === u && !g.lost); if (g && rnd() < 1 / 3) { g.lost = true; ev("genLost", { a: u.id, c: g.corps }); }
+      // dopo la rotta il vincitore impetuoso insegue, gli altri restano in linea
+    };
+
+    let result = "D", broke = null;
+    for (phase = 1; phase <= MAXP; phase++) {
+      ALL.forEach((u) => { u.helpSup = null; u.helpFlank = null; });
+      // ---------- movimento ----------
+      // prima chi ha vinto l'iniziativa (A se opt.initA), poi l'altro
+      const sides = opt.initA === false ? ["B", "A"] : ["A", "B"];
+      for (const s of sides) {
+        const dir = SIDE[s].dir;
+        alive(SIDE[s].arr).forEach((u) => {
+          if (u.opp || u.p.cat === "Art" && phase > 1) return;
+          const o = orderOf(u), sp = speedOf(u);
+          if (o === "reserve") return;
+          const foe = nearestFoe(u); if (!foe) return;
+          const g0 = gap(u, foe);
+          if (o === "skirmish") {
+            // resta a portata di tiro, ma fuori dalla carica del nemico più vicino (le truppe leggere non cercano la mischia)
+            const reach = foe.p.light ? 0 : speedOf(foe) + 1;
+            const want = Math.max(BW, ((RANGE[u.p.shoot] || 1) - 0.5) * BW, reach);
+            if (g0 > want) { const step = Math.min(sp, g0 - want); u.y += dir * step; u.x += clamp(foe.x - u.x, -sp / 2, sp / 2) * 0.5; }
+            else if (g0 < want - 1 && !foe.p.light) { const back = Math.min(sp, want - g0); u.y = clamp(u.y - dir * back, 0, H - u.d); }
+            return;
+          }
+          if (o === "hold") { // aspetta in linea; contrattacca chi arriva a portata (anche se già impegnato con un'unità vicina)
+            const near = alive(SIDE[s].foe).filter((e) => gap(u, e) <= sp * 0.5 && gap(u, e) > -e.d && Math.abs(e.x - u.x) <= BW * 1.25)
+              .sort((a, b) => Math.abs(a.x - u.x) - Math.abs(b.x - u.x))[0];
+            if (near) { const g1 = gap(u, near); u.y += dir * Math.max(0, g1); u.x += clamp(near.x - u.x, -BW / 2, BW / 2); engage(u, near, !!near.opp && Math.abs(near.x - u.x) >= BW * 0.75); }
+            return;
+          }
+          if ((o === "flankL" || o === "flankR") && !u.flankDone) {
+            // sposta il corpo verso il bordo indicato, poi piega verso l'interno sul fianco della linea nemica
+            const left = o === "flankL"; const toward = (s === "A") === left ? -1 : 1; // sinistra di A = x minori; per B è il contrario
+            const foes = alive(SIDE[s].foe).filter((e) => !e.p.light); const edgeX = foes.length ? (toward < 0 ? Math.min(...foes.map((e) => e.x)) : Math.max(...foes.map((e) => e.x))) : u.x;
+            const beyond = toward < 0 ? u.x + BW <= edgeX : u.x >= edgeX + BW;
+            if (!beyond) { const lat = Math.min(sp * 0.7, Math.abs((toward < 0 ? edgeX - BW - 1 : edgeX + BW + 1) - u.x)); u.x = clamp(u.x + toward * lat, 0, W - BW); u.y += dir * sp * 0.3; }
+            else {
+              const tgt = nearestFoe(u, (e) => !e.p.light); if (!tgt) return;
+              const gg = gap(u, tgt);
+              if (gg > -tgt.d) u.y += dir * Math.min(sp, gg + tgt.d * 0.5); // arriva all'altezza del bersaglio
+              u.x += clamp(tgt.x - u.x, -sp, sp);
+              if (Math.abs(tgt.x - u.x) <= BW + 0.5 && gap(u, tgt) <= tgt.d) { u.flankDone = true; engage(u, tgt, tgt.opp ? true : rnd() < 0.7); }
+            }
+            return;
+          }
+          // attacco: avanza verso il nemico più vicino e carica se lo raggiunge
+          const post = SIDE[s].cfg.posture || "balanced";
+          // bersaglio: il nemico libero più vicino (le linee si accoppiano unità contro unità); se sono tutti impegnati, il più vicino
+          const okT = (e) => !(u.p.cat === "El" && e.p.light);
+          const target = nearestFoe(u, (e) => okT(e) && !e.opp) || nearestFoe(u, okT);
+          if (!target) return; const gt = gap(u, target);
+          // prudente: non carica un nemico contro cui parte svantaggiato, lo aspetta
+          if (post === "cautious" && gt <= sp && !target.p.light) { const edge = SIM.cf(u.p, target.p, true) + SIM.firstTurn(u.p, target.p, 0) - SIM.cf(target.p, u.p, true) - SIM.firstTurn(target.p, u.p, 0); if (edge < 0) { u.y += dir * Math.max(0, gt - sp - 1); return; } }
+          // aggressivo: se il bersaglio è già impegnato di fronte, lo aggira e lo colpisce sul fianco
+          if (post === "aggressive" && target.opp && gt <= sp && !u.p.light) { u.y += dir * Math.max(0, gt); u.x = clamp(target.x + (u.x < target.x ? -BW : BW), 0, W - BW); engage(u, target, true); return; }
+          const lat = clamp(target.x - u.x, -sp * 0.5, sp * 0.5); u.x = clamp(u.x + lat, 0, W - BW);
+          if (gt <= sp && ovl(u, target) > BW * 0.3) {
+            u.y += dir * Math.max(0, gt);
+            if (target.p.light && !target.opp && !u.p.light) { // le truppe leggere evitano lo scontro (LH quasi sempre, LI spesso)
+              const p = target.p.cat === "LH" ? 0.85 : u.p.mounted ? 0.4 : 0.65; if (rnd() < p) { evade(target, u); return; } }
+            // i montati non impetuosi evitano una mischia sfavorevole contro fanti, se possono tirare (come nel simulatore)
+            engage(u, target, false);
+          } else u.y += dir * Math.min(sp, Math.max(0, gt - 0.5));
+          u.y = clamp(u.y, 0, H - u.d);
+        });
+      }
+      // ---------- niente basette amiche una sopra l'altra: chi è libero si sposta di lato ----------
+      for (const s of ["A", "B"]) { const arr = alive(SIDE[s].arr);
+        for (let it = 0; it < 3; it++) for (let i = 0; i < arr.length; i++) for (let j = i + 1; j < arr.length; j++) {
+          const a = arr[i], b = arr[j]; const ox = ovl(a, b); if (ox <= 0.3 || Math.abs(a.y - b.y) >= (a.d + b.d) / 2) continue;
+          const mv = a.opp && b.opp ? null : a.opp ? b : b.opp ? a : (a.x <= b.x ? b : a); if (!mv) continue;
+          const other = mv === a ? b : a; const dirx = mv.x >= other.x ? 1 : -1;
+          let nx = mv.x + dirx * ox; if (nx < 0 || nx > W - BW) nx = mv.x - dirx * (BW + ox); mv.x = clamp(nx, 0, W - BW);
+        } }
+      // ---------- tiro ----------
+      const hits = new Set();
+      for (const s of ["A", "B"]) alive(SIDE[s].arr).forEach((u) => {
+        if (!u.p.shoot || u.opp || u.helpSup || u.helpFlank) return;
+        const r = (RANGE[u.p.shoot] || 2) * BW;
+        const tg = alive(SIDE[s].foe).filter((e) => !e.opp && gap(u, e) <= r && gap(u, e) >= 0 && Math.abs(e.x - u.x) <= r);
+        if (!tg.length) return; tg.sort((a, b) => gap(u, a) + Math.abs(a.x - u.x) - gap(u, b) - Math.abs(b.x - u.x));
+        const t = tg[0]; const h = SIM.shoot(u, t, rnd, 0);
+        if (h && !hits.has(t.id)) { hits.add(t.id); t.coh -= 1; ev("shot", { a: u.id, b: t.id }); }
+      });
+      ALL.forEach((u) => { if (!u.gone && u.coh <= 0) rout(u, null); });
+      // ---------- mischia ----------
+      const seen = new Set(); const fights = [];
+      ALL.forEach((u) => { if (!u.gone && u.opp && !seen.has(u.id)) { seen.add(u.id); seen.add(u.opp.id); fights.push(u.side === "A" ? [u, u.opp] : [u.opp, u]); } });
+      fights.forEach(([a, b]) => {
+        // appoggio: unità amiche affiancate che aiutano contro lo stesso nemico, o subito dietro (al massimo 2)
+        const supOf = (x) => Math.min(2, ALL.filter((h) => !h.gone && h.helpSup === x.opp && h.side === x.side && Math.abs(h.x - x.x) <= BW * 1.5).length
+          + alive(SIDE[x.side].arr).filter((h) => h !== x && !h.opp && !h.p.light && Math.abs(h.x - x.x) < 1 && Math.abs(front(h) - front(x)) <= x.d + h.d + 1).length);
+        const lv = Math.max(terrAt(a), terrAt(b));
+        const ctx = { first: a.first, terr: lv, supA: supOf(a), supB: supOf(b), flankA: !!a.flanked, flankB: !!b.flanked };
+        // collina: +1 a chi combatte dall'alto (semplificato: appoggio in più)
+        if (onHill(a) && !onHill(b)) ctx.supA = Math.min(3, ctx.supA + 1); if (onHill(b) && !onHill(a)) ctx.supB = Math.min(3, ctx.supB + 1);
+        const r = SIM.melee(a, b, ctx, rnd);
+        a.first = b.first = false;
+        ev("melee", { a: a.id, b: b.id, la: r.lossA, lb: r.lossB, fl: ctx.flankA ? "A" : ctx.flankB ? "B" : "" });
+        a.coh -= r.lossA; b.coh -= r.lossB;
+        // chi perde senza essere distrutto arretra di mezza basetta (si riattacca la fase dopo, chi è impetuoso insegue)
+        const recoil = (x, y) => { if (x.coh > 0 && rnd() < 0.5) { x.y = clamp(x.y - SIDE[x.side].dir * 2, 0, H - x.d); x.opp = null; y.opp = null; if (y.p.imp || y.p.mounted && !y.p.light) { y.y = clamp(y.y + SIDE[y.side].dir * 2, 0, H - y.d); y.opp = x; x.opp = y; y.first = x.first = true; } } };
+        if (r.lossA > r.lossB && r.lossA < 99) recoil(a, b); else if (r.lossB > r.lossA && r.lossB < 99) recoil(b, a);
+      });
+      ALL.forEach((u) => { if (!u.gone && u.coh <= 0) rout(u, u.opp); });
+      ALL.forEach((u) => { if (u.flanked && (u.flanked.gone || !u.opp)) u.flanked = false; });
+      // ---------- recupero: ogni generale rimette ordine in un'unità del suo corpo non impegnata ----------
+      for (const s of ["A", "B"]) SIDE[s].gens.forEach((g) => { if (g.lost) return;
+        const u = alive(SIDE[s].arr).find((x) => x.corps === g.corps && !x.opp && x.coh < x.p.coh && x.coh > 0 && x.p.cat !== "El" && !x.p.expendable);
+        if (u && rnd() < 0.5 + 0.15 * g.value) { u.coh += 1; ev("rally", { a: u.id }); } });
+      snap();
+      // ---------- rotta dell'esercito ----------
+      const brA = lossOf("A") >= SIDE.A.coh, brB = lossOf("B") >= SIDE.B.coh;
+      if (brA || brB) { result = brA && brB ? "D" : brA ? "L" : "W"; broke = brA && brB ? "AB" : brA ? "A" : "B"; ev("break", { s: broke }); break; }
+    }
+    const lossA = lossOf("A"), lossB = lossOf("B");
+    // a fine partita senza rotta: vince chi ha inflitto almeno il 25% di perdite in più rispetto al punto di rottura avversario
+    if (!broke) { const fa = lossA / SIDE.A.coh, fb = lossB / SIDE.B.coh; result = fb - fa > 0.25 ? "W" : fa - fb > 0.25 ? "L" : "D"; }
+    return {
+      result, broke, phases: Math.min(phase, MAXP), lossA, lossB, cohA: SIDE.A.coh, cohB: SIDE.B.coh, terrain, W, H, seed: opt.seed || 1,
+      units: ALL.map((u) => ({ id: u.id, side: u.side, corps: u.corps, label: u.label, troop: u.troop, type: u.p.type, q: u.p.q, cat: u.p.cat, d: u.d, it: u.it, list: u.list, key: u.key })),
+      frames: phases, events,
+    };
+  }
+
+  // punteggio di torneo standard (10 punti a partita): vittoria per rotta 10-0 meno le perdite del vincitore in proporzione,
+  // altrimenti in proporzione alle perdite inflitte
+  function score(r) {
+    const fa = Math.min(1, r.lossA / r.cohA), fb = Math.min(1, r.lossB / r.cohB);
+    if (r.broke === "B") return [10 - Math.min(4, Math.floor(fa * 5)), Math.min(4, Math.floor(fa * 5))];
+    if (r.broke === "A") return [Math.min(4, Math.floor(fb * 5)), 10 - Math.min(4, Math.floor(fb * 5))];
+    const a = clamp(Math.round(5 + (fb - fa) * 5), 1, 9); return [a, 10 - a];
+  }
+
+  const api = { play, score, makeTerrain, autoDeploy, ORDERS, POSTURES, REGION_PIECES, TERR_LEVEL };
+  if (typeof module !== "undefined" && module.exports) module.exports = api; else root.ADLG_BATTLE = api;
+})(typeof window !== "undefined" ? window : globalThis);

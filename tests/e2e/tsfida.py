@@ -16,11 +16,19 @@ with sync_playwright() as p:
     pg.select_option('[data-sf="ord"][data-k="A"][data-ci="2"]', 'flankR'); pg.wait_for_timeout(300)
     pg.click('#sfPrep'); pg.wait_for_timeout(800)
     if pg.locator('#sfDeploy .sfdrag').count() < 10: errs.append('tavolo di schieramento vuoto')
-    # trascina il corpo 2 del proprio esercito di qualche centimetro a sinistra
-    g=pg.locator('#sfDeploy .sfdrag[data-dk="A"][data-dc="1"]').first; bb=g.bounding_box()
-    pg.mouse.move(bb['x']+bb['width']/2, bb['y']+bb['height']/2); pg.mouse.down(); pg.mouse.move(bb['x']-30, bb['y']+bb['height']/2, steps=5); pg.mouse.up(); pg.wait_for_timeout(500)
-    off=pg.evaluate("()=>JSON.stringify(window.__SFIDA.prep.off.A)")
-    if '"1"' not in off: errs.append('spostamento del corpo non registrato '+off)
+    def dragby(sel, dx, dy):
+      g=pg.locator(sel).first; bb=g.bounding_box()
+      pg.mouse.move(bb['x']+bb['width']/2, bb['y']+bb['height']/2); pg.mouse.down(); pg.mouse.move(bb['x']+bb['width']/2+dx, bb['y']+bb['height']/2+dy, steps=5); pg.mouse.up(); pg.wait_for_timeout(500)
+    # una singola unità del corpo 2 si sposta un po' in avanti: ammesso
+    dragby('#sfDeploy .sfdrag[data-dk="A"][data-dc="1"]', 0, -15)
+    if pg.evaluate("()=>Object.keys(window.__SFIDA.prep.uoff.A).length") != 1: errs.append('spostamento di una unità non registrato')
+    # un'unità del corpo 2 portata in mezzo al corpo 3: rifiutato (i corpi non si mescolano)
+    tx=pg.evaluate("()=>{const a=document.querySelector('#sfDeploy .sfdrag[data-dk=\"A\"][data-dc=\"1\"]').getBoundingClientRect();const b=[...document.querySelectorAll('#sfDeploy .sfdrag[data-dk=\"A\"][data-dc=\"2\"]')];const m=b[Math.floor(b.length/2)].getBoundingClientRect();return m.x-a.x}")
+    dragby('#sfDeploy .sfdrag[data-dk="A"][data-dc="1"]', tx, -40)
+    if pg.evaluate("()=>Object.keys(window.__SFIDA.prep.uoff.A).length") != 1: errs.append('unità tra le file di un altro corpo accettata')
+    # il corpo intero si sposta
+    pg.check('#sfWhole'); dragby('#sfDeploy .sfdrag[data-dk="A"][data-dc="0"]', 0, -10)
+    if '"0"' not in pg.evaluate("()=>JSON.stringify(window.__SFIDA.prep.off.A)"): errs.append('spostamento del corpo non registrato')
     terr=pg.evaluate("()=>window.__SFIDA.prep.terrain.length")
     pg.click('#sfGo'); pg.wait_for_timeout(2500)
     if pg.evaluate("()=>window.__SFIDA.res.res.terrain.length") != terr: errs.append('terreno diverso tra partita creata e battaglia')

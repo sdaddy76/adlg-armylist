@@ -603,6 +603,18 @@ function moveUnitTo(from, ui, to) {
   if (u.qty <= 0) { A1.units.splice(ui, 1); if (A1.general.includedIn === ui) A1.general.includedIn = null; else if (A1.general.includedIn > ui) A1.general.includedIn--; }
   return true;
 }
+// il comandante in capo prende le truppe del comando k (e il comando k quelle del C-in-C): i generali restano dove sono,
+// le truppe restano dove sono sul tavolo (si scambiano anche ordine dei comandi e posizioni libere)
+function swapCinC(k, ar = army) {
+  const a = ar.corps[0], b = ar.corps[k]; if (!a || !b || !k || a.ally || b.ally) return false;
+  [a.units, b.units] = [b.units, a.units];
+  [a.general.included, b.general.included] = [!!b.general.included, !!a.general.included];
+  [a.general.includedIn, b.general.includedIn] = [b.general.includedIn, a.general.includedIn];
+  const ord = deployOrder(ar).order.map((x) => (x === 0 ? k : x === k ? 0 : x)); ar.layout = ord;
+  if (ar.place) { const np = {}; Object.keys(ar.place).forEach((key) => { const m = key.match(/^(\d+)\|(.*)$/); const ci = m ? +m[1] : -1;
+    np[ci === 0 ? `${k}|${m[2]}` : ci === k ? `0|${m[2]}` : key] = ar.place[key]; }); ar.place = np; }
+  return true;
+}
 // sposta più basette insieme nel comando «to»: dall'ultima unità alla prima, così gli indici non cambiano durante gli spostamenti
 function moveManyTo(keys, to) {
   const list = [...keys].map((k) => k.split("|").map(Number)).filter(([ci]) => ci !== to).sort((a, b) => a[0] - b[0] || b[1] - a[1]);
@@ -677,6 +689,7 @@ function renderCorps() {
     const gc = A.generalCost(g, army.points, !!c.ally);
     return `<div class="corp ${c.ally ? "ally" : ""}" style="--cc:${corpsColor(c, ci)}">
       <h3><span>${ci === 0 ? T("corpsCiC") : T("corps", { n: ci + 1 })}${c.ally ? ` <span class="badge">${T("allyBadge")}: ${esc(listName(CL))}</span>` : ""}</span><span>${cost.perCorps[ci]} pt</span></h3>
+      ${ci > 0 && !c.ally && !LOCKED ? `<button type="button" class="mkcinc" data-mkcinc="${ci}" title="${esc(T("mkCinCTip"))}">👑 ${T("mkCinC")}</button>` : ""}
       <div class="cohrow"><span><b>${coh.perCorps[ci].units}</b> ${T("unitsWord")}</span><span title="${esc(T("cohCorpsTip"))}">${T("cohCorps")}: <b>${coh.perCorps[ci].cohesion}</b>${coh.perCorps[ci].camp ? ` <span class="mut">(${T("cohCamp")})</span>` : ""}${coh.perCorps[ci].sacrificable ? ` <span class="mut">(${T("cohSacr", { n: coh.perCorps[ci].sacrificable })})</span>` : ""}</span></div>
       <div class="row">
         <label>${T("general")} <select data-c="${ci}" data-f="quality">${A.generalChoices(army, LISTS, ci).filter((o) => o.why !== "strat" || g.quality === o.q).map((o) => `<option value="${o.q}" ${g.quality === o.q ? "selected" : ""} ${o.ok || g.quality === o.q ? "" : "disabled"}>${T(o.q)} (+${A.GEN_VALUE[o.q]})${o.why === "cmd" ? " – " + T("cmdNoRoom") : ""}</option>`).join("")}</select></label>
@@ -952,6 +965,7 @@ document.addEventListener("click", async (e) => {
   if (t.id === "allyAdd") { const ci = +$("allyCorps").value; const c = army.corps[ci];
     const av = $("allySel").value; c.ally = { list: /:/.test(av) ? av : +av, options: [] }; c.units = []; c.general.included = false; c.general.includedIn = null; c.general.unreliable = false; if (c.general.quality === "Stratega") c.general.quality = "Ordinario";
     render(); const ar = $("allyTable"); if (ar) ar.scrollIntoView({ behavior: "smooth" }); toast(T("allyAdded", { n: ci + 1 })); return; }
+  if (t.dataset.mkcinc !== undefined) { if (swapCinC(+t.dataset.mkcinc)) { render(); toast(T("mkCinCDone", { n: +t.dataset.mkcinc + 1 })); } return; }
   if (t.dataset.allyrm !== undefined) { const c = army.corps[+t.dataset.allyrm]; c.ally = null; c.units = []; c.general.included = false; c.general.includedIn = null; render(); return; }
   if (t.dataset.rem) {
     const [lid, slot, item, isAlly] = t.dataset.rem.split("|");

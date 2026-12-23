@@ -1011,3 +1011,6 @@ body.projector .supbtn{display:none}
 .supform label.chk{display:flex;align-items:flex-start;gap:8px;flex-direction:row}.supform label.chk input{width:20px;height:20px;flex:none;margin:1px 0 0}
 body{padding-bottom:64px}
 .dualstat .badge{margin-right:4px}
+/* scambio delle truppe con il corpo del generale in capo */
+.corp .mkcinc{font-size:.82rem;padding:3px 9px;margin:0 0 6px;border-radius:6px;border:1px solid var(--cc,#999);background:transparent;cursor:pointer}
+.corp .mkcinc:hover,.corp .mkcinc:focus-visible{background:color-mix(in srgb,var(--cc,#999) 15%,transparent)}

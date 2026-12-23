@@ -161,14 +161,16 @@
     return c;
   }
   function armyCost(army, lists) {
-    let total = 0; const perCorps = [];
+    // il campo (fortificato o sacro) non appartiene a nessun comando: i suoi punti contano solo nel totale
+    let total = 0, camp = 0; const perCorps = [];
     army.corps.forEach((c, i) => {
       const list = lists[c.ally ? c.ally.list : army.list];
       let pts = generalCost(c.general, army.points, !!c.ally);
-      (c.units || []).forEach((u) => { pts += unitCost(list, u, army.points) * (u.qty || 1); });
+      (c.units || []).forEach((u) => { const x = slotById(list, u.slot); const it = x && x.slot.items[u.item]; const v = unitCost(list, u, army.points) * (u.qty || 1);
+        if (it && cohesionKind(it) === "camp") camp += v; else pts += v; });
       perCorps.push(pts); total += pts;
     });
-    return { total, perCorps };
+    return { total: total + camp, perCorps, camp };
   }
 
   // ---- coesione dell'esercito (regolamento V4, pag. 69) ----
@@ -182,6 +184,7 @@
     if (/scythed chariot|expendable/i.test(ty) || /sacrificabil/i.test(tr)) return "sacrificable";
     return "unit";
   }
+  function isCampUnit(list, u) { const x = slotById(list, u.slot); const it = x && x.slot.items[u.item]; return !!it && cohesionKind(it) === "camp"; }
   function cohesion(army, lists) {
     let camp = false;
     const perCorps = army.corps.map((c) => {
@@ -191,11 +194,11 @@
         const k = cohesionKind(it);
         if (k === "unit") { r.units += q; r.cohesion += q; }
         else if (k === "sacrificable") { r.units += q; r.sacrificable += q; }
-        else if (k === "camp" && !camp) { camp = true; r.camp = 1; r.cohesion += 1; }
+        else if (k === "camp") camp = true; // il campo vale +1 per l'esercito, non per un comando
       });
       return r;
     });
-    const units = perCorps.reduce((a, r) => a + r.units, 0), total = perCorps.reduce((a, r) => a + r.cohesion, 0);
+    const units = perCorps.reduce((a, r) => a + r.units, 0), total = perCorps.reduce((a, r) => a + r.cohesion, 0) + (camp ? 1 : 0);
     return { perCorps, units, cohesion: total, breakPoint: total, sacrificable: perCorps.reduce((a, r) => a + r.sacrificable, 0), camp };
   }
 
@@ -430,6 +433,9 @@
         if (i !== 0) push("err", T("stratOnlyCiC",{w:name}));
         if (c.ally) push("err", T("stratNoAlly",{w:name}));
         if (!(main.strategists || []).length) push("err", T("stratNone",{w:name,l:main.name}));
+        else { const y = army.year; // anno dell'esercito fuori dal periodo di tutti gli strateghi: avviso, non errore
+          if (y != null && y !== "" && !isNaN(+y)) { const rs = main.strategists.map((x) => stratYears(x, main)).filter(Boolean);
+            if (rs.length && !rs.some((r) => +y >= r[0] && +y <= r[1])) push("warn", T("stratYear",{w:name,y:YR(+y),s:main.strategists.join(" · ")})); } }
       }
       if (i === 0 && (g.unreliable || c.ally)) push("err", T("cicReliable"));
       if (g.included) {
@@ -615,6 +621,18 @@
     return (t.allowed_lists || []).includes(id);
   }
   const YR = (y) => (y == null ? "…" : y < 0 ? -y + " a.C." : y + " d.C.");
+  // periodo di uno stratega: «Scipione l'Africano (210-202 a.C.)», «Khalid (632-642 d.C.)», «Re Agga (2700 a.C.)»;
+  // senza a.C./d.C. vale l'era della lista
+  function stratYears(txt, L) {
+    const m = /\(([^()]*\d[^()]*)\)/.exec(String(txt || "")); if (!m) return null;
+    const ns = (m[1].match(/\d{1,4}/g) || []).map(Number); if (!ns.length) return null;
+    let a = ns[0], b = ns.length > 1 ? ns[1] : ns[0];
+    const yy = L.years || [0, 0];
+    let bc = /a\.\s*C/i.test(m[1]) ? true : /d\.\s*C/i.test(m[1]) ? false : null;
+    if (bc === null) bc = yy[1] < 0 ? true : yy[0] >= 0 ? false : (-Math.max(a, b) >= yy[0] && -Math.min(a, b) <= 0);
+    const r = bc ? [-Math.max(a, b), -Math.min(a, b)] : [Math.min(a, b), Math.max(a, b)];
+    return r;
+  }
   // l'anno scelto rientra nel periodo della lista (e degli alleati)?
   function yearCheck(army, lists) {
     const out = []; const y = army.year; if (y == null || y === "") return out;
@@ -671,6 +689,6 @@
     };
   }
 
-  const api = { yearCheck, mountedPoints, isMounted, tournamentAllyOk, listCommand, withOptLimits, registerAllyTables, optGroupErrors, optToggle, initiative, commandInfo, generalChoices, baseCost, tournamentAllows, tournamentCheck, tournamentCanAdd, typeCount, upFor, setI18n, T, canAdd, GEN_COST, GEN_VALUE, CMD_VALUE, QUALITIES, corpsCount, commandFor, scaleMain, scaleAlly, allSlots, slotById, unitCost, unitLabel, upgradesFor, generalCost, armyCost, cohesion, cohesionKind, validate, newArmy, isFort, sectionEnabled };
+  const api = { isCampUnit, yearCheck, mountedPoints, isMounted, tournamentAllyOk, listCommand, withOptLimits, registerAllyTables, optGroupErrors, optToggle, initiative, commandInfo, generalChoices, baseCost, tournamentAllows, tournamentCheck, tournamentCanAdd, typeCount, upFor, setI18n, T, canAdd, GEN_COST, GEN_VALUE, CMD_VALUE, QUALITIES, corpsCount, commandFor, scaleMain, scaleAlly, allSlots, slotById, unitCost, unitLabel, upgradesFor, generalCost, armyCost, cohesion, cohesionKind, validate, newArmy, isFort, sectionEnabled };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.ADLG = api;
 })(typeof window !== "undefined" ? window : globalThis);

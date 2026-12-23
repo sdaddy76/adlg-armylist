@@ -14,8 +14,8 @@
     }
     if (t.startsWith("½")) return "mix";
     if (/elephant/.test(t)) return "eleph";
+    if (/war wagon/.test(t)) return "wagon"; // anche «War wagon artillery»: carro da guerra 40 × 80
     if (/artillery/.test(t)) return "art";
-    if (/war wagon/.test(t)) return "wagon";
     if (/light chariot/.test(t)) return "lchariot";
     if (/chariot/.test(t)) return "chariot";
     if (/knight on foot/.test(t)) return "heavy";
@@ -269,7 +269,7 @@
   // fanteria media (spadaccini e lancieri medi, arcieri, balestrieri, archibugieri, giavellottieri), picchieri, carri, elefanti, artiglieria 40,
   // carro da guerra e accampamento 80
   const DEPTH = { li: 20, fort: 20, obst: 20, pike: 40, eleph: 40, art: 40, chariot: 40, lchariot: 40, camp: 80, wagon: 80, bow: 40, jav: 40 };
-  const depthOf = (f, it) => { const t = ((it && it.type) || "").toLowerCase(); if (/^medium /.test(t)) return 40; return DEPTH[f] || 30; };
+  const depthOf = (f, it) => { const t = ((it && it.type) || "").toLowerCase(); if (/^(½ )?medium (swordsmen|spearmen)/.test(t)) return 40; /* solo fanteria media: la cavalleria media resta 30 */ return DEPTH[f] || 30; };
 
   // alfiere: asta e drappo con i colori dello stendardo dell'esercito
   function bearerFlag(x, y, P, k = 1) {

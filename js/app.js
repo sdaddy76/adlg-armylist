@@ -98,7 +98,7 @@ function applyI18n() {
 
 // ---------- dati ----------
 async function loadData() {
-  const [l, c, n] = await Promise.all(["data/lists.json", "data/catalog.json", "data/unit_names.json"].map((u) => fetch(u).then((r) => r.json())));
+  const [l, c, n] = await Promise.all(["data/lists.json", "data/catalog.json", "data/unit_names.json"].map((u) => fetch(u, { cache: "no-cache" }).then((r) => r.json())));
   fetch("data/lists_i18n.json").then((r) => r.ok ? r.json() : {}).then((d) => { LTX = d || {}; if (LANG !== "it" && Object.keys(LTX).length) { try { setupBuilder(); render(); } catch (e) {} } }).catch(() => {});
   LISTS = A.registerAllyTables(l); if (window.BANNERS && BANNERS.registerLists) BANNERS.registerLists(LISTS); CATALOG = c; ids = Object.keys(LISTS).map(Number).sort((a, b) => a - b);
   n.forEach((r) => (NAMES[r.type_key.trim()] = r));
@@ -340,7 +340,7 @@ function renderDeploy(cost, shrink = 1, pass = 0, ar = army, host = $("deploy"))
       ${H2 ? `<div class="dl d2" style="height:${H2}px">${x.l2.map((b) => base(b, x.col, x.CL, x.ci)).join("")}</div>` : ""}
       <div class="dlabel">${x.c.general && !x.c.general.included ? `<span class="dbase dgen" data-tip="${tips.push({ gen: true, ci: x.ci, ar }) - 1}" tabindex="0" role="button" aria-label="${esc((x.ci === 0 ? T("genCiC") : T("genOf", { n: x.ci + 1 })) + " – " + T(x.c.general.quality))}" style="--cc:${x.col};width:${Math.round(bw * .45)}px;height:${Math.round(bw * .45)}px">★</span>` : ""}<span class="flag" style="background:${x.col}"></span><b>${x.ci === 0 ? T("corpsCiC") : T("corps", { n: x.ci + 1 })}</b>
       <span>${T(x.c.general.quality)}${x.c.ally ? " · " + esc(listName(x.CL)) : ""} · ${cost.perCorps[x.ci]} pt</span></div></div>`).join("");
-  const camps = C.flatMap((x) => x.g.camp.map((b) => base(b, x.col, x.CL, x.ci))).join("");
+  const camps = C.flatMap((x) => x.g.camp.map((b) => base(b, "#8a7d5c", x.CL, x.ci))).join(""); // il campo non ha il colore di un comando
   // linea tratteggiata che separa le due zone di schieramento (reg. pag. 78)
   const zones = HF ? `<div class="dzone" style="top:${26 + HF + Math.round(GAP / 2)}px" title="${esc(T("zoneLight") + " · " + T("zoneHeavy"))}"></div>` : "";
   host.innerHTML = `<div class="dtable">${bannerOf(ar.list, 58, "dbanner")}${zones}<div class="dline">${cols}</div>${camps ? `<div class="dcamp">${camps}</div>` : ""}</div>${drag ? deployModeBar(ar) : ""}${drag && N > 1 ? `<p class="mut small dhint">✋ ${T("dragHint")}</p><div class="row noprint darr"><button id="autoArr">⇆ ${T("autoArr")}</button>${ARR_UNDO && ARR_UNDO.list === army.list ? `<button id="autoArrUndo" class="sec">↶ ${T("autoArrUndo")}</button>` : ""}<span class="mut small">${T("autoArrHelp")}</span></div>` : ""}`;
@@ -697,15 +697,20 @@ function renderCorps() {
         ${g.included ? `<select data-c="${ci}" data-f="includedIn"><option value="">${T("starUnit")}</option>${genUnits}</select>` : ""}
         <span class="mut">${gc >= 0 ? "+" : ""}${gc} pt</span>
       </div>
-      ${(c.units || []).map((u, ui) => unitRow(CL, ci, u, ui)).join("") || `<div class="mut">${T("noUnits")}</div>`}
+      ${(c.units || []).map((u, ui) => A.isCampUnit(CL, u) ? "" : unitRow(CL, ci, u, ui)).join("") || `<div class="mut">${T("noUnits")}</div>`}
     </div>`;
-  }).join("");
+  }).join("") + campBox();
 }
-function unitRow(CL, ci, u, ui) {
+// il campo fortificato o sacro non appartiene a nessun comando: riquadro a parte sotto i corpi
+function campBox() {
+  const rows = []; army.corps.forEach((c, ci) => { const CL = listOf(c); (c.units || []).forEach((u, ui) => { if (A.isCampUnit(CL, u)) rows.push(unitRow(CL, ci, u, ui, true)); }); });
+  return rows.length ? `<div class="corp campbox"><h3><span>⛺ ${T("campBox")}</span><span>${A.armyCost(army, LISTS).camp} pt</span></h3><p class="mut small">${T("campBoxTip")}</p>${rows.join("")}</div>` : "";
+}
+function unitRow(CL, ci, u, ui, neutral) {
   const x = A.slotById(CL, u.slot); if (!x) return "";
   const it = x.slot.items[u.item]; const ups = A.upgradesFor(x.slot, u.item);
   return `<div class="unit">
-    <div class="trp">${G.glyph(it, corpsColor(army.corps[ci], ci), 30, 15, "", listOf(army.corps[ci]))}<div>${esc(troopName(it))}${it.general ? " *" : ""} ${it.label ? `<span class="lbl">${esc(it.label)}</span>` : ""}</div></div>
+    <div class="trp">${G.glyph(it, neutral ? "#8a7d5c" : corpsColor(army.corps[ci], ci), 30, 15, "", listOf(army.corps[ci]))}<div>${esc(troopName(it))}${it.general ? " *" : ""} ${it.label ? `<span class="lbl">${esc(it.label)}</span>` : ""}</div></div>
     <div class="qty"><button data-c="${ci}" data-u="${ui}" data-q="-1">−</button><b>${u.qty}</b><button data-c="${ci}" data-u="${ui}" data-q="1">+</button><span class="pts">${A.unitCost(CL, u, army.points) * u.qty}</span></div>
     ${ups.length ? `<div class="ups">${ups.map((p) => `<label><input type="checkbox" data-c="${ci}" data-u="${ui}" data-up="${esc(p.name)}" ${u.upgrades.includes(p.name) ? "checked" : ""}> ${esc(upName(p.name))} (${p.cost > 0 ? "+" : ""}${p.cost})</label>`).join("")}</div>` : ""}
   </div>`;
@@ -4295,7 +4300,21 @@ async function renderAdminBanners(box) {
 }
 
 // ---------- 12. app installabile (PWA) ----------
-if ("serviceWorker" in navigator && location.protocol === "https:") window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+// aggiornamenti: il telefono o l'app installata controllano la nuova versione quando tornano in primo piano
+// e mostrano «Nuova versione disponibile · Aggiorna» (le liste aperte restano salvate in automatico)
+if ("serviceWorker" in navigator && location.protocol === "https:") window.addEventListener("load", () => {
+  const had = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((reg) => {
+    const check = () => reg.update().catch(() => {});
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") check(); });
+    setInterval(check, 30 * 60 * 1000);
+  }).catch(() => {});
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (!had || document.getElementById("updBar")) return;
+    const T0 = window.ADLG_T || ((k) => ({ updNew: "Nuova versione disponibile", updBtn: "Aggiorna" })[k]);
+    const bar = document.createElement("div"); bar.id = "updBar"; bar.className = "updbar noprint"; bar.setAttribute("role", "status");
+    bar.innerHTML = `<span>${T0("updNew")}</span><button type="button">${T0("updBtn")}</button>`;
+    bar.querySelector("button").onclick = () => location.reload(); document.body.appendChild(bar); });
+});
 let INSTALL_EVT = null;
 window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); INSTALL_EVT = e; const b = $("bInstall"); if (b) b.hidden = false; });
 async function installApp() {

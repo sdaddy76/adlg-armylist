@@ -36,7 +36,8 @@
   }
 
   // dall'esercito del costruttore alle unità del motore, con la chiave della basetta e la profondità (cm)
-  function sideInput(ar) {
+  const ZONE = 48; // i corpi si schierano nei 32 cm dal proprio bordo (y ≥ 48 su 80)
+  function sideInput(ar, off) {
     const S = SIM().armyUnits(ar, LISTS, A); let i = 0;
     const CAMP = (tr) => /^(campo fortificato|accampamento fortificato|campo sacro)/i.test(tr || "");
     ar.corps.forEach((c, ci) => { const L = LISTS[c.ally ? c.ally.list : ar.list]; if (!L) return;
@@ -45,7 +46,8 @@
         for (let k = 0; k < (u.qty || 1); k++) { const su = S.units[i++]; if (!su) return; su.key = freeKey(ci, u, k); su.d = Math.max(1, G.depthOf(G.family(it), it) / 10); su.ci = ci; } }); });
     // posizioni: quelle del tavolo libero del costruttore, se l'esercito è stato schierato; altrimenti quelle predefinite
     const W = 120, H = 80; const bases = freeBases(ar); const def = freeDefaults(ar, bases, W, H);
-    const place = {}; bases.forEach((b) => { place[b.key] = (ar.free && ar.place && ar.place[b.key]) || def[b.key]; });
+    const place = {}; bases.forEach((b) => { const p0 = (ar.free && ar.place && ar.place[b.key]) || def[b.key]; const o = (off && off[b.ci]) || { dx: 0, dy: 0 };
+      place[b.key] = { x: Math.max(0, Math.min(W - 4, p0.x + o.dx)), y: Math.max(ZONE, Math.min(H - b.d, p0.y + o.dy)) }; });
     return { S, place, free: !!(ar.free && ar.place && Object.keys(ar.place).length) };
   }
 
@@ -84,16 +86,24 @@
     return pref.find((r) => regs.includes(r)) || regs[0];
   }
 
-  function fight() {
+  // 1° passo: il sistema crea la partita — tiro d'iniziativa, regione scelta da chi la vince, terreno di quella regione
+  function prepare() {
     sync();
     const arA = armyOf(ST.A), arB = armyOf(ST.B); if (!arA || !arB) return;
-    const seed = ST.seed || (1 + Math.floor(Math.random() * 999999)); ST.seed = seed;
-    const rnd = SIM().rng(seed * 7 + 3);
+    const seed = 1 + Math.floor(Math.random() * 999999); const rnd = SIM().rng(seed * 7 + 3);
     const ini = rollInitiative(arA, arB, rnd); const regs = regionsFor(arA, arB);
     const region = ST.region !== "auto" && regs.includes(ST.region) ? ST.region : chooseRegion(ini.win === "A" ? arA : arB, regs);
-    const iA = sideInput(arA), iB = sideInput(arB);
+    ST.prep = { seed, ini, region, terrain: BT().makeTerrain(region, 120, 80, rnd), off: { A: {}, B: {} } };
+    ST.res = null;
+  }
+  // 2° passo: dopo schieramento e ordini, il sistema gioca la battaglia
+  function fight() {
+    sync();
+    const arA = armyOf(ST.A), arB = armyOf(ST.B); if (!arA || !arB) return; if (!ST.prep) prepare();
+    const { seed, ini, region, terrain, off } = ST.prep;
+    const iA = sideInput(arA, off.A), iB = sideInput(arB, off.B);
     const res = BT().play({ S: iA.S, place: iA.place, orders: ST.A.orders, posture: ST.A.posture }, { S: iB.S, place: iB.place, orders: ST.B.orders, posture: ST.B.posture },
-      { seed, region, initA: ini.win === "A" });
+      { seed, region, terrain, initA: ini.win === "A" });
     ST.res = { res, ini, region, arA: JSON.parse(JSON.stringify(arA)), arB: JSON.parse(JSON.stringify(arB)), score: BT().score(res) };
     ST.play = { f: 0, t: 0, on: false };
   }
@@ -133,6 +143,39 @@
     drawFrame(r, P.f, P.t); requestAnimationFrame(playLoop);
   }
   const paintBtns = () => { const b = document.getElementById("sfPlay"); if (b) { b.textContent = ST.play.on ? "⏸" : "▶"; b.setAttribute("aria-label", ST.play.on ? T("sfPause") : T("sfPlayBtn")); } };
+
+  // ---------- schieramento: si trascinano i corpi interi sul tavolo con il terreno ----------
+  function deployHtml() {
+    const P = ST.prep; const W = 120, H = 80;
+    const terr = P.terrain.map((t) => `<rect class="sft t-${t.t}" x="${t.x}" y="${t.y}" width="${t.w}" height="${t.h}" rx="${t.t === "village" ? .6 : Math.min(t.w, t.h) / 2.2}"><title>${esc(T("ter_" + t.t))}</title></rect>`).join("");
+    const grid = Array.from({ length: Math.floor(W / 4) - 1 }, (_, i) => `<line x1="${(i + 1) * 4}" y1="0" x2="${(i + 1) * 4}" y2="${H}" class="sfg${(i + 1) % 5 ? "" : " g5"}"/>`).join("");
+    const zones = `<rect x="0" y="${ZONE}" width="${W}" height="${H - ZONE}" class="sfzone sf-zA"/><rect x="0" y="0" width="${W}" height="${H - ZONE}" class="sfzone sf-zB"/>`;
+    let units = "";
+    for (const k of SIDES) { const ar = armyOf(ST[k]); const inp = sideInput(ar, P.off[k]);
+      inp.S.units.forEach((u) => { const p = inp.place[u.key]; if (!p) return; const x = k === "A" ? p.x : W - p.x - 4, y = k === "A" ? p.y : H - p.y - u.d;
+        const fake = { u: [[x, y, u.p.coh, 0, 0]] }; units += unitSvg({ side: k, it: u.it, list: u.list, corps: u.corps, d: u.d }, fake, 0, ar).replace('class="sfu', `data-dk="${k}" data-dc="${u.corps}" class="sfdrag sfu`); }); }
+    const r = P.ini; const who = (s) => (s === "A" ? T("sfSideAShort") : T("sfSideBShort"));
+    return `<div class="card sfprep"><h3>${T("sfPrepTitle")}</h3>
+      <p>${T("sfInit", { s: who(r.win), a: r.a, b: r.b, r: T("reg_" + P.region) })}. ${T("sfTerrDone", { n: P.terrain.length })}</p>
+      <p class="mut small">${T("sfDeployHelp")}</p>
+      <svg id="sfDeploy" class="sfboard" viewBox="-1 -1 ${W + 2} ${H + 2}" role="img" aria-label="${esc(T("sfPrepTitle"))}"><rect x="0" y="0" width="${W}" height="${H}" class="sfmat"/>${zones}${grid}${terr}<g>${units}</g></svg>
+      <div class="row sfctl"><button type="button" id="sfDepReset">${T("sfDepReset")}</button><button type="button" class="pri" id="sfGo">⚔ ${T("sfPlayGo")}</button><button type="button" id="sfNewGame">🎲 ${T("sfNewGame")}</button></div></div>`;
+  }
+  function wireDeploy(host) {
+    const svg = host.querySelector("#sfDeploy"); if (!svg) return;
+    const pt = (e) => { const m = svg.getScreenCTM().inverse(); const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m); return p; };
+    let drag = null;
+    svg.querySelectorAll(".sfdrag").forEach((g) => { g.style.cursor = "grab";
+      g.addEventListener("pointerdown", (e) => { e.preventDefault(); const k = g.dataset.dk, c = +g.dataset.dc; const o = ST.prep.off[k][c] || { dx: 0, dy: 0 };
+        drag = { k, c, p0: pt(e), o0: { ...o }, els: [...svg.querySelectorAll(`.sfdrag[data-dk="${k}"][data-dc="${c}"]`)] }; drag.els.forEach((x) => (x.dataset.t0 = x.getAttribute("transform")));
+        svg.setPointerCapture(e.pointerId); drag.els.forEach((x) => x.classList.add("sfgrab")); }); });
+    svg.addEventListener("pointermove", (e) => { if (!drag) return; const p = pt(e); let dx = p.x - drag.p0.x, dy = p.y - drag.p0.y;
+      drag.dx = dx; drag.dy = dy; drag.els.forEach((x) => { const m = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(x.dataset.t0); x.setAttribute("transform", `translate(${+m[1] + dx} ${+m[2] + dy})`); }); });
+    svg.addEventListener("pointerup", () => { if (!drag) return; const sg = drag.k === "A" ? 1 : -1; // l'avversario guarda dall'altro lato: gli spostamenti si invertono
+      ST.prep.off[drag.k][drag.c] = { dx: drag.o0.dx + sg * (drag.dx || 0), dy: drag.o0.dy + sg * (drag.dy || 0) }; drag = null; renderSfida(); });
+    const rs = host.querySelector("#sfDepReset"); if (rs) rs.onclick = () => { ST.prep.off = { A: {}, B: {} }; renderSfida(); };
+    const ng = host.querySelector("#sfNewGame"); if (ng) ng.onclick = () => { prepare(); renderSfida(); };
+  }
 
   // ---------- resoconto ----------
   function nameOf(r, id) { const u = r.res.units.find((x) => x.id === id); if (!u) return "?"; const ar = u.side === "A" ? r.arA : r.arB;
@@ -179,10 +222,10 @@
     host.innerHTML = `<h2>⚔ ${T("sfTitle")}</h2><p class="mut">${T("sfIntro")}</p>
       <div class="sfgrid">${sidePanel("A")}${sidePanel("B")}</div>
       <div class="card row wrapr sfgo"><label>${T("sfRegion")} <select data-sf="region"><option value="auto">${T("sfRegionAuto")}</option>${regs.map((r) => `<option value="${r}"${ST.region === r ? " selected" : ""}>${esc(T("reg_" + r) || r)}</option>`).join("")}</select></label>
-        <button type="button" class="pri" id="sfGo"${arA && arB ? "" : " disabled"}>⚔ ${T("sfPlayGo")}</button>
-        ${ST.res ? `<button type="button" id="sfAgain">🎲 ${T("sfAgain")}</button>` : ""}</div>
+        <button type="button" class="pri" id="sfPrep"${arA && arB ? "" : " disabled"}>🎲 ${T(ST.prep ? "sfNewGame" : "sfPrep")}</button></div>
+      ${ST.prep && arA && arB ? deployHtml() : ""}
       <div id="sfOut">${ST.res ? resultHtml(ST.res) : ""}</div>`;
-    wire(host);
+    wire(host); wireDeploy(host);
     if (ST.res) { drawFrame(ST.res, ST.play.f, 0); paintBtns(); }
   }
 
@@ -195,10 +238,11 @@
       if (el.dataset.sf === "ord") s.orders[+el.dataset.ci] = v;
       if (el.dataset.sf === "post") s.posture = v;
       if (el.dataset.sf === "region") ST.region = v;
+      if (["src", "list", "mine", "region"].includes(el.dataset.sf)) { ST.prep = null; ST.res = null; }
       renderSfida();
     }));
-    const go = host.querySelector("#sfGo"); if (go) go.onclick = () => { ST.seed = null; fight(); renderSfida().then(() => { ST.play.on = true; ST.play.last = 0; paintBtns(); requestAnimationFrame(playLoop); const o = document.getElementById("sfOut"); if (o) o.scrollIntoView({ behavior: "smooth" }); }); };
-    const ag = host.querySelector("#sfAgain"); if (ag) ag.onclick = () => go.onclick();
+    const pp = host.querySelector("#sfPrep"); if (pp) pp.onclick = () => { prepare(); renderSfida().then(() => { const d = document.querySelector(".sfprep"); if (d) d.scrollIntoView({ behavior: "smooth" }); }); };
+    const go = host.querySelector("#sfGo"); if (go) go.onclick = () => { fight(); renderSfida().then(() => { ST.play.on = true; ST.play.last = 0; paintBtns(); requestAnimationFrame(playLoop); const o = document.getElementById("sfOut"); if (o) o.scrollIntoView({ behavior: "smooth" }); }); };
     const r = ST.res; if (!r) return; const F = r.res.frames;
     const set = (f) => { ST.play.on = false; ST.play.f = Math.max(0, Math.min(F.length - 1, f)); ST.play.t = 0; drawFrame(r, ST.play.f, 0); paintBtns(); };
     host.querySelector("#sfFirst").onclick = () => set(0);

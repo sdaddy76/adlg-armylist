@@ -1109,3 +1109,7 @@ body{padding-bottom:64px}
 .sflog>li.on{background:#f3e6bf}
 .sflog ul{margin:4px 0 0;padding-left:18px}
 @media(max-width:760px){.sfloss{grid-template-columns:1fr}.sfscore{font-size:26px}}
+.sfzone{fill:rgba(255,255,255,.16)}.sf-zB{fill:rgba(0,0,0,.06)}
+.sfprep{margin-top:14px}
+.sfdrag{touch-action:none}.sfdrag.sfgrab .sfbd{stroke:#fff;stroke-width:.6}
+#sfDeploy{touch-action:none}

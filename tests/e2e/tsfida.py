@@ -14,7 +14,16 @@ with sync_playwright() as p:
     # avversario: lista 87; ordini
     pg.select_option('[data-sf="list"][data-k="B"]', '87'); pg.wait_for_timeout(500)
     pg.select_option('[data-sf="ord"][data-k="A"][data-ci="2"]', 'flankR'); pg.wait_for_timeout(300)
+    pg.click('#sfPrep'); pg.wait_for_timeout(800)
+    if pg.locator('#sfDeploy .sfdrag').count() < 10: errs.append('tavolo di schieramento vuoto')
+    # trascina il corpo 2 del proprio esercito di qualche centimetro a sinistra
+    g=pg.locator('#sfDeploy .sfdrag[data-dk="A"][data-dc="1"]').first; bb=g.bounding_box()
+    pg.mouse.move(bb['x']+bb['width']/2, bb['y']+bb['height']/2); pg.mouse.down(); pg.mouse.move(bb['x']-30, bb['y']+bb['height']/2, steps=5); pg.mouse.up(); pg.wait_for_timeout(500)
+    off=pg.evaluate("()=>JSON.stringify(window.__SFIDA.prep.off.A)")
+    if '"1"' not in off: errs.append('spostamento del corpo non registrato '+off)
+    terr=pg.evaluate("()=>window.__SFIDA.prep.terrain.length")
     pg.click('#sfGo'); pg.wait_for_timeout(2500)
+    if pg.evaluate("()=>window.__SFIDA.res.res.terrain.length") != terr: errs.append('terreno diverso tra partita creata e battaglia')
     print(lang, pg.locator('.sfhead').inner_text().replace('\n',' | ')[:200])
     print('log', pg.locator('#sfLog > li').count(), pg.locator('#sfLog > li').first.inner_text()[:160].replace('\n',' '))
     pg.locator('#sfOut').scroll_into_view_if_needed(); pg.wait_for_timeout(3000)

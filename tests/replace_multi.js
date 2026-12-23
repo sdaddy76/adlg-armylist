@@ -17,13 +17,20 @@ ok(/sostituisce tutti|devono essere sostituiti/.test(errOf(army([U("guerrieri-ar
 // Peceneghi: con i carri da guerra niente fanteria né campo fortificato
 const P = L[164];
 ok(!!A.canAdd(P, [{ slot: "carri-da-guerra", item: 0, qty: 1, upgrades: [] }], [], "main", 200, "campo-fortificato", 0), "Peceneghi: campo bloccato con i carri");
-// Ordinanza Borgognona: ogni unità mista (½ lanciere + ½ arciere) occupa mezza unità di arcieri e mezza di picchieri d'Ordinanza
+// Ordinanza Borgognona: ogni unità mista prende il posto di UN arciere o di UN picchiere d'Ordinanza (a scelta; FAQ ADLG)
+// arcieri 2-6, picchieri 1-3, miste 0-6 → arcieri + picchieri + miste al massimo 9
 const B = L[246]; const opt = B.sections.findIndex((x) => x.title && /1471/.test(x.title));
 const UB = (slot, qty) => ({ slot, item: 0, qty, upgrades: [] });
-ok(!!A.canAdd(B, [UB("picchieri-dordinanza", 3)], [opt], "main", 200, "picchieri-dordinanza", 0), "4º picchiere bloccato");
-ok(!!A.canAdd(B, [UB("picchieri-dordinanza", 2), UB("unita-miste", 2)], [opt], "main", 200, "picchieri-dordinanza", 0), "2 picchieri + 2 miste: 3º picchiere bloccato");
-ok(!A.canAdd(B, [UB("picchieri-dordinanza", 1), UB("unita-miste", 2)], [opt], "main", 200, "picchieri-dordinanza", 0), "1 picchiere + 2 miste: 2º picchiere ammesso");
-ok(!!A.canAdd(B, [UB("arcieri-dordinanza", 5), UB("unita-miste", 2)], [opt], "main", 200, "arcieri-dordinanza", 0), "5 arcieri + 2 miste: 6º arciere bloccato");
-ok(!!A.canAdd(B, [UB("picchieri-dordinanza", 1), UB("unita-miste", 4)], [opt], "main", 200, "unita-miste", 0), "1 picchiere + 4 miste: 5ª mista bloccata");
-ok(!A.canAdd(B, [UB("unita-miste", 5)], [opt], "main", 200, "unita-miste", 0), "0 picchieri + 5 miste: 6ª mista ammessa");
+const add = (units, slot) => A.canAdd(B, units.map((x) => UB(...x)), [opt], "main", 200, slot, 0);
+ok(!!add([["picchieri-dordinanza", 3]], "picchieri-dordinanza"), "4º picchiere bloccato");
+ok(!!add([["arcieri-dordinanza", 6], ["picchieri-dordinanza", 3]], "unita-miste"), "6 arcieri + 3 picchieri: nessuna mista");
+ok(!!add([["arcieri-dordinanza", 5], ["picchieri-dordinanza", 3], ["unita-miste", 1]], "arcieri-dordinanza"), "5 arcieri + 3 picchieri + 1 mista: 6º arciere bloccato");
+ok(!add([["arcieri-dordinanza", 4], ["picchieri-dordinanza", 2], ["unita-miste", 2]], "picchieri-dordinanza"), "4 + 2 + 2 miste: 3º picchiere ammesso");
+ok(!add([["arcieri-dordinanza", 2], ["picchieri-dordinanza", 1], ["unita-miste", 5]], "unita-miste"), "6ª mista ammessa");
+ok(!!add([["unita-miste", 6]], "unita-miste"), "7ª mista bloccata");
+const army2 = (units) => ({ list: 246, points: 200, options: [opt], corps: [{ ally: null, general: { quality: "Ordinario" }, units: units.map((x) => UB(...x)) }, { ally: null, general: { quality: "Ordinario" }, units: [] }, { ally: null, general: { quality: "Ordinario" }, units: [] }] });
+const errs2 = (u) => A.validate(army2(u), L).filter((m) => m.level === "err").map((m) => m.text).join(" | ");
+ok(/in totale/.test(errs2([["arcieri-dordinanza", 6], ["picchieri-dordinanza", 3], ["unita-miste", 1]])), "troppe unità segnalate");
+ok(/minimi/.test(errs2([["unita-miste", 2]])), "2 miste non coprono i minimi (2 arcieri + 1 picchiere)");
+ok(!/minimi|Arcieri d'Ordinanza.*minimo|Picchieri d'Ordinanza.*minimo/i.test(errs2([["unita-miste", 3]])), "3 miste coprono i minimi: " + errs2([["unita-miste", 3]]));
 console.log(fail ? `${fail} errori` : "ok"); process.exit(fail ? 1 : 0);

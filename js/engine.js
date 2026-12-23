@@ -98,8 +98,10 @@
   const replDated = (slot) => { const l = ((slot.items || [])[0] || {}).label || ""; return /\b\d{3,4}\b|[ad]\.\s?C\./i.test(l) || /^(a partire|prima|dopo|fino|dal|nel|tra)\b/i.test(l.trim()); };
   const replAuto = (y) => y.section.optional && !replDated(y.slot) && !y.slot.allOrNone; // "tutti o nessuno": vale solo se lo si prende
   // «Sostituisci tutti i guerrieri con arco e con mazza»: una sostituzione totale può riguardare più voci (alsoReplaces)
-  // unità miste (½ lanciere + ½ arciere): ognuna occupa mezza unità di ciascuna voce sostituita (replWeight 0.5)
-  const replW = (slot) => +slot.replWeight || 1;
+  // «Sostituisci alcuni arcieri e picchieri con unità miste» (replMode "either"): ogni unità mista prende il posto di UNA unità,
+  // a scelta tra le voci indicate, e vale 1 anche per i loro minimi (FAQ ufficiale ADLG)
+  const isEither = (slot) => slot.replMode === "either" && Array.isArray(slot.alsoReplaces);
+  const eitherIds = (slot) => [slot.replaces, ...slot.alsoReplaces];
   const replacesId = (slot, id) => slot.replaces === id || (Array.isArray(slot.alsoReplaces) && slot.alsoReplaces.includes(id));
   // limiti di una sostituzione «tutti»: somma dei limiti delle voci sostituite
   const replAllLim = (list, slot, limFn) => { const ids = [slot.replaces, ...(slot.alsoReplaces || [])];
@@ -263,9 +265,12 @@
     const slots = allSlots(list);
     // sostituzioni
     const replacers = {}; // id sostituito -> [slot sostituti attivi]
+    const eitherOf = {}, eitherList = []; // unità miste «a scelta» tra più voci
     const cnt = (id) => counts[id] || 0;
     slots.forEach(({ slot, section, si }) => {
-      if (slot.replaces && sectionEnabled(section, si, enabled)) { const tg = replTarget(list, enabled, cnt, slot); (replacers[tg] = replacers[tg] || []).push(slot);
+      if (slot.replaces && sectionEnabled(section, si, enabled)) {
+        if (isEither(slot)) { eitherList.push(slot); eitherIds(slot).forEach((id) => (eitherOf[id] = eitherOf[id] || []).push(slot)); return; }
+        const tg = replTarget(list, enabled, cnt, slot); (replacers[tg] = replacers[tg] || []).push(slot);
         if (!isReplAll(slot)) (slot.alsoReplaces || []).forEach((id) => (replacers[id] = replacers[id] || []).push(slot)); }
     });
 
@@ -303,7 +308,8 @@
       // sostituzione totale con limiti propri: vale come voce a sé (solo se attiva)
       const ownAll = replAllOwn(slot);
       if (ownAll && !(replAuto({ slot, section }) || own > 0)) return;
-      const repCount = reps.reduce((a, r) => a + replW(r) * (counts[r.id] || 0), 0);
+      const repCount = reps.reduce((a, r) => a + (counts[r.id] || 0), 0);
+      const eCover = (eitherOf[slot.id] || []).reduce((a, r) => a + (counts[r.id] || 0), 0); // le miste possono coprire il minimo
       const tot = own + repCount;
       if (lim.max === 0 && own > 0) push("err", T("maxZero",{w:where,n:name}));
       else if (own > lim.max && (!slot.replaces || ownAll)) push("err", T("slotMax",{w:where,n:name,max:lim.max,have:own}));
@@ -321,7 +327,7 @@
         if (tot > lim.max && lim.max > 0) push("err", T("slotReplMax",{w:where,n:name,max:lim.max,have:tot}));
         // voce datata del libro ("Elefanti (a partire dal 1043)"): il minimo vale solo se l'esercito è di quel periodo
         // alleato: una truppa con minimo 1 si può lasciare a zero, purché non si prendano truppe alleate senza minimo (controllo allyOrder più sotto)
-        if (tot < lim.min && !(lim.optionalOne && tot === 0)) { if (tot === 0 && (slot.softMin || replDated(slot) && slot.items.every((it) => !it.label || it.label === slot.items[0].label))) push("warn", T("slotMinDated",{w:where,n:name,min:lim.min})); else push("err", T("slotMin",{w:where,n:name,min:lim.min,have:tot})); }
+        if (tot + eCover < lim.min && !(lim.optionalOne && tot + eCover === 0)) { if (tot === 0 && (slot.softMin || replDated(slot) && slot.items.every((it) => !it.label || it.label === slot.items[0].label))) push("warn", T("slotMinDated",{w:where,n:name,min:lim.min})); else push("err", T("slotMin",{w:where,n:name,min:lim.min,have:tot})); }
       }
       if (mode === "ally") {
         if (slot.min === 0 && own > 0) haveMinZeroPick = true;
@@ -358,6 +364,14 @@
           push("err", T("upAllNone",{w:where,up:UN(up.name),n:name,have:n,of:own}));
       });
     });
+    // unità miste «a scelta»: ognuna prende il posto di un'unità di una delle voci (somma dei massimi; i minimi vanno coperti tutti)
+    eitherList.forEach((r) => { const own = cnt(r.id); if (!own) return;
+      const ts = eitherIds(r).map((id) => slotById(list, id)).filter(Boolean); const lims = ts.map((t) => minMax(t.slot));
+      const rn = ts.map((t) => LB(t.slot.items[0])).join(" + ");
+      const have = ts.reduce((a, t) => a + cnt(t.slot.id), 0) + own, max = lims.reduce((a, l) => a + (l.max || 0), 0);
+      if (have > max) push("err", T("eitherMax",{w:where,n:LB(r.items[0]),r:rn,max,have}));
+      const deficit = ts.reduce((a, t, i) => a + Math.max(0, (lims[i].min || 0) - cnt(t.slot.id)), 0);
+      if (deficit > own) push("err", T("eitherMin",{w:where,n:LB(r.items[0]),r:rn,need:deficit,have:own})); });
     // limiti condivisi
     const sharedMax = {};
     slots.forEach(({ slot }) => (slot.upgrades || []).forEach((up) => { if (up.shared && up.max != null) sharedMax[up.shared] = { max: up.max, name: up.name }; }));
@@ -494,8 +508,15 @@
     const name = LB(it);
     const cntU = (id) => slotCount(units, id);
     // sostituzioni parziali che contano verso la voce id (anche quelle rivolte a una voce che id ha sostituito del tutto)
-    const replacersOf = (id) => allSlots(list).filter((y) => y.slot.replaces && !isReplAll(y.slot) && sectionEnabled(y.section, y.si, enabled) && (replTarget(list, enabled, cntU, y.slot) === id || (y.slot.alsoReplaces || []).includes(id))).map((y) => y.slot);
-    const replSum = (id) => replacersOf(id).reduce((a, r) => a + replW(r) * slotCount(units, r.id), 0);
+    const replacersOf = (id) => allSlots(list).filter((y) => y.slot.replaces && !isReplAll(y.slot) && !isEither(y.slot) && sectionEnabled(y.section, y.si, enabled) && (replTarget(list, enabled, cntU, y.slot) === id || (y.slot.alsoReplaces || []).includes(id))).map((y) => y.slot);
+    const replSum = (id) => replacersOf(id).reduce((a, r) => a + slotCount(units, r.id), 0);
+    // unità miste «a scelta» che coinvolgono la voce id: voci + miste non superano la somma dei massimi
+    const eitherBlock = (r) => { const ts = eitherIds(r).map((id) => slotById(list, id)).filter(Boolean);
+      const max = ts.reduce((a, t) => a + (limitsOf(t.slot, mode, points).max || 0), 0);
+      const have = ts.reduce((a, t) => a + slotCount(units, t.slot.id), 0) + slotCount(units, r.id);
+      return have + 1 > max ? T("addEither",{n:LB(r.items[0]),r:ts.map((t) => LB(t.slot.items[0])).join(" + "),max,have}) : null; };
+    { const es = allSlots(list).filter((y) => isEither(y.slot) && sectionEnabled(y.section, y.si, enabled) && (y.slot.id === slotId || (slotCount(units, y.slot.id) > 0 && eitherIds(y.slot).includes(slotId))));
+      for (const y of es) { const why = eitherBlock(y.slot); if (why) return why; } }
     if (upgradeName) {
       const up = upFor(slot, itemIdx, upgradeName); if (!up) return null;
       const mine = units.filter((u) => u.slot === slotId && appliesTo(up, u.item));
@@ -524,16 +545,16 @@
       if (!slot.replaces || replAllOwn(slot)) {
         if (activeReplAll(list, enabled, cntU, slotId)) return T("addAllReplaced",{n:name});
         const tot = own + replSum(slotId);
-        if (tot + 1 > lim.max + 1e-9) return T("addSlotRepl",{n:name,max:lim.max,have:tot});
+        if (tot + 1 > lim.max) return T("addSlotRepl",{n:name,max:lim.max,have:tot});
       }
     }
-    if (slot.replaces && !isReplAll(slot)) {
+    if (slot.replaces && !isReplAll(slot) && !isEither(slot)) {
       for (const tid of [replTarget(list, enabled, cntU, slot), ...(slot.alsoReplaces || [])]) {
         const rep = slotById(list, tid);
         if (rep && rep.slot.max !== "all") {
           const lim = limitsOf(rep.slot, mode, points);
           const tot = slotCount(units, rep.slot.id) + replSum(rep.slot.id);
-          if (tot + replW(slot) > lim.max + 1e-9) return T("addReplCount",{n:LB(rep.slot.items[0]),max:lim.max,have:tot});
+          if (tot + 1 > lim.max) return T("addReplCount",{n:LB(rep.slot.items[0]),max:lim.max,have:tot});
         }
       }
     }

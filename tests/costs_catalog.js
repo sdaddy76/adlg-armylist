@@ -3,7 +3,7 @@
 const fs = require("fs");
 const L = JSON.parse(fs.readFileSync(__dirname + "/../data/lists.json", "utf8"));
 const C = Object.fromEntries(JSON.parse(fs.readFileSync(__dirname + "/../data/catalog.json", "utf8")).map((c) => [c.key.trim(), c]));
-const OPEN = new Set(["48|nobili|Carro leggero", "102|leve-indiane|Leva mediocre"]);
+const OPEN = new Set(["48|nobili|Carro leggero"]);
 const bad = [];
 for (const [lid, l] of Object.entries(L)) for (const sec of l.sections) for (const sl of sec.slots) {
   for (const it of sl.items) { const c = C[(it.type || "").trim()]; if (!c) continue;

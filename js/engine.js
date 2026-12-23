@@ -98,6 +98,8 @@
   const replDated = (slot) => { const l = ((slot.items || [])[0] || {}).label || ""; return /\b\d{3,4}\b|[ad]\.\s?C\./i.test(l) || /^(a partire|prima|dopo|fino|dal|nel|tra)\b/i.test(l.trim()); };
   const replAuto = (y) => y.section.optional && !replDated(y.slot) && !y.slot.allOrNone; // "tutti o nessuno": vale solo se lo si prende
   // «Sostituisci tutti i guerrieri con arco e con mazza»: una sostituzione totale può riguardare più voci (alsoReplaces)
+  // unità miste (½ lanciere + ½ arciere): ognuna occupa mezza unità di ciascuna voce sostituita (replWeight 0.5)
+  const replW = (slot) => +slot.replWeight || 1;
   const replacesId = (slot, id) => slot.replaces === id || (Array.isArray(slot.alsoReplaces) && slot.alsoReplaces.includes(id));
   // limiti di una sostituzione «tutti»: somma dei limiti delle voci sostituite
   const replAllLim = (list, slot, limFn) => { const ids = [slot.replaces, ...(slot.alsoReplaces || [])];
@@ -263,7 +265,8 @@
     const replacers = {}; // id sostituito -> [slot sostituti attivi]
     const cnt = (id) => counts[id] || 0;
     slots.forEach(({ slot, section, si }) => {
-      if (slot.replaces && sectionEnabled(section, si, enabled)) { const tg = replTarget(list, enabled, cnt, slot); (replacers[tg] = replacers[tg] || []).push(slot); }
+      if (slot.replaces && sectionEnabled(section, si, enabled)) { const tg = replTarget(list, enabled, cnt, slot); (replacers[tg] = replacers[tg] || []).push(slot);
+        if (!isReplAll(slot)) (slot.alsoReplaces || []).forEach((id) => (replacers[id] = replacers[id] || []).push(slot)); }
     });
 
     if (mode === "ally" && list.allyRaw) mode = "raw"; // tabella alleata del libro: i numeri sono già quelli dell'alleato
@@ -300,7 +303,7 @@
       // sostituzione totale con limiti propri: vale come voce a sé (solo se attiva)
       const ownAll = replAllOwn(slot);
       if (ownAll && !(replAuto({ slot, section }) || own > 0)) return;
-      const repCount = reps.reduce((a, r) => a + (counts[r.id] || 0), 0);
+      const repCount = reps.reduce((a, r) => a + replW(r) * (counts[r.id] || 0), 0);
       const tot = own + repCount;
       if (lim.max === 0 && own > 0) push("err", T("maxZero",{w:where,n:name}));
       else if (own > lim.max && (!slot.replaces || ownAll)) push("err", T("slotMax",{w:where,n:name,max:lim.max,have:own}));
@@ -491,7 +494,8 @@
     const name = LB(it);
     const cntU = (id) => slotCount(units, id);
     // sostituzioni parziali che contano verso la voce id (anche quelle rivolte a una voce che id ha sostituito del tutto)
-    const replacersOf = (id) => allSlots(list).filter((y) => y.slot.replaces && !isReplAll(y.slot) && sectionEnabled(y.section, y.si, enabled) && replTarget(list, enabled, cntU, y.slot) === id).map((y) => y.slot);
+    const replacersOf = (id) => allSlots(list).filter((y) => y.slot.replaces && !isReplAll(y.slot) && sectionEnabled(y.section, y.si, enabled) && (replTarget(list, enabled, cntU, y.slot) === id || (y.slot.alsoReplaces || []).includes(id))).map((y) => y.slot);
+    const replSum = (id) => replacersOf(id).reduce((a, r) => a + replW(r) * slotCount(units, r.id), 0);
     if (upgradeName) {
       const up = upFor(slot, itemIdx, upgradeName); if (!up) return null;
       const mine = units.filter((u) => u.slot === slotId && appliesTo(up, u.item));
@@ -519,16 +523,18 @@
       if (own + 1 > lim.max) return T("addSlotMax",{n:name,max:lim.max,have:own});
       if (!slot.replaces || replAllOwn(slot)) {
         if (activeReplAll(list, enabled, cntU, slotId)) return T("addAllReplaced",{n:name});
-        const tot = own + replacersOf(slotId).reduce((a, r) => a + slotCount(units, r.id), 0);
-        if (tot + 1 > lim.max) return T("addSlotRepl",{n:name,max:lim.max,have:tot});
+        const tot = own + replSum(slotId);
+        if (tot + 1 > lim.max + 1e-9) return T("addSlotRepl",{n:name,max:lim.max,have:tot});
       }
     }
     if (slot.replaces && !isReplAll(slot)) {
-      const rep = slotById(list, replTarget(list, enabled, cntU, slot));
-      if (rep && rep.slot.max !== "all") {
-        const lim = limitsOf(rep.slot, mode, points);
-        const tot = slotCount(units, rep.slot.id) + replacersOf(rep.slot.id).reduce((a, r) => a + slotCount(units, r.id), 0);
-        if (tot + 1 > lim.max) return T("addReplCount",{n:LB(rep.slot.items[0]),max:lim.max,have:tot});
+      for (const tid of [replTarget(list, enabled, cntU, slot), ...(slot.alsoReplaces || [])]) {
+        const rep = slotById(list, tid);
+        if (rep && rep.slot.max !== "all") {
+          const lim = limitsOf(rep.slot, mode, points);
+          const tot = slotCount(units, rep.slot.id) + replSum(rep.slot.id);
+          if (tot + replW(slot) > lim.max + 1e-9) return T("addReplCount",{n:LB(rep.slot.items[0]),max:lim.max,have:tot});
+        }
       }
     }
     // quota condivisa («al massimo 1/4 dei legionari e degli auxilia»): si blocca l'aggiunta che la supera già adesso

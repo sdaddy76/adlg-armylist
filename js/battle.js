@@ -106,7 +106,7 @@
       if (o === "skirmish" && !u.p.light) o = "holdT"; // in schermaglia le truppe non leggere restano ferme (o entrano nel terreno)
       return o;
     };
-    const speedOf = (u) => { let s = (SPEED[u.p.cat] || 2) * BW; const lv = terrAt(u); if (lv === 2 && !(u.p.cat === "LI" || u.p.cat === "MI" || u.p.cat === "LMI")) s *= 0.5; else if (lv === 1 && u.p.mounted) s *= 0.75; return s; };
+    const speedOf = (u) => { let s = (SPEED[u.p.cat] || 2) * BW; if (u.spCap) s = Math.min(s, u.spCap); const lv = terrAt(u); if (lv === 2 && !(u.p.cat === "LI" || u.p.cat === "MI" || u.p.cat === "LMI")) s *= 0.5; else if (lv === 1 && u.p.mounted) s *= 0.75; return s; };
     // nemico più vicino lungo il fronte (preferisce chi è davanti)
     const nearestFoe = (u, filt) => { let best = null, bd = 1e9; alive(SIDE[u.side].foe).forEach((e) => { if (filt && !filt(e)) return; const dx = Math.abs(e.x - u.x), dy = Math.max(0, gap(u, e)); const d = dy + dx * 1.5; if (d < bd) { bd = d; best = e; } }); return best; };
     const engage = (u, e, flank) => {
@@ -150,6 +150,61 @@
       if (withTerrain && !terrain.some((t) => goodFor(u, t) && inside(u, t))) { const t = u.tgtT || terrainFor(u, false); if (t) { u.tgtT = t; goInto(u, t); } }
     };
 
+    // ---------- punti comando (pag. 25-28) ----------
+    // ogni corpo, quando si attiva, tira 1D6 + valore del generale, diviso 2 per eccesso = PC. Ogni PC muove un'unità o un gruppo
+    // (unità affiancate dello stesso tipo, montate o a piedi); +1 PC se il gruppo è fuori dal raggio di comando (4/6/8 UD, doppio
+    // per le truppe leggere) o se il generale è perso. Il generale ha 1 PC gratuito per il gruppo della sua unità. Lontano dal
+    // nemico (più di 4 UD) un gruppo può ricevere fino a 3 ordini. Chi non riceve ordini resta fermo: può solo caricare
+    // spontaneamente un nemico entro 1 UD davanti (gratis), e le truppe impetuose caricano da sole chi è a portata.
+    const CMD_R = [4, 6, 8, 8];
+    const dist = (a, b) => Math.hypot(Math.max(0, Math.abs(a.x - b.x) - BW), Math.max(0, Math.abs(a.y - b.y) - Math.max(a.d, b.d)));
+    const minGapFoe = (u, s) => Math.min(1e9, ...alive(SIDE[s].foe).map((e) => Math.max(0, gap(u, e)) + Math.max(0, Math.abs(e.x - u.x) - BW)));
+    const groupsOf = (us) => { const par = us.map((_, i) => i); const f = (i) => (par[i] === i ? i : (par[i] = f(par[i])));
+      for (let i = 0; i < us.length; i++) for (let j = i + 1; j < us.length; j++) { const a = us[i], b = us[j];
+        if (!!a.p.mounted !== !!b.p.mounted) continue;
+        const side = Math.abs(a.y - b.y) < 1.5 && Math.abs(a.x - b.x) <= BW + 0.8; // affiancate
+        const col = Math.abs(a.x - b.x) < 0.8 && Math.min(Math.abs(a.y + a.d - b.y), Math.abs(b.y + b.d - a.y)) <= 1; // in colonna, una dietro l'altra
+        if (side || col) par[f(i)] = f(j); }
+      const m = {}; us.forEach((u, i) => (m[f(i)] = m[f(i)] || []).push(u)); return Object.values(m); };
+    const wantsOrder = (grp) => { const o = orderOf(grp[0]); if (o === "reserve") return false;
+      if (o === "hold" || o === "holdT") return grp.some((u) => { const sp = speedOf(u);
+        const near = alive(SIDE[u.side].foe).some((e) => gap(u, e) <= sp * 0.5 && gap(u, e) > BW && Math.abs(e.x - u.x) <= BW * 1.25);
+        return near || (o === "holdT" || o === "hold") && !terrain.some((t) => goodFor(u, t) && inside(u, t)) && !!terrainFor(u, false); });
+      return true; };
+    const commandPhase = (s) => {
+      SIDE[s].arr.forEach((u) => { u.moves = 0; u.spCap = null; u.rallied = false; });
+      const corpsIds = [...new Set(alive(SIDE[s].arr).map((u) => u.corps))];
+      corpsIds.forEach((ci) => {
+        const g = SIDE[s].gens.find((x) => x.corps === ci); const ok = g && !g.lost;
+        if (ok && (!g.unit || g.unit.gone)) { const pool = alive(SIDE[s].arr).filter((u) => u.corps === ci); g.unit = pool.find((u) => !u.p.light && !u.p.expendable) || pool[0] || null; }
+        const d = 1 + Math.floor(rnd() * 6); let pc = Math.ceil((d + (ok ? g.value : 0)) / 2); const pc0 = pc; let freePc = ok && g.unit ? 1 : 0;
+        const genMelee = ok && g.unit && g.unit.opp; // generale impegnato in mischia: +1 PC per ogni ordine
+        const us = alive(SIDE[s].arr).filter((u) => u.corps === ci && !u.opp && !(u.p.cat === "Art" && phase > 1));
+        const grps = groupsOf(us);
+        const range = (grp) => CMD_R[Math.min(3, ok ? g.value : 0)] * BW * (grp.every((u) => u.p.light) ? 2 : 1);
+        const costOf = (grp) => 1 + (!ok || !g.unit || Math.min(...grp.map((u) => dist(u, g.unit))) > range(grp) ? 1 : 0) + (genMelee ? 1 : 0);
+        const hasGen = (grp) => ok && g.unit && grp.includes(g.unit);
+        const need = grps.filter(wantsOrder).sort((a, b) => (hasGen(b) - hasGen(a)) || (b.length - a.length) || (Math.min(...a.map((u) => minGapFoe(u, s))) - Math.min(...b.map((u) => minGapFoe(u, s)))));
+        let moved = 0;
+        need.forEach((grp) => { let c = costOf(grp); if (hasGen(grp) && freePc) { c = Math.max(0, c - 1 - (genMelee ? 1 : 0)); freePc = 0; } if (pc < c) return; pc -= c; grp.mv = 1; moved++; });
+        // PC avanzati: altri ordini (fino a 3) ai gruppi ancora lontani dal nemico
+        need.filter((grp) => grp.mv).forEach((grp) => { while (grp.mv < 3 && grp.every((u) => minGapFoe(u, s) > 4 * BW + speedOf(u) * grp.mv) && pc >= costOf(grp)) { pc -= costOf(grp); grp.mv++; } });
+        need.forEach((grp) => { if (!grp.mv) return; const cap = grp.length > 1 ? Math.min(...grp.map((u) => speedOf(u))) : null; grp.forEach((u) => { u.moves = grp.mv; u.spCap = cap; }); });
+        // recupero (pag. 55): lontano dal nemico 3+ gratis; entro 4 UD 4+ con 1 PC; in mischia 5+ con 2 PC (+1 fuori raggio). Chi recupera non muove.
+        alive(SIDE[s].arr).filter((u) => u.corps === ci && u.coh < u.p.coh && u.coh > 0 && u.p.cat !== "El" && !u.p.expendable).forEach((u) => {
+          const far = !u.opp && minGapFoe(u, s) > 4 * BW;
+          if (far) { if (u.moves) return; u.rallied = true; const r = 1 + Math.floor(rnd() * 6); if (r >= 3) { u.coh += 1; ev("rally", { a: u.id, r }); } return; }
+          const c = (u.opp ? 2 : 1) + (!ok || !g.unit || dist(u, g.unit) > CMD_R[Math.min(3, ok ? g.value : 0)] * BW ? 1 : 0);
+          if (pc < c || u.moves) return; pc -= c; u.rallied = true; const r = 1 + Math.floor(rnd() * 6); if (r >= (u.opp ? 5 : 4)) { u.coh += 1; ev("rally", { a: u.id, r }); } });
+        ev("pc", { s, c: ci, d, n: pc0, g: grps.length, m: moved, left: pc });
+      });
+    };
+    // senza ordini: carica spontanea su un nemico entro 1 UD davanti, carica incontrollata delle truppe impetuose a portata
+    const spontaneous = (u, s) => { if (u.rallied || u.p.light) return; const dir = SIDE[s].dir; const sp = speedOf(u);
+      const reach = u.p.imp && orderOf(u) !== "reserve" ? sp : BW;
+      const e = alive(SIDE[s].foe).filter((x) => gap(u, x) >= -0.1 && gap(u, x) <= reach && ovl(u, x) > BW * 0.3).sort((a, b) => gap(u, a) - gap(u, b))[0];
+      if (!e) return; u.y += dir * Math.max(0, gap(u, e)); engage(u, e, false); };
+
     let result = "D", broke = null;
     for (phase = 1; phase <= MAXP; phase++) {
       ALL.forEach((u) => { u.helpSup = null; u.helpFlank = null; });
@@ -157,9 +212,17 @@
       // prima chi ha vinto l'iniziativa (A se opt.initA), poi l'altro
       const sides = opt.initA === false ? ["B", "A"] : ["A", "B"];
       for (const s of sides) {
-        const dir = SIDE[s].dir;
+        commandPhase(s);
         alive(SIDE[s].arr).forEach((u) => {
           if (u.opp || u.p.cat === "Art" && phase > 1) return;
+          if (!u.moves) { spontaneous(u, s); return; }
+          for (let k = 0; k < u.moves && !u.opp; k++) moveOnce(u, s);
+        });
+        SIDE[s].arr.forEach((u) => { u.spCap = null; });
+      }
+      function moveOnce(u, s) {
+        {
+          const dir = SIDE[s].dir;
           const o = orderOf(u), sp = speedOf(u);
           if (o === "reserve") return;
           const foe = nearestFoe(u); if (!foe) return;
@@ -226,7 +289,7 @@
             engage(u, target, false);
           } else u.y += dir * Math.min(sp, Math.max(0, gt - 0.5));
           u.y = clamp(u.y, 0, H - u.d);
-        });
+        }
       }
       // ---------- niente basette amiche una sopra l'altra: chi è libero si sposta di lato ----------
       for (const s of ["A", "B"]) { const arr = alive(SIDE[s].arr);
@@ -267,10 +330,6 @@
       });
       ALL.forEach((u) => { if (!u.gone && u.coh <= 0) rout(u, u.opp); });
       ALL.forEach((u) => { if (u.flanked && (u.flanked.gone || !u.opp)) u.flanked = false; });
-      // ---------- recupero: ogni generale rimette ordine in un'unità del suo corpo non impegnata ----------
-      for (const s of ["A", "B"]) SIDE[s].gens.forEach((g) => { if (g.lost) return;
-        const u = alive(SIDE[s].arr).find((x) => x.corps === g.corps && !x.opp && x.coh < x.p.coh && x.coh > 0 && x.p.cat !== "El" && !x.p.expendable);
-        if (u && rnd() < 0.5 + 0.15 * g.value) { u.coh += 1; ev("rally", { a: u.id }); } });
       snap();
       // ---------- punto di rottura dell'esercito (sconfitta) ----------
       const brA = lossOf("A") >= SIDE.A.coh, brB = lossOf("B") >= SIDE.B.coh;

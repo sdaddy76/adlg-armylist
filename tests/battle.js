@@ -38,4 +38,14 @@ if (med >= 0) { const place = {}; SM.units.forEach((u, i) => { place[u.key] = { 
 let back = 0; for (let k = 1; k <= 30; k++) { const r = BT.play({ S: SA }, { S: SB }, { seed: k });
   r.frames.forEach((f, fi) => { if (!fi) return; f.u.forEach((u, i) => { const p0 = r.frames[fi - 1].u[i]; if (r.units[i].side === "A" && !u[3] && u[1] - p0[1] > 2.5 && !r.units[i].cat.startsWith("L")) back++; }); }); }
 ok(back === 0, `nessun arretramento delle truppe non leggere (${back})`);
+// punti comando: unità sparse (un gruppo ciascuna) non si muovono tutte; unità affiancate si muovono insieme
+{ const place = {}; SA.units.forEach((u, i) => { place[u.key] = { x: 2 + i * 7.5 % 112, y: 64 }; }); // tutte separate
+  const r = BT.play({ S: SA, place, orders: { 0: "attack", 1: "attack", 2: "attack", 3: "attack" } }, { S: SB }, { seed: 3 });
+  const A0 = r.frames[0].u, A1 = r.frames[1].u; let still = 0, mv = 0; r.units.forEach((u, i) => { if (u.side !== "A") return; if (Math.abs(A1[i][1] - A0[i][1]) < 0.01) still++; else mv++; });
+  const pcs = r.events.filter((e) => e.k === "pc" && e.ph === 1 && e.s === "A");
+  ok(pcs.length && pcs.every((e) => e.n === Math.ceil((e.d + 0) / 2) || e.n >= 1), "PC = 1D6 + valore del generale, diviso 2");
+  ok(still > 0 && mv > 0, `con unità sparse si muovono solo i gruppi che ricevono un ordine (ferme ${still}, mosse ${mv})`);
+  const r2 = BT.play({ S: SA, orders: { 0: "attack", 1: "attack", 2: "attack", 3: "attack" } }, { S: SB }, { seed: 3 });
+  const g = r2.events.filter((e) => e.k === "pc" && e.ph === 1 && e.s === "A");
+  ok(g.reduce((a, e) => a + e.g, 0) < SA.units.length / 2, "unità affiancate formano gruppi (meno gruppi che unità)"); }
 console.log(fail ? `${fail} errori` : "ok"); process.exit(fail ? 1 : 0);

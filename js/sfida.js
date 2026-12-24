@@ -317,7 +317,9 @@
       const dice = e.filter((x) => (x.k === "melee" && x.ro) || (x.k === "shot" && x.dS)).map((x) => x.k === "melee"
         ? T("evDiceMelee", { a: nameOf(r, x.a), b: nameOf(r, x.b), da: x.ro.dA, db: x.ro.dB, ma: sgn(x.ro.ta - x.ro.dA), mb: sgn(x.ro.tb - x.ro.dB), ta: x.ro.ta, tb: x.ro.tb, res: x.la >= 99 ? T("evDestroyed", { s: nameOf(r, x.a) }) : x.lb >= 99 ? T("evDestroyed", { s: nameOf(r, x.b) }) : x.la || x.lb ? T("evLoses", { s: nameOf(r, x.la > x.lb ? x.a : x.b), n: Math.max(x.la, x.lb) }) : T("evNoLoss") })
         : T(x.hit ? "evDiceShotHit" : "evDiceShotMiss", { a: nameOf(r, x.a), b: nameOf(r, x.b), ds: x.dS, dt: x.dT, r: x.r, d: x.d }));
-      out.push(`<li data-ph="${ph}" tabindex="0"><b>${T("sfPhase", { n: ph, t: F.length - 1 })}</b> — <span class="mut">${sum}</span>${lines.length ? `<ul>${lines.map((l) => `<li>${l}</li>`).join("")}</ul>` : ""}${dice.length ? `<details class="sfdice"><summary>🎲 ${T("evDice", { n: dice.length })}</summary><ul>${dice.map((l) => `<li>${l}</li>`).join("")}</ul></details>` : ""}</li>`);
+      // punti comando: per ogni corpo il dado, i PC e quanti gruppi hanno ricevuto un ordine
+      const pcs = e.filter((x) => x.k === "pc").map((x) => { const ar = x.s === "A" ? r.arA : r.arB; return T("evPC", { s: whoS(r, x.s), c: esc(corpsName(ar, x.c)), d: x.d, n: x.n, m: x.m, g: x.g }); });
+      out.push(`<li data-ph="${ph}" tabindex="0"><b>${T("sfPhase", { n: ph, t: F.length - 1 })}</b> — <span class="mut">${sum}</span>${lines.length ? `<ul>${lines.map((l) => `<li>${l}</li>`).join("")}</ul>` : ""}${pcs.length ? `<details class="sfdice"><summary>📯 ${T("evPCs")}</summary><ul>${pcs.map((l) => `<li>${l}</li>`).join("")}</ul></details>` : ""}${dice.length ? `<details class="sfdice"><summary>🎲 ${T("evDice", { n: dice.length })}</summary><ul>${dice.map((l) => `<li>${l}</li>`).join("")}</ul></details>` : ""}</li>`);
     }
     return out.join("");
   }

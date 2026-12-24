@@ -5562,7 +5562,7 @@ $("mailForm").onsubmit = async (e) => {
   finally { btn.disabled = false; }
 };
 // area «Sfida» sbloccata (amministratore o password inserita)
-function sfidaOn() { try { return !!(profile && profile.is_admin) || !!localStorage.getItem("adlg-sfida"); } catch (e) { return false; } }
+function sfidaOn() { return !!(profile && profile.is_admin) || !!(window.ADLG_SFIDA_ON && window.ADLG_SFIDA_ON()); }
 // profilo: nome e cognome
 function openProfile() {
   if (!session) return;

@@ -1115,3 +1115,10 @@ body{padding-bottom:64px}
 #sfDeploy{touch-action:none}
 .sfzl{stroke:rgba(255,255,255,.7);stroke-width:.25;stroke-dasharray:1 .8}
 .sfwhole{display:inline-flex;gap:6px;align-items:center;margin-top:8px}
+/* sfida: passi della partita */
+.vmsteps { display: flex; gap: .4rem; flex-wrap: wrap; list-style: none; padding: 0; margin: 0 0 .5rem; counter-reset: vs; }
+.vmsteps li { counter-increment: vs; padding: .3rem .7rem; border-radius: 999px; border: 1px solid var(--line, #ccc); opacity: .6; }
+.vmsteps li::before { content: counter(vs) ". "; font-weight: 700; }
+.vmsteps li.on { opacity: 1; font-weight: 700; border-color: currentColor; }
+.vmsteps li.done { opacity: .85; }
+.vmsteps li.done::before { content: "✓ "; }

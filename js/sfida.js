@@ -27,7 +27,7 @@
   // carica l'esercito scelto per un lato
   async function loadSide(k) {
     const s = ST[k];
-    if (s.src === "cur") s.army = AP().army ? JSON.parse(JSON.stringify(AP().army)) : null;
+    if (s.src === "cur") { s.army = AP().army ? JSON.parse(JSON.stringify(AP().army)) : null; s.curSig = JSON.stringify(AP().army || null); }
     else if (s.src === "bot") { s.army = botArmy(+s.botList || null); s.list = s.army && s.army.list; }
     else if (s.src === "typ") { const id = s.list || (k === "B" ? 87 : 130); s.list = id; s.army = SIM().typicalArmy(id, (ST.A.army && ST.A.army.points) || 200, LISTS, A); }
     else if (s.src === "mine" && s.mineId) {
@@ -241,15 +241,15 @@
     let units = "";
     for (const k of SIDES) { if (ST[k].src === "hidden") continue; const ar = armyOf(ST[k]); const inp = sideInput(ar, P.off[k], P.uoff[k]);
       inp.S.units.forEach((u) => { const p = inp.place[u.key]; if (!p) return; const x = k === "A" ? p.x : W - p.x - 4, y = k === "A" ? p.y : H - p.y - u.d;
-        const fake = { u: [[x, y, u.p.coh, 0, 0]] }; units += unitSvg({ side: k, it: u.it, list: u.list, corps: u.corps, d: u.d }, fake, 0, ar).replace('class="sfu', ST[k].src === "bot" ? 'class="sfbot sfu' : `data-dk="${k}" data-dc="${u.corps}" data-key="${esc(u.key)}" class="sfdrag sfu`); }); }
+        const fake = { u: [[x, y, u.p.coh, 0, 0]] }; units += unitSvg({ side: k, it: u.it, list: u.list, corps: u.corps, d: u.d }, fake, 0, ar).replace('class="sfu', ST[k].src === "bot" || P.locked ? 'class="sfbot sfu' : `data-dk="${k}" data-dc="${u.corps}" data-key="${esc(u.key)}" class="sfdrag sfu`); }); }
     const r = P.ini; const who = (s) => (P.names ? P.names[s] : s === "A" ? T("sfSideAShort") : T("sfSideBShort"));
     return `<div class="card sfprep"><h3>${T("sfPrepTitle")}</h3>
       <p>${T("sfInit", { s: who(r.win), a: r.a, b: r.b, r: T("reg_" + P.region) })}. ${T("sfTerrDone", { n: P.terrain.length })}</p>
-      <p class="mut small">${T("sfDeployHelp")}</p>
+      ${P.locked ? "" : `<p class="mut small">${T("sfDeployHelp")}</p>`}
       <svg id="sfDeploy" class="sfboard" viewBox="-1 -1 ${W + 2} ${H + 2}" role="img" aria-label="${esc(T("sfPrepTitle"))}">${matSvg(P.region)}${terr}<g>${units}</g></svg>
-      <label class="sfwhole"><input type="checkbox" id="sfWhole"${ST.whole ? " checked" : ""}> ${T("sfWhole")}</label>
+      ${P.locked ? "" : `<label class="sfwhole"><input type="checkbox" id="sfWhole"${ST.whole ? " checked" : ""}> ${T("sfWhole")}</label>`}
       ${mt ? `<p class="mut small">🔒 ${T("vmHidden")}</p>` : ""}
-      <div class="row sfctl"><button type="button" id="sfDepReset">${T("sfDepReset")}</button>${mt ? mt : `<button type="button" class="pri" id="sfGo">⚔ ${T("sfPlayGo")}</button><button type="button" id="sfNewGame">🎲 ${T("sfNewGame")}</button>`}</div></div>`;
+      <div class="row sfctl">${P.locked ? "" : `<button type="button" id="sfDepReset">${T("sfDepReset")}</button>`}${mt ? mt : `<button type="button" class="pri" id="sfGo">⚔ ${T("sfPlayGo")}</button><button type="button" id="sfNewGame">🎲 ${T("sfNewGame")}</button>`}</div></div>`;
   }
   function wireDeploy(host) {
     const svg = host.querySelector("#sfDeploy"); if (!svg) return;
@@ -454,30 +454,37 @@
     const iniMe = { win: m.ini.win === me ? "A" : "B", a: me === "A" ? m.ini.a : m.ini.b, b: me === "A" ? m.ini.b : m.ini.a };
     ST.prep = { seed: m.seed, ini: iniMe, region: m.region, terrain: me === "A" ? m.terrain : m.terrain.map(rot), off: { A: M.ui.off, B: {} }, uoff: { A: M.ui.uoff, B: {} }, names: { A: T("sfSideAShort"), B: opp || "?" } };
     const st = M.state || {}; const myConf = me === "A" ? st.a : st.b, oppConf = me === "A" ? st.b : st.a;
-    const late = m.deadline && new Date(m.deadline) < new Date();
-    const btns = `<button type="button" class="pri" id="vmConfirm">${myConf ? "✅ " + T("vmConfirmed") : "✅ " + T("vmConfirm")}</button>${(myConf && oppConf) || late ? `<button type="button" class="pri" id="vmPlay">⚔ ${T("sfPlayGo")}</button>` : ""}`;
+    // passi: 1 schieramento → 2 strategia → 3 partita lanciata (si gioca quando l'hanno lanciata entrambi)
+    if (!M.ui.stage) M.ui.stage = myConf ? "launched" : pl.deploy && pl.deploy.done ? "strategy" : "deploy";
+    const stage = M.ui.stage; ST.prep.locked = stage !== "deploy";
+    const steps = `<ol class="vmsteps">${["vmStep1", "vmStep2", "vmStep3"].map((k, i) => `<li class="${i === ["deploy", "strategy", "launched"].indexOf(stage) ? "on" : i < ["deploy", "strategy", "launched"].indexOf(stage) ? "done" : ""}">${T(k)}</li>`).join("")}</ol>
+      <p class="small">${T("vmDeadline", { d: fmtDate(m.deadline) })} · ${T("vmOppState", { n: esc(opp || "?") })}: <b>${oppConf ? T("vmReady") : T("vmNotReady")}</b></p>`;
     const ords = BT().ORDERS, posts = BT().POSTURES;
-    const panel = `<div class="card sfside sf-A"><h3>${T("vmMyPlan")}</h3>
-      <p class="small">${T("vmDeadline", { d: fmtDate(m.deadline) })} · ${T("vmOppState", { n: esc(opp || "?") })}: <b>${oppConf ? T("vmReady") : T("vmNotReady")}</b></p>
+    let panel = "", btns = "";
+    if (stage === "deploy") btns = `<button type="button" class="pri" id="vmDeployDone">${T("vmDeployDone")} →</button>`;
+    if (stage === "strategy") {
+      panel = `<div class="card sfside sf-A"><h3>${T("vmStep2")}</h3><p class="mut small">${T("vmStratHelp")}</p>
       <label>${T("sfPosture")} <select data-sf="post" data-k="A">${posts.map((p) => `<option value="${p}"${M.ui.posture === p ? " selected" : ""}>${T("post_" + p)}</option>`).join("")}</select></label>
       <div class="sfords"><b>${T("sfOrders")}</b>${myArmy.corps.map((c, ci) => nUnits(c) ? `<label class="sford"><span><span class="sfdot" style="background:${corpsColor(c, ci)}"></span>${esc(corpsName(myArmy, ci))} <small class="mut">${T("sfUnits", { n: nUnits(c) })}</small></span>
-        <select data-sf="ord" data-k="A" data-ci="${ci}">${ords.map((o) => `<option value="${o}"${(M.ui.orders[ci] || "attack") === o ? " selected" : ""}>${T("ord_" + o)}</option>`).join("")}</select></label>` : "").join("")}</div></div>`;
-    host.insertAdjacentHTML("beforeend", head + panel + deployHtml(btns));
+        <select data-sf="ord" data-k="A" data-ci="${ci}">${ords.map((o) => `<option value="${o}"${(M.ui.orders[ci] || "attack") === o ? " selected" : ""}>${T("ord_" + o)}</option>`).join("")}</select></label>` : "").join("")}</div>
+      <p class="row wrapr"><button type="button" id="vmBackDeploy">← ${T("vmBackDeploy")}</button><button type="button" class="pri" id="vmLaunch">⚔ ${T("vmLaunch")}</button></p></div>`;
+    }
+    if (stage === "launched") panel = `<div class="card sfside sf-A"><h3>⚔ ${T("vmStep3")}</h3><p>${T("vmLaunched", { n: esc(opp || "?") })}</p><p><button type="button" id="vmUnlaunch">${T("vmUnlaunch")}</button></p></div>`;
+    host.insertAdjacentHTML("beforeend", head + `<div class="card">${steps}</div>` + panel + deployHtml(btns || " "));
     // i cambi di ordini e atteggiamento (gestiti da wire) e gli spostamenti (wireDeploy) aggiornano M.ui; qui si salvano
     wire(host); wireDeploy(host);
     M.ui.orders = ST.A.orders; M.ui.posture = ST.A.posture;
-    const planNow = () => ({ deploy: { off: ST.prep.off.A, uoff: ST.prep.uoff.A }, orders: M.ui.orders, posture: M.ui.posture });
+    const planNow = () => ({ deploy: { off: ST.prep.off.A, uoff: ST.prep.uoff.A, done: stage !== "deploy" }, orders: M.ui.orders, posture: M.ui.posture });
+    const save = async (confirmed) => { const { error } = await sb.from("adlg_vmatch_plan").upsert({ match_id: id, user_id: session.user.id, ...planNow(), confirmed, updated_at: new Date().toISOString() }); if (error) { AP().toast(T("error", { e: error.message })); return false; } M.saved = JSON.stringify(planNow()); return true; };
     const sig = JSON.stringify(planNow());
-    if (M.saved !== undefined && M.saved !== sig) { // modifica dopo la conferma: va confermato di nuovo
-      M.saved = sig; await sb.from("adlg_vmatch_plan").upsert({ match_id: id, user_id: session.user.id, ...planNow(), confirmed: false, updated_at: new Date().toISOString() });
-      if (myConf) { if (me === "A") st.a = false; else st.b = false; setTimeout(renderSfida); return; }
-    } else if (M.saved === undefined) M.saved = sig;
-    host.querySelector("#vmConfirm").onclick = async () => {
-      const bad = deployProblem("A"); if (bad) return AP().toast(T(bad));
-      const { error } = await sb.from("adlg_vmatch_plan").upsert({ match_id: id, user_id: session.user.id, ...planNow(), confirmed: true, updated_at: new Date().toISOString() });
-      if (error) return AP().toast(T("error", { e: error.message })); M.saved = JSON.stringify(planNow()); AP().toast(T("vmConfirmedToast")); renderMatchFresh(id);
-    };
-    const pb = host.querySelector("#vmPlay"); if (pb) pb.onclick = () => renderMatchFresh(id);
+    if (M.saved !== undefined && M.saved !== sig && stage !== "launched") await save(false);
+    else if (M.saved === undefined) M.saved = sig;
+    const q = (s) => host.querySelector(s);
+    if (q("#vmDeployDone")) q("#vmDeployDone").onclick = async () => { const bad = deployProblem("A"); if (bad) return AP().toast(T(bad)); M.ui.stage = "strategy"; ST.prep.locked = true; if (await save(false)) { renderSfida(); window.scrollTo({ top: 0, behavior: "smooth" }); } };
+    if (q("#vmBackDeploy")) q("#vmBackDeploy").onclick = async () => { M.ui.stage = "deploy"; ST.prep.locked = false; renderSfida(); };
+    if (q("#vmLaunch")) q("#vmLaunch").onclick = async () => { const bad = deployProblem("A"); if (bad) return AP().toast(T(bad)); M.ui.stage = "launched"; ST.prep.locked = true;
+      if (await save(true)) { AP().toast(T("vmConfirmedToast")); renderMatchFresh(id); } };
+    if (q("#vmUnlaunch")) q("#vmUnlaunch").onclick = async () => { M.ui.stage = "strategy"; if (await save(false)) { if (me === "A") st.a = false; else st.b = false; renderSfida(); } };
   }
   async function renderMatchFresh(id) { ST.M = null; await renderSfida(); }
 
@@ -497,21 +504,27 @@
     host.insertAdjacentHTML("beforeend", `<p class="mut">${T("vmToursIntro")}</p>${mineH}${cards || `<div class="card"><p class="mut">${T("vmToursNone")}</p></div>`}`);
   }
 
-  // area di prova: aperta all'amministratore o a chi inserisce la password (ne è salvata solo l'impronta SHA-256)
-  const PASS_HASH = "3e8bd71336f7b3afec82b558202dcbc3bb6c88037c53b5f2007774b6a28abad7";
-  const unlocked = () => { const p = AP().profile; if (p && p.is_admin) return true; try { return localStorage.getItem("adlg-sfida") === PASS_HASH; } catch (e) { return false; } };
-  const sha = async (t) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map((b) => b.toString(16).padStart(2, "0")).join("");
-  function paintNav() { const a = document.querySelector('[data-nav="sfida"]'); if (a) a.hidden = !unlocked(); }
+  // area di prova: aperta all'amministratore o a chi ha inserito la password. La password la controlla il server
+  // (adlg_sfida_unlock) e senza accesso il database rifiuta creazione, accettazione e schieramento.
+  const ACC = { uid: null, ok: false, busy: null };
+  const unlocked = () => { const p = AP().profile; if (p && p.is_admin) return true; return !!(session && ACC.uid === session.user.id && ACC.ok); };
+  async function loadAcc() { sync(); if (!session) { ACC.uid = null; ACC.ok = false; return; } if (ACC.uid === session.user.id) return; if (ACC.busy) return ACC.busy;
+    ACC.busy = (async () => { const uid = session.user.id; const { data } = await sb.from("adlg_sfida_access").select("user_id").eq("user_id", uid).maybeSingle(); ACC.uid = uid; ACC.ok = !!data; ACC.busy = null; })(); return ACC.busy; }
+  function paintNav() { const a = document.querySelector('[data-nav="sfida"]'); if (a) a.hidden = !unlocked(); sync(); if (session && ACC.uid !== session.user.id) loadAcc().then(() => { const b = document.querySelector('[data-nav="sfida"]'); if (b) b.hidden = !unlocked(); }); }
+  window.ADLG_SFIDA_ON = () => unlocked();
   // una visualizzazione alla volta: due chiamate ravvicinate (accesso e indirizzo) non si mescolano
   let RQ = Promise.resolve();
   function renderSfida() { RQ = RQ.then(renderNow, renderNow).catch((e) => console.error(e)); return RQ; }
   async function renderNow() {
     sync(); const host = document.getElementById("sfidaBody"); if (!host) return; paintNav();
+    await loadAcc();
     if (!unlocked()) {
-      host.innerHTML = `<div class="card sflock"><h2>🔒 ${T("sfTitle")}</h2><p>${T("sfLocked")}</p>
-        <form id="sfPassF" class="row wrapr"><label>${T("sfPass")} <input type="password" id="sfPass" autocomplete="off"></label><button class="pri" type="submit">${T("sfUnlock")}</button></form><p id="sfPassErr" class="err" hidden>${T("sfPassBad")}</p></div>`;
-      host.querySelector("#sfPassF").onsubmit = async (e) => { e.preventDefault(); const h = await sha(host.querySelector("#sfPass").value.trim());
-        if (h === PASS_HASH) { try { localStorage.setItem("adlg-sfida", h); } catch (x) {} renderSfida(); } else host.querySelector("#sfPassErr").hidden = false; };
+      host.innerHTML = `<div class="card sflock"><h2>🔒 ${T("sfTitle")}</h2><p>${T("sfLocked")}</p>${session ? `
+        <form id="sfPassF" class="row wrapr"><label>${T("sfPass")} <input type="password" id="sfPass" autocomplete="off"></label><button class="pri" type="submit">${T("sfUnlock")}</button></form><p id="sfPassErr" class="err" hidden></p>` : `<p>${T("sfLoginFirst")}</p>`}</div>`;
+      const f = host.querySelector("#sfPassF");
+      if (f) f.onsubmit = async (e) => { e.preventDefault(); const { data, error } = await sb.rpc("adlg_sfida_unlock", { p_pass: host.querySelector("#sfPass").value.trim() });
+        const er = host.querySelector("#sfPassErr");
+        if (data === true) { ACC.ok = true; ACC.uid = session.user.id; paintNav(); renderSfida(); } else { er.textContent = error && /troppi/.test(error.message) ? T("sfPassMany") : T("sfPassBad"); er.hidden = false; } };
       return;
     }
     if (!BT() || !SIM()) { host.innerHTML = `<p>${T("error", { e: "battle.js" })}</p>`; return; }
@@ -527,6 +540,8 @@
     }
     if (ST.A.src === "match") { ST.A = { src: "cur" }; ST.B = { src: "typ", list: null }; ST.prep = null; ST.res = null; }
     if (session && mine === null) { const { data } = await sb.from("armylists").select("id,name,list_id").eq("owner", session.user.id).order("updated_at", { ascending: false }).limit(200); mine = data || []; }
+    // l'esercito «in costruzione» segue il costruttore: se nel frattempo è cambiato si ricarica
+    for (const k of SIDES) if (ST[k].src === "cur" && ST[k].army && ST[k].curSig !== JSON.stringify(AP().army || null)) { ST[k].army = null; ST.prep = null; ST.res = null; }
     for (const k of SIDES) if (!ST[k].army) await loadSide(k);
     const arA = armyOf(ST.A), arB = armyOf(ST.B); const regs = arA && arB ? regionsFor(arA, arB) : [];
     host.innerHTML = `<h2>⚔ ${T("sfTitle")}</h2>${tabsHtml("")}<p class="mut">${T("sfIntro")}</p>

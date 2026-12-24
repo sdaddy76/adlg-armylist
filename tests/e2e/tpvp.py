@@ -2,7 +2,6 @@
 import json, sys, time, base64, re, uuid, secrets
 from urllib.parse import urlparse, parse_qs
 from playwright.sync_api import sync_playwright
-HASH = re.search(r'PASS_HASH = "([0-9a-f]{64})"', open('js/sfida.js').read()).group(1)
 b64 = lambda o: base64.urlsafe_b64encode(json.dumps(o).encode()).decode().rstrip('=')
 exp = int(time.time()) + 36000
 def mksess(uid, email):
@@ -64,6 +63,7 @@ def mk_handler():
                 if m['status'] != 'setup' or body['user_id'] != me: return out({"message": "rls"}, 403)
                 DB['plan'][(body['match_id'], me)] = body; return out(None, 201)
             mid = q['match_id'][0][3:]; p = DB['plan'].get((mid, me)); return out([p] if p else [])
+        if path == 'adlg_sfida_access': return out([{"user_id": me}])  # entrambi hanno inserito la password
         if path == 'tournaments': return out([{"id": "tv1", "name": "Coppa virtuale", "virtual": True, "vdays": 3, "points": 200, "list_mode": "all", "rules": [], "published": True, "event_date": "2027-01-10"}])
         if path == 'profiles': return out([{"id": me, "display_name": NAMES.get(me, "?"), "first_name": NAMES.get(me, "?"), "last_name": "Rossi", "club": "Club", "is_admin": False}])
         return out([])
@@ -75,7 +75,7 @@ with sync_playwright() as p:
         pg.on('pageerror', lambda e: E.append(str(e)))
         pg.route('**/rest/v1/**', mk_handler()); pg.route('**/auth/v1/**', lambda r: r.fulfill(status=200, content_type='application/json', body=json.dumps(SESS[uid]['user'])))
         pg.route('**/functions/v1/**', lambda r: r.fulfill(status=200, content_type='application/json', body='{}'))
-        pg.add_init_script("localStorage.setItem('sb-zqhyoxayjeffffbxesww-auth-token', %s); localStorage.setItem('adlg-lang','%s'); localStorage.setItem('adlg-sfida','%s')" % (json.dumps(json.dumps(SESS[uid])), lang, HASH))
+        pg.add_init_script("localStorage.setItem('sb-zqhyoxayjeffffbxesww-auth-token', %s); localStorage.setItem('adlg-lang','%s')" % (json.dumps(json.dumps(SESS[uid])), lang))
         pg.goto('http://localhost:8771/?test=1#home'); pg.wait_for_selector('html[data-ready=user]', timeout=30000); pg.wait_for_timeout(800)
         return pg, E
     pa, EA = page(UA); pb, EB = page(UB, 'es')
@@ -92,25 +92,30 @@ with sync_playwright() as p:
     pb.goto(link.replace('http://localhost:8771/', 'http://localhost:8771/?test=1')); pb.wait_for_selector('#vmAccept', timeout=15000)
     print('invito', pb.inner_text('.vminv')[:160].replace('\n', ' | '))
     if pb.locator('#vmAccept').is_disabled(): errs.append('accetta disabilitato: ' + pb.inner_text('.vminv')[:300])
-    pb.click('#vmAccept'); pb.wait_for_selector('#vmConfirm', timeout=15000); pb.wait_for_timeout(800)
+    pb.click('#vmAccept'); pb.wait_for_selector('#vmDeployDone', timeout=15000); pb.wait_for_timeout(800)
     print('dopo accettazione', m['status'], m['seed'], m['region'], len(m['terrain'] or []))
     if m['status'] != 'setup' or m['seed'] is None or not m['region']: errs.append('partita non creata dal sistema')
+    # passo 1: schieramento (nessun ordine ancora), avversario nascosto
     if pb.locator('#sfDeploy [data-dk="B"]').count(): errs.append('schieramento avversario visibile prima della battaglia')
     if pb.locator('#sfDeploy .sfdrag[data-dk="A"]').count() < 8: errs.append('proprie basette non trascinabili')
-    # Bruno cambia un ordine: salvato come non confermato; poi conferma
+    if pb.locator('[data-sf="ord"]').count() or pb.locator('#vmLaunch').count(): errs.append('strategia mostrata prima dello schieramento')
+    pb.click('#vmDeployDone'); pb.wait_for_selector('#vmLaunch', timeout=10000); pb.wait_for_timeout(500)
+    # passo 2: strategia, tavolo bloccato
+    if pb.locator('#sfDeploy .sfdrag').count(): errs.append('tavolo ancora modificabile durante la strategia')
+    plB = DB['plan'].get((m['id'], UB)); print('piano B dopo schieramento', plB and plB['deploy'].get('done'), plB and plB['confirmed'])
+    if not plB or not plB['deploy'].get('done') or plB['confirmed']: errs.append('schieramento di Bruno non salvato')
     sel = pb.locator('[data-sf="ord"][data-k="A"]').first; ci = sel.get_attribute('data-ci'); sel.select_option('flankL'); pb.wait_for_timeout(800)
     plB = DB['plan'].get((m['id'], UB)); print('piano B', plB and plB['orders'], plB and plB['confirmed'])
     if not plB or plB['orders'].get(ci) != 'flankL' or plB['confirmed']: errs.append('ordine di Bruno non salvato')
-    pb.click('#vmConfirm'); pb.wait_for_timeout(1200)
-    if not DB['plan'][(m['id'], UB)]['confirmed']: errs.append('conferma di Bruno non salvata')
-    if pb.locator('#vmPlay').count(): errs.append('battaglia avviabile prima della conferma di Anna')
-    # Anna vede che Bruno è pronto, conferma: il sistema gioca la battaglia
-    pa.goto('http://localhost:8771/?test=1#sfida-m-' + m['id']); pa.reload(); pa.wait_for_selector('#vmConfirm', timeout=15000); pa.wait_for_timeout(500)
-    print('piano B prima di Anna', DB['plan'][(m['id'], UB)]['confirmed'], calls[-6:])
-    txt = pa.inner_text('.sfside'); print('Anna', txt[:200].replace('\n', ' | '))
-    if ': ha confermato' not in txt: errs.append('stato di Bruno non mostrato ad Anna')
+    pb.click('#vmLaunch'); pb.wait_for_selector('#vmUnlaunch', timeout=10000); pb.wait_for_timeout(500)
+    if not DB['plan'][(m['id'], UB)]['confirmed']: errs.append('lancio di Bruno non salvato')
+    if pb.locator('.sfres').count(): errs.append('battaglia giocata prima del lancio di Anna')
+    # Anna: vede che Bruno ha lanciato, schiera, sceglie la strategia e lancia: il sistema gioca subito
+    pa.goto('http://localhost:8771/?test=1#sfida-m-' + m['id']); pa.reload(); pa.wait_for_selector('#vmDeployDone', timeout=15000); pa.wait_for_timeout(500)
+    txt = pa.inner_text('#sfidaBody'); print('Anna', txt[:300].replace('\n', ' | '))
+    if ': ha lanciato la partita' not in txt: errs.append('stato di Bruno non mostrato ad Anna')
     if pa.locator('#sfDeploy [data-dk="B"]').count(): errs.append('schieramento di Bruno visibile ad Anna')
-    pa.click('#vmConfirm'); pa.wait_for_selector('.sfres', timeout=15000); pa.wait_for_timeout(800)
+    pa.click('#vmDeployDone'); pa.wait_for_selector('#vmLaunch', timeout=10000); pa.click('#vmLaunch'); pa.wait_for_selector('.sfres', timeout=15000); pa.wait_for_timeout(800)
     hA = pa.inner_text('.sfhead'); print('A:', hA.replace('\n', ' | ')[:200])
     if m['status'] != 'played' or not m['result']: errs.append('risultato non salvato')
     # Bruno vede la stessa battaglia (stesso punteggio)
@@ -129,7 +134,7 @@ with sync_playwright() as p:
     if 'Coppa virtuale' not in tt or pb.locator('.vmtourtab tbody tr').count() != 1: errs.append('pagina tornei virtuali incompleta')
     pb.click('.vmtourtab a'); pb.wait_for_timeout(3000); print('pagina', pb.url, pb.inner_text('#sfidaBody')[:400].replace('\n',' | '))
     print('tm', tm['status'], tm['seed'], tm['result'] and 1, calls[-8:])
-    pb.wait_for_selector('#vmConfirm', timeout=5000)
+    pb.wait_for_selector('#vmDeployDone', timeout=5000)
     if tm['seed'] is None: errs.append('partita di torneo non creata all\'apertura')
     errs += ['A: ' + e for e in EA] + ['B: ' + e for e in EB]
     br.close()

@@ -1,16 +1,29 @@
 # «Sfida di prova»: scelta degli eserciti, ordini, battaglia, replay e resoconto (PC in italiano, telefono in spagnolo)
 from playwright.sync_api import sync_playwright
 import re
-HASH=re.search(r'PASS_HASH = "([0-9a-f]{64})"', open('js/sfida.js').read()).group(1)
-import sys
+import sys, json, base64, time
+# la password la controlla il server (adlg_sfida_unlock): qui il server è simulato, «giusta» è la password di prova
+b64=lambda o: base64.urlsafe_b64encode(json.dumps(o).encode()).decode().rstrip('=')
+exp=int(time.time())+36000
+SESS={"access_token":b64({"alg":"HS256","typ":"JWT"})+"."+b64({"sub":"u-sf","exp":exp,"role":"authenticated"})+".x","refresh_token":"r","expires_at":exp,"expires_in":36000,"token_type":"bearer","user":{"id":"u-sf","email":"sf@example.com","aud":"authenticated","role":"authenticated"}}
+UNL={"ok":False}
+def rest(r, TOUR):
+  u=r.request.url
+  if '/rest/v1/tournaments' in u: return r.fulfill(status=200, content_type='application/json', body=TOUR)
+  if 'rpc/adlg_sfida_unlock' in u:
+    ok=json.loads(r.request.post_data).get('p_pass')=='giusta'; UNL['ok']=UNL['ok'] or ok; return r.fulfill(status=200, content_type='application/json', body=json.dumps(ok))
+  if '/rest/v1/adlg_sfida_access' in u: return r.fulfill(status=200, content_type='application/json', body=json.dumps([{"user_id":"u-sf"}] if UNL['ok'] else []))
+  if '/rest/v1/profiles' in u: return r.fulfill(status=200, content_type='application/json', body=json.dumps([{"id":"u-sf","first_name":"S","last_name":"F","club":"C","is_admin":False}]))
+  r.fulfill(status=200, content_type='application/json', body='[]')
 with sync_playwright() as p:
   b=p.chromium.launch(); allerrs=[]
   for vp,lang,loc in [((1300,1000),'it','it-IT'),((360,740),'es','es-ES')]:
-    pg=b.new_page(viewport={"width":vp[0],"height":vp[1]}, locale=loc); errs=[]; pg.on('pageerror',lambda e:errs.append(str(e))); pg.on('console', lambda m: errs.append(m.text) if m.type=='error' and 'fonts' not in m.text and 'tile' not in m.text else None)
+    pg=b.new_page(viewport={"width":vp[0],"height":vp[1]}, locale=loc); errs=[]; pg.on('pageerror',lambda e:errs.append(str(e))); pg.on('console', lambda m: errs.append(m.text) if m.type=='error' and 'fonts' not in m.text and 'tile' not in m.text and 'ERR_TUNNEL' not in m.text else None)
     TOUR='[{"id":"t-med","name":"Torneo medievale","points":200,"list_mode":"period","period_from":1000,"period_to":1300,"rules":[],"event_date":"2027-03-01"}]'
-    pg.route('**/rest/v1/**', lambda r: r.fulfill(status=200, content_type='application/json', body=TOUR if '/rest/v1/tournaments' in r.request.url else '[]'))
-    pg.route('**/auth/v1/**', lambda r: r.fulfill(status=401, content_type='application/json', body='{}'))
-    pg.goto('http://localhost:8771/?test=1'); pg.evaluate(f"()=>{{localStorage.clear();localStorage.setItem('adlg-lang','{lang}')}}")
+    UNL['ok']=False
+    pg.route('**/rest/v1/**', lambda r: rest(r, TOUR)); pg.route('**/functions/v1/**', lambda r: r.fulfill(status=200, content_type='application/json', body='{}'))
+    pg.route('**/auth/v1/**', lambda r: r.fulfill(status=200, content_type='application/json', body=json.dumps(SESS["user"])))
+    pg.goto('http://localhost:8771/?test=1'); pg.evaluate(f"()=>{{localStorage.clear();localStorage.setItem('adlg-lang','{lang}');localStorage.setItem('sb-zqhyoxayjeffffbxesww-auth-token', {json.dumps(json.dumps(SESS))})}}")
     pg.goto('http://localhost:8771/?test=1#home'); pg.wait_for_timeout(1000); pg.evaluate("()=>ADLG_TEST.setArmy(155)")
     pg.goto('http://localhost:8771/?test=1#sfida'); pg.wait_for_timeout(1500)
     # area bloccata: serve la password (qui si usa l'impronta salvata, la password non sta nei test)
@@ -18,9 +31,12 @@ with sync_playwright() as p:
     if pg.locator('[data-nav="sfida"]').is_visible(): errs.append('voce di menu visibile senza accesso')
     pg.fill('#sfPass', 'sbagliata'); pg.click('#sfPassF button'); pg.wait_for_timeout(300)
     if pg.locator('#sfPassErr').is_hidden(): errs.append('password sbagliata accettata')
-    pg.evaluate(f"()=>localStorage.setItem('adlg-sfida','{HASH}')")
+    pg.evaluate("()=>localStorage.setItem('adlg-sfida','3e8bd71336f7b3afec82b558202dcbc3bb6c88037c53b5f2007774b6a28abad7')")
+    pg.reload(); pg.wait_for_timeout(1500)
+    if pg.locator('#sfPass').count() != 1: errs.append('vecchia impronta nel browser accettata senza il server')
+    pg.fill('#sfPass', 'giusta'); pg.click('#sfPassF button'); pg.wait_for_timeout(800)
     pg.goto('http://localhost:8771/?test=1#home'); pg.wait_for_timeout(800); pg.evaluate("()=>ADLG_TEST.setArmy(155)")
-    pg.goto('http://localhost:8771/?test=1#sfida'); pg.wait_for_timeout(1500)
+    pg.goto('http://localhost:8771/?test=1#sfida'); pg.wait_for_selector('[data-sf="list"][data-k="B"]', timeout=15000); pg.wait_for_timeout(500)
     if not pg.locator('[data-nav="sfida"]').is_visible() and pg.viewport_size['width'] > 800: errs.append('voce di menu nascosta dopo l\'accesso')
     print('body', pg.locator('#sfidaBody').inner_text()[:200], errs)
     # avversario: lista 87; ordini

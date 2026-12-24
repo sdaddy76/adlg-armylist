@@ -262,7 +262,8 @@
     const P = ST.prep; const W = 120, H = 80;
     const terr = P.terrain.map((t) => `<rect class="sft t-${t.t}" x="${t.x}" y="${t.y}" width="${t.w}" height="${t.h}" rx="${t.t === "village" ? .6 : Math.min(t.w, t.h) / 2.2}"><title>${esc(T("ter_" + t.t))}</title></rect>`).join("");
     let units = "";
-    for (const k of SIDES) { if (ST[k].src === "hidden") continue; const ar = armyOf(ST[k]); const inp = sideInput(ar, P.off[k], P.uoff[k]);
+    // lo schieramento dell'avversario (giocatore o bot) resta segreto fino alla battaglia
+    for (const k of SIDES) { if (ST[k].src === "hidden" || ST[k].src === "bot") continue; const ar = armyOf(ST[k]); const inp = sideInput(ar, P.off[k], P.uoff[k]);
       inp.S.units.forEach((u) => { const p = inp.place[u.key]; if (!p) return; const x = k === "A" ? p.x : W - p.x - 4, y = k === "A" ? p.y : H - p.y - u.d;
         const fake = { u: [[x, y, u.p.coh, 0, 0]] }; units += unitSvg({ side: k, it: u.it, list: u.list, corps: u.corps, d: u.d }, fake, 0, ar).replace('class="sfu', ST[k].src === "bot" || P.locked ? 'class="sfbot sfu' : `data-dk="${k}" data-dc="${u.corps}" data-key="${esc(u.key)}" class="sfdrag sfu`); }); }
     const r = P.ini; const who = (s) => (P.names ? P.names[s] : s === "A" ? T("sfSideAShort") : T("sfSideBShort"));
@@ -271,7 +272,7 @@
       ${P.locked ? "" : `<p class="mut small">${T("sfDeployHelp")}</p>`}
       <svg id="sfDeploy" class="sfboard" viewBox="-1 -1 ${W + 2} ${H + 2}" role="img" aria-label="${esc(T("sfPrepTitle"))}">${matSvg(P.region)}${terr}<g>${units}</g></svg>
       ${P.locked ? "" : `<label class="sfwhole"><input type="checkbox" id="sfWhole"${ST.whole ? " checked" : ""}> ${T("sfWhole")}</label>`}
-      ${SIDES.some((k) => ST[k].src === "hidden") ? `<p class="mut small">🔒 ${T("vmHidden")}</p>` : ""}
+      ${SIDES.some((k) => ST[k].src === "hidden" || ST[k].src === "bot") ? `<p class="mut small">🔒 ${T("vmHidden")}${SIDES.some((k) => ST[k].src === "hidden") ? " " + T("vmLateRule") : ""}</p>` : ""}
       <div class="row sfctl">${P.locked ? "" : `<button type="button" id="sfDepReset">${T("sfDepReset")}</button>`}${mt ? mt : `<button type="button" class="pri" id="sfGo">⚔ ${T("sfPlayGo")}</button><button type="button" id="sfNewGame">🎲 ${T("sfNewGame")}</button>`}</div></div>`;
   }
   function wireDeploy(host) {

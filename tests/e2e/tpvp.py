@@ -44,6 +44,9 @@ def mk_handler():
                 if m['region'] is None: m.update(region=body['p_region'], terrain=body['p_terrain'])
                 return out(None)
             pa = DB['plan'].get((mid, m['player_a'])) if m else None; pb = DB['plan'].get((mid, m['player_b'])) if m else None
+            if fn == 'adlg_vmatch_deploys':
+                da = pa and pa['deploy'].get('done'); db = pb and pb['deploy'].get('done')
+                return out({"a": pa['deploy'], "b": pb['deploy']} if da and db else {"waiting": True, "a": bool(da), "b": bool(db)})
             if fn == 'adlg_vmatch_state': return out({"a": bool(pa and pa['confirmed']), "b": bool(pb and pb['confirmed'])})
             if fn == 'adlg_vmatch_reveal':
                 if m['status'] == 'played' or (m['region'] and pa and pa['confirmed'] and pb and pb['confirmed']):
@@ -118,23 +121,34 @@ with sync_playwright() as p:
     if pb.locator('#sfDeploy [data-dk="B"]').count(): errs.append('schieramento avversario visibile prima della battaglia')
     if pb.locator('#sfDeploy .sfdrag[data-dk="A"]').count() < 8: errs.append('proprie basette non trascinabili')
     if pb.locator('[data-sf="ord"]').count() or pb.locator('#vmLaunch').count(): errs.append('strategia mostrata prima dello schieramento')
-    pb.click('#vmDeployDone'); pb.wait_for_selector('#vmLaunch', timeout=10000); pb.wait_for_timeout(500)
-    # passo 2: strategia, tavolo bloccato
-    if pb.locator('#sfDeploy .sfdrag').count(): errs.append('tavolo ancora modificabile durante la strategia')
+    nA = pb.locator('#sfDeploy .sfdrag[data-dk="A"]').count()
+    pb.click('#vmDeployDone'); pb.wait_for_selector('#vmReload', timeout=10000); pb.wait_for_timeout(500)
+    # Bruno ha schierato, Anna no: attesa, nessuna strategia, schieramento di Anna ancora nascosto
     plB = DB['plan'].get((m['id'], UB)); print('piano B dopo schieramento', plB and plB['deploy'].get('done'), plB and plB['confirmed'])
     if not plB or not plB['deploy'].get('done') or plB['confirmed']: errs.append('schieramento di Bruno non salvato')
+    if pb.locator('[data-sf="ord"]').count() or pb.locator('#vmLaunch').count(): errs.append('strategia prima che l\'avversario abbia schierato')
+    if pb.locator('#sfDeploy .sfbot').count() != nA: errs.append('schieramento di Anna visibile a Bruno prima che abbia finito')
+    # Anna schiera: ora vede lo schieramento di Bruno e sceglie la strategia
+    pa.goto('http://localhost:8771/?test=1#sfida-m-' + m['id']); pa.reload(); pa.wait_for_selector('#vmDeployDone', timeout=15000); pa.wait_for_timeout(500)
+    if pa.locator('#sfDeploy .sfbot').count(): errs.append('schieramento di Bruno visibile ad Anna prima del suo')
+    pa.click('#vmDeployDone'); pa.wait_for_selector('#vmLaunch', timeout=10000); pa.wait_for_timeout(500)
+    if pa.locator('#sfDeploy .sfbot').count() < 2 * 8: errs.append('dopo lo schieramento Anna non vede quello di Bruno (%d)' % pa.locator('#sfDeploy .sfbot').count())
+    if pa.locator('#sfDeploy .sfdrag').count() or pa.locator('#vmBackDeploy').count(): errs.append('schieramento ancora modificabile dopo la rivelazione')
+    lbl = pa.eval_on_selector_all('#sfDeploy .sfcoh', 'e=>[...new Set(e.map(x=>x.textContent))].sort()'); print('numeri sulle basette', lbl)
+    if not set(lbl) <= {'1', '2', '3', '4'}: errs.append('sulle basette non c\'è il numero del corpo: %s' % lbl)
+    # Bruno aggiorna: strategia con entrambi gli schieramenti; cambia un ordine e avvia
+    pb.click('#vmReload'); pb.wait_for_selector('#vmLaunch', timeout=10000); pb.wait_for_timeout(500)
     sel = pb.locator('[data-sf="ord"][data-k="A"]').first; ci = sel.get_attribute('data-ci'); sel.select_option('flankL'); pb.wait_for_timeout(800)
     plB = DB['plan'].get((m['id'], UB)); print('piano B', plB and plB['orders'], plB and plB['confirmed'])
     if not plB or plB['orders'].get(ci) != 'flankL' or plB['confirmed']: errs.append('ordine di Bruno non salvato')
     pb.click('#vmLaunch'); pb.wait_for_selector('#vmUnlaunch', timeout=10000); pb.wait_for_timeout(500)
     if not DB['plan'][(m['id'], UB)]['confirmed']: errs.append('lancio di Bruno non salvato')
     if pb.locator('.sfres').count(): errs.append('battaglia giocata prima del lancio di Anna')
-    # Anna: vede che Bruno ha lanciato, schiera, sceglie la strategia e lancia: il sistema gioca subito
-    pa.goto('http://localhost:8771/?test=1#sfida-m-' + m['id']); pa.reload(); pa.wait_for_selector('#vmDeployDone', timeout=15000); pa.wait_for_timeout(500)
-    txt = pa.inner_text('#sfidaBody'); print('Anna', txt[:300].replace('\n', ' | '))
+    txt = pa.inner_text('#sfidaBody')
+    pa.reload(); pa.wait_for_selector('#vmLaunch', timeout=15000); pa.wait_for_timeout(500)
+    txt = pa.inner_text('#sfidaBody'); print('Anna', txt[:200].replace('\n', ' | '))
     if ': ha lanciato la partita' not in txt: errs.append('stato di Bruno non mostrato ad Anna')
-    if pa.locator('#sfDeploy [data-dk="B"]').count(): errs.append('schieramento di Bruno visibile ad Anna')
-    pa.click('#vmDeployDone'); pa.wait_for_selector('#vmLaunch', timeout=10000); pa.click('#vmLaunch'); pa.wait_for_selector('.sfres', timeout=15000); pa.wait_for_timeout(800)
+    pa.click('#vmLaunch'); pa.wait_for_selector('.sfres', timeout=15000); pa.wait_for_timeout(800)
     hA = pa.inner_text('.sfhead'); print('A:', hA.replace('\n', ' | ')[:200])
     if m['status'] != 'played' or not m['result']: errs.append('risultato non salvato')
     # Bruno vede la stessa battaglia (stesso punteggio)

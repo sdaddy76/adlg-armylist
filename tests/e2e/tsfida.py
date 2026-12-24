@@ -85,11 +85,28 @@ with sync_playwright() as p:
     if pg.evaluate("()=>window.__SFIDA.res.res.terrain.length") != terr: errs.append('terreno diverso tra partita creata e battaglia')
     # contro il bot: niente ordini da scegliere, basette del bot non trascinabili, piano mostrato dopo la battaglia
     pg.select_option('[data-sf="src"][data-k="B"]', 'bot'); pg.wait_for_timeout(500)
+    # avversario storico: lista contemporanea (anno dell'esercito) di un'area vicina
+    for _ in range(3):
+      pg.select_option('[data-sf="botlist"][data-k="B"]', 'hist'); pg.wait_for_timeout(500)
+      h=pg.evaluate("()=>{const ST=window.__SFIDA,L=window.ADLG_APP.LISTS,a=ST.A.army,b=ST.B.army;return {a:a.list,y:a.year,b:b&&b.list,by:b&&b.year,ys:b&&L[b.list].years,aa:L[a.list].area,ba:b&&L[b.list].area}}")
+      if not h['b'] or (h['y'] is not None and not (h['ys'][0] <= h['y'] <= h['ys'][1])): errs.append('avversario storico non contemporaneo %s'%h)
+      print('storico', h)
+      pg.select_option('[data-sf="botlist"][data-k="B"]', ''); pg.wait_for_timeout(300)
+    # avversario storico: lista contemporanea dell'esercito del giocatore e di un'area vicina
+    pg.select_option('[data-sf="botlist"][data-k="B"]', 'hist'); pg.wait_for_timeout(800)
+    hb=pg.evaluate("()=>{const ST=window.__SFIDA,L=window.ADLG_APP.LISTS;const a=ST.A.army,b=ST.B.army;return b?{a:a.list,ay:a.year,ya:L[a.list].years,b:b.list,yb:L[b.list].years,ab:L[b.list].area,aa:L[a.list].area}:null}")
+    print('storico', hb)
+    if not hb or not (hb['yb'][0] <= (hb['ay'] if hb['ay'] is not None else hb['ya'][1]) and (hb['ay'] if hb['ay'] is not None else hb['ya'][0]) <= hb['yb'][1]): errs.append('avversario storico non contemporaneo: %s' % hb)
+    pg.select_option('[data-sf="botlist"][data-k="B"]', '87'); pg.wait_for_timeout(800)
+    if pg.evaluate("()=>window.__SFIDA.B.army && window.__SFIDA.B.army.list") != 87: errs.append('lista specifica del bot non usata')
+    pg.select_option('[data-sf="botlist"][data-k="B"]', ''); pg.wait_for_timeout(800)
     if pg.locator('[data-sf="ord"][data-k="B"]').count(): errs.append('ordini del bot modificabili')
     roll()
     if pg.locator('#sfDeploy .sfbot').count() or pg.locator('#sfDeploy [data-dk="B"]').count(): errs.append('schieramento del bot visibile prima della battaglia')
     if '🔒' not in pg.inner_text('.sfprep'): errs.append('avviso «schieramento avversario segreto» assente')
     toStrategy()
+    if pg.locator('#sfDeploy .sfbot').count() < 5: errs.append('dopo lo schieramento non si vede quello del bot')
+    if pg.locator('#sfBackDeploy').count(): errs.append('si può tornare a schierare dopo aver visto il bot')
     if pg.locator('[data-sf="ord"][data-k="B"]').count(): errs.append('strategie del bot modificabili')
     pg.click('#sfGo'); pg.wait_for_timeout(1500)
     if not pg.locator('.sfdice').count(): errs.append('tiri dei dadi assenti dal resoconto')

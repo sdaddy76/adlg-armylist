@@ -37,7 +37,7 @@ with sync_playwright() as p:
     pg.fill('#sfPass', 'giusta'); pg.click('#sfPassF button'); pg.wait_for_timeout(800)
     pg.goto('http://localhost:8771/?test=1#home'); pg.wait_for_timeout(800); pg.evaluate("()=>ADLG_TEST.setArmy(155)")
     pg.goto('http://localhost:8771/?test=1#sfida'); pg.wait_for_selector('[data-sf="list"][data-k="B"]', timeout=15000); pg.wait_for_timeout(500)
-    if not pg.locator('[data-nav="sfida"]').is_visible() and pg.viewport_size['width'] > 800: errs.append('voce di menu nascosta dopo l\'accesso')
+    if pg.locator('[data-nav="sfida"]').count(): errs.append('voce di menu presente: la Sfida si apre solo dal link')
     print('body', pg.locator('#sfidaBody').inner_text()[:200], errs)
     # avversario: lista 87; ordini
     pg.select_option('[data-sf="list"][data-k="B"]', '87'); pg.wait_for_timeout(500)

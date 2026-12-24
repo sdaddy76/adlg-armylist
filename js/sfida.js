@@ -510,7 +510,8 @@
   const unlocked = () => { const p = AP().profile; if (p && p.is_admin) return true; return !!(session && ACC.uid === session.user.id && ACC.ok); };
   async function loadAcc() { sync(); if (!session) { ACC.uid = null; ACC.ok = false; return; } if (ACC.uid === session.user.id) return; if (ACC.busy) return ACC.busy;
     ACC.busy = (async () => { const uid = session.user.id; const { data } = await sb.from("adlg_sfida_access").select("user_id").eq("user_id", uid).maybeSingle(); ACC.uid = uid; ACC.ok = !!data; ACC.busy = null; })(); return ACC.busy; }
-  function paintNav() { const a = document.querySelector('[data-nav="sfida"]'); if (a) a.hidden = !unlocked(); sync(); if (session && ACC.uid !== session.user.id) loadAcc().then(() => { const b = document.querySelector('[data-nav="sfida"]'); if (b) b.hidden = !unlocked(); }); }
+  // nessuna voce nel menu: alla Sfida si arriva solo dal link diretto (#sfida) e con la password
+  function paintNav() { sync(); if (session && ACC.uid !== session.user.id) loadAcc(); }
   window.ADLG_SFIDA_ON = () => unlocked();
   // una visualizzazione alla volta: due chiamate ravvicinate (accesso e indirizzo) non si mescolano
   let RQ = Promise.resolve();

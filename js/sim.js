@@ -147,21 +147,23 @@
     const KILL = ["LMI", "MI", "HI", "WWg", "Cv", "Ct", "HCh", "Kn"];
     if (!tA && pa.cat === "LI" && KILL.includes(pb.cat)) return { lossA: 99, lossB: 0, roll: null, auto: "A" };
     if (!tB && pb.cat === "LI" && KILL.includes(pa.cat)) return { lossA: 0, lossB: 99, roll: null, auto: "B" };
-    const side = (x, y, flank, sup, cfa, terr, extra) => {
+    // attaccata sul fianco o retro da truppe non leggere: fattore 0; da truppe leggere (o senza conformarsi): solo le abilità annullate
+    const nA = !!(ctx.flankA || ctx.noAbilA), nB = !!(ctx.flankB || ctx.noAbilB);
+    const side = (x, y, flank, sup, noAb, terr, extra) => {
       let f = flank ? 0 : cf(x.p, y.p, open);
       if (x.p.cat === "SCh" || y.p.cat === "SCh") { if (ctx.first && y.p.cat === "SCh" && !["LI", "LH", "LMI", "WWg", "El"].includes(x.p.cat)) f = 0; }
       if (y.p.cat === "Art" && !y.p.light && !["LI", "LH"].includes(x.p.cat)) f += 1;
       f += terrPen(x.p, terr);
-      if (ctx.first && !flank && !(y.p.cat === "WWg" && x.p.cat !== "El")) f += firstTurn(x.p, y.p, terr);
+      if (ctx.first && !noAb && !(y.p.cat === "WWg" && x.p.cat !== "El")) f += firstTurn(x.p, y.p, terr);
       if (x.coh < x.p.coh) f -= 1; // disordine
-      f += Math.min(3, flank ? 0 : sup) + extra; // attaccata sul fianco: niente appoggio
+      f += Math.min(3, sup) + extra; // appoggi (al massimo tre) e altri modificatori
       return f;
     };
-    const fa = side(a, b, ctx.flankA, ctx.supA, 0, tA, (ctx.sitA || 0) + (ctx.hiA || 0) + (ctx.genA || 0)), fb = side(b, a, ctx.flankB, ctx.supB, 0, tB, (ctx.sitB || 0) + (ctx.hiB || 0) + (ctx.genB || 0));
+    const fa = side(a, b, ctx.flankA, ctx.supA, nA, tA, (ctx.sitA || 0) + (ctx.hiA || 0) + (ctx.genA || 0)), fb = side(b, a, ctx.flankB, ctx.supB, nB, tB, (ctx.sitB || 0) + (ctx.hiB || 0) + (ctx.genB || 0));
     const dA = d6(rnd), dB = d6(rnd); let ra = qual(dA, pa.q), rb = qual(dB, pb.q); const qa = ra - dA, qb = rb - dB;
     if (fa > fb) ra += fa - fb; else rb += fb - fa;
     // armatura (pag. 17): annullata da elefanti, carica furiosa del primo turno, armatura uguale
-    const cfA = ctx.first && !ctx.flankA && furious(pa, pb, tA), cfB = ctx.first && !ctx.flankB && furious(pb, pa, tB);
+    const cfA = ctx.first && !nA && furious(pa, pb, tA), cfB = ctx.first && !nB && furious(pb, pa, tB);
     let arA = pa.armour, arB = pb.armour;
     if (pb.cat === "El" || cfB) arA = 0;
     if (pa.cat === "El" || cfA) arB = 0;
@@ -169,16 +171,16 @@
     const bonusIfWin = (x, y, flank) => (!flank && (x.p.a2m || (x.p.polearm && y.p.mounted)) ? 1 : 0);
     if (ra === rb) {
       // pareggio: A2M contro lancieri/picchieri aggiunge 1
-      if (pa.a2m && pb.spear && !ctx.flankA) ra += 1 - (arB > arA ? 1 : 0);
-      if (pb.a2m && pa.spear && !ctx.flankB) rb += 1 - (arA > arB ? 1 : 0);
+      if (pa.a2m && pb.spear && !nA) ra += 1 - (arB > arA ? 1 : 0);
+      if (pb.a2m && pa.spear && !nB) rb += 1 - (arA > arB ? 1 : 0);
     }
     let lossA = 0, lossB = 0;
     if (ra > rb) {
-      const m = ra + bonusIfWin(a, b, ctx.flankA) - rb - bonusIfLose(b, a, arB, arA, ctx.flankB);
+      const m = ra + bonusIfWin(a, b, nA) - rb - bonusIfLose(b, a, arB, arA, nB);
       lossB = m <= 0 ? 0 : m <= 2 ? 1 : m <= 4 ? 2 : m <= 6 ? 3 : 99;
       if (lossB && cfA) lossB += 1;
     } else if (rb > ra) {
-      const m = rb + bonusIfWin(b, a, ctx.flankB) - ra - bonusIfLose(a, b, arA, arB, ctx.flankA);
+      const m = rb + bonusIfWin(b, a, nB) - ra - bonusIfLose(a, b, arA, arB, nA);
       lossA = m <= 0 ? 0 : m <= 2 ? 1 : m <= 4 ? 2 : m <= 6 ? 3 : 99;
       if (lossA && cfB) lossA += 1;
     }

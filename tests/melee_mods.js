@@ -12,7 +12,9 @@ ok(f(HI, HI, { terrA: 2 }).fa === -1, "fanteria pesante in terreno difficile: -2
 ok(f(MI, MI, { terrA: 2 }).fa === 0, "fanteria media in terreno difficile: -1");
 ok(f(Cv, Cv, { terrA: 1 }).fa === -1, "montati in terreno accidentato: -2");
 ok(f(Cv, Cv, { terrA: 2 }).fa === -2, "montati in terreno difficile: -3");
-ok(f(HI, HI, { flankA: true, supA: 2 }).fa === 0, "attaccata sul fianco: fattore 0 e niente appoggi");
+ok(f(HI, HI, { flankA: true }).fa === 0, "attaccata sul fianco: fattore 0");
+ok(f(HI, HI, { flankA: true, supA: 2 }).fa === 2, "attaccata sul fianco: gli appoggi contano ancora");
+ok(f(P("Cv", { impact: true }), HI, { first: true, noAbilA: true }).fa === f(P("Cv"), HI, { first: true }).fa, "fianco attaccato da truppe leggere: abilità annullate, fattore normale");
 ok(f(HI, HI, { sitA: 1 }).fa === 2, "unità principale sul fianco del nemico: +1");
 ok(f(HI, HI, { hiA: 1 }).fa === 2, "dall'alto: +1");
 ok(f(HI, HI, { genA: 1 }).fa === 2, "generale che combatte: +1");

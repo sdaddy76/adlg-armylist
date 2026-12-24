@@ -14,7 +14,10 @@
   const POSTURES = ["cautious", "balanced", "aggressive"];
   const BW = 4; // larghezza di una basetta (1 UD = 4 cm)
   // movimento per fase in UD (semplificato dal regolamento)
-  const SPEED = { LI: 3, LMI: 2.5, MI: 2.5, HI: 2, WWg: 1, Art: 0.5, LH: 5, Cv: 4, HCh: 3, Ct: 3, Kn: 3, El: 2, SCh: 4 };
+  const SPEED = { LI: 3, LMI: 3, MI: 3, HI: 2, WWg: 2, Art: 2, LH: 5, Cv: 4, HCh: 3, Ct: 3, Kn: 3, El: 3, SCh: 4 };
+  // capacità di movimento in UD (pag. 29): terreno aperto / accidentato / difficile; 0 = impraticabile
+  const MOVE = { LI: [3, 3, 3], MI: [3, 3, 2], HI: [2, 2, 1], LH: [5, 4, 2], Cv: [4, 3, 1], Kn: [3, 2, 1], LCh: [4, 2, 0], HCh: [3, 1, 0], El: [3, 3, 1], WWg: [2, 1, 0] };
+  const moveKind = (p) => (p.cat === "LMI" ? "MI" : p.cat === "Ct" ? "HCh" : p.cat === "SCh" ? "LCh" : p.cat === "Art" ? "WWg" : p.cat === "Cv" && /^light chariot/i.test(p.type || "") ? "LCh" : MOVE[p.cat] ? p.cat : "MI");
   // gittata in UD
   const RANGE = { bow: 4, longbow: 4, xbow: 4, firearm: 3, sling: 3, javelin: 1, art: 8 };
   // terreno: 1 = accidentato, 2 = difficile (per il combattimento e il movimento)
@@ -114,7 +117,18 @@
       if (o === "skirmish" && !u.p.light) o = "holdT"; // in schermaglia le truppe non leggere restano ferme (o entrano nel terreno)
       return o;
     };
-    const speedOf = (u) => { let s = (SPEED[u.p.cat] || 2) * BW; if (u.spCap) s = Math.min(s, u.spCap); const lv = terrAt(u); if (lv === 2 && !(u.p.cat === "LI" || u.p.cat === "MI" || u.p.cat === "LMI")) s *= 0.5; else if (lv === 1 && u.p.mounted) s *= 0.75; return s; };
+    // velocità: la capacità del terreno peggiore attraversato (dove si trova e dove arriverebbe); la fanteria pesante in terreno aperto
+    // fa 3 UD se parte in zona operativa (a 4 UD o più dal nemico); davanti a un terreno impraticabile si ferma al bordo
+    const lvRect = (x, y, d) => { let lv = 0; terrain.forEach((t) => { if (x + BW > t.x && x < t.x + t.w && y + d > t.y && y < t.y + t.h) lv = Math.max(lv, TERR_LEVEL[t.t] || 0); }); return lv; };
+    const speedOf = (u) => {
+      const mv = MOVE[moveKind(u.p)] || MOVE.MI; const dir = SIDE[u.side].dir; const here = terrAt(u);
+      let open = mv[0]; if (moveKind(u.p) === "HI" && SIDE[u.side].foe.some((e) => !e.gone) && Math.min(...alive(SIDE[u.side].foe).map((e) => Math.max(0, gap(u, e)))) >= 4 * BW) open = 3;
+      const full = Math.max(open, mv[here]) * BW; const ahead = lvRect(u.x, u.y + dir * full, u.d);
+      const lv = Math.max(here, ahead); let s = (lv ? mv[lv] : open) * BW;
+      if (!s) { // impraticabile più avanti: avanza fino al bordo
+        let edge = (mv[here] || open) * BW; terrain.forEach((t) => { if (!(TERR_LEVEL[t.t] >= 1) || mv[TERR_LEVEL[t.t]] || !(u.x + BW > t.x && u.x < t.x + t.w)) return;
+          const d = dir < 0 ? u.y - (t.y + t.h) : t.y - (u.y + u.d); if (d >= 0) edge = Math.min(edge, d - 0.1); }); s = Math.max(0, edge); }
+      if (u.spCap) s = Math.min(s, u.spCap); return s; };
     // nemico più vicino lungo il fronte (preferisce chi è davanti)
     const nearestFoe = (u, filt) => { let best = null, bd = 1e9; alive(SIDE[u.side].foe).forEach((e) => { if (filt && !filt(e)) return; const dx = Math.abs(e.x - u.x), dy = Math.max(0, gap(u, e)); const d = dy + dx * 1.5; if (d < bd) { bd = d; best = e; } }); return best; };
     const engage = (u, e, flank) => {
@@ -324,13 +338,21 @@
       ALL.forEach((u) => { if (!u.gone && u.opp && !seen.has(u.id)) { seen.add(u.id); seen.add(u.opp.id); fights.push(u.side === "A" ? [u, u.opp] : [u.opp, u]); } });
       fights.forEach(([a, b]) => {
         // appoggio: unità amiche affiancate che aiutano contro lo stesso nemico, o subito dietro (al massimo 2)
-        const supOf = (x) => Math.min(2, ALL.filter((h) => !h.gone && h.helpSup === x.opp && h.side === x.side && Math.abs(h.x - x.x) <= BW * 1.5).length
-          + alive(SIDE[x.side].arr).filter((h) => h !== x && !h.opp && !h.p.light && Math.abs(h.x - x.x) < 1 && Math.abs(front(h) - front(x)) <= x.d + h.d + 1).length);
+        // appoggi (pag. 60), al massimo uno per lato e tre in tutto:
+        // semplice +1 = unità amica non in mischia affiancata in linea (fronti allineati) o a contatto con il fianco del nemico;
+        // di mischia 1 + fattore = unità con il fronte sul fianco del nemico (qui: chi lo attacca sul fianco senza esserne l'avversario principale)
+        const supOf = (x) => { const e = x.opp; if (!e) return 0; const L = { l: 0, r: 0 }; const put = (side, v) => { L[side] = Math.max(L[side], v); };
+          alive(SIDE[x.side].arr).forEach((h) => { if (h === x || h.opp) return;
+            if (Math.abs(front(h) - front(x)) < 1 && Math.abs(Math.abs(h.x - x.x) - BW) < 0.8) put(h.x < x.x ? "l" : "r", 1); // affiancata in linea
+            if (h.helpSup === e) put(h.x < x.x ? "l" : "r", 1);
+            if (h.helpFlank === e && e.flanked === h) put(h.x < e.x ? "l" : "r", 1 + Math.max(0, SIM.cf(h.p, e.p, !terrAt(e)))); });
+          return Math.min(3, L.l + L.r); };
         // terreno di ciascuna unità; chi ha caricato un nemico sul bordo di un terreno prende il terreno peggiore (pag. 64)
         const tA = terrAt(a), tB = terrAt(b);
         const genOf = (x) => SIDE[x.side].gens.find((g) => g.unit === x && !g.lost);
         const gA = genOf(a), gB = genOf(b);
-        const ctx = { first: a.first, terrA: a.chg ? Math.max(tA, tB) : tA, terrB: b.chg ? Math.max(tA, tB) : tB, supA: supOf(a), supB: supOf(b), flankA: !!a.flanked, flankB: !!b.flanked,
+        const ctx = { first: a.first, terrA: a.chg ? Math.max(tA, tB) : tA, terrB: b.chg ? Math.max(tA, tB) : tB, supA: supOf(a), supB: supOf(b),
+          flankA: !!a.flanked && !a.flanked.p.light, flankB: !!b.flanked && !b.flanked.p.light, noAbilA: !!a.flanked, noAbilB: !!b.flanked, // fattore 0 solo se chi è sul fianco non è leggero
           sitA: b.flanked === a ? 1 : 0, sitB: a.flanked === b ? 1 : 0, // unità principale sul fianco o retro del nemico
           hiA: onHill(a) && !onHill(b) ? 1 : 0, hiB: onHill(b) && !onHill(a) ? 1 : 0, // altezza
           genA: gA ? 1 : 0, genB: gB ? 1 : 0 }; // il generale aggregato combatte con la sua unità

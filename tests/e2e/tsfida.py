@@ -34,6 +34,8 @@ with sync_playwright() as p:
     pg.evaluate("()=>localStorage.setItem('adlg-sfida','3e8bd71336f7b3afec82b558202dcbc3bb6c88037c53b5f2007774b6a28abad7')")
     pg.reload(); pg.wait_for_timeout(1500)
     if pg.locator('#sfPass').count() != 1: errs.append('vecchia impronta nel browser accettata senza il server')
+    lk = pg.inner_text('#sfidaBody').lower()
+    if any(w in lk for w in ('sfida', 'défi', 'desafío', 'duell', 'challenge', 'battaglia', 'bot', 'torneo')): errs.append('la pagina bloccata rivela la funzione: ' + lk[:120])
     pg.fill('#sfPass', 'giusta'); pg.click('#sfPassF button'); pg.wait_for_timeout(800)
     pg.goto('http://localhost:8771/?test=1#home'); pg.wait_for_timeout(800); pg.evaluate("()=>ADLG_TEST.setArmy(155)")
     pg.goto('http://localhost:8771/?test=1#sfida'); pg.wait_for_selector('[data-sf="list"][data-k="B"]', timeout=15000); pg.wait_for_timeout(500)

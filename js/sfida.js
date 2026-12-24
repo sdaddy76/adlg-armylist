@@ -520,8 +520,9 @@
     sync(); const host = document.getElementById("sfidaBody"); if (!host) return; paintNav();
     await loadAcc();
     if (!unlocked()) {
-      host.innerHTML = `<div class="card sflock"><h2>🔒 ${T("sfTitle")}</h2><p>${T("sfLocked")}</p>${session ? `
-        <form id="sfPassF" class="row wrapr"><label>${T("sfPass")} <input type="password" id="sfPass" autocomplete="off"></label><button class="pri" type="submit">${T("sfUnlock")}</button></form><p id="sfPassErr" class="err" hidden></p>` : `<p>${T("sfLoginFirst")}</p>`}</div>`;
+      // senza accesso non si vede nulla della funzione: solo «area riservata» e il campo password
+      host.innerHTML = `<div class="card sflock"><h2>🔒 ${T("sfRestricted")}</h2>${session ? `
+        <form id="sfPassF" class="row wrapr"><label>${T("sfPass")} <input type="password" id="sfPass" autocomplete="off"></label><button class="pri" type="submit">${T("sfUnlock")}</button></form><p id="sfPassErr" class="err" hidden></p>` : `<p>${T("sfRestrictedLogin")}</p>`}</div>`;
       const f = host.querySelector("#sfPassF");
       if (f) f.onsubmit = async (e) => { e.preventDefault(); const { data, error } = await sb.rpc("adlg_sfida_unlock", { p_pass: host.querySelector("#sfPass").value.trim() });
         const er = host.querySelector("#sfPassErr");

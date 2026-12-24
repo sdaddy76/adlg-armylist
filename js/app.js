@@ -924,7 +924,7 @@ function sheetUpgrade(spec, on) {
     render();
   }
   const doIt = (ii) => { const k = cands[ii][0]; setUpgrade(k.c, k.ui, p.name, on); render(); };
-  const kinds = Object.keys(cands).map(Number);
+  const kinds = Object.keys(cands).map(Number).sort((a, b) => a - b);
   const items0 = x.slot.items.map((it, ii) => ({ it, ii })).filter(({ ii }) => !p.appliesTo || p.appliesTo.includes(ii));
   if (!on) {
     if (kinds.length === 1) return doIt(kinds[0]); if (!kinds.length) return;
@@ -933,7 +933,9 @@ function sheetUpgrade(spec, on) {
   if (kinds.length && (kinds.length > 1 || items0.length > 1)) {
     // truppe già prese senza la miglioria, più (in fondo) le altre truppe del blocco da aggiungere già migliorate
     const opts = kinds.map((ii) => ({ label: `${troopName(x.slot.items[ii])} + ${upName(p.name)} (${T("upOnTaken", { n: cands[ii].reduce((a, k) => a + k.qty, 0) })})`, fn: () => doIt(ii) }));
-    items0.filter(({ ii }) => !kinds.includes(ii)).forEach(({ it, ii }) => opts.push({ label: `${T("upNewUnit")}: ${troopName(it)} + ${upName(p.name)}`, fn: () => addNew(ii) }));
+    // le truppe nuove si propongono solo se c'è ancora posto nel blocco (altrimenti la voce porta solo a un errore)
+    const ciNew = corps.some((k) => k.ci === sel) ? sel : corps[0].ci;
+    items0.filter(({ ii }) => !kinds.includes(ii) && !checkAdd(army.corps[ciNew], slot, ii)).forEach(({ it, ii }) => opts.push({ label: `${T("upNewUnit")}: ${troopName(it)} + ${upName(p.name)}`, fn: () => addNew(ii) }));
     if (opts.length === 1) return opts[0].fn();
     return pickMenu(opts);
   }

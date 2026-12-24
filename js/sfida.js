@@ -349,7 +349,7 @@
       const sum = T("evSum", { c: n("charge") + n("flank"), m: n("melee"), s: e.filter((x) => x.k === "shot" && x.hit).length, v: n("evade"), r: n("rally") });
       // dadi: mischie (dado + qualità + fattori = totale) e tiri (dado di chi tira contro dado di chi para)
       const dice = e.filter((x) => (x.k === "melee" && x.ro) || (x.k === "shot" && x.dS)).map((x) => x.k === "melee"
-        ? T("evDiceMelee", { a: nameOf(r, x.a), b: nameOf(r, x.b), da: x.ro.dA, db: x.ro.dB, ma: sgn(x.ro.ta - x.ro.dA), mb: sgn(x.ro.tb - x.ro.dB), ta: x.ro.ta, tb: x.ro.tb, res: x.la >= 99 ? T("evDestroyed", { s: nameOf(r, x.a) }) : x.lb >= 99 ? T("evDestroyed", { s: nameOf(r, x.b) }) : x.la || x.lb ? T("evLoses", { s: nameOf(r, x.la > x.lb ? x.a : x.b), n: Math.max(x.la, x.lb) }) : T("evNoLoss") })
+        ? T("evDiceMelee", { a: nameOf(r, x.a) + modsTxt(x, "A"), b: nameOf(r, x.b) + modsTxt(x, "B"), da: x.ro.dA, db: x.ro.dB, ma: sgn(x.ro.ta - x.ro.dA), mb: sgn(x.ro.tb - x.ro.dB), ta: x.ro.ta, tb: x.ro.tb, res: x.la >= 99 ? T("evDestroyed", { s: nameOf(r, x.a) }) : x.lb >= 99 ? T("evDestroyed", { s: nameOf(r, x.b) }) : x.la || x.lb ? T("evLoses", { s: nameOf(r, x.la > x.lb ? x.a : x.b), n: Math.max(x.la, x.lb) }) : T("evNoLoss") })
         : T(x.hit ? "evDiceShotHit" : "evDiceShotMiss", { a: nameOf(r, x.a), b: nameOf(r, x.b), ds: x.dS, dt: x.dT, r: x.r, d: x.d }));
       // punti comando: per ogni corpo il dado, i PC e quanti gruppi hanno ricevuto un ordine
       const pcs = e.filter((x) => x.k === "pc").map((x) => { const ar = x.s === "A" ? r.arA : r.arB; return T("evPC", { s: whoS(r, x.s), c: esc(corpsName(ar, x.c)), d: x.d, n: x.n, m: x.m, g: x.g }); });
@@ -359,6 +359,13 @@
   }
 
   const sgn = (n) => (n >= 0 ? "+" + n : String(n));
+  // fattore di combattimento finale e modificatori che lo compongono (fianco, appoggi, terreno, altezza, generale, primo turno)
+  function modsTxt(x, k) {
+    const m = x.mods; if (!m || !x.ro) return ""; const L = [];
+    if (m["f" + k]) L.push(T("mod_flank")); if (m["sit" + k]) L.push(T("mod_sit")); if (m["h" + k]) L.push(T("mod_hi")); if (m["g" + k]) L.push(T("mod_gen"));
+    if (m["s" + k] && !m["f" + k]) L.push(T("mod_sup", { n: Math.min(3, m["s" + k]) })); if (m["t" + k]) L.push(T(m["t" + k] === 2 ? "mod_terr2" : "mod_terr1")); if (m.first) L.push(T("mod_first"));
+    return ` <small class="mut">[${T("mod_cf", { n: sgn(k === "A" ? x.ro.fa : x.ro.fb) })}${L.length ? ": " + L.join(", ") : ""}]</small>`;
+  }
   function resultHtml(r) {
     const { res, ini, region, score } = r; const nA = listTitle(r.arA), nB = listTitle(r.arB);
     const head = res.result === "D" ? T("sfDraw") : T("sfWin", { s: whoS(r, res.result === "W" ? "A" : "B") });

@@ -123,7 +123,7 @@
         else { u.helpSup = e; }
         return;
       }
-      u.opp = e; e.opp = u; u.first = e.first = true; if (flank) { e.flanked = u; ev("flank", { a: u.id, b: e.id }); } else ev("charge", { a: u.id, b: e.id });
+      u.opp = e; e.opp = u; u.first = e.first = true; u.chg = true; e.chg = false; if (flank) { e.flanked = u; ev("flank", { a: u.id, b: e.id }); } else ev("charge", { a: u.id, b: e.id });
     };
     const evade = (u, from) => { // le truppe leggere sfuggono alla carica (pag. 46)
       const back = speedOf(u) * 0.8; u.y = clamp(u.y - SIDE[u.side].dir * back, 0, H - u.d); ev("evade", { a: u.id, b: from.id });
@@ -326,13 +326,20 @@
         // appoggio: unità amiche affiancate che aiutano contro lo stesso nemico, o subito dietro (al massimo 2)
         const supOf = (x) => Math.min(2, ALL.filter((h) => !h.gone && h.helpSup === x.opp && h.side === x.side && Math.abs(h.x - x.x) <= BW * 1.5).length
           + alive(SIDE[x.side].arr).filter((h) => h !== x && !h.opp && !h.p.light && Math.abs(h.x - x.x) < 1 && Math.abs(front(h) - front(x)) <= x.d + h.d + 1).length);
-        const lv = Math.max(terrAt(a), terrAt(b));
-        const ctx = { first: a.first, terr: lv, supA: supOf(a), supB: supOf(b), flankA: !!a.flanked, flankB: !!b.flanked };
-        // collina: +1 a chi combatte dall'alto (semplificato: appoggio in più)
-        if (onHill(a) && !onHill(b)) ctx.supA = Math.min(3, ctx.supA + 1); if (onHill(b) && !onHill(a)) ctx.supB = Math.min(3, ctx.supB + 1);
+        // terreno di ciascuna unità; chi ha caricato un nemico sul bordo di un terreno prende il terreno peggiore (pag. 64)
+        const tA = terrAt(a), tB = terrAt(b);
+        const genOf = (x) => SIDE[x.side].gens.find((g) => g.unit === x && !g.lost);
+        const gA = genOf(a), gB = genOf(b);
+        const ctx = { first: a.first, terrA: a.chg ? Math.max(tA, tB) : tA, terrB: b.chg ? Math.max(tA, tB) : tB, supA: supOf(a), supB: supOf(b), flankA: !!a.flanked, flankB: !!b.flanked,
+          sitA: b.flanked === a ? 1 : 0, sitB: a.flanked === b ? 1 : 0, // unità principale sul fianco o retro del nemico
+          hiA: onHill(a) && !onHill(b) ? 1 : 0, hiB: onHill(b) && !onHill(a) ? 1 : 0, // altezza
+          genA: gA ? 1 : 0, genB: gB ? 1 : 0 }; // il generale aggregato combatte con la sua unità
         const r = SIM.melee(a, b, ctx, rnd);
+        // il generale che combatte rischia: se la sua unità perde coesione, con 1 al dado viene ucciso (pag. 28)
+        [[gA, r.lossA, a], [gB, r.lossB, b]].forEach(([g, l, x]) => { if (g && l > 0 && 1 + Math.floor(rnd() * 6) === 1) { g.lost = true; ev("genLost", { a: x.id, c: g.corps }); } });
         a.first = b.first = false;
-        ev("melee", { a: a.id, b: b.id, la: r.lossA, lb: r.lossB, fl: ctx.flankA ? "A" : ctx.flankB ? "B" : "", ro: r.roll || null });
+        ev("melee", { a: a.id, b: b.id, la: r.lossA, lb: r.lossB, fl: ctx.flankA ? "A" : ctx.flankB ? "B" : "", ro: r.roll || null,
+          mods: { tA: ctx.terrA, tB: ctx.terrB, sA: ctx.supA, sB: ctx.supB, fA: ctx.flankA ? 1 : 0, fB: ctx.flankB ? 1 : 0, sitA: ctx.sitA, sitB: ctx.sitB, hA: ctx.hiA, hB: ctx.hiB, gA: ctx.genA, gB: ctx.genB, first: ctx.first ? 1 : 0, auto: r.auto || "" } });
         a.coh -= r.lossA; b.coh -= r.lossB;
         // nessun arretramento: le unità restano a contatto finché una delle due viene eliminata
       });

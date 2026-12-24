@@ -137,26 +137,31 @@
 
   // ---------- un turno di mischia tra a e b ----------
   // ctx: { first, terr, supA, supB, flankA (a attaccato sul fianco), flankB }
+  // ctx: first (primo turno), terrA/terrB (terreno di ciascuna unità: 0 aperto, 1 accidentato, 2 difficile; chi carica un nemico
+  // sul bordo di un terreno prende il terreno peggiore, pag. 64), supA/supB (appoggi, max 3), flankA/flankB (attaccata sul fianco o retro:
+  // fattore a zero), sitA/sitB (+1 a chi attacca come unità principale sul fianco o retro, pag. 64), hiA/hiB (+1 altezza, pag. 65),
+  // genA/genB (+1 generale aggregato che combatte, pag. 65)
   function melee(a, b, ctx, rnd) {
-    const pa = a.p, pb = b.p, open = !ctx.terr;
-    // fanteria leggera distrutta in terreno aperto (pag. 62)
-    if (open && pa.cat === "LI" && ["LMI", "MI", "HI", "Cv", "Ct", "HCh", "Kn"].includes(pb.cat)) return { lossA: 99, lossB: 0 };
-    if (open && pb.cat === "LI" && ["LMI", "MI", "HI", "Cv", "Ct", "HCh", "Kn"].includes(pa.cat)) return { lossA: 0, lossB: 99 };
-    const side = (x, y, flank, sup, cfa) => {
+    const pa = a.p, pb = b.p; const tA = ctx.terrA != null ? ctx.terrA : ctx.terr || 0, tB = ctx.terrB != null ? ctx.terrB : ctx.terr || 0; const open = !tA && !tB;
+    // fanteria leggera distrutta in terreno aperto (pag. 62): non se si trova in terreno accidentato o difficile
+    const KILL = ["LMI", "MI", "HI", "WWg", "Cv", "Ct", "HCh", "Kn"];
+    if (!tA && pa.cat === "LI" && KILL.includes(pb.cat)) return { lossA: 99, lossB: 0, roll: null, auto: "A" };
+    if (!tB && pb.cat === "LI" && KILL.includes(pa.cat)) return { lossA: 0, lossB: 99, roll: null, auto: "B" };
+    const side = (x, y, flank, sup, cfa, terr, extra) => {
       let f = flank ? 0 : cf(x.p, y.p, open);
       if (x.p.cat === "SCh" || y.p.cat === "SCh") { if (ctx.first && y.p.cat === "SCh" && !["LI", "LH", "LMI", "WWg", "El"].includes(x.p.cat)) f = 0; }
       if (y.p.cat === "Art" && !y.p.light && !["LI", "LH"].includes(x.p.cat)) f += 1;
-      f += terrPen(x.p, ctx.terr);
-      if (ctx.first && !flank && !(y.p.cat === "WWg" && x.p.cat !== "El")) f += firstTurn(x.p, y.p, ctx.terr);
+      f += terrPen(x.p, terr);
+      if (ctx.first && !flank && !(y.p.cat === "WWg" && x.p.cat !== "El")) f += firstTurn(x.p, y.p, terr);
       if (x.coh < x.p.coh) f -= 1; // disordine
-      f += Math.min(3, sup);
+      f += Math.min(3, flank ? 0 : sup) + extra; // attaccata sul fianco: niente appoggio
       return f;
     };
-    const fa = side(a, b, ctx.flankA, ctx.supA), fb = side(b, a, ctx.flankB, ctx.supB);
+    const fa = side(a, b, ctx.flankA, ctx.supA, 0, tA, (ctx.sitA || 0) + (ctx.hiA || 0) + (ctx.genA || 0)), fb = side(b, a, ctx.flankB, ctx.supB, 0, tB, (ctx.sitB || 0) + (ctx.hiB || 0) + (ctx.genB || 0));
     const dA = d6(rnd), dB = d6(rnd); let ra = qual(dA, pa.q), rb = qual(dB, pb.q); const qa = ra - dA, qb = rb - dB;
     if (fa > fb) ra += fa - fb; else rb += fb - fa;
     // armatura (pag. 17): annullata da elefanti, carica furiosa del primo turno, armatura uguale
-    const cfA = ctx.first && !ctx.flankA && furious(pa, pb, ctx.terr), cfB = ctx.first && !ctx.flankB && furious(pb, pa, ctx.terr);
+    const cfA = ctx.first && !ctx.flankA && furious(pa, pb, tA), cfB = ctx.first && !ctx.flankB && furious(pb, pa, tB);
     let arA = pa.armour, arB = pb.armour;
     if (pb.cat === "El" || cfB) arA = 0;
     if (pa.cat === "El" || cfA) arB = 0;

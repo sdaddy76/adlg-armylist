@@ -27,7 +27,7 @@
   async function loadSide(k) {
     const s = ST[k];
     if (s.src === "cur") s.army = AP().army ? JSON.parse(JSON.stringify(AP().army)) : null;
-    else if (s.src === "bot") { const ids = Object.keys(LISTS).filter((x) => /^\d+$/.test(x)).map(Number); const id = +s.botList || ids[Math.floor(Math.random() * ids.length)]; s.list = id; s.army = SIM().typicalArmy(id, (ST.A.army && ST.A.army.points) || 200, LISTS, A); }
+    else if (s.src === "bot") { s.army = botArmy(+s.botList || null); s.list = s.army && s.army.list; }
     else if (s.src === "typ") { const id = s.list || (k === "B" ? 87 : 130); s.list = id; s.army = SIM().typicalArmy(id, (ST.A.army && ST.A.army.points) || 200, LISTS, A); }
     else if (s.src === "mine" && s.mineId) {
       const { data, error } = await sb.from("armylists").select("id,name,data").eq("id", s.mineId).single();
@@ -65,6 +65,7 @@
       ${s.src === "typ" ? `<label><select data-sf="list" data-k="${k}">${ids.map((i) => `<option value="${i}"${+s.list === i ? " selected" : ""}>#${i} ${esc(listName(LISTS[i]))}</option>`).join("")}</select></label>` : ""}
       ${s.src === "bot" ? `<label><select data-sf="botlist" data-k="${k}"><option value="">${T("sfBotRandom")}</option>${ids.map((i) => `<option value="${i}"${+s.botList === i ? " selected" : ""}>#${i} ${esc(listName(LISTS[i]))}</option>`).join("")}</select></label>` : ""}
       ${s.src === "mine" ? `<label><select data-sf="mine" data-k="${k}"><option value="">—</option>${(mine || []).map((m) => `<option value="${m.id}"${s.mineId === m.id ? " selected" : ""}>${esc(m.name)} (#${m.list_id})</option>`).join("")}</select></label>` : ""}`;
+    if (!ar && s.src === "bot") return `<div class="card sfside sf-${k}"><h3>${T("sfSideB")}</h3><div class="row wrapr">${src}</div><p class="err">${T("sfBotNone")}</p></div>`;
     if (!ar) return `<div class="card sfside sf-${k}"><h3>${k === "A" ? T("sfSideA") : T("sfSideB")}</h3><div class="row wrapr">${src}</div><p class="mut">${T("sfNoArmy")}</p></div>`;
     const cost = A.armyCost(ar, LISTS); const inp = sideInput(ar);
     const ords = BT().ORDERS, posts = BT().POSTURES;
@@ -73,9 +74,61 @@
     return `<div class="card sfside sf-${k}"><h3><span class="sfdot" style="background:${COL[k]}"></span>${k === "A" ? T("sfSideA") : T("sfSideB")}</h3>
       <div class="row wrapr">${src}</div>
       <p><b>${esc(s.src === "mine" && s.name ? s.name : listTitle(ar))}</b> · ${cost.total}/${ar.points} pt · ${T("initiative")} ${A.initiative(ar, LISTS).total}</p>
+      ${(() => { const e = errsOf(ar, tourSel()); return e.length ? `<p class="err small">⚠ ${T("sfInvalid", { n: e.length })}: ${esc(e[0].text)}</p>` : `<p class="ok small">✓ ${tourSel() ? T("sfValidTour", { t: tourSel().name }) : T("sfValid")}</p>`; })()}
       ${s.src === "bot" ? `<p class="mut">🤖 ${T("sfBotNote")}</p></div>` : `<p class="mut small">${T("sfDeploy")}: ${inp.free ? T("sfDeployFree") : T("sfDeployAuto")}</p>
       <label>${T("sfPosture")} <select data-sf="post" data-k="${k}">${posts.map((p) => `<option value="${p}"${s.posture === p ? " selected" : ""}>${T("post_" + p)}</option>`).join("")}</select></label>
       <div class="sfords"><b>${T("sfOrders")}</b>${corps}</div></div>`}`;
+  }
+
+  // ---------- il bot: lista valida secondo le regole della lista e del torneo ----------
+  const tourSel = () => (ST.tour ? (AP().TOURS || []).find((t) => String(t.id) === String(ST.tour)) || null : null);
+  const pointsOf = () => { const t = tourSel(); return (t && +t.points) || (ST.A.army && ST.A.army.points) || 200; };
+  const errsOf = (ar, t) => A.validate(ar, LISTS).filter((m) => m.level === "err").concat(t ? A.tournamentCheck(ar, LISTS, t, troopName).filter((m) => m.level === "err") : []);
+  function botBuild(L, points, rnd) {
+    const ar = A.newArmy(L.id, points, LISTS); const n = ar.corps.length;
+    // generali: tutti i punti di comando disponibili, il comandante in capo per primo
+    const maxCmd = A.commandFor(L.command, points); const vals = Array(n).fill(0); let left = maxCmd, i = 0;
+    while (left > 0 && i < 50) { const k = i % n; if (vals[k] < (k === 0 ? 2 : 1) + (left > n * 2 ? 1 : 0)) { vals[k]++; left--; } i++; }
+    const QN = ["Ordinario", "Competente", "Brillante", "Brillante"]; ar.corps.forEach((c, k) => (c.general.quality = QN[Math.min(3, vals[k])]));
+    // un'opzione della lista a caso (o nessuna) e un anno compreso nel periodo della lista
+    const opts = (L.sections || []).map((sec, si) => (sec.optional ? si : -1)).filter((x) => x >= 0);
+    if (opts.length && rnd() < 0.6) ar.options = [opts[Math.floor(rnd() * opts.length)]];
+    // anno dell'esercito: nel periodo della lista e, se il torneo ne ha uno, anche nel periodo del torneo
+    if (L.years && L.years.length === 2) { const t = tourSel(); const lo = Math.max(L.years[0], t && t.period_from != null ? +t.period_from : -99999), hi = Math.min(L.years[1], t && t.period_to != null ? +t.period_to : 99999);
+      ar.year = lo <= hi ? Math.round(lo + rnd() * (hi - lo)) : L.years[0]; }
+    const en = ar.options; const units = []; const costOf = (sl, ii) => A.baseCost(sl.items[ii], points) || 0;
+    let spent = ar.corps.reduce((a, c) => a + A.generalCost(c.general, points, false), 0);
+    const add = (sl, ii) => { if (A.canAdd(L, units, en, "main", points, sl.id, ii)) return false; const c = costOf(sl, ii); if (spent + c > points) return false;
+      const ex = units.find((u) => u.slot === sl.id && u.item === ii); if (ex) ex.qty++; else units.push({ slot: sl.id, item: ii, qty: 1, upgrades: [] }); spent += c; return true; };
+    const slots = A.allSlots(L).filter((x) => !x.section.optional || en.includes(x.si)).map((x) => x.slot);
+    const shuffle = (a) => { for (let k = a.length - 1; k > 0; k--) { const j = Math.floor(rnd() * (k + 1)); [a[k], a[j]] = [a[j], a[k]]; } return a; };
+    // sostituzioni «tutti»: il sostituto prende il minimo delle voci che sostituisce (anche più voci insieme), poi queste restano vuote
+    const repMin = (sl) => [sl.replaces, ...(sl.alsoReplaces || [])].map((id) => A.slotById(L, id)).filter(Boolean).reduce((a, x) => a + (A.scaleMain(x.slot.min, points, x.slot.items[0] && x.slot.items[0].troop) || 0), 0);
+    const forced = (sl) => /tutt|all/i.test((sl.items[0] && sl.items[0].label) || "") && sl.min === "all";
+    slots.filter((sl) => sl.replaces && sl.min === "all" && (forced(sl) || rnd() < 0.4)).forEach((sl) => { const mn = Math.max(1, repMin(sl));
+      for (let g = 0; g < 60 && units.filter((u) => u.slot === sl.id).reduce((a, u) => a + u.qty, 0) < mn; g++) { const ii = shuffle(sl.items.map((_, k) => k)).find((k) => !A.canAdd(L, units, en, "main", points, sl.id, k)); if (ii == null || !add(sl, ii)) break; } });
+    // poi i minimi obbligatori
+    slots.forEach((sl) => { const mn = A.scaleMain(sl.min, points, sl.items[0] && sl.items[0].troop); if (!(mn > 0)) return;
+      for (let g = 0; g < 40 && units.filter((u) => u.slot === sl.id).reduce((a, u) => a + u.qty, 0) < mn; g++) { const ii = shuffle(sl.items.map((_, k) => k)).find((k) => !A.canAdd(L, units, en, "main", points, sl.id, k)); if (ii == null || !add(sl, ii)) break; } });
+    // poi unità a caso finché ci sono punti (preferendo le truppe di linea della lista, non i campi e le fortificazioni)
+    for (let g = 0; g < 400 && slots.length && points - spent >= 2; g++) { const sl = slots[Math.floor(rnd() * slots.length)]; if (!sl || !sl.items.length) continue; const ii = Math.floor(rnd() * sl.items.length); const it = sl.items[ii];
+      if (!it || /^(campo|accampamento|fortific|ostacol)/i.test(it.troop || "")) continue; add(sl, ii); }
+    // le unità nei comandi, a giro
+    let k = 0; units.forEach((u) => { for (let j = 0; j < u.qty; j++) { const c = ar.corps[k++ % n]; const ex = c.units.find((v) => v.slot === u.slot && v.item === u.item); if (ex) ex.qty++; else c.units.push({ slot: u.slot, item: u.item, qty: 1, upgrades: [] }); } });
+    return ar;
+  }
+  // lista del bot: tra quelle ammesse dal torneo (o quella scelta), la prima valida e con i punti quasi tutti spesi
+  function botArmy(fixed) {
+    const t = tourSel(), points = pointsOf(); const rnd = Math.random;
+    const ids = Object.keys(LISTS).filter((x) => /^\d+$/.test(x)).map(Number).filter((id) => !t || A.tournamentAllows(LISTS[id], t));
+    let best = null;
+    for (let tries = 0; tries < 80; tries++) {
+      const id = fixed || ids[Math.floor(rnd() * ids.length)]; const L = LISTS[id]; if (!L) continue;
+      const ar = botBuild(L, points, rnd); const tot = A.armyCost(ar, LISTS).total;
+      if (errsOf(ar, t).length || tot > points) continue;
+      if (!best || tot > best.tot) best = { ar, tot }; if (tot >= points - 6) break;
+    }
+    return best ? best.ar : null;
   }
 
   // ---------- il bot: ordini e atteggiamento dalla composizione dei corpi e dal confronto con l'avversario ----------
@@ -273,6 +326,7 @@
     for (const k of SIDES) if (!ST[k].army) await loadSide(k);
     const arA = armyOf(ST.A), arB = armyOf(ST.B); const regs = arA && arB ? regionsFor(arA, arB) : [];
     host.innerHTML = `<h2>⚔ ${T("sfTitle")}</h2><p class="mut">${T("sfIntro")}</p>
+      <div class="card row wrapr sfrules"><label>${T("sfRules")} <select data-sf="tour"><option value="">${T("sfRulesNone", { p: (ST.A.army && ST.A.army.points) || 200 })}</option>${(AP().TOURS || []).map((t) => `<option value="${t.id}"${String(ST.tour) === String(t.id) ? " selected" : ""}>${esc(t.name)} · ${t.points || 200} pt</option>`).join("")}</select></label></div>
       <div class="sfgrid">${sidePanel("A")}${sidePanel("B")}</div>
       <div class="card row wrapr sfgo"><label>${T("sfRegion")} <select data-sf="region"><option value="auto">${T("sfRegionAuto")}</option>${regs.map((r) => `<option value="${r}"${ST.region === r ? " selected" : ""}>${esc(T("reg_" + r) || r)}</option>`).join("")}</select></label>
         <button type="button" class="pri" id="sfPrep"${arA && arB ? "" : " disabled"}>🎲 ${T(ST.prep ? "sfNewGame" : "sfPrep")}</button></div>
@@ -292,7 +346,8 @@
       if (el.dataset.sf === "ord") s.orders[+el.dataset.ci] = v;
       if (el.dataset.sf === "post") s.posture = v;
       if (el.dataset.sf === "region") ST.region = v;
-      if (["src", "list", "mine", "region", "botlist"].includes(el.dataset.sf)) { ST.prep = null; ST.res = null; }
+      if (el.dataset.sf === "tour") { ST.tour = v || ""; if (ST.B.src === "bot") { ST.B.army = null; await loadSide("B"); } }
+      if (["src", "list", "mine", "region", "botlist", "tour"].includes(el.dataset.sf)) { ST.prep = null; ST.res = null; }
       renderSfida();
     }));
     const pp = host.querySelector("#sfPrep"); if (pp) pp.onclick = () => { prepare(); renderSfida().then(() => { const d = document.querySelector(".sfprep"); if (d) d.scrollIntoView({ behavior: "smooth" }); }); };
@@ -312,5 +367,5 @@
   setInterval(paintNav, 3000); setTimeout(paintNav, 800);
   // apertura diretta di #sfida: il router ha già girato prima che questo file fosse caricato; aspetta i dati delle liste
   if (/^#sfida/.test(location.hash)) { let n = 0; const go = () => { if (AP().LISTS && Object.keys(AP().LISTS).length) renderSfida(); else if (n++ < 100) setTimeout(go, 100); }; go(); }
-  window.__sfidaTest = { fight, ST, sideInput };
+  window.__sfidaTest = { fight, ST, sideInput, botArmy, botBuild, errsOf, sync };
 })();

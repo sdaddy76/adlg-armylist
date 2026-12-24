@@ -13,9 +13,18 @@ if not up():
         if up(): break
         time.sleep(0.1)
 bad = []
+import signal, tempfile
 def once(f):
-    try: out = subprocess.run([sys.executable, f], capture_output=True, text=True, timeout=300); out = out.stdout + out.stderr
-    except subprocess.TimeoutExpired: return False, "timeout"
+    # uscita su file e gruppo di processi: allo scadere si chiude anche il browser (altrimenti tiene aperta la pipe e il runner resta appeso)
+    with tempfile.TemporaryFile(mode="w+") as log:
+        t0 = time.time(); pr = subprocess.Popen([sys.executable, f], stdout=log, stderr=subprocess.STDOUT, text=True, start_new_session=True)
+        try: pr.wait(timeout=240)
+        except subprocess.TimeoutExpired:
+            try: os.killpg(pr.pid, signal.SIGKILL)
+            except OSError: pass
+            pr.wait(); log.seek(0); return False, "timeout dopo 240 s\n" + log.read()[-1500:]
+        log.seek(0); out = log.read()
+    print("   %s: %.0f s" % (os.path.basename(f), time.time() - t0))
     errs = [l for l in out.splitlines() if l.startswith("errs ")]
     return bool(errs and all(l.strip() == "errs []" for l in errs)), out
 for f in sorted(glob.glob(os.path.join(here, "t*.py"))):

@@ -44,7 +44,9 @@ with sync_playwright() as p:
     pg.fill('#tfFee','30'); pg.fill('#tfFeeEarly','25'); pg.fill('#tfFeeEarlyUntil','2027-01-10'); pg.fill('#tfFeeLink','https://buy.stripe.com/x')
     n=len(SAVED); pg.click('#tfSave'); pg.wait_for_timeout(500); print('stripe-blocked', len(SAVED)==n)
     pg.fill('#tfFeeLink','https://example.com/pay'); pg.click('#tfSave'); pg.wait_for_timeout(500); print('other-blocked', len(SAVED)==n)
+    pg.check('#tfVirt'); pg.select_option('#tfVDays','3')
     pg.fill('#tfFeeLink','https://paypal.me/clubtest'); pg.click('#tfSave'); pg.wait_for_timeout(1000)
     d=json.loads(SAVED[-1]) if len(SAVED)>n else {}; d=d[0] if isinstance(d,list) else d
     print('saved', d.get('fee'), d.get('fee_early'), d.get('fee_early_until'), d.get('fee_link'))
+    if d.get('virtual') is not True or d.get('vdays') != 3: errs.append('torneo virtuale non salvato: %s %s' % (d.get('virtual'), d.get('vdays')))
     print('errs', errs); b.close()

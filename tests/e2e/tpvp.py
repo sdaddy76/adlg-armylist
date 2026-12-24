@@ -56,6 +56,7 @@ def mk_handler():
                 row.update(body); DB['m'][row['id']] = row; return out([{"id": row['id']}], 201)
             vis = [pub(m) for m in DB['m'].values() if me in (m['player_a'], m['player_b'])]
             if 'id' in q: vis = [m for m in vis if m['id'] == q['id'][0][3:]]
+            if q.get('tournament_id') == ['not.is.null']: vis = [m for m in vis if m.get('tournament_id')]
             return out(vis)
         if path == 'adlg_vmatch_plan':
             if req.method == 'POST':
@@ -63,6 +64,7 @@ def mk_handler():
                 if m['status'] != 'setup' or body['user_id'] != me: return out({"message": "rls"}, 403)
                 DB['plan'][(body['match_id'], me)] = body; return out(None, 201)
             mid = q['match_id'][0][3:]; p = DB['plan'].get((mid, me)); return out([p] if p else [])
+        if path == 'tournaments': return out([{"id": "tv1", "name": "Coppa virtuale", "virtual": True, "vdays": 3, "points": 200, "list_mode": "all", "rules": [], "published": True, "event_date": "2027-01-10"}])
         if path == 'profiles': return out([{"id": me, "display_name": NAMES.get(me, "?"), "first_name": NAMES.get(me, "?"), "last_name": "Rossi", "club": "Club", "is_admin": False}])
         return out([])
     return rest
@@ -120,6 +122,15 @@ with sync_playwright() as p:
     pb.goto('http://localhost:8771/?test=1#sfida-mine'); pb.wait_for_selector('.vmtab', timeout=10000)
     row = pb.inner_text('.vmtab tbody'); print('mie', row.replace('\n', ' ').replace('\t', ' '))
     if 'Anna' not in row: errs.append('partita assente in «Mis partidas»')
+    # tornei virtuali: il torneo aperto e la partita del turno 2 assegnata dal torneo
+    tm = dict(m); tm.update(id=str(uuid.uuid4()), tournament_id='tv1', round=2, status='setup', result=None, seed=None, deadline='2099-01-01T00:00:00Z'); DB['m'][tm['id']] = tm
+    pb.goto('http://localhost:8771/?test=1#sfida-tour'); pb.wait_for_selector('.vmtour', timeout=10000); pb.wait_for_timeout(500)
+    tt = pb.inner_text('#sfidaBody'); print('tornei', tt.replace('\n', ' | ')[:300])
+    if 'Coppa virtuale' not in tt or pb.locator('.vmtourtab tbody tr').count() != 1: errs.append('pagina tornei virtuali incompleta')
+    pb.click('.vmtourtab a'); pb.wait_for_timeout(3000); print('pagina', pb.url, pb.inner_text('#sfidaBody')[:400].replace('\n',' | '))
+    print('tm', tm['status'], tm['seed'], tm['result'] and 1, calls[-8:])
+    pb.wait_for_selector('#vmConfirm', timeout=5000)
+    if tm['seed'] is None: errs.append('partita di torneo non creata all\'apertura')
     errs += ['A: ' + e for e in EA] + ['B: ' + e for e in EB]
     br.close()
 print('errs', errs); sys.exit(1 if errs else 0)

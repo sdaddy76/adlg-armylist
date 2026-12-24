@@ -2193,6 +2193,8 @@ async function tourForm(t, noDraft) {
       <label>${T("tDeadline")} *<input type="datetime-local" id="tfDead" required value="${t.lists_deadline ? (() => { const d = new Date(t.lists_deadline); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); })() : ""}"></label>
       <label>${T("tPointsL")}<select id="tfPts">${[100, 200, 300].map((p) => `<option ${t.points === p ? "selected" : ""}>${p}</option>`).join("")}</select></label>
       <label class="chk" title="${esc(T("tDualHelp"))}"><input type="checkbox" id="tfDual" ${t.dual_lists ? "checked" : ""}> 📋 ${T("tDual")}</label>
+      ${sfidaOn() || t.virtual ? `<label class="chk" title="${esc(T("tVirtHelp"))}"><input type="checkbox" id="tfVirt" ${t.virtual ? "checked" : ""}> ⚔ ${T("tVirt")}</label>
+      <label>${T("vmDays")}<select id="tfVDays">${[1, 2, 3, 5, 7].map((d) => `<option value="${d}"${(t.vdays || 2) === d ? " selected" : ""}>${T("vmDaysN", { n: d })}</option>`).join("")}</select></label>` : ""}
       <label>${T("tOrganizer")}<input type="text" id="tfOrg" maxlength="120" value="${esc(orgDefault)}"></label>
       <label>${T("tCheckerName")}<input type="text" id="tfChkName" maxlength="120" value="${esc(t.checker_name || "")}"></label>
       <div class="staffpick" id="spChecker"></div>
@@ -2309,7 +2311,7 @@ async function tourForm(t, noDraft) {
     row.country = $("tfCountry").value || null; if (nr) row.national_ranking = nr.value === "1";
     if ($("tfFee")) Object.assign(row, { fee: $("tfFee").value === "" ? null : +$("tfFee").value, fee_early: $("tfFeeEarly").value === "" ? null : +$("tfFeeEarly").value, fee_early_until: $("tfFeeEarlyUntil").value || null,
       fee_link: $("tfFeeLink").value.trim() || null, fee_link_early: $("tfFeeLinkEarly").value.trim() || null, fee_note: $("tfFeeNote").value.trim() || null, team_size: +$("tfTeam").value || null, reminder_days: +$("tfRemind").value });
-    if ($("tfDual")) row.dual_lists = $("tfDual").checked; return row; };
+    if ($("tfDual")) row.dual_lists = $("tfDual").checked; if ($("tfVirt")) { row.virtual = $("tfVirt").checked; row.vdays = +$("tfVDays").value; } return row; };
   let dTimer = null;
   const saveDraft = () => { clearTimeout(dTimer); dTimer = setTimeout(() => { if (!card.isConnected) return;
     try { localStorage.setItem(TDRAFT(t.id), JSON.stringify({ at: Date.now(), row: draftRow() })); } catch (e) {} }, 600); };
@@ -2338,6 +2340,7 @@ async function tourForm(t, noDraft) {
       Object.assign(row, { fee, fee_link: fl || null, fee_note: $("tfFeeNote").value.trim() || null,
         team_size: +$("tfTeam").value >= 2 ? Math.min(8, +$("tfTeam").value) : null, reminder_days: +$("tfRemind").value }); }
     if ($("tfDual")) row.dual_lists = $("tfDual").checked;
+    if ($("tfVirt")) { row.virtual = $("tfVirt").checked; row.vdays = +$("tfVDays").value; }
     if (!row.name) { toast(T("tName") + "?"); return; }
     if (!row.lists_deadline) { toast(T("tDeadlineNeeded")); $("tfDead").focus(); return; }
     if (row.end_date && row.event_date && row.end_date < row.event_date) { toast(T("tEnd") + "?"); return; }
@@ -5558,6 +5561,8 @@ $("mailForm").onsubmit = async (e) => {
   } catch (x) { $("mailMsg").textContent = T("error", { e: x.message || x }); }
   finally { btn.disabled = false; }
 };
+// area «Sfida» sbloccata (amministratore o password inserita)
+function sfidaOn() { try { return !!(profile && profile.is_admin) || !!localStorage.getItem("adlg-sfida"); } catch (e) { return false; } }
 // profilo: nome e cognome
 function openProfile() {
   if (!session) return;

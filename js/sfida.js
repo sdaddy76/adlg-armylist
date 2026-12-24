@@ -482,7 +482,20 @@
   async function renderMatchFresh(id) { ST.M = null; await renderSfida(); }
 
   // ---------- tornei virtuali ----------
-  async function renderTours(host) { host.insertAdjacentHTML("beforeend", `<div class="card"><p class="mut">${T("vmToursSoon")}</p></div>`); }
+  async function renderTours(host) {
+    const vt = (AP().TOURS || []).filter((t) => t.virtual && !t.closed);
+    const cards = vt.map((t) => `<div class="card vmtour"><h3>🏆 ${esc(t.name)}</h3><p class="mut small">${t.points || 200} pt · ${T("vmDaysN", { n: t.vdays || 2 })}${t.event_date ? " · " + esc(t.event_date) : ""}</p>
+      <p class="row wrapr"><a class="btn" href="#tournaments-${t.id}">${T("vmToursOpen")}</a>${session ? ` <a class="btn pri" href="#tournaments-${t.id}">${T("vmToursJoin")}</a>` : ""}</p></div>`).join("");
+    let mineH = "";
+    if (session) {
+      const me = session.user.id;
+      const { data } = await sb.from("adlg_vmatch").select(MCOLS).not("tournament_id", "is", null).or(`player_a.eq.${me},player_b.eq.${me}`).order("created_at", { ascending: false }).limit(100);
+      const rows = (data || []).map((m) => { const iA = m.player_a === me; const sc = m.result && m.result.score ? (iA ? m.result.score : [m.result.score[1], m.result.score[0]]) : null; const t = tourById(m.tournament_id);
+        return `<tr><td>${esc(t ? t.name : "?")}</td><td>${T("vmRound", { n: m.round })}</td><td>${esc((iA ? m.name_b : m.name_a) || "—")}</td><td><span class="vmst vm-${m.status}">${T("vmSt_" + m.status)}</span>${m.status === "setup" && m.deadline ? `<br><small class="mut">${T("vmDeadline", { d: fmtDate(m.deadline) })}</small>` : ""}</td><td>${sc ? `<b>${sc[0]}–${sc[1]}</b>` : ""}</td><td><a href="#sfida-m-${m.id}">${T("vmOpen")}</a></td></tr>`; }).join("");
+      if (rows) mineH = `<div class="card"><h3>📋 ${T("vmToursMy")}</h3><div class="tscroll"><table class="st vmtab vmtourtab"><thead><tr><th>🏆</th><th>#</th><th>${T("vmOpp")}</th><th>${T("vmStatus")}</th><th>${T("vmScore")}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+    }
+    host.insertAdjacentHTML("beforeend", `<p class="mut">${T("vmToursIntro")}</p>${mineH}${cards || `<div class="card"><p class="mut">${T("vmToursNone")}</p></div>`}`);
+  }
 
   // area di prova: aperta all'amministratore o a chi inserisce la password (ne è salvata solo l'impronta SHA-256)
   const PASS_HASH = "3e8bd71336f7b3afec82b558202dcbc3bb6c88037c53b5f2007774b6a28abad7";

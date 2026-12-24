@@ -15,6 +15,9 @@ with sync_playwright() as p:
     print('prima', [(c["general"], [(u["slot"], u["qty"]) for u in c["units"]]) for c in army["corps"]], army.get("options"), army.get("year"))
     with pg.expect_download() as d: pg.click('#bXlsx')
     path = '/tmp/rt126.xlsx'; d.value.save_as(path)
+    import openpyxl; ws = openpyxl.load_workbook(path)['Standard format (200 pts)']
+    print('comandanti', ws['E10'].value, ws['E22'].value, ws['E34'].value)
+    if ws['E10'].value != 'C-in-C' or ws['E22'].value or ws['E34'].value: errs.append('generale in capo non segnato nel primo corpo')
     # rilettura con lo stesso codice del sito
     pg.evaluate("()=>new Promise(ok=>{const s=document.createElement('script');s.src='js/vendor/xlsx.full.min.js';s.onload=()=>{const t=document.createElement('script');t.src='js/xlsximport.js';t.onload=ok;document.head.appendChild(t)};document.head.appendChild(s)})")
     pg.set_input_files('#bXlsIn', path); pg.wait_for_timeout(1500)

@@ -9,12 +9,12 @@
   // posizione delle celle da compilare in ciascun foglio
   const LAYOUT = {
     200: { sheet: "Standard format (200 pts)", player: "D44", blocks: [
-      { gen: "G10", type: "H10", rows: [12, 18] }, { gen: "G22", type: "H22", rows: [24, 30] }, { gen: "G34", type: "H34", ally: "B34", rows: [36, 41] }] },
+      { gen: "G10", type: "H10", cmd: "E10", rows: [12, 18] }, { gen: "G22", type: "H22", cmd: "E22", rows: [24, 30] }, { gen: "G34", type: "H34", cmd: "E34", ally: "B34", rows: [36, 41] }] },
     100: { sheet: "Reduced format (100 pts)", player: "D34", blocks: [
-      { gen: "G10", type: "H10", rows: [12, 18] }, { gen: "G22", type: "H22", ally: "B22", rows: [24, 30] }] },
+      { gen: "G10", type: "H10", cmd: "E10", rows: [12, 18] }, { gen: "G22", type: "H22", cmd: "E22", ally: "B22", rows: [24, 30] }] },
     300: { sheet: "Big battles (300 pts)", player: "D55", blocks: [
-      { gen: "G10", type: "H10", rows: [12, 18] }, { gen: "G22", type: "H22", rows: [24, 30] },
-      { gen: "G34", type: "H34", ally: "B34", rows: [36, 41] }, { gen: "G45", type: "H45", ally: "B45", rows: [47, 52] }] },
+      { gen: "G10", type: "H10", cmd: "E10", rows: [12, 18] }, { gen: "G22", type: "H22", cmd: "E22", rows: [24, 30] },
+      { gen: "G34", type: "H34", cmd: "E34", ally: "B34", rows: [36, 41] }, { gen: "G45", type: "H45", cmd: "E45", ally: "B45", rows: [47, 52] }] },
   };
   // tipi di truppa del foglio (colonna "Type" della tabella dei costi), scritti esattamente come nel file
   const XL_TYPES = ["Light infantry bow", "Light infantry crossbow", "Light infantry sling", "Light infantry javelin", "Light infantry incendiary", "Light infantry firearm", "Bowmen", "Bowmen pavise", "Bowmen stakes", "Crossbowmen", "Crossbowmen pavise", "Longbowmen", "Longbowmen stakes", "Longbowmen pavise", "Longbowmen stakes pavise", "Handgunner", "Javelinmen", "½ Medium spearmen ½ Bowmen", "½ Medium spearmen ½ Crossbowmen", "½ Medium swordsmen ½ Bowmen", "½ Medium swordsmen ½ Crossbowmen", "½ Heavy spearmen ½ Bowmen", "½ Heavy spearmen ½ Crossbowmen", "½ Heavy spear. ½ Xbowmen + Pavise", "½ Heavy spearmen ½ Longbowmen", "½ Heavy swordsmen ½ Bowmen", "½ Heavy swordsmen ½ Crossbowmen", "½ Heavy swords. ½ Xbowmen + Pavise", "Medium swordsmen", "Medium swordsmen armour", "Medium swordsmen impact", "Medium swordsmen armour impact", "Medium swords. armour impact support", "Medium swordsmen 2HW", "Medium swordsmen support", "Medium swordsmen 2HW armour", "Medium swordsmen 2HW support", "Medium swords. armour 2HW support", "Medium swordsmen polearm", "Medium swordsmen polearm support", "Medium swordsmen armour support", "Medium swordsmen impact support", "Medium swordsmen impetuous", "Medium swordsmen bow", "Medium swordsmen longbow", "Medium swordsmen longbow stakes", "Medium swordsmen stakes", "Medium swordsmen atlatl", "Medium spearmen", "Medium spearmen pavise", "Medium spearmen support", "Medium spearmen support pavise", "Medium spearmen armour", "Medium spearmen impact", "Heavy swordsmen", "Heavy swordsmen impact", "Heavy swordsmen impact support", "Heavy swordsmen 2HW", "Heavy swordsmen 2HW support", "Heavy swordsmen polearm", "Heavy swordsmen polearm support", "Heavy swordsmen polearm armour ", "Heavy swords. polearm armour support", "Heavy swordsmen missile support ", "Heavy swordsmen armour", "Heavy swordsmen armour impact", "Heavy swordsmen armour 2HW", "Heavy swordsmen armour support", "Heavy swords. armour impact support", "Heavy swords. armour 2HW support", "Heavy swordsmen impetuous", "Heavy swordsmen impetuous armour", "Heavy spearmen", "Heavy spearmen pavise", "Heavy spearmen support pavise", "Heavy spearmen armour", "Heavy spearmen support", "Heavy spearmen armour support", "Heavy spearmen armour pavise", "Heavy spearmen armour pavise support", "Knight on foot", "Pikemen", "Pikemen pavise", "Levy", "Levy expendable", "Levy impetuous", "War wagon bow", "War wagon crossbow", "War wagon firearm", "War wagon with blades", "War wagon artillery", "Light artillery ", "Light artillery integrated", "Medium artillery ", "Heavy artillery ", "Light cavalry bow", "Light cavalry crossbow", "Light cavalry javelin", "Light cavalry impact", "Light cavalry firearm", "Medium cavalry", "Medium cavalry bow", "Medium cavalry crossbow", "Medium cavalry firearm", "Medium cavalry javelin", "Medium cavalry impact", "Medium cavalry impetuous", "Medium cavalry impact/½ bow", "Heavy cavalry", "Heavy cavalry bow", "Heavy cavalry crossbow", "Heavy cavalry firearm", "Heavy cavalry impact", "Heavy cavalry impetuous", "Heavy cavalry impact/½ bow", "Heavy cavalry impact bow", "Light camelry bow", "Light camelry impact", "Medium camelry", "Medium camelry bow", "Medium camelry impetuous", "Light chariot", "Light chariot bow", "Light chariot javelin", "Light chariot impact", "Light chariot armour", "Light chariot armour bow", "Light chariot armour javelin", "Light chariot armour impact", "Heavy chariot", "Heavy chariot impact", "Heavy chariot impetuous", "Medium knight", "Medium knight impact", "Medium knight impetuous", "Heavy knight", "Heavy knight impact", "Heavy knight impetuous", "Cataphract", "Cataphract camelry", "Elephant ", "Elephant armour", "Elephant artillery", "Scythed chariot"];
@@ -160,11 +160,13 @@
       b.used = true; place.push({ c, b });
     });
     blocks.forEach((b) => { // svuota i riquadri
-      setCell(doc, b.gen, "---------"); setCell(doc, b.type, "----------"); if (b.ally) setCell(doc, b.ally, "");
+      setCell(doc, b.gen, "---------"); setCell(doc, b.type, "----------"); if (b.ally) setCell(doc, b.ally, ""); setCell(doc, b.cmd, "");
       for (let r = b.rows[0]; r <= b.rows[1]; r++) { setCell(doc, "A" + r, ""); setCell(doc, "B" + r, ""); setCell(doc, "E" + r, "-----------------"); setCell(doc, "G" + r, "----------"); }
     });
     place.forEach(({ c, b }) => {
       setCell(doc, b.gen, GEN[c.general.quality] || "Ordinary");
+      // il corpo del generale in capo è sempre il primo: lo si segna nella casella «Commander name»
+      if (c === army.corps[0]) setCell(doc, b.cmd, "C-in-C");
       setCell(doc, b.type, generalType(c));
       if (c.ally) { const AL = LISTS[c.ally.list]; const nm = `#${AL.id} ${ctx.listName(AL)}`; if (b.ally) setCell(doc, b.ally, nm); else warn.push(ctx.T("xlAllyName", { a: nm })); }
       const { rows, notes } = buildRows(ctx, c);

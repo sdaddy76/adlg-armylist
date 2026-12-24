@@ -79,8 +79,14 @@
     };
     const A = mk(sideA, "A"), B = mk(sideB, "B"); const ALL = [...A, ...B];
     const SIDE = { A: { arr: A, foe: B, cfg: sideA, dir: -1 }, B: { arr: B, foe: A, cfg: sideB, dir: 1 } };
-    const gensOf = (cfg, arr) => cfg.S.gens.map((g) => { const pool = arr.filter((u) => u.corps === g.corps); const pick = pool.find((u) => !u.p.light && !u.p.expendable) || pool[0]; return { ...g, unit: pick || null, lost: false }; });
-    SIDE.A.gens = gensOf(sideA, A); SIDE.B.gens = gensOf(sideB, B);
+    // generali: la basetta schierata (cfg.genAt[corpo] = {x,y} sul proprio bordo) si aggrega all'unità del corpo più vicina;
+    // senza posizione, alla prima unità non leggera del corpo
+    const gensOf = (cfg, arr, tag) => cfg.S.gens.map((g) => { const pool = arr.filter((u) => u.corps === g.corps); let pick = null;
+      const at = cfg.genAt && cfg.genAt[g.corps];
+      if (at && pool.length) { const gx = tag === "A" ? at.x : W - at.x - BW, gy = tag === "A" ? at.y : H - at.y - BW;
+        pick = pool.reduce((b, u) => { const d = Math.hypot(u.x + BW / 2 - gx - BW / 2, u.y + u.d / 2 - gy - BW / 2); return !b || d < b.d ? { u, d } : b; }, null).u; }
+      pick = pick || pool.find((u) => !u.p.light && !u.p.expendable) || pool[0]; return { ...g, unit: pick || null, lost: false }; });
+    SIDE.A.gens = gensOf(sideA, A, "A"); SIDE.B.gens = gensOf(sideB, B, "B");
     const cohTot = (s) => SIDE[s].arr.filter((u) => !u.p.expendable).length + (SIDE[s].cfg.S.camp ? 1 : 0);
     SIDE.A.coh = cohTot("A"); SIDE.B.coh = cohTot("B");
     const lossOf = (s) => SIDE[s].arr.reduce((a, u) => a + (u.p.expendable ? 0 : u.gone ? 2 : u.coh < u.p.coh ? 1 : 0), 0) + SIDE[s].gens.reduce((a, g) => a + (g.lost ? 1 + g.value : 0), 0);
@@ -91,7 +97,9 @@
     const onHill = (u) => terrain.some((t) => t.t === "hill" && u.x + BW > t.x && u.x < t.x + t.w && u.y + u.d > t.y && u.y < t.y + t.h);
     const phases = []; const events = []; let phase = 0;
     const ev = (k, o) => events.push({ ph: phase, k, ...o });
-    const snap = () => phases.push({ ph: phase, u: ALL.map((u) => [Math.round(u.x * 10) / 10, Math.round(u.y * 10) / 10, u.coh, u.gone ? 1 : 0, u.opp ? 1 : 0]), lossA: lossOf("A"), lossB: lossOf("B") });
+    const GENS = () => [...SIDE.A.gens, ...SIDE.B.gens];
+    const snap = () => phases.push({ ph: phase, u: ALL.map((u) => [Math.round(u.x * 10) / 10, Math.round(u.y * 10) / 10, u.coh, u.gone ? 1 : 0, u.opp ? 1 : 0]), lossA: lossOf("A"), lossB: lossOf("B"),
+      g: GENS().map((g) => [g.unit ? ALL.indexOf(g.unit) : -1, g.lost ? 1 : 0]) }); // generali: unità a cui sono aggregati, perso
     snap();
 
     // ordine effettivo di un corpo in questa fase (atteggiamento e riserva)
@@ -341,7 +349,7 @@
     return {
       result, broke, phases: Math.min(phase, MAXP), lossA, lossB, cohA: SIDE.A.coh, cohB: SIDE.B.coh, terrain, W, H, seed: opt.seed || 1,
       units: ALL.map((u) => ({ id: u.id, side: u.side, corps: u.corps, label: u.label, troop: u.troop, type: u.p.type, q: u.p.q, cat: u.p.cat, d: u.d, it: u.it, list: u.list, key: u.key })),
-      frames: phases, events,
+      frames: phases, events, gens: GENS().map((g, i) => ({ side: i < SIDE.A.gens.length ? "A" : "B", corps: g.corps, value: g.value })),
     };
   }
 

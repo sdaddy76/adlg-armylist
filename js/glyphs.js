@@ -373,6 +373,30 @@
       `<rect x=".35" y=".35" width="39.3" height="${D - .7}" fill="url(#gl-sheen)"/></svg>`;
   }
 
+  // basetta del generale (quadrata, 1 UD per lato) con le figure della cultura dell'esercito:
+  // carro per gli eserciti antichi del vicino oriente, dell'Egitto e della Cina; elefante in India; a piedi nelle Americhe;
+  // altrimenti a cavallo con l'alfiere. Contorno dorato; stella per lo stratega, cerchi per competente (1) e brillante (2).
+  function genGlyph(L, quality, color, w = 30, title) {
+    const S = styleFor(L); const BN = L && root.BANNERS ? root.BANNERS.colorsFor(L) : null;
+    const seed = 977 + ((L && L.id) || 0) * 13; const c = color || "#8a8f84";
+    const P = S ? { cult: S.key, ban: BN, mark: S.mark, markC: S.markC, r: rng(seed), tunic: S.tunic, alt: S.alt, shield: S.shield, pat: S.pat, big: S.big, helm: S.helm, head: S.head, metal: S.metal, crest: S.crest, hair: S.hair, her: S.her, skin: S.skin, dev: S.dev, devC: S.devC, devAlt: S.devAlt }
+      : { r: rng(seed), tunic: c, shield: mix(c, -.35) };
+    const cult = S ? S.key : "feudal"; const y1 = L && L.years ? L.years[1] : 0; const id = (L && L.id) || 0;
+    const mode = cult === "americas" || id === 231 || id === 255 ? "foot" : cult === "india" && y1 < 1550 ? "eleph" : (y1 <= -300 && (id <= 37 || ["egypt", "china", "india"].includes(cult)) && id !== 33) ? "chariot" : "horse";
+    let f = "";
+    if (mode === "chariot") f = figures("lchariot", P, 40);
+    else if (mode === "eleph") f = figures("eleph", P, 40);
+    else if (mode === "foot") f = manX(15, 21, P, { k: 3.2, shield: "round" }) + manX(27, 24, P, { k: 2.6, helm: false }) + (BN ? bearerFlag(27, 22, P, 1.6) : "");
+    else f = horseX(14, 18, P, { shield: true, armour: true, k: 2.4 }) + horseX(28, 20, P, { bearer: !!BN, k: 2.1 }) + (BN ? bearerFlag(28, 14, P, 1.5) : "");
+    const qn = { Ordinario: 0, Ordinary: 0, Competente: 1, Competent: 1, Brillante: 2, Brilliant: 2, Stratega: 3, Strategist: 3 }[quality] || 0;
+    const badge = qn === 3 ? `<path d="M6 1.8 L7.4 4.9 L10.7 5.1 L8.2 7.2 L9 10.5 L6 8.7 L3 10.5 L3.8 7.2 L1.3 5.1 L4.6 4.9z" fill="#f2c94c" stroke="#6b4e00" stroke-width=".4"/>`
+      : qn ? [...Array(qn)].map((_, i) => `<circle cx="${5 + i * 5}" cy="5.5" r="2.1" fill="#f2c94c" stroke="#6b4e00" stroke-width=".4"/>`).join("") : "";
+    return `<svg class="glyph gen" width="${w}" height="${w}" viewBox="0 0 40 40" role="img" aria-label="${title || "general"}">${title ? `<title>${title}</title>` : ""}` +
+      `<rect x=".5" y=".5" width="39" height="39" fill="url(#gl-sand)" stroke="#b8902b" stroke-width="1.6"/>` + f + badge +
+      `<path d="M18 3.6 L20 .9 L22 3.6 Z" fill="#111"/><rect x=".5" y="36.6" width="39" height="2.9" fill="${c}" stroke="#3a3020" stroke-width=".35"/>` +
+      `<rect x=".5" y=".5" width="39" height="39" fill="url(#gl-sheen)"/></svg>`;
+  }
+
   // gradienti e trame condivisi (inseriti una volta nel documento)
   function defs() {
     const speck = (cols, n, seed) => { const R = rng(seed); let s = ""; for (let i = 0; i < n; i++) s += `<circle cx="${(R() * 12).toFixed(2)}" cy="${(R() * 12).toFixed(2)}" r="${(.2 + R() * .35).toFixed(2)}" fill="${cols[i % cols.length]}"/>`; return s; };
@@ -382,5 +406,5 @@
       <pattern id="gl-sand" width="12" height="12" patternUnits="userSpaceOnUse"><rect width="12" height="12" fill="#dcc157"/>${speck(["#e6cd6a", "#cdb04a", "#e9d47c", "#c9ab44"], 18, 11)}</pattern>
     </defs></svg>`;
   }
-  root.GLYPHS = { glyph, family, depthOf, defs, CORPS, ALLY, styleFor, cultOf };
+  root.GLYPHS = { glyph, genGlyph, family, depthOf, defs, CORPS, ALLY, styleFor, cultOf };
 })(typeof window !== "undefined" ? window : globalThis);

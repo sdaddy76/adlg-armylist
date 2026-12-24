@@ -213,7 +213,7 @@
     const seed = 1 + Math.floor(Math.random() * 999999); const rnd = SIM().rng(seed * 7 + 3);
     const ini = rollInitiative(arA, arB, rnd);
     if (ST.B.src === "bot") { const pl = botPlan(arB, arA); ST.B.orders = pl.orders; ST.B.posture = pl.posture; }
-    ST.prep = { seed, ini, region: null, terrain: null, stage: "region", off: { A: {}, B: {} }, uoff: { A: {}, B: {} } };
+    ST.prep = { seed, ini, region: null, terrain: null, stage: "region", off: { A: {}, B: {} }, uoff: { A: {}, B: {} }, goff: { A: {}, B: {} } };
     ST.res = null;
     // se l'attaccante è il bot, sceglie lui la regione del difensore (la più adatta al suo esercito)
     if (ini.win === "B" && ST.B.src === "bot") { pickRegion(chooseRegion(arB, defRegions(arA))); ST.prep.botPicked = true; }
@@ -226,7 +226,8 @@
     const arA = armyOf(ST.A), arB = armyOf(ST.B); if (!arA || !arB || !ST.prep || !ST.prep.region) return;
     const { seed, ini, region, terrain, off } = ST.prep;
     const iA = sideInput(arA, off.A, ST.prep.uoff.A), iB = sideInput(arB, off.B, ST.prep.uoff.B);
-    const res = BT().play({ S: iA.S, place: iA.place, orders: ST.A.orders, posture: ST.A.posture }, { S: iB.S, place: iB.place, orders: ST.B.orders, posture: ST.B.posture },
+    const g = ST.prep.goff || { A: {}, B: {} };
+    const res = BT().play({ S: iA.S, place: iA.place, genAt: genAtOf(arA, off.A, g.A), orders: ST.A.orders, posture: ST.A.posture }, { S: iB.S, place: iB.place, genAt: genAtOf(arB, off.B, g.B), orders: ST.B.orders, posture: ST.B.posture },
       { seed, region, terrain, initA: ini.win === "A" });
     ST.res = { res, ini, region, bot: ST.B.src === "bot" ? { orders: { ...ST.B.orders }, posture: ST.B.posture } : null, arA: JSON.parse(JSON.stringify(arA)), arB: JSON.parse(JSON.stringify(arB)), score: BT().score(res) };
     ST.play = { f: 0, t: 0, on: false };
@@ -253,7 +254,12 @@
     const host = document.getElementById("sfUnits"); if (!host) return;
     const F = r.res.frames; const a = F[f], b = F[Math.min(F.length - 1, f + 1)]; const ease = t * t * (3 - 2 * t);
     const fr = { u: a.u.map((p, k) => { const q = b.u[k]; return t && f + 1 < F.length ? [p[0] + (q[0] - p[0]) * ease, p[1] + (q[1] - p[1]) * ease, t > .5 ? q[2] : p[2], t > .7 ? q[3] : p[3], t > .5 ? q[4] : p[4]] : p; }) };
-    host.innerHTML = r.res.units.map((u, k) => unitSvg(u, fr, k, u.side === "A" ? r.arA : r.arB)).join("");
+    const gf = (t > .5 && b.g ? b.g : a.g) || [];
+    const gs = (r.res.gens || []).map((g, i) => { const [ui, lost] = gf[i] || [-1, 1]; if (ui < 0 || lost) return ""; const u = r.res.units[ui]; const p = fr.u[ui]; if (!u || !p || p[3]) return "";
+      const ar = g.side === "A" ? r.arA : r.arB; const c = ar.corps[g.corps]; if (!c) return "";
+      const y = g.side === "A" ? Math.min(r.res.H - 4, p[1] + u.d) : Math.max(0, p[1] - 4);
+      return genSvg(LISTS[c.ally ? c.ally.list : ar.list], c.general && c.general.quality, g.side === "A" ? corpsColor(c, g.corps) : COL.B, p[0], y, { cls: "" }); }).join("");
+    host.innerHTML = r.res.units.map((u, k) => unitSvg(u, fr, k, u.side === "A" ? r.arA : r.arB)).join("") + gs;
     const cur = t > .5 && f + 1 < F.length ? f + 1 : f;
     const lab = document.getElementById("sfPh"); if (lab) lab.textContent = T("sfPhase", { n: F[cur].ph, t: F.length - 1 });
     const la = document.getElementById("sfLA"), lb = document.getElementById("sfLB");
@@ -284,17 +290,20 @@
   function deployHtml(mt) {
     const P = ST.prep; const W = 120, H = 80;
     const terr = P.terrain.map((t) => `<rect class="sft t-${t.t}" x="${t.x}" y="${t.y}" width="${t.w}" height="${t.h}" rx="${t.t === "village" ? .6 : Math.min(t.w, t.h) / 2.2}"><title>${esc(T("ter_" + t.t))}</title></rect>`).join("");
-    let units = "";
+    let units = "", gens = "";
     // lo schieramento dell'avversario (giocatore o bot) resta segreto fino alla battaglia
     const hid = (k) => ST[k].src === "hidden" || (ST[k].src === "bot" && P.stage === "deploy");
     for (const k of SIDES) { if (hid(k)) continue; const ar = armyOf(ST[k]); const inp = sideInput(ar, P.off[k], P.uoff[k]);
+      const gp = genPlaces(ar, P.off[k], (P.goff || {})[k]); const drag = !(ST[k].src === "bot" || ST[k].src === "opp" || P.locked);
+      Object.entries(gp).forEach(([ci, g]) => { const x = k === "A" ? g.x : W - g.x - 4, y = k === "A" ? g.y : H - g.y - 4; const c = ar.corps[ci];
+        gens += genSvg(LISTS[g.list], g.q, k === "A" ? corpsColor(c, +ci) : COL.B, x, y, drag ? { cls: " sfdrag", attr: `data-dk="${k}" data-dc="${ci}" data-gen="1"` } : { cls: " sfbot" }); });
       inp.S.units.forEach((u) => { const p = inp.place[u.key]; if (!p) return; const x = k === "A" ? p.x : W - p.x - 4, y = k === "A" ? p.y : H - p.y - u.d;
         const fake = { u: [[x, y, u.p.coh, 0, 0]] }; units += unitSvg({ side: k, it: u.it, list: u.list, corps: u.corps, d: u.d }, fake, 0, ar).replace('class="sfu', ST[k].src === "bot" || ST[k].src === "opp" || P.locked ? 'class="sfbot sfu' : `data-dk="${k}" data-dc="${u.corps}" data-key="${esc(u.key)}" class="sfdrag sfu`); }); }
     const r = P.ini; const who = (s) => (P.names ? P.names[s] : s === "A" ? T("sfSideAShort") : T("sfSideBShort"));
     return `<div class="card sfprep"><h3>${T("sfPrepTitle")}</h3>
       <p>${T("sfRegionIs", { r: `<b>${esc(T("reg_" + P.region) || P.region)}</b>` })} ${T("sfTerrDone", { n: P.terrain.length })}</p>
       ${P.locked ? "" : `<p class="mut small">${T("sfDeployHelp")}</p>`}
-      <svg id="sfDeploy" class="sfboard" viewBox="-1 -1 ${W + 2} ${H + 2}" role="img" aria-label="${esc(T("sfPrepTitle"))}">${matSvg(P.region)}${terr}<g>${units}</g></svg>
+      <svg id="sfDeploy" class="sfboard" viewBox="-1 -1 ${W + 2} ${H + 2}" role="img" aria-label="${esc(T("sfPrepTitle"))}">${matSvg(P.region)}${terr}<g>${units}${gens}</g></svg>
       ${P.locked ? "" : `<label class="sfwhole"><input type="checkbox" id="sfWhole"${ST.whole ? " checked" : ""}> ${T("sfWhole")}</label>`}
       ${SIDES.some(hid) ? `<p class="mut small">🔒 ${T("vmHidden")}${SIDES.some((k) => ST[k].src === "hidden") ? " " + T("vmLateRule") : ""}</p>` : ""}
       <div class="row sfctl">${P.locked ? "" : `<button type="button" id="sfDepReset">${T("sfDepReset")}</button>`}${mt ? mt : `<button type="button" class="pri" id="sfGo">⚔ ${T("sfPlayGo")}</button><button type="button" id="sfNewGame">🎲 ${T("sfNewGame")}</button>`}</div></div>`;
@@ -304,21 +313,22 @@
     const pt = (e) => { const m = svg.getScreenCTM().inverse(); const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m); return p; };
     let drag = null;
     svg.querySelectorAll(".sfdrag").forEach((g) => { g.style.cursor = "grab";
-      g.addEventListener("pointerdown", (e) => { e.preventDefault(); const k = g.dataset.dk, c = +g.dataset.dc, key = g.dataset.key; const whole = !!ST.whole;
-        const o = whole ? ST.prep.off[k][c] || { dx: 0, dy: 0 } : ST.prep.uoff[k][key] || { dx: 0, dy: 0 };
-        drag = { k, c, key, whole, p0: pt(e), o0: { ...o }, els: whole ? [...svg.querySelectorAll(`.sfdrag[data-dk="${k}"][data-dc="${c}"]`)] : [g] }; drag.els.forEach((x) => (x.dataset.t0 = x.getAttribute("transform")));
+      g.addEventListener("pointerdown", (e) => { e.preventDefault(); const k = g.dataset.dk, c = +g.dataset.dc, key = g.dataset.key; const gen = !!g.dataset.gen; const whole = !!ST.whole && !gen;
+        ST.prep.goff = ST.prep.goff || { A: {}, B: {} };
+        const o = gen ? ST.prep.goff[k][c] || { dx: 0, dy: 0 } : whole ? ST.prep.off[k][c] || { dx: 0, dy: 0 } : ST.prep.uoff[k][key] || { dx: 0, dy: 0 };
+        drag = { k, c, key, whole, gen, p0: pt(e), o0: { ...o }, els: whole ? [...svg.querySelectorAll(`.sfdrag[data-dk="${k}"][data-dc="${c}"]`)] : [g] }; drag.els.forEach((x) => (x.dataset.t0 = x.getAttribute("transform")));
         svg.setPointerCapture(e.pointerId); drag.els.forEach((x) => x.classList.add("sfgrab")); }); });
     svg.addEventListener("pointermove", (e) => { if (!drag) return; const p = pt(e); let dx = p.x - drag.p0.x, dy = p.y - drag.p0.y;
       drag.dx = dx; drag.dy = dy; drag.els.forEach((x) => { const m = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(x.dataset.t0); x.setAttribute("transform", `translate(${+m[1] + dx} ${+m[2] + dy})`); }); });
     svg.addEventListener("pointerup", () => { if (!drag) return; const sg = drag.k === "A" ? 1 : -1; // l'avversario guarda dall'altro lato: gli spostamenti si invertono
       const nv = { dx: drag.o0.dx + sg * (drag.dx || 0), dy: drag.o0.dy + sg * (drag.dy || 0) };
-      const store = drag.whole ? ST.prep.off[drag.k] : ST.prep.uoff[drag.k], id = drag.whole ? drag.c : drag.key; const before = store[id];
+      const store = drag.gen ? ST.prep.goff[drag.k] : drag.whole ? ST.prep.off[drag.k] : ST.prep.uoff[drag.k], id = drag.gen || drag.whole ? drag.c : drag.key; const before = store[id];
       // lo spostamento vale solo se rispetta le regole: corpi non mescolati, nessuna basetta sopra un'altra
       store[id] = nv; const bad = deployProblem(drag.k);
       if (bad) { if (before) store[id] = before; else delete store[id]; AP().toast(T(bad)); }
       drag = null; renderSfida(); });
     const wh = host.querySelector("#sfWhole"); if (wh) wh.onchange = () => { ST.whole = wh.checked; };
-    const rs = host.querySelector("#sfDepReset"); if (rs) rs.onclick = () => { ST.prep.off = { A: {}, B: {} }; ST.prep.uoff = { A: {}, B: {} }; renderSfida(); };
+    const rs = host.querySelector("#sfDepReset"); if (rs) rs.onclick = () => { ST.prep.off = { A: {}, B: {} }; ST.prep.uoff = { A: {}, B: {} }; ST.prep.goff = { A: {}, B: {} }; renderSfida(); };
     const ng = host.querySelector("#sfNewGame"); if (ng) ng.onclick = () => { prepare(); renderSfida(); };
   }
 
@@ -454,11 +464,23 @@
   // ---------- una partita ----------
   const rot = (t) => ({ ...t, x: 120 - t.x - t.w, y: 80 - t.y - t.h }); // il giocatore B vede il tavolo dal suo lato
   const holdAll = (ar) => Object.fromEntries((ar.corps || []).map((_, i) => [i, "hold"]));
+  // generali: basetta quadrata di 1 UD; parte dietro il centro del corpo (unità non leggere) e segue lo spostamento del corpo
+  function genPlaces(ar, off, goff) {
+    const inp = sideInput(ar, {}, {}); const out = {};
+    ar.corps.forEach((c, ci) => { if (!c.general) return; const us = inp.S.units.filter((u) => u.ci === ci && inp.place[u.key]); if (!us.length) return;
+      const main = us.filter((u) => !u.p.light).length ? us.filter((u) => !u.p.light) : us;
+      const x0 = main.reduce((a, u) => a + inp.place[u.key].x, 0) / main.length, y0 = Math.max(...main.map((u) => inp.place[u.key].y + u.d)) + .6;
+      const o = (off && off[ci]) || { dx: 0, dy: 0 }, q = (goff && goff[ci]) || { dx: 0, dy: 0 };
+      out[ci] = { x: Math.max(0, Math.min(116, x0 + o.dx + q.dx)), y: Math.max(52, Math.min(76, y0 + o.dy + q.dy)), q: c.general.quality, list: c.ally ? c.ally.list : ar.list }; });
+    return out;
+  }
+  const genAtOf = (ar, off, goff) => Object.fromEntries(Object.entries(genPlaces(ar, off, goff)).map(([k, v]) => [k, { x: v.x, y: v.y }]));
+  const genSvg = (L, q, col, x, y, extra) => `<g class="sfgen${extra.cls || ""}" ${extra.attr || ""} transform="translate(${x} ${y})">${G.genGlyph(L, q, col, 4).replace(/^<svg([^>]*?) width="[^"]*" height="[^"]*"/, '<svg$1 x="0" y="0" width="4" height="4"')}</g>`;
   function matchBattle(m, plans) {
     const pa = plans && plans.a, pb = plans && plans.b; const dA = (pa && pa.deploy) || {}, dB = (pb && pb.deploy) || {};
     const iA = sideInput(m.army_a, dA.off, dA.uoff), iB = sideInput(m.army_b, dB.off, dB.uoff);
-    const res = BT().play({ S: iA.S, place: iA.place, orders: pa ? pa.orders : holdAll(m.army_a), posture: pa ? pa.posture : "balanced" },
-      { S: iB.S, place: iB.place, orders: pb ? pb.orders : holdAll(m.army_b), posture: pb ? pb.posture : "balanced" }, { seed: m.seed, region: m.region, terrain: m.terrain, initA: m.ini.win === "A" });
+    const res = BT().play({ S: iA.S, place: iA.place, genAt: genAtOf(m.army_a, dA.off, dA.goff), orders: pa ? pa.orders : holdAll(m.army_a), posture: pa ? pa.posture : "balanced" },
+      { S: iB.S, place: iB.place, genAt: genAtOf(m.army_b, dB.off, dB.goff), orders: pb ? pb.orders : holdAll(m.army_b), posture: pb ? pb.posture : "balanced" }, { seed: m.seed, region: m.region, terrain: m.terrain, initA: m.ini.win === "A" });
     return { res, ini: m.ini, region: m.region, arA: m.army_a, arB: m.army_b, score: BT().score(res), names: { A: m.name_a || "A", B: m.name_b || "B" } };
   }
   async function renderMatch(host, id, force) {
@@ -520,19 +542,19 @@
     }
     const pl = M.plan || { deploy: {}, orders: {}, posture: "balanced", confirmed: false };
     // le modifiche fatte dall'ultima visualizzazione (ordini, atteggiamento, spostamenti, «schieramento iniziale») restano
-    if (M.ui && ST.A && ST.A.src === "match" && ST.A.army === myArmy) { M.ui.posture = ST.A.posture || M.ui.posture; M.ui.orders = ST.A.orders || M.ui.orders; if (ST.prep && ST.prep.seed === m.seed) { M.ui.off = ST.prep.off.A; M.ui.uoff = ST.prep.uoff.A; } }
+    if (M.ui && ST.A && ST.A.src === "match" && ST.A.army === myArmy) { M.ui.posture = ST.A.posture || M.ui.posture; M.ui.orders = ST.A.orders || M.ui.orders; if (ST.prep && ST.prep.seed === m.seed) { M.ui.off = ST.prep.off.A; M.ui.uoff = ST.prep.uoff.A; M.ui.goff = (ST.prep.goff || {}).A || M.ui.goff; } }
     ST.res = null;
-    if (!M.ui) M.ui = { orders: { ...(pl.orders || {}) }, posture: pl.posture || "balanced", off: (pl.deploy && pl.deploy.off) || {}, uoff: (pl.deploy && pl.deploy.uoff) || {} };
+    if (!M.ui) M.ui = { orders: { ...(pl.orders || {}) }, posture: pl.posture || "balanced", off: (pl.deploy && pl.deploy.off) || {}, uoff: (pl.deploy && pl.deploy.uoff) || {}, goff: (pl.deploy && pl.deploy.goff) || {} };
     ST.A = { army: myArmy, src: "match", orders: M.ui.orders, posture: M.ui.posture }; ST.B = { army: oppArmy, src: "hidden" };
     const iniMe = { win: m.ini.win === me ? "A" : "B", a: me === "A" ? m.ini.a : m.ini.b, b: me === "A" ? m.ini.b : m.ini.a };
-    ST.prep = { seed: m.seed, ini: iniMe, region: m.region, terrain: me === "A" ? m.terrain : m.terrain.map(rot), off: { A: M.ui.off, B: {} }, uoff: { A: M.ui.uoff, B: {} }, names: { A: T("sfSideAShort"), B: opp || "?" } };
+    ST.prep = { seed: m.seed, ini: iniMe, region: m.region, terrain: me === "A" ? m.terrain : m.terrain.map(rot), off: { A: M.ui.off, B: {} }, uoff: { A: M.ui.uoff, B: {} }, goff: { A: M.ui.goff || {}, B: {} }, names: { A: T("sfSideAShort"), B: opp || "?" } };
     const st = M.state || {}; const myConf = me === "A" ? st.a : st.b, oppConf = me === "A" ? st.b : st.a;
     // passi: schieramento → (attesa dell'avversario) → strategia con i due schieramenti visibili → partita avviata
     if (!M.ui.stage) M.ui.stage = myConf ? "launched" : pl.deploy && pl.deploy.done ? "strategy" : "deploy";
     let oppDep = null;
     if (M.ui.stage !== "deploy") { const { data: dp } = await sb.rpc("adlg_vmatch_deploys", { p_id: id }); if (dp && !dp.waiting) oppDep = me === "A" ? dp.b : dp.a; }
     if (M.ui.stage !== "deploy" && !oppDep) M.ui.stage = "waitDeploy"; else if (M.ui.stage === "waitDeploy" && oppDep) M.ui.stage = myConf ? "launched" : "strategy";
-    if (oppDep) { ST.B = { army: oppArmy, src: "opp" }; ST.prep.off.B = oppDep.off || {}; ST.prep.uoff.B = oppDep.uoff || {}; }
+    if (oppDep) { ST.B = { army: oppArmy, src: "opp" }; ST.prep.off.B = oppDep.off || {}; ST.prep.uoff.B = oppDep.uoff || {}; ST.prep.goff.B = oppDep.goff || {}; }
     const stage = M.ui.stage; ST.prep.locked = stage !== "deploy"; ST.prep.stage = stage === "deploy" ? "deploy" : "strategy";
     const steps = `      <p class="small">${T("vmDeadline", { d: fmtDate(m.deadline) })} · ${T("vmOppState", { n: esc(opp || "?") })}: <b>${oppConf ? T("vmReady") : T("vmNotReady")}</b></p>`;
     const ords = BT().ORDERS, posts = BT().POSTURES;
@@ -546,7 +568,7 @@
     // i cambi di ordini e atteggiamento (gestiti da wire) e gli spostamenti (wireDeploy) aggiornano M.ui; qui si salvano
     wire(host); wireDeploy(host);
     M.ui.orders = ST.A.orders; M.ui.posture = ST.A.posture;
-    const planNow = () => ({ deploy: { off: ST.prep.off.A, uoff: ST.prep.uoff.A, done: M.ui.stage !== "deploy" }, orders: M.ui.orders, posture: M.ui.posture });
+    const planNow = () => ({ deploy: { off: ST.prep.off.A, uoff: ST.prep.uoff.A, goff: ST.prep.goff.A, done: M.ui.stage !== "deploy" }, orders: M.ui.orders, posture: M.ui.posture });
     const save = async (confirmed) => { const { error } = await sb.from("adlg_vmatch_plan").upsert({ match_id: id, user_id: session.user.id, ...planNow(), confirmed, updated_at: new Date().toISOString() }); if (error) { AP().toast(T("error", { e: error.message })); return false; } M.saved = JSON.stringify(planNow()); return true; };
     const sig = JSON.stringify(planNow());
     if (M.saved !== undefined && M.saved !== sig && stage !== "launched") await save(false);

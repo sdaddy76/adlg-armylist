@@ -1122,3 +1122,8 @@ body{padding-bottom:64px}
 .vmsteps li.on { opacity: 1; font-weight: 700; border-color: currentColor; }
 .vmsteps li.done { opacity: .85; }
 .vmsteps li.done::before { content: "✓ "; }
+/* sfida: schede (non ereditano i colori chiari del menu in testata) */
+nav.sftabs { display: flex; flex-wrap: wrap; gap: .4rem; margin: .4rem 0 1rem; background: none; padding: 0; }
+nav.sftabs a { color: var(--acc); background: var(--card, #fff); border: 1px solid var(--line, #d9cdb4); border-radius: 999px; padding: .45rem .9rem; text-decoration: none; font-weight: 600; opacity: 1; }
+nav.sftabs a:hover, nav.sftabs a:focus-visible { border-color: var(--acc); }
+nav.sftabs a.on { background: var(--acc); color: #fff; border-color: var(--acc); }

@@ -1,0 +1,125 @@
+# Sfida tra due giocatori (database simulato): crea e invita, accetta, partita creata dal sistema, piani segreti, conferme, battaglia uguale per entrambi
+import json, sys, time, base64, re, uuid, secrets
+from urllib.parse import urlparse, parse_qs
+from playwright.sync_api import sync_playwright
+HASH = re.search(r'PASS_HASH = "([0-9a-f]{64})"', open('js/sfida.js').read()).group(1)
+b64 = lambda o: base64.urlsafe_b64encode(json.dumps(o).encode()).decode().rstrip('=')
+exp = int(time.time()) + 36000
+def mksess(uid, email):
+    tok = b64({"alg": "HS256", "typ": "JWT"}) + "." + b64({"sub": uid, "exp": exp, "role": "authenticated"}) + ".firma"
+    user = {"id": uid, "email": email, "aud": "authenticated", "role": "authenticated", "app_metadata": {}, "user_metadata": {}}
+    return {"access_token": tok, "refresh_token": "r", "expires_at": exp, "expires_in": 36000, "token_type": "bearer", "user": user}
+UA, UB = "aaaaaaaa-0000-4000-8000-00000000000a", "bbbbbbbb-0000-4000-8000-00000000000b"
+SESS = {UA: mksess(UA, "anna@example.com"), UB: mksess(UB, "bruno@example.com")}
+NAMES = {UA: "Anna", UB: "Bruno"}
+DB = {"m": {}, "plan": {}}; errs = []; calls = []
+def who(req):
+    a = req.headers.get('authorization', '')
+    try: return json.loads(base64.urlsafe_b64decode(a.split(' ')[1].split('.')[1] + '==='))['sub']
+    except Exception: return None
+def pub(m): return {k: v for k, v in m.items() if k != 'invite_token'}
+def mk_handler():
+    def rest(r):
+        req = r.request; u = urlparse(req.url); q = parse_qs(u.query); me = who(req); path = u.path.split('/rest/v1/')[1]
+        one = 'vnd.pgrst.object' in (req.headers.get('accept') or '')
+        def out(v, st=200):
+            if one and isinstance(v, list): v = v[0] if v else None
+            return r.fulfill(status=st, content_type='application/json', body=json.dumps(v))
+        body = json.loads(req.post_data) if req.post_data else {}
+        if path.startswith('rpc/'):
+            fn = path[4:]; calls.append(fn)
+            tok = body.get('p_token'); mid = body.get('p_id')
+            m = next((x for x in DB['m'].values() if x['invite_token'] == tok), None) if tok else DB['m'].get(mid)
+            if fn == 'adlg_vmatch_preview':
+                return out(None if not m else {"id": m['id'], "status": m['status'], "name_a": m['name_a'], "points": m['points'], "days": m['days'], "rules_tour": m['rules_tour'], "list_a": m['army_a']['list'], "mine": m['player_a'] == me})
+            if fn == 'adlg_vmatch_accept':
+                if not m or m['status'] != 'invited' or m['player_a'] == me: return out({"message": "no"}, 400)
+                m.update(player_b=me, army_b=body['p_army'], name_b=body['p_name'], status='setup'); return out(m['id'])
+            if fn == 'adlg_vmatch_link': return out(m['invite_token'] if m and m['created_by'] == me and m['status'] == 'invited' else None)
+            if fn == 'adlg_vmatch_setup':
+                if m['seed'] is None: m.update(seed=body['p_seed'], ini=body['p_ini'], region=body['p_region'], terrain=body['p_terrain'], deadline='2099-01-01T00:00:00Z')
+                return out(None)
+            pa = DB['plan'].get((mid, m['player_a'])) if m else None; pb = DB['plan'].get((mid, m['player_b'])) if m else None
+            if fn == 'adlg_vmatch_state': return out({"a": bool(pa and pa['confirmed']), "b": bool(pb and pb['confirmed'])})
+            if fn == 'adlg_vmatch_reveal':
+                if m['status'] == 'played' or (pa and pa['confirmed'] and pb and pb['confirmed']):
+                    m['status'] = 'played'; strip = lambda p: p and {k: p[k] for k in ('deploy', 'orders', 'posture')}
+                    return out({"a": strip(pa), "b": strip(pb)})
+                return out({"waiting": True, "a": bool(pa and pa['confirmed']), "b": bool(pb and pb['confirmed'])})
+            if fn == 'adlg_vmatch_result':
+                if m['result'] is None: m['result'] = body['p_result']
+                return out(None)
+            return out(None)
+        if path == 'adlg_vmatch':
+            if req.method == 'POST':
+                row = dict(id=str(uuid.uuid4()), created_at='2026-12-24T10:00:00Z', invite_token=secrets.token_hex(12), status='invited', player_b=None, name_b=None, army_b=None, seed=None, ini=None, region=None, terrain=None, deadline=None, result=None, played_at=None, tournament_id=None, game_id=None, round=None)
+                row.update(body); DB['m'][row['id']] = row; return out([{"id": row['id']}], 201)
+            vis = [pub(m) for m in DB['m'].values() if me in (m['player_a'], m['player_b'])]
+            if 'id' in q: vis = [m for m in vis if m['id'] == q['id'][0][3:]]
+            return out(vis)
+        if path == 'adlg_vmatch_plan':
+            if req.method == 'POST':
+                m = DB['m'][body['match_id']]
+                if m['status'] != 'setup' or body['user_id'] != me: return out({"message": "rls"}, 403)
+                DB['plan'][(body['match_id'], me)] = body; return out(None, 201)
+            mid = q['match_id'][0][3:]; p = DB['plan'].get((mid, me)); return out([p] if p else [])
+        if path == 'profiles': return out([{"id": me, "display_name": NAMES.get(me, "?"), "first_name": NAMES.get(me, "?"), "last_name": "Rossi", "club": "Club", "is_admin": False}])
+        return out([])
+    return rest
+with sync_playwright() as p:
+    br = p.chromium.launch()
+    def page(uid, lang='it'):
+        ctx = br.new_context(locale='it-IT', viewport={"width": 1300, "height": 1000}); pg = ctx.new_page(); E = []
+        pg.on('pageerror', lambda e: E.append(str(e)))
+        pg.route('**/rest/v1/**', mk_handler()); pg.route('**/auth/v1/**', lambda r: r.fulfill(status=200, content_type='application/json', body=json.dumps(SESS[uid]['user'])))
+        pg.route('**/functions/v1/**', lambda r: r.fulfill(status=200, content_type='application/json', body='{}'))
+        pg.add_init_script("localStorage.setItem('sb-zqhyoxayjeffffbxesww-auth-token', %s); localStorage.setItem('adlg-lang','%s'); localStorage.setItem('adlg-sfida','%s')" % (json.dumps(json.dumps(SESS[uid])), lang, HASH))
+        pg.goto('http://localhost:8771/?test=1#home'); pg.wait_for_selector('html[data-ready=user]', timeout=30000); pg.wait_for_timeout(800)
+        return pg, E
+    pa, EA = page(UA); pb, EB = page(UB, 'es')
+    # Anna crea la sfida con una lista valida (lista 155) e l'email di Bruno
+    pa.evaluate("()=>ADLG_TEST.useArmy(window.__SFIDA_BOT(155))")
+    pa.goto('http://localhost:8771/?test=1#sfida-pvp'); pa.wait_for_selector('#vmCreate', timeout=15000)
+    pa.fill('[data-vm="email"]', 'bruno@example.com'); pa.locator('[data-vm="email"]').dispatch_event('change'); pa.wait_for_timeout(500)
+    if pa.locator('#vmCreate').is_disabled(): errs.append('crea disabilitato con una lista valida: ' + pa.inner_text('.vmcreate')[:300])
+    pa.click("#vmCreate"); pa.wait_for_selector('#vmLink', timeout=10000)
+    link = pa.input_value('#vmLink'); m = list(DB['m'].values())[0]; print('link', link, m['status'], m['invite_email'])
+    if not link.endswith('#sfida-i-' + m['invite_token']) or m['invite_email'] != 'bruno@example.com': errs.append('link o email dell\'invito errati')
+    # Bruno apre l'invito con una lista di 200 punti (87) e accetta
+    pb.evaluate("()=>ADLG_TEST.useArmy(window.__SFIDA_BOT(87))")
+    pb.goto(link.replace('http://localhost:8771/', 'http://localhost:8771/?test=1')); pb.wait_for_selector('#vmAccept', timeout=15000)
+    print('invito', pb.inner_text('.vminv')[:160].replace('\n', ' | '))
+    if pb.locator('#vmAccept').is_disabled(): errs.append('accetta disabilitato: ' + pb.inner_text('.vminv')[:300])
+    pb.click('#vmAccept'); pb.wait_for_selector('#vmConfirm', timeout=15000); pb.wait_for_timeout(800)
+    print('dopo accettazione', m['status'], m['seed'], m['region'], len(m['terrain'] or []))
+    if m['status'] != 'setup' or m['seed'] is None or not m['region']: errs.append('partita non creata dal sistema')
+    if pb.locator('#sfDeploy [data-dk="B"]').count(): errs.append('schieramento avversario visibile prima della battaglia')
+    if pb.locator('#sfDeploy .sfdrag[data-dk="A"]').count() < 8: errs.append('proprie basette non trascinabili')
+    # Bruno cambia un ordine: salvato come non confermato; poi conferma
+    sel = pb.locator('[data-sf="ord"][data-k="A"]').first; ci = sel.get_attribute('data-ci'); sel.select_option('flankL'); pb.wait_for_timeout(800)
+    plB = DB['plan'].get((m['id'], UB)); print('piano B', plB and plB['orders'], plB and plB['confirmed'])
+    if not plB or plB['orders'].get(ci) != 'flankL' or plB['confirmed']: errs.append('ordine di Bruno non salvato')
+    pb.click('#vmConfirm'); pb.wait_for_timeout(1200)
+    if not DB['plan'][(m['id'], UB)]['confirmed']: errs.append('conferma di Bruno non salvata')
+    if pb.locator('#vmPlay').count(): errs.append('battaglia avviabile prima della conferma di Anna')
+    # Anna vede che Bruno è pronto, conferma: il sistema gioca la battaglia
+    pa.goto('http://localhost:8771/?test=1#sfida-m-' + m['id']); pa.reload(); pa.wait_for_selector('#vmConfirm', timeout=15000); pa.wait_for_timeout(500)
+    print('piano B prima di Anna', DB['plan'][(m['id'], UB)]['confirmed'], calls[-6:])
+    txt = pa.inner_text('.sfside'); print('Anna', txt[:200].replace('\n', ' | '))
+    if ': ha confermato' not in txt: errs.append('stato di Bruno non mostrato ad Anna')
+    if pa.locator('#sfDeploy [data-dk="B"]').count(): errs.append('schieramento di Bruno visibile ad Anna')
+    pa.click('#vmConfirm'); pa.wait_for_selector('.sfres', timeout=15000); pa.wait_for_timeout(800)
+    hA = pa.inner_text('.sfhead'); print('A:', hA.replace('\n', ' | ')[:200])
+    if m['status'] != 'played' or not m['result']: errs.append('risultato non salvato')
+    # Bruno vede la stessa battaglia (stesso punteggio)
+    pb.goto('http://localhost:8771/?test=1#sfida-m-' + m['id']); pb.reload(); pb.wait_for_selector('.sfres', timeout=15000); pb.wait_for_timeout(500)
+    hB = pb.inner_text('.sfhead'); print('B:', hB.replace('\n', ' | ')[:200])
+    sa = re.search(r'(\d+)\s*[–-]\s*(\d+)', hA); sb_ = re.search(r'(\d+)\s*[–-]\s*(\d+)', hB)
+    if not sa or not sb_ or sa.groups() != sb_.groups() or [int(x) for x in sa.groups()] != m['result']['score']: errs.append('battaglia diversa per i due giocatori %s %s %s' % (sa and sa.groups(), sb_ and sb_.groups(), m['result']['score']))
+    # le mie partite
+    pb.goto('http://localhost:8771/?test=1#sfida-mine'); pb.wait_for_selector('.vmtab', timeout=10000)
+    row = pb.inner_text('.vmtab tbody'); print('mie', row.replace('\n', ' ').replace('\t', ' '))
+    if 'Anna' not in row: errs.append('partita assente in «Mis partidas»')
+    errs += ['A: ' + e for e in EA] + ['B: ' + e for e in EB]
+    br.close()
+print('errs', errs); sys.exit(1 if errs else 0)

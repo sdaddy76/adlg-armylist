@@ -5585,7 +5585,7 @@ $("profForm").onsubmit = async (e) => {
   $("profDlg").close(); toast(T("profileSaved")); onSession();
 };
 if (AUTH_LINK) setTimeout(() => toast(T(AUTH_LINK === "confirmed" ? "emailConfirmed" : "linkInvalid")), 600);
-if (/[?&]test=1/.test(location.search)) window.ADLG_TEST = { tourForm, renderPlayers, get TOURS() { return TOURS; }, setArmy: (id) => { army = SIM.typicalArmy(id, 200, LISTS, A); }, army: () => army }; // solo per i test automatici
+if (/[?&]test=1/.test(location.search)) window.ADLG_TEST = { tourForm, renderPlayers, get TOURS() { return TOURS; }, setArmy: (id) => { army = SIM.typicalArmy(id, 200, LISTS, A); }, useArmy: (a) => { army = a; }, army: () => army }; // solo per i test automatici
 sb.auth.getSession().then(({ data }) => { session = data.session; onSession();
   // Link di invito (staff di un torneo): apre la registrazione con l'email già compilata.
   const invite = new URLSearchParams(location.search).get("invito");

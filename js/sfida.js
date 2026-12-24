@@ -76,9 +76,29 @@
       <div class="row wrapr">${src}</div>
       <p><b>${esc(s.src === "mine" && s.name ? s.name : listTitle(ar))}</b> · ${cost.total}/${ar.points} pt · ${T("initiative")} ${A.initiative(ar, LISTS).total}</p>
       ${(() => { const e = errsOf(ar, tourSel()); return e.length ? `<p class="err small">⚠ ${T("sfInvalid", { n: e.length })}: ${esc(e[0].text)}</p>` : `<p class="ok small">✓ ${tourSel() ? T("sfValidTour", { t: tourSel().name }) : T("sfValid")}</p>`; })()}
-      ${s.src === "bot" ? `<p class="mut">🤖 ${T("sfBotNote")}</p></div>` : `<p class="mut small">${T("sfDeploy")}: ${inp.free ? T("sfDeployFree") : T("sfDeployAuto")}</p>
-      <label>${T("sfPosture")} <select data-sf="post" data-k="${k}">${posts.map((p) => `<option value="${p}"${s.posture === p ? " selected" : ""}>${T("post_" + p)}</option>`).join("")}</select></label>
-      <div class="sfords"><b>${T("sfOrders")}</b>${corps}</div></div>`}`;
+      ${s.src === "bot" ? `<p class="mut">🤖 ${T("sfBotNote")}</p></div>` : `<p class="mut small">${T("sfDeploy")}: ${inp.free ? T("sfDeployFree") : T("sfDeployAuto")}</p></div>`}`;
+  }
+  // strategia di ogni corpo, con la spiegazione di quella scelta
+  function stratHtml(k, ar, orders, title) {
+    const rows = ar.corps.map((c, ci) => { if (!nUnits(c)) return ""; const o = orders[ci] || "attack";
+      return `<div class="sford"><label><span><span class="sfdot" style="background:${corpsColor(c, ci)}"></span>${esc(corpsName(ar, ci))} <small class="mut">${T("sfUnits", { n: nUnits(c) })}</small></span>
+        <select data-sf="ord" data-k="${k}" data-ci="${ci}">${BT().ORDERS.map((x) => `<option value="${x}"${o === x ? " selected" : ""}>${T("ord_" + x)}</option>`).join("")}</select></label>
+        <small class="mut sfordh">${T("ordh_" + o)}</small></div>`; }).join("");
+    return `<div class="card sfside sf-${k}"><h3>${title}</h3><p class="mut small">${T("vmStratHelp")}</p><div class="sfords">${rows}</div></div>`;
+  }
+  // passi della partita: eserciti → iniziativa e regione → schieramento → strategia → battaglia
+  const STEPS = ["army", "region", "deploy", "strategy", "battle"];
+  const stepsHtml = (stage) => { const i = STEPS.indexOf(stage); return `<ol class="vmsteps">${["vmStepArmy", "vmStepRegion", "vmStep1", "vmStep2", "vmStepBattle"].map((k, j) => `<li class="${j === i ? "on" : j < i ? "done" : ""}">${T(k)}</li>`).join("")}</ol>`; };
+  // iniziativa: chi la vince è l'attaccante e sceglie in quale regione del difensore giocare
+  const defRegions = (ar) => { const r = SIM().regionsOf(LISTS[ar.list] || {}); return r.length ? r : ["Pianura"]; };
+  function regionHtml(o) { // o = { att, def, ra, rb, opp, regs, region, canPick, waitFor, botPicked }
+    return `<div class="card sfregion"><h3>🎲 ${T("vmStepRegion")}</h3>
+      <p>${T("sfAttDef", { a: `<b>${esc(o.att.charAt(0).toUpperCase() + o.att.slice(1))}</b>`, d: `<b>${esc(o.def)}</b>`, ra: o.ra, rb: o.rb })}</p>
+      <p>${T("sfOppArmy", { n: `<b>${esc(o.opp)}</b>` })}</p>
+      ${o.region ? `<p>${o.botPicked ? T("sfBotPicked", { r: esc(T("reg_" + o.region) || o.region) }) : T("sfRegionIs", { r: `<b>${esc(T("reg_" + o.region) || o.region)}</b>` })}</p>`
+        : o.canPick ? `<p>${T("sfPickRegion")}</p><p class="row wrapr"><select id="sfRegionSel">${o.regs.map((r) => `<option value="${esc(r)}">${esc(T("reg_" + r) || r)}</option>`).join("")}</select>
+          <button type="button" class="pri" id="sfRegionGo">${T("sfPickGo")}</button></p>`
+        : `<p class="mut">⏳ ${T("sfWaitRegion", { n: esc(o.waitFor) })}</p>`}</div>`;
   }
 
   // ---------- il bot: lista valida secondo le regole della lista e del torneo ----------
@@ -139,13 +159,13 @@
     const S = SIM().armyUnits(ar, LISTS, A), F = SIM().armyUnits(foe, LISTS, A);
     const line = (arr) => arr.filter((u) => !u.p.light);
     const edgeOf = (us) => { const fl = line(F.units); if (!us.length || !fl.length) return 0; let e = 0; us.forEach((x) => fl.forEach((y) => { e += SIM().cf(x.p, y.p, true) - SIM().cf(y.p, x.p, true) + (SIM().firstTurn(x.p, y.p, 0) - SIM().firstTurn(y.p, x.p, 0)) * .5; })); return e / (us.length * fl.length); };
-    const all = edgeOf(line(S.units)); const posture = all > .3 ? "aggressive" : all < -.3 ? "cautious" : "balanced";
+    const posture = "balanced";
     const orders = {}; const order = ar.corps.length >= 2 ? [1, 0, ...ar.corps.map((_, i) => i).slice(2)] : [0]; // posizione dei corpi da sinistra a destra
     ar.corps.forEach((c, ci) => { const us = S.units.filter((u) => u.corps === ci); if (!us.length) return;
       const light = us.filter((u) => u.p.light).length / us.length, mounted = us.filter((u) => u.p.mounted && !u.p.light).length / us.length, pos = order.indexOf(ci);
       if (light >= .6) orders[ci] = "skirmish";
       else if (mounted >= .5 && pos !== Math.floor(order.length / 2) && order.length > 1) orders[ci] = pos === 0 ? "flankL" : "flankR"; // cavalleria sulle ali: aggira
-      else { const e = edgeOf(line(us)); orders[ci] = e >= -.2 ? "attack" : "hold"; }
+      else { const e = edgeOf(line(us)); orders[ci] = e >= .2 ? "attack" : e <= -.3 ? "cautious" : e <= -.1 ? "hold" : "pin"; } // più forte attacca, più debole cerca il terreno o difende
     });
     return { orders, posture };
   }
@@ -168,16 +188,19 @@
     sync();
     const arA = armyOf(ST.A), arB = armyOf(ST.B); if (!arA || !arB) return;
     const seed = 1 + Math.floor(Math.random() * 999999); const rnd = SIM().rng(seed * 7 + 3);
-    const ini = rollInitiative(arA, arB, rnd); const regs = regionsFor(arA, arB);
-    const region = ST.region !== "auto" && regs.includes(ST.region) ? ST.region : chooseRegion(ini.win === "A" ? arA : arB, regs);
+    const ini = rollInitiative(arA, arB, rnd);
     if (ST.B.src === "bot") { const pl = botPlan(arB, arA); ST.B.orders = pl.orders; ST.B.posture = pl.posture; }
-    ST.prep = { seed, ini, region, terrain: BT().makeTerrain(region, 120, 80, rnd), off: { A: {}, B: {} }, uoff: { A: {}, B: {} } };
+    ST.prep = { seed, ini, region: null, terrain: null, stage: "region", off: { A: {}, B: {} }, uoff: { A: {}, B: {} } };
     ST.res = null;
+    // se l'attaccante è il bot, sceglie lui la regione del difensore (la più adatta al suo esercito)
+    if (ini.win === "B" && ST.B.src === "bot") { pickRegion(chooseRegion(arB, defRegions(arA))); ST.prep.botPicked = true; }
   }
+  // l'attaccante ha scelto la regione: il sistema tira i pezzi di terreno di quella regione
+  function pickRegion(region) { const P = ST.prep; if (!P) return; P.region = region; P.terrain = BT().makeTerrain(region, 120, 80, SIM().rng(P.seed * 7 + 11)); P.stage = "deploy"; }
   // 2° passo: dopo schieramento e ordini, il sistema gioca la battaglia
   function fight() {
     sync();
-    const arA = armyOf(ST.A), arB = armyOf(ST.B); if (!arA || !arB) return; if (!ST.prep) prepare();
+    const arA = armyOf(ST.A), arB = armyOf(ST.B); if (!arA || !arB || !ST.prep || !ST.prep.region) return;
     const { seed, ini, region, terrain, off } = ST.prep;
     const iA = sideInput(arA, off.A, ST.prep.uoff.A), iB = sideInput(arB, off.B, ST.prep.uoff.B);
     const res = BT().play({ S: iA.S, place: iA.place, orders: ST.A.orders, posture: ST.A.posture }, { S: iB.S, place: iB.place, orders: ST.B.orders, posture: ST.B.posture },
@@ -244,11 +267,11 @@
         const fake = { u: [[x, y, u.p.coh, 0, 0]] }; units += unitSvg({ side: k, it: u.it, list: u.list, corps: u.corps, d: u.d }, fake, 0, ar).replace('class="sfu', ST[k].src === "bot" || P.locked ? 'class="sfbot sfu' : `data-dk="${k}" data-dc="${u.corps}" data-key="${esc(u.key)}" class="sfdrag sfu`); }); }
     const r = P.ini; const who = (s) => (P.names ? P.names[s] : s === "A" ? T("sfSideAShort") : T("sfSideBShort"));
     return `<div class="card sfprep"><h3>${T("sfPrepTitle")}</h3>
-      <p>${T("sfInit", { s: who(r.win), a: r.a, b: r.b, r: T("reg_" + P.region) })}. ${T("sfTerrDone", { n: P.terrain.length })}</p>
+      <p>${T("sfRegionIs", { r: `<b>${esc(T("reg_" + P.region) || P.region)}</b>` })} ${T("sfTerrDone", { n: P.terrain.length })}</p>
       ${P.locked ? "" : `<p class="mut small">${T("sfDeployHelp")}</p>`}
       <svg id="sfDeploy" class="sfboard" viewBox="-1 -1 ${W + 2} ${H + 2}" role="img" aria-label="${esc(T("sfPrepTitle"))}">${matSvg(P.region)}${terr}<g>${units}</g></svg>
       ${P.locked ? "" : `<label class="sfwhole"><input type="checkbox" id="sfWhole"${ST.whole ? " checked" : ""}> ${T("sfWhole")}</label>`}
-      ${mt ? `<p class="mut small">🔒 ${T("vmHidden")}</p>` : ""}
+      ${SIDES.some((k) => ST[k].src === "hidden") ? `<p class="mut small">🔒 ${T("vmHidden")}</p>` : ""}
       <div class="row sfctl">${P.locked ? "" : `<button type="button" id="sfDepReset">${T("sfDepReset")}</button>`}${mt ? mt : `<button type="button" class="pri" id="sfGo">⚔ ${T("sfPlayGo")}</button><button type="button" id="sfNewGame">🎲 ${T("sfNewGame")}</button>`}</div></div>`;
   }
   function wireDeploy(host) {
@@ -284,15 +307,21 @@
       const e = E.filter((x) => x.ph === ph); const lines = [];
       e.filter((x) => x.k === "flank").forEach((x) => lines.push(T("evFlank", { a: nameOf(r, x.a), b: nameOf(r, x.b) })));
       e.filter((x) => x.k === "rout").forEach((x) => lines.push(x.b ? T("evRout", { a: nameOf(r, x.a), b: nameOf(r, x.b) }) : T("evRoutShot", { a: nameOf(r, x.a) })));
+      e.filter((x) => x.k === "corpsRout").forEach((x) => { const ar = x.s === "A" ? r.arA : r.arB; lines.push(`<i>${T("evCorpsRout", { c: esc(corpsName(ar, x.c)), s: whoS(r, x.s) })}</i>`); });
       e.filter((x) => x.k === "genLost").forEach((x) => { const u = r.res.units.find((y) => y.id === x.a); lines.push(T("evGenLost", { s: whoS(r, u.side), c: x.c + 1 })); });
       e.filter((x) => x.k === "break").forEach((x) => lines.push(`<b>${x.s === "AB" ? T("evBreakBoth") : T("evBreak", { s: whoS(r, x.s) })}</b>`));
       const n = (k) => e.filter((x) => x.k === k).length;
-      const sum = T("evSum", { c: n("charge") + n("flank"), m: n("melee"), s: n("shot"), v: n("evade"), r: n("rally") });
-      out.push(`<li data-ph="${ph}" tabindex="0"><b>${T("sfPhase", { n: ph, t: F.length - 1 })}</b> — <span class="mut">${sum}</span>${lines.length ? `<ul>${lines.map((l) => `<li>${l}</li>`).join("")}</ul>` : ""}</li>`);
+      const sum = T("evSum", { c: n("charge") + n("flank"), m: n("melee"), s: e.filter((x) => x.k === "shot" && x.hit).length, v: n("evade"), r: n("rally") });
+      // dadi: mischie (dado + qualità + fattori = totale) e tiri (dado di chi tira contro dado di chi para)
+      const dice = e.filter((x) => (x.k === "melee" && x.ro) || (x.k === "shot" && x.dS)).map((x) => x.k === "melee"
+        ? T("evDiceMelee", { a: nameOf(r, x.a), b: nameOf(r, x.b), da: x.ro.dA, db: x.ro.dB, ma: sgn(x.ro.ta - x.ro.dA), mb: sgn(x.ro.tb - x.ro.dB), ta: x.ro.ta, tb: x.ro.tb, res: x.la >= 99 ? T("evDestroyed", { s: nameOf(r, x.a) }) : x.lb >= 99 ? T("evDestroyed", { s: nameOf(r, x.b) }) : x.la || x.lb ? T("evLoses", { s: nameOf(r, x.la > x.lb ? x.a : x.b), n: Math.max(x.la, x.lb) }) : T("evNoLoss") })
+        : T(x.hit ? "evDiceShotHit" : "evDiceShotMiss", { a: nameOf(r, x.a), b: nameOf(r, x.b), ds: x.dS, dt: x.dT, r: x.r, d: x.d }));
+      out.push(`<li data-ph="${ph}" tabindex="0"><b>${T("sfPhase", { n: ph, t: F.length - 1 })}</b> — <span class="mut">${sum}</span>${lines.length ? `<ul>${lines.map((l) => `<li>${l}</li>`).join("")}</ul>` : ""}${dice.length ? `<details class="sfdice"><summary>🎲 ${T("evDice", { n: dice.length })}</summary><ul>${dice.map((l) => `<li>${l}</li>`).join("")}</ul></details>` : ""}</li>`);
     }
     return out.join("");
   }
 
+  const sgn = (n) => (n >= 0 ? "+" + n : String(n));
   function resultHtml(r) {
     const { res, ini, region, score } = r; const nA = listTitle(r.arA), nB = listTitle(r.arB);
     const head = res.result === "D" ? T("sfDraw") : T("sfWin", { s: whoS(r, res.result === "W" ? "A" : "B") });
@@ -306,7 +335,7 @@
         <button type="button" id="sfPlay" class="pri">▶</button><button type="button" id="sfNext" aria-label="${esc(T("sfNext"))}">▶|</button>
         <input type="range" id="sfSlider" min="0" max="${res.frames.length - 1}" value="0" aria-label="${esc(T("sfPhaseSel"))}"><span id="sfPh" class="mut"></span></div>
       <p class="mut small">${T("sfLegend")}</p>
-      ${r.bot ? `<p class="small"><b>🤖 ${T("sfBotPlan")}</b> ${T("post_" + r.bot.posture)} · ${r.arB.corps.map((c, ci) => r.bot.orders[ci] ? `${esc(corpsName(r.arB, ci))}: ${T("ord_" + r.bot.orders[ci])}` : "").filter(Boolean).join(" · ")}</p>` : ""}
+      ${r.bot ? `<p class="small"><b>🤖 ${T("sfBotPlan")}</b> ${r.arB.corps.map((c, ci) => r.bot.orders[ci] ? `${esc(corpsName(r.arB, ci))}: ${T("ord_" + r.bot.orders[ci])}` : "").filter(Boolean).join(" · ")}</p>` : ""}
       <h4>${T("sfReport")}</h4><ol id="sfLog" class="sflog">${report(r)}</ol>
       <p class="mut small">${T("sfDisclaimer")}</p></div>`;
   }
@@ -415,12 +444,18 @@
       // il sistema crea la partita (una volta): iniziativa, regione scelta da chi la vince, terreno di quella regione
       if (m.status === "setup" && m.seed == null && M.side) {
         const seed = 1 + Math.floor(Math.random() * 999999); const rnd = SIM().rng(seed * 7 + 3);
-        const ini = rollInitiative(m.army_a, m.army_b, rnd); const regs = regionsFor(m.army_a, m.army_b); const region = chooseRegion(ini.win === "A" ? m.army_a : m.army_b, regs);
-        await sb.rpc("adlg_vmatch_setup", { p_id: id, p_seed: seed, p_ini: ini, p_region: region, p_terrain: BT().makeTerrain(region, 120, 80, rnd) });
+        const ini = rollInitiative(m.army_a, m.army_b, rnd);
+        await sb.rpc("adlg_vmatch_setup", { p_id: id, p_seed: seed, p_ini: ini, p_region: null, p_terrain: null });
+        return renderMatch(host, id, true);
+      }
+      // scaduto il tempo senza che l'attaccante abbia scelto: la regione la sceglie il sistema
+      if (m.status === "setup" && m.seed != null && !m.region && M.side && m.deadline && new Date(m.deadline) < new Date()) {
+        const attA = m.ini.win === "A"; const region = chooseRegion(attA ? m.army_a : m.army_b, defRegions(attA ? m.army_b : m.army_a));
+        await sb.rpc("adlg_vmatch_region", { p_id: id, p_region: region, p_terrain: BT().makeTerrain(region, 120, 80, SIM().rng(m.seed * 7 + 11)) });
         return renderMatch(host, id, true);
       }
       if (m.status === "setup" && M.side) { const { data: pl } = await sb.from("adlg_vmatch_plan").select("*").eq("match_id", id).maybeSingle(); M.plan = pl || null; const { data: stt } = await sb.rpc("adlg_vmatch_state", { p_id: id }); M.state = stt || {}; }
-      if (m.status === "played" || (m.status === "setup" && M.state && ((M.state.a && M.state.b) || (m.deadline && new Date(m.deadline) < new Date())))) {
+      if (m.status === "played" || (m.status === "setup" && m.region && M.state && ((M.state.a && M.state.b) || (m.deadline && new Date(m.deadline) < new Date())))) {
         const { data: rv } = await sb.rpc("adlg_vmatch_reveal", { p_id: id });
         if (rv && !rv.waiting) { m.status = "played"; M.r = matchBattle(m, rv); ST.play = { f: 0, t: 0, on: false };
           if (!m.result) { const r = M.r.res; await sb.rpc("adlg_vmatch_result", { p_id: id, p_result: { score: M.r.score, result: r.result, broke: r.broke, lossA: r.lossA, lossB: r.lossB, cohA: r.cohA, cohB: r.cohB, phases: r.phases } }); } }
@@ -445,6 +480,17 @@
     if (!me) { host.insertAdjacentHTML("beforeend", head + `<div class="card"><p>${T("vmWaitPlayers")}</p></div>`); return; }
     // ---- preparazione: il mio schieramento e i miei ordini (segreti) ----
     const myArmy = me === "A" ? m.army_a : m.army_b, oppArmy = me === "A" ? m.army_b : m.army_a;
+    // iniziativa tirata: l'attaccante sceglie la regione del difensore, vedendo il nome dell'esercito avversario
+    if (!m.region) {
+      const iAtt = m.ini.win === me; const nmOf = (s) => (s === me ? T("sfSideAShort") : opp || "?");
+      host.insertAdjacentHTML("beforeend", head + `<div class="card">${stepsHtml("region")}</div>` + regionHtml({ att: nmOf(m.ini.win), def: nmOf(m.ini.win === "A" ? "B" : "A"), ra: m.ini.win === "A" ? m.ini.a : m.ini.b, rb: m.ini.win === "A" ? m.ini.b : m.ini.a,
+        opp: listTitle(oppArmy), regs: defRegions(iAtt ? oppArmy : myArmy), region: null, canPick: iAtt, waitFor: opp || "?" }) + (iAtt ? "" : `<p><button type="button" id="vmReload">↻ ${T("vmReload")}</button></p>`));
+      const rg = host.querySelector("#sfRegionGo"); if (rg) rg.onclick = async () => { const region = host.querySelector("#sfRegionSel").value; rg.disabled = true;
+        const { error } = await sb.rpc("adlg_vmatch_region", { p_id: id, p_region: region, p_terrain: BT().makeTerrain(region, 120, 80, SIM().rng(m.seed * 7 + 11)) });
+        if (error) { AP().toast(T("error", { e: error.message })); rg.disabled = false; return; } renderMatchFresh(id); };
+      const rl = host.querySelector("#vmReload"); if (rl) rl.onclick = () => renderMatchFresh(id);
+      return;
+    }
     const pl = M.plan || { deploy: {}, orders: {}, posture: "balanced", confirmed: false };
     // le modifiche fatte dall'ultima visualizzazione (ordini, atteggiamento, spostamenti, «schieramento iniziale») restano
     if (M.ui && ST.A && ST.A.src === "match" && ST.A.army === myArmy) { M.ui.posture = ST.A.posture || M.ui.posture; M.ui.orders = ST.A.orders || M.ui.orders; if (ST.prep && ST.prep.seed === m.seed) { M.ui.off = ST.prep.off.A; M.ui.uoff = ST.prep.uoff.A; } }
@@ -457,20 +503,13 @@
     // passi: 1 schieramento → 2 strategia → 3 partita lanciata (si gioca quando l'hanno lanciata entrambi)
     if (!M.ui.stage) M.ui.stage = myConf ? "launched" : pl.deploy && pl.deploy.done ? "strategy" : "deploy";
     const stage = M.ui.stage; ST.prep.locked = stage !== "deploy";
-    const steps = `<ol class="vmsteps">${["vmStep1", "vmStep2", "vmStep3"].map((k, i) => `<li class="${i === ["deploy", "strategy", "launched"].indexOf(stage) ? "on" : i < ["deploy", "strategy", "launched"].indexOf(stage) ? "done" : ""}">${T(k)}</li>`).join("")}</ol>
-      <p class="small">${T("vmDeadline", { d: fmtDate(m.deadline) })} · ${T("vmOppState", { n: esc(opp || "?") })}: <b>${oppConf ? T("vmReady") : T("vmNotReady")}</b></p>`;
+    const steps = `      <p class="small">${T("vmDeadline", { d: fmtDate(m.deadline) })} · ${T("vmOppState", { n: esc(opp || "?") })}: <b>${oppConf ? T("vmReady") : T("vmNotReady")}</b></p>`;
     const ords = BT().ORDERS, posts = BT().POSTURES;
     let panel = "", btns = "";
     if (stage === "deploy") btns = `<button type="button" class="pri" id="vmDeployDone">${T("vmDeployDone")} →</button>`;
-    if (stage === "strategy") {
-      panel = `<div class="card sfside sf-A"><h3>${T("vmStep2")}</h3><p class="mut small">${T("vmStratHelp")}</p>
-      <label>${T("sfPosture")} <select data-sf="post" data-k="A">${posts.map((p) => `<option value="${p}"${M.ui.posture === p ? " selected" : ""}>${T("post_" + p)}</option>`).join("")}</select></label>
-      <div class="sfords"><b>${T("sfOrders")}</b>${myArmy.corps.map((c, ci) => nUnits(c) ? `<label class="sford"><span><span class="sfdot" style="background:${corpsColor(c, ci)}"></span>${esc(corpsName(myArmy, ci))} <small class="mut">${T("sfUnits", { n: nUnits(c) })}</small></span>
-        <select data-sf="ord" data-k="A" data-ci="${ci}">${ords.map((o) => `<option value="${o}"${(M.ui.orders[ci] || "attack") === o ? " selected" : ""}>${T("ord_" + o)}</option>`).join("")}</select></label>` : "").join("")}</div>
-      <p class="row wrapr"><button type="button" id="vmBackDeploy">← ${T("vmBackDeploy")}</button><button type="button" class="pri" id="vmLaunch">⚔ ${T("vmLaunch")}</button></p></div>`;
-    }
+    if (stage === "strategy") panel = stratHtml("A", myArmy, M.ui.orders, T("vmStep2")) + `<div class="card row wrapr"><button type="button" id="vmBackDeploy">← ${T("vmBackDeploy")}</button><button type="button" class="pri" id="vmLaunch">⚔ ${T("vmLaunch")}</button></div>`;
     if (stage === "launched") panel = `<div class="card sfside sf-A"><h3>⚔ ${T("vmStep3")}</h3><p>${T("vmLaunched", { n: esc(opp || "?") })}</p><p><button type="button" id="vmUnlaunch">${T("vmUnlaunch")}</button></p></div>`;
-    host.insertAdjacentHTML("beforeend", head + `<div class="card">${steps}</div>` + panel + deployHtml(btns || " "));
+    host.insertAdjacentHTML("beforeend", head + `<div class="card">${stepsHtml(stage === "launched" ? "battle" : stage)}${steps}</div>` + deployHtml(btns || " ") + panel);
     // i cambi di ordini e atteggiamento (gestiti da wire) e gli spostamenti (wireDeploy) aggiornano M.ui; qui si salvano
     wire(host); wireDeploy(host);
     M.ui.orders = ST.A.orders; M.ui.posture = ST.A.posture;
@@ -545,15 +584,32 @@
     // l'esercito «in costruzione» segue il costruttore: se nel frattempo è cambiato si ricarica
     for (const k of SIDES) if (ST[k].src === "cur" && ST[k].army && ST[k].curSig !== JSON.stringify(AP().army || null)) { ST[k].army = null; ST.prep = null; ST.res = null; }
     for (const k of SIDES) if (!ST[k].army) await loadSide(k);
-    const arA = armyOf(ST.A), arB = armyOf(ST.B); const regs = arA && arB ? regionsFor(arA, arB) : [];
-    host.innerHTML = `<h2>⚔ ${T("sfTitle")}</h2>${tabsHtml("")}<p class="mut">${T("sfIntro")}</p>
+    const arA = armyOf(ST.A), arB = armyOf(ST.B); const P = ST.prep && arA && arB ? ST.prep : null;
+    const stage = ST.res ? "battle" : P ? P.stage : "army"; const bot = ST.B.src === "bot";
+    const nm = (k) => (k === "A" ? T("sfSideAShort") : bot ? T("sfBotName") : T("sfSideBShort"));
+    let body = "";
+    if (P) {
+      const att = P.ini.win, def = att === "A" ? "B" : "A";
+      body += regionHtml({ att: nm(att), def: nm(def), ra: P.ini[att.toLowerCase()], rb: P.ini[def.toLowerCase()], opp: listTitle(arB), regs: defRegions(att === "A" ? arB : arA), region: P.region, botPicked: P.botPicked, canPick: !P.region });
+      if (P.region) {
+        P.locked = P.stage !== "deploy";
+        const btns = P.stage === "deploy" ? `<button type="button" class="pri" id="sfDeployDone">${T("vmDeployDone")} →</button>` : `<button type="button" id="sfNewGame">🎲 ${T("sfNewGame")}</button>`;
+        body += deployHtml(btns);
+        if (P.stage === "strategy") body += stratHtml("A", arA, ST.A.orders, T("vmStep2") + " · " + T("sfSideA")) + (bot ? "" : stratHtml("B", arB, ST.B.orders, T("vmStep2") + " · " + T("sfSideB")))
+          + `<div class="card row wrapr sfgo"><button type="button" id="sfBackDeploy">← ${T("vmBackDeploy")}</button><button type="button" class="pri" id="sfGo">⚔ ${T("vmLaunch")}</button></div>`;
+      }
+    }
+    host.innerHTML = `<h2>⚔ ${T("sfTitle")}</h2>${tabsHtml("")}<div class="card">${stepsHtml(stage)}</div>
       <div class="card row wrapr sfrules"><label>${T("sfRules")} <select data-sf="tour"><option value="">${T("sfRulesNone", { p: (ST.A.army && ST.A.army.points) || 200 })}</option>${(AP().TOURS || []).map((t) => `<option value="${t.id}"${String(ST.tour) === String(t.id) ? " selected" : ""}>${esc(t.name)} · ${t.points || 200} pt</option>`).join("")}</select></label></div>
       <div class="sfgrid">${sidePanel("A")}${sidePanel("B")}</div>
-      <div class="card row wrapr sfgo"><label>${T("sfRegion")} <select data-sf="region"><option value="auto">${T("sfRegionAuto")}</option>${regs.map((r) => `<option value="${r}"${ST.region === r ? " selected" : ""}>${esc(T("reg_" + r) || r)}</option>`).join("")}</select></label>
-        <button type="button" class="pri" id="sfPrep"${arA && arB ? "" : " disabled"}>🎲 ${T(ST.prep ? "sfNewGame" : "sfPrep")}</button></div>
-      ${ST.prep && arA && arB ? deployHtml() : ""}
+      <div class="card row wrapr sfgo"><button type="button" class="pri" id="sfPrep"${arA && arB ? "" : " disabled"}>🎲 ${T(ST.prep ? "sfNewGame" : "sfRollIni")}</button></div>
+      ${body}
       <div id="sfOut">${ST.res ? resultHtml(ST.res) : ""}</div>`;
     wire(host); wireDeploy(host);
+    const q = (x) => host.querySelector(x);
+    if (q("#sfRegionGo")) q("#sfRegionGo").onclick = () => { pickRegion(q("#sfRegionSel").value); renderSfida().then(() => { const d = document.querySelector(".sfprep"); if (d) d.scrollIntoView({ behavior: "smooth" }); }); };
+    if (q("#sfDeployDone")) q("#sfDeployDone").onclick = () => { const bad = deployProblem("A") || (!bot && deployProblem("B")); if (bad) return AP().toast(T(bad)); P.stage = "strategy"; renderSfida(); };
+    if (q("#sfBackDeploy")) q("#sfBackDeploy").onclick = () => { P.stage = "deploy"; renderSfida(); };
     if (ST.res) { drawFrame(ST.res, ST.play.f, 0); paintBtns(); }
   }
 
@@ -568,11 +624,11 @@
       if (el.dataset.sf === "post") s.posture = v;
       if (el.dataset.sf === "region") ST.region = v;
       if (el.dataset.sf === "tour") { ST.tour = v || ""; if (ST.B.src === "bot") { ST.B.army = null; await loadSide("B"); } }
-      if (["src", "list", "mine", "region", "botlist", "tour"].includes(el.dataset.sf)) { ST.prep = null; ST.res = null; }
+      if (["src", "list", "mine", "botlist", "tour"].includes(el.dataset.sf)) { ST.prep = null; ST.res = null; }
       renderSfida();
     }));
     const pp = host.querySelector("#sfPrep"); if (pp) pp.onclick = () => { prepare(); renderSfida().then(() => { const d = document.querySelector(".sfprep"); if (d) d.scrollIntoView({ behavior: "smooth" }); }); };
-    const go = host.querySelector("#sfGo"); if (go) go.onclick = () => { const bad = ST.prep && (deployProblem("A") || (ST.B.src !== "bot" && deployProblem("B"))); if (bad) { AP().toast(T(bad)); return; } fight(); renderSfida().then(() => { ST.play.on = true; ST.play.last = 0; paintBtns(); requestAnimationFrame(playLoop); const o = document.getElementById("sfOut"); if (o) o.scrollIntoView({ behavior: "smooth" }); }); };
+    const go = host.querySelector("#sfGo"); if (go) go.onclick = () => { fight(); renderSfida().then(() => { ST.play.on = true; ST.play.last = 0; paintBtns(); requestAnimationFrame(playLoop); const o = document.getElementById("sfOut"); if (o) o.scrollIntoView({ behavior: "smooth" }); }); };
     const r = ST.res; if (!r) return; const F = r.res.frames;
     const set = (f) => { ST.play.on = false; ST.play.f = Math.max(0, Math.min(F.length - 1, f)); ST.play.t = 0; drawFrame(r, ST.play.f, 0); paintBtns(); };
     host.querySelector("#sfFirst").onclick = () => set(0);

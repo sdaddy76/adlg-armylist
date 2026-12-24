@@ -38,10 +38,15 @@ def mk_handler():
             if fn == 'adlg_vmatch_setup':
                 if m['seed'] is None: m.update(seed=body['p_seed'], ini=body['p_ini'], region=body['p_region'], terrain=body['p_terrain'], deadline='2099-01-01T00:00:00Z')
                 return out(None)
+            if fn == 'adlg_vmatch_region':
+                att = m['player_a'] if m['ini']['win'] == 'A' else m['player_b']
+                if me != att: return out({"message": "solo l'attaccante sceglie la regione"}, 400)
+                if m['region'] is None: m.update(region=body['p_region'], terrain=body['p_terrain'])
+                return out(None)
             pa = DB['plan'].get((mid, m['player_a'])) if m else None; pb = DB['plan'].get((mid, m['player_b'])) if m else None
             if fn == 'adlg_vmatch_state': return out({"a": bool(pa and pa['confirmed']), "b": bool(pb and pb['confirmed'])})
             if fn == 'adlg_vmatch_reveal':
-                if m['status'] == 'played' or (pa and pa['confirmed'] and pb and pb['confirmed']):
+                if m['status'] == 'played' or (m['region'] and pa and pa['confirmed'] and pb and pb['confirmed']):
                     m['status'] = 'played'; strip = lambda p: p and {k: p[k] for k in ('deploy', 'orders', 'posture')}
                     return out({"a": strip(pa), "b": strip(pb)})
                 return out({"waiting": True, "a": bool(pa and pa['confirmed']), "b": bool(pb and pb['confirmed'])})
@@ -92,7 +97,21 @@ with sync_playwright() as p:
     pb.goto(link.replace('http://localhost:8771/', 'http://localhost:8771/?test=1')); pb.wait_for_selector('#vmAccept', timeout=15000)
     print('invito', pb.inner_text('.vminv')[:160].replace('\n', ' | '))
     if pb.locator('#vmAccept').is_disabled(): errs.append('accetta disabilitato: ' + pb.inner_text('.vminv')[:300])
-    pb.click('#vmAccept'); pb.wait_for_selector('#vmDeployDone', timeout=15000); pb.wait_for_timeout(800)
+    pb.click('#vmAccept'); pb.wait_for_selector('.sfregion', timeout=15000); pb.wait_for_timeout(800)
+    # iniziativa tirata, nessuna regione: l'attaccante la sceglie tra quelle del difensore, l'altro aspetta
+    if m['seed'] is None or m['region'] is not None: errs.append('dopo il tiro la regione deve sceglierla l\'attaccante')
+    attB = m['ini']['win'] == 'B'; patt, pdef = (pb, pa) if attB else (pa, pb)
+    print('attaccante', 'Bruno' if attB else 'Anna', pb.inner_text('.sfregion').replace('\n', ' | ')[:200])
+    if '#155' not in pb.inner_text('.sfregion'): errs.append('esercito avversario non mostrato a Bruno')
+    if not attB:
+        if pb.locator('#sfRegionGo').count(): errs.append('il difensore può scegliere la regione')
+        pa.goto('http://localhost:8771/?test=1#sfida-m-' + m['id']); pa.reload(); pa.wait_for_selector('#sfRegionGo', timeout=15000)
+    defl = pa.evaluate("()=>window.ADLG_SIM.regionsOf(window.ADLG_APP.LISTS[%d])" % (155 if attB else 87))
+    opts = patt.eval_on_selector_all('#sfRegionSel option', 'o=>o.map(x=>x.value)')
+    if sorted(opts) != sorted(defl): errs.append('regioni non del difensore %s %s' % (opts, defl))
+    patt.click('#sfRegionGo'); patt.wait_for_selector('#vmDeployDone', timeout=15000)
+    if not attB: pb.goto('http://localhost:8771/?test=1#sfida-m-' + m['id']); pb.reload(); pb.wait_for_selector('#vmDeployDone', timeout=15000)
+    pb.wait_for_timeout(800)
     print('dopo accettazione', m['status'], m['seed'], m['region'], len(m['terrain'] or []))
     if m['status'] != 'setup' or m['seed'] is None or not m['region']: errs.append('partita non creata dal sistema')
     # passo 1: schieramento (nessun ordine ancora), avversario nascosto
@@ -134,7 +153,7 @@ with sync_playwright() as p:
     if 'Coppa virtuale' not in tt or pb.locator('.vmtourtab tbody tr').count() != 1: errs.append('pagina tornei virtuali incompleta')
     pb.click('.vmtourtab a'); pb.wait_for_timeout(3000); print('pagina', pb.url, pb.inner_text('#sfidaBody')[:400].replace('\n',' | '))
     print('tm', tm['status'], tm['seed'], tm['result'] and 1, calls[-8:])
-    pb.wait_for_selector('#vmDeployDone', timeout=5000)
+    pb.wait_for_selector('.sfregion', timeout=5000)
     if tm['seed'] is None: errs.append('partita di torneo non creata all\'apertura')
     errs += ['A: ' + e for e in EA] + ['B: ' + e for e in EB]
     br.close()

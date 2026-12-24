@@ -18,6 +18,20 @@ const TX: Record<string, Record<L, [string, string]>> = {
     es: ["{a} te desafía a L'Art de la Guerre", "{a} te desafía a una partida virtual de L'Art de la Guerre ({p} puntos).\nAbre el enlace, inicia sesión y acepta con tu lista:\n{l}"],
     de: ["{a} fordert dich zu L'Art de la Guerre heraus", "{a} fordert dich zu einer virtuellen L'Art-de-la-Guerre-Partie heraus ({p} Punkte).\nLink öffnen, anmelden und mit deiner Liste annehmen:\n{l}"],
   },
+  created: {
+    it: ["Nuova partita di torneo", "Il torneo ha abbinato {a} contro {b}. Apri la partita: il sistema tira l'iniziativa, poi l'attaccante sceglie la regione. Hai tempo fino al {d}.\n{l}"],
+    en: ["New tournament game", "The tournament has paired {a} vs {b}. Open the game: the system rolls initiative, then the attacker chooses the region. You have until {d}.\n{l}"],
+    fr: ["Nouvelle partie de tournoi", "Le tournoi a apparié {a} contre {b}. Ouvrez la partie : le système tire l'initiative, puis l'attaquant choisit la région. Vous avez jusqu'au {d}.\n{l}"],
+    es: ["Nueva partida de torneo", "El torneo ha emparejado {a} contra {b}. Abre la partida: el sistema tira la iniciativa y luego el atacante elige la región. Tienes hasta el {d}.\n{l}"],
+    de: ["Neue Turnierpartie", "Das Turnier hat {a} gegen {b} gepaart. Öffne die Partie: Das System würfelt die Initiative, dann wählt der Angreifer die Region. Du hast Zeit bis {d}.\n{l}"],
+  },
+  pick: {
+    it: ["Sei l'attaccante: scegli la regione", "Hai vinto l'iniziativa contro {o}: sei l'attaccante. Scegli in quale regione del difensore combattere, poi il sistema tira il terreno.\n{l}"],
+    en: ["You are the attacker: choose the region", "You won initiative against {o}: you are the attacker. Choose which of the defender's regions to fight in, then the system rolls the terrain.\n{l}"],
+    fr: ["Vous êtes l'attaquant : choisissez la région", "Vous avez gagné l'initiative contre {o} : vous êtes l'attaquant. Choisissez la région du défenseur où combattre, puis le système tire le terrain.\n{l}"],
+    es: ["Eres el atacante: elige la región", "Has ganado la iniciativa contra {o}: eres el atacante. Elige en qué región del defensor combatir y el sistema tirará el terreno.\n{l}"],
+    de: ["Du bist der Angreifer: wähle die Region", "Du hast die Initiative gegen {o} gewonnen: Du bist der Angreifer. Wähle die Region des Verteidigers, dann würfelt das System das Gelände aus.\n{l}"],
+  },
   ready: {
     it: ["Partita pronta: schiera il tuo esercito", "La partita {a} contro {b} è stata creata: iniziativa, regione e tavolo sono pronti.\nSchiera le tue unità, scegli la strategia e lancia la partita entro {d}:\n{l}"],
     en: ["Game ready: deploy your army", "The game {a} vs {b} has been created: initiative, region and table are ready.\nDeploy your units, choose your strategy and launch the game by {d}:\n{l}"],
@@ -69,6 +83,9 @@ Deno.serve(async (req) => {
       const { data: a } = await admin.from("profiles").select("lang").eq("id", m.player_a).maybeSingle();
       const lang = (["it", "en", "fr", "es", "de"].includes(a?.lang) ? a.lang : "it") as L;
       out.push("invite:" + await send({ email: m.invite_email, lang }, { a: m.name_a || "?", p: String(m.points), l: `${SITE}/#sfida-i-${m.invite_token}` }));
+    } else if (ev === "pick") {
+      const attA = m.ini && m.ini.win === "A";
+      out.push("pick:" + await send(await who(attA ? m.player_a : m.player_b), { o: (attA ? m.name_b : m.name_a) || "?", l: link }));
     } else if (ev === "confirmed") {
       const other = b.by === m.player_a ? m.player_b : m.player_a; const oname = b.by === m.player_a ? m.name_a : m.name_b;
       // se anche l'altro ha già confermato la battaglia parte subito: basta l'avviso "giocata"

@@ -43,8 +43,26 @@ with sync_playwright() as p:
     print('body', pg.locator('#sfidaBody').inner_text()[:200], errs)
     # avversario: lista 87; ordini
     pg.select_option('[data-sf="list"][data-k="B"]', '87'); pg.wait_for_timeout(500)
-    pg.select_option('[data-sf="ord"][data-k="A"][data-ci="2"]', 'flankR'); pg.wait_for_timeout(300)
-    pg.click('#sfPrep'); pg.wait_for_timeout(800)
+    if pg.locator('[data-sf="ord"]').count(): errs.append('strategie mostrate prima del tiro d\'iniziativa')
+    def roll():
+      # tiro d'iniziativa: l'attaccante sceglie tra le regioni del DIFENSORE, poi il sistema tira il terreno
+      pg.click('#sfPrep'); pg.wait_for_timeout(600)
+      P=pg.evaluate("()=>{const P=window.__SFIDA.prep;return {win:P.ini.win, region:P.region, bot:!!P.botPicked}}")
+      txt=pg.inner_text('.sfregion')
+      if 'Vichinghi' not in txt and 'Vikings' not in txt and '#' not in txt: pass
+      if pg.locator('#sfRegionSel').count():
+        opts=pg.eval_on_selector_all('#sfRegionSel option', 'o=>o.map(x=>x.value)')
+        defl=pg.evaluate("(w)=>{const ST=window.__SFIDA;const ar=(w==='A'?ST.B:ST.A).army;return window.ADLG_SIM.regionsOf(window.ADLG_APP.LISTS[ar.list])}", P['win'])
+        if sorted(opts)!=sorted(defl): errs.append('regioni proposte non del difensore %s %s'%(opts,defl))
+        if P['win']!='A' and pg.evaluate("()=>window.__SFIDA.B.src")=='bot': errs.append('regione chiesta all\'utente con il bot attaccante')
+        pg.click('#sfRegionGo'); pg.wait_for_timeout(600)
+      elif P['win']=='A': errs.append('l\'attaccante non può scegliere la regione')
+      if not pg.evaluate("()=>!!window.__SFIDA.prep.region"): errs.append('regione non scelta')
+    def toStrategy():
+      pg.click('#sfDeployDone'); pg.wait_for_timeout(500)
+      if pg.locator('#sfDeploy .sfdrag').count(): errs.append('tavolo modificabile durante la strategia')
+      if not pg.locator('[data-sf="ord"][data-k="A"]').count(): errs.append('strategie non mostrate dopo lo schieramento')
+    roll()
     if pg.locator('#sfDeploy .sfdrag').count() < 10: errs.append('tavolo di schieramento vuoto')
     def dragby(sel, dx, dy):
       g=pg.locator(sel).first; bb=g.bounding_box()
@@ -60,14 +78,20 @@ with sync_playwright() as p:
     pg.check('#sfWhole'); dragby('#sfDeploy .sfdrag[data-dk="A"][data-dc="0"]', 0, -10)
     if '"0"' not in pg.evaluate("()=>JSON.stringify(window.__SFIDA.prep.off.A)"): errs.append('spostamento del corpo non registrato')
     terr=pg.evaluate("()=>window.__SFIDA.prep.terrain.length")
+    toStrategy()
+    pg.select_option('[data-sf="ord"][data-k="A"][data-ci="2"]', 'cautious'); pg.wait_for_timeout(400)
+    if 'collina' not in pg.locator('.sfside.sf-A').last.inner_text().lower() and lang=='it': errs.append('spiegazione della strategia non mostrata')
     pg.click('#sfGo'); pg.wait_for_timeout(2500)
     if pg.evaluate("()=>window.__SFIDA.res.res.terrain.length") != terr: errs.append('terreno diverso tra partita creata e battaglia')
     # contro il bot: niente ordini da scegliere, basette del bot non trascinabili, piano mostrato dopo la battaglia
     pg.select_option('[data-sf="src"][data-k="B"]', 'bot'); pg.wait_for_timeout(500)
     if pg.locator('[data-sf="ord"][data-k="B"]').count(): errs.append('ordini del bot modificabili')
-    pg.click('#sfPrep'); pg.wait_for_timeout(600)
+    roll()
     if pg.locator('#sfDeploy .sfbot').count() < 5 or pg.locator('#sfDeploy .sfdrag[data-dk="B"]').count(): errs.append('basette del bot trascinabili')
+    toStrategy()
+    if pg.locator('[data-sf="ord"][data-k="B"]').count(): errs.append('strategie del bot modificabili')
     pg.click('#sfGo'); pg.wait_for_timeout(1500)
+    if not pg.locator('.sfdice').count(): errs.append('tiri dei dadi assenti dal resoconto')
     if '🤖' not in pg.locator('.sfres').inner_text(): errs.append('piano del bot non mostrato')
     print(lang, pg.locator('.sfhead').inner_text().replace('\n',' | ')[:200])
     print('log', pg.locator('#sfLog > li').count(), pg.locator('#sfLog > li').first.inner_text()[:160].replace('\n',' '))

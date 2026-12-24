@@ -22,4 +22,20 @@ ok(diff, "la riserva cambia almeno una partita");
 let wa = 0; for (let k = 1; k <= 100; k++) if (BT.play({ S: SA }, { S: SA }, { seed: k }).result === "W") wa++;
 ok(wa > 20 && wa < 80, `specchio equilibrato (${wa}/100)`);
 ok(BT.makeTerrain("Foresta", 120, 80, SIM.rng(3)).every((t) => t.y > 20 && t.y + t.h < 60), "terreno fuori dalle zone di schieramento");
+// ogni strategia, per tutti i corpi, gioca senza errori e cambia almeno una partita rispetto all'attacco
+const allOf = (o) => ({ 0: o, 1: o, 2: o, 3: o });
+const base = [1, 2, 3, 4, 5, 6].map((k) => BT.play({ S: SA, orders: allOf("attack") }, { S: SB }, { seed: k }));
+BT.ORDERS.forEach((o) => { const rs = [1, 2, 3, 4, 5, 6].map((k) => BT.play({ S: SA, orders: allOf(o) }, { S: SB }, { seed: k }));
+  ok(rs.every((r) => r.frames.length > 1), "strategia " + o + " gioca");
+  if (o !== "attack") ok(rs.some((r, i) => JSON.stringify(r.frames[2] && r.frames[2].u) !== JSON.stringify(base[i].frames[2] && base[i].frames[2].u)), "strategia " + o + " diversa dall'attacco"); });
+// difesa: una fanteria media accanto a un bosco ci entra; nessun arretramento dopo la mischia
+const hill = [{ t: "wood", x: 50, y: 50, w: 16, h: 10 }];
+const inT = (r, id) => { const i = r.units.findIndex((u) => u.id === id); const [x, y] = r.frames[2].u[i]; return x + 4 > 50 && x < 66 && y + r.units[i].d > 50 && y < 60; };
+const SM = S(37); const med = SM.units.findIndex((u) => u.p.cat === "MI" || u.p.cat === "LMI");
+if (med >= 0) { const place = {}; SM.units.forEach((u, i) => { place[u.key] = { x: 2 + (i % 25) * 4.6, y: i === med ? 62 : 70 }; }); place[SM.units[med].key] = { x: 54, y: 62 };
+  const r = BT.play({ S: SM, place, orders: allOf("hold") }, { S: SB, orders: allOf("hold") }, { seed: 9, terrain: hill });
+  ok(inT(r, "A" + med), "in difesa la fanteria media entra nel bosco vicino"); }
+let back = 0; for (let k = 1; k <= 30; k++) { const r = BT.play({ S: SA }, { S: SB }, { seed: k });
+  r.frames.forEach((f, fi) => { if (!fi) return; f.u.forEach((u, i) => { const p0 = r.frames[fi - 1].u[i]; if (r.units[i].side === "A" && !u[3] && u[1] - p0[1] > 2.5 && !r.units[i].cat.startsWith("L")) back++; }); }); }
+ok(back === 0, `nessun arretramento delle truppe non leggere (${back})`);
 console.log(fail ? `${fail} errori` : "ok"); process.exit(fail ? 1 : 0);

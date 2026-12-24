@@ -153,7 +153,7 @@
       return f;
     };
     const fa = side(a, b, ctx.flankA, ctx.supA), fb = side(b, a, ctx.flankB, ctx.supB);
-    let ra = qual(d6(rnd), pa.q), rb = qual(d6(rnd), pb.q);
+    const dA = d6(rnd), dB = d6(rnd); let ra = qual(dA, pa.q), rb = qual(dB, pb.q); const qa = ra - dA, qb = rb - dB;
     if (fa > fb) ra += fa - fb; else rb += fb - fa;
     // armatura (pag. 17): annullata da elefanti, carica furiosa del primo turno, armatura uguale
     const cfA = ctx.first && !ctx.flankA && furious(pa, pb, ctx.terr), cfB = ctx.first && !ctx.flankB && furious(pb, pa, ctx.terr);
@@ -177,14 +177,15 @@
       lossA = m <= 0 ? 0 : m <= 2 ? 1 : m <= 4 ? 2 : m <= 6 ? 3 : 99;
       if (lossA && cfB) lossA += 1;
     }
-    return { lossA, lossB };
+    // dadi e fattori, per il resoconto: dado, qualità, differenza dei fattori e totale
+    return { lossA, lossB, roll: { dA, dB, fa, fb, ta: ra, tb: rb, qa, qb } };
   }
 
   // ---------- tiro (pagg. 57-58) ----------
   function shoot(s, t, rnd, sup) {
     const ps = s.p, pt = t.p; if (!ps.shoot) return 0;
     if (ps.shoot === "javelin" && rnd() < 0.5) return 0; // gittata di 1 UD: spesso fuori portata
-    let r = qual(d6(rnd), ps.q) + Math.min(3, sup || 0);
+    const dS = d6(rnd); let r = qual(dS, ps.q) + Math.min(3, sup || 0);
     if (ps.light) r -= 1;
     if (s.coh < ps.coh) r -= 1;
     if (!ps.light && ps.foot && ["bow", "xbow", "firearm", "longbow"].includes(ps.shoot) && pt.mounted && ps.cat !== "WWg") r += 1;
@@ -192,7 +193,8 @@
     let prot = pt.prot + (pt.pavise ? 1 : 0);
     if ((ps.shoot === "xbow" || ps.shoot === "firearm") && pt.cat !== "WWg" && pt.cat !== "El") prot = Math.min(prot, 1);
     if (ps.shoot === "longbow" && !pt.light && pt.cat !== "Art" && pt.cat !== "WWg") prot = Math.max(0, prot - 1);
-    const d = qual(d6(rnd), pt.q) + prot;
+    const dT = d6(rnd); const d = qual(dT, pt.q) + prot;
+    shoot.last = { dS, dT, r, d }; // dadi e totali dell'ultimo tiro, per il resoconto
     return r > d ? 1 : 0;
   }
 

@@ -1,14 +1,16 @@
 // Battaglia astratta ADLG giocata dal sistema, per la «sfida di prova» e il torneo virtuale.
-// Ogni giocatore fornisce: esercito schierato sul tavolo (posizioni in cm sul proprio bordo), un ordine per ogni corpo
-// e un atteggiamento. Il motore gioca fino a 12 fasi: movimento secondo gli ordini, tiro, contatto, mischia,
-// rotte e recupero, finché un esercito raggiunge il punto di rottura. I combattimenti usano i fattori del simulatore
+// Ogni giocatore fornisce: esercito schierato sul tavolo (posizioni in cm sul proprio bordo) e una strategia per ogni corpo.
+// Il motore gioca fino a 12 fasi: movimento secondo le strategie, tiro, contatto, mischia e recupero. Come nel regolamento
+// non ci sono rotte né arretramenti: le unità restano a combattere finché perdono l'ultima coesione e vengono eliminate;
+// la partita finisce quando un esercito raggiunge il punto di rottura. I combattimenti usano i fattori del simulatore
 // (js/sim.js); il movimento è astratto (niente zone di controllo né conformazione: settori e distanze).
 // Ogni fase viene registrata (posizioni ed eventi) per il replay e il resoconto.
 (function (root) {
   "use strict";
   const SIM = root.ADLG_SIM || (typeof require !== "undefined" ? require("./sim.js") : null);
 
-  const ORDERS = ["attack", "hold", "flankL", "flankR", "reserve", "skirmish"];
+  // strategie dei corpi: attacco, difesa, schermaglia, aggiramento a sinistra/destra, avanzata cauta, impegno, riserva
+  const ORDERS = ["attack", "hold", "skirmish", "flankL", "flankR", "cautious", "pin", "reserve"];
   const POSTURES = ["cautious", "balanced", "aggressive"];
   const BW = 4; // larghezza di una basetta (1 UD = 4 cm)
   // movimento per fase in UD (semplificato dal regolamento)
@@ -22,6 +24,9 @@
     Pianura: ["field", "hill", "rough", "village"], Foresta: ["wood", "wood", "marsh", "hill"], Montagna: ["hill", "hill", "rough", "wood"],
     Steppa: ["hill", "rough"], Deserto: ["rough", "hill", "village"],
   };
+  // terreno che non disordina: le colline per tutti; boschi, paludi, villaggi e terreno accidentato solo per la fanteria leggera e media
+  const FOOT_OK = { LI: 1, LMI: 1, MI: 1 };
+  const goodFor = (u, t) => t.t === "hill" || (FOOT_OK[u.p.cat] && (t.t === "wood" || t.t === "marsh" || t.t === "village" || t.t === "rough" || t.t === "field"));
   const SIZE = { hill: [16, 10], wood: [14, 10], field: [16, 12], marsh: [14, 9], rough: [14, 9], village: [8, 8], river: [40, 4], road: [40, 3] };
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -96,7 +101,9 @@
       if (o === "reserve" && (phase >= 4 || corpsHurt)) o = "attack";
       if (o === "hold" && post === "aggressive" && phase >= 4) o = "attack";
       if (o === "attack" && post === "cautious" && phase <= 1) o = "hold";
+      if (o === "pin" && phase >= 7) o = "attack"; // dopo aver tenuto impegnato il nemico, attacca
       if (u.p.light && o !== "flankL" && o !== "flankR" && o !== "reserve") o = o === "hold" ? "hold" : "skirmish";
+      if (o === "skirmish" && !u.p.light) o = "holdT"; // in schermaglia le truppe non leggere restano ferme (o entrano nel terreno)
       return o;
     };
     const speedOf = (u) => { let s = (SPEED[u.p.cat] || 2) * BW; const lv = terrAt(u); if (lv === 2 && !(u.p.cat === "LI" || u.p.cat === "MI" || u.p.cat === "LMI")) s *= 0.5; else if (lv === 1 && u.p.mounted) s *= 0.75; return s; };
@@ -113,12 +120,34 @@
     const evade = (u, from) => { // le truppe leggere sfuggono alla carica (pag. 46)
       const back = speedOf(u) * 0.8; u.y = clamp(u.y - SIDE[u.side].dir * back, 0, H - u.d); ev("evade", { a: u.id, b: from.id });
     };
-    const rout = (u, by) => {
+    const corpsDone = new Set();
+    const rout = (u, by) => { // unità eliminata (nel regolamento non c'è rotta)
       if (u.gone) return; u.gone = true; u.coh = 0; ev("rout", { a: u.id, b: by ? by.id : null });
       ALL.forEach((x) => { if (x.opp === u) { x.opp = null; x.first = false; } if (x.helpSup === u) x.helpSup = null; if (x.helpFlank === u) x.helpFlank = null; if (x.flanked === u) x.flanked = false; });
       u.opp = null; u.flanked = false;
       const g = SIDE[u.side].gens.find((g) => g.unit === u && !g.lost); if (g && rnd() < 1 / 3) { g.lost = true; ev("genLost", { a: u.id, c: g.corps }); }
-      // dopo la rotta il vincitore impetuoso insegue, gli altri restano in linea
+      // il resoconto racconta la «rotta» di un corpo quando ne ha perso più della metà delle unità
+      const k = u.side + u.corps; if (!corpsDone.has(k)) { const mine = SIDE[u.side].arr.filter((x) => x.corps === u.corps && !x.p.expendable);
+        if (mine.length >= 2 && mine.filter((x) => x.gone).length * 2 > mine.length) { corpsDone.add(k); ev("corpsRout", { s: u.side, c: u.corps }); } }
+    };
+    // pezzo di terreno favorevole raggiungibile davanti (o accanto) all'unità, non oltre il centro del tavolo nemico
+    const terrainFor = (u, far) => { let best = null, bd = 1e9; const sp = speedOf(u);
+      terrain.forEach((t) => { if (!goodFor(u, t)) return; const cx = t.x + t.w / 2, cy = t.y + t.h / 2;
+        const ahead = u.side === "A" ? u.y - cy : cy - (u.y + u.d); if (ahead < -t.h) return; // già superato
+        const enemyHalf = u.side === "A" ? cy < H * 0.35 : cy > H * 0.65; if (enemyHalf) return;
+        const d = Math.max(0, ahead) + Math.abs(cx - (u.x + BW / 2)) * 0.8; if (d > (far ? sp * 4 : sp * 1.6)) return;
+        const pri = d - (t.t === "hill" ? sp : 0); if (pri < bd) { bd = pri; best = t; } });
+      return best; };
+    const inside = (u, t) => u.x + BW > t.x + 0.5 && u.x < t.x + t.w - 0.5 && u.y + u.d > t.y + 0.5 && u.y < t.y + t.h - 0.5;
+    const goInto = (u, t) => { const sp = speedOf(u); const tx = clamp(u.x, t.x, t.x + t.w - BW), ty = clamp(u.y, t.y, t.y + t.h - u.d);
+      const dx = tx - u.x, dy = ty - u.y, d = Math.hypot(dx, dy); if (d < 0.1) return true; const f = Math.min(1, sp / d); u.x = clamp(u.x + dx * f, 0, W - BW); u.y = clamp(u.y + dy * f, 0, H - u.d); return f >= 1; };
+    // difesa: contrattacca chi arriva a portata, altrimenti resta fermo (o entra nel terreno favorevole vicino)
+    const holdMove = (u, s, sp, withTerrain) => {
+      const dir = SIDE[s].dir;
+      const near = alive(SIDE[s].foe).filter((e) => gap(u, e) <= sp * 0.5 && gap(u, e) > -e.d && Math.abs(e.x - u.x) <= BW * 1.25)
+        .sort((a, b) => Math.abs(a.x - u.x) - Math.abs(b.x - u.x))[0];
+      if (near) { const g1 = gap(u, near); u.y += dir * Math.max(0, g1); u.x += clamp(near.x - u.x, -BW / 2, BW / 2); engage(u, near, !!near.opp && Math.abs(near.x - u.x) >= BW * 0.75); return; }
+      if (withTerrain && !terrain.some((t) => goodFor(u, t) && inside(u, t))) { const t = u.tgtT || terrainFor(u, false); if (t) { u.tgtT = t; goInto(u, t); } }
     };
 
     let result = "D", broke = null;
@@ -143,10 +172,24 @@
             else if (g0 < want - 1 && !foe.p.light) { const back = Math.min(sp, want - g0); u.y = clamp(u.y - dir * back, 0, H - u.d); }
             return;
           }
-          if (o === "hold") { // aspetta in linea; contrattacca chi arriva a portata (anche se già impegnato con un'unità vicina)
-            const near = alive(SIDE[s].foe).filter((e) => gap(u, e) <= sp * 0.5 && gap(u, e) > -e.d && Math.abs(e.x - u.x) <= BW * 1.25)
-              .sort((a, b) => Math.abs(a.x - u.x) - Math.abs(b.x - u.x))[0];
-            if (near) { const g1 = gap(u, near); u.y += dir * Math.max(0, g1); u.x += clamp(near.x - u.x, -BW / 2, BW / 2); engage(u, near, !!near.opp && Math.abs(near.x - u.x) >= BW * 0.75); }
+          if (o === "hold" || o === "holdT") { holdMove(u, s, sp, true); return; }
+          if (o === "cautious") {
+            // avanza fino a un terreno favorevole (meglio una collina) e da lì difende; senza terreno si ferma a metà tavolo.
+            // Attacca solo se il nemico vicino è già indebolito o se il confronto gli è favorevole.
+            const e = nearestFoe(u, (x) => !x.p.light);
+            if (e && gap(u, e) <= sp) { const edge = SIM.cf(u.p, e.p, true) + SIM.firstTurn(u.p, e.p, 0) - SIM.cf(e.p, u.p, true) - SIM.firstTurn(e.p, u.p, 0) + (e.coh < e.p.coh ? 1 : 0);
+              if (edge >= 1.5 && ovl(u, e) > BW * 0.3) { u.y += dir * Math.max(0, gap(u, e)); engage(u, e, false); return; } }
+            if (terrain.some((t) => goodFor(u, t) && inside(u, t))) { holdMove(u, s, sp, false); return; }
+            const t = u.tgtT || terrainFor(u, true); if (t) { u.tgtT = t; goInto(u, t); return; }
+            const stop = u.side === "A" ? H / 2 + 6 - u.y : u.y + u.d - (H / 2 - 6); // fino a poco prima del centro
+            if (stop > 0.5 && (!e || gap(u, e) > speedOf(e) + 2)) u.y += dir * Math.min(sp, stop); else holdMove(u, s, sp, false);
+            return;
+          }
+          if (o === "pin") {
+            // impegno: si porta appena fuori dalla carica del nemico, tira se può e contrattacca chi lo carica
+            const e = nearestFoe(u); if (!e) return; const reach = speedOf(e) + 1.5; const g1 = gap(u, e);
+            if (g1 > reach + 0.5) u.y += dir * Math.min(sp, g1 - reach); else holdMove(u, s, sp, false);
+            u.x += clamp(e.x - u.x, -sp / 4, sp / 4); u.x = clamp(u.x, 0, W - BW);
             return;
           }
           if ((o === "flankL" || o === "flankR") && !u.flankDone) {
@@ -200,8 +243,9 @@
         const r = (RANGE[u.p.shoot] || 2) * BW;
         const tg = alive(SIDE[s].foe).filter((e) => !e.opp && gap(u, e) <= r && gap(u, e) >= 0 && Math.abs(e.x - u.x) <= r);
         if (!tg.length) return; tg.sort((a, b) => gap(u, a) + Math.abs(a.x - u.x) - gap(u, b) - Math.abs(b.x - u.x));
-        const t = tg[0]; const h = SIM.shoot(u, t, rnd, 0);
-        if (h && !hits.has(t.id)) { hits.add(t.id); t.coh -= 1; ev("shot", { a: u.id, b: t.id }); }
+        const t = tg[0]; const h = SIM.shoot(u, t, rnd, 0); const sr = SIM.shoot.last || {};
+        const hit = h && !hits.has(t.id); if (hit) { hits.add(t.id); t.coh -= 1; }
+        ev("shot", { a: u.id, b: t.id, hit: hit ? 1 : 0, dS: sr.dS, dT: sr.dT, r: sr.r, d: sr.d });
       });
       ALL.forEach((u) => { if (!u.gone && u.coh <= 0) rout(u, null); });
       // ---------- mischia ----------
@@ -217,11 +261,9 @@
         if (onHill(a) && !onHill(b)) ctx.supA = Math.min(3, ctx.supA + 1); if (onHill(b) && !onHill(a)) ctx.supB = Math.min(3, ctx.supB + 1);
         const r = SIM.melee(a, b, ctx, rnd);
         a.first = b.first = false;
-        ev("melee", { a: a.id, b: b.id, la: r.lossA, lb: r.lossB, fl: ctx.flankA ? "A" : ctx.flankB ? "B" : "" });
+        ev("melee", { a: a.id, b: b.id, la: r.lossA, lb: r.lossB, fl: ctx.flankA ? "A" : ctx.flankB ? "B" : "", ro: r.roll || null });
         a.coh -= r.lossA; b.coh -= r.lossB;
-        // chi perde senza essere distrutto arretra di mezza basetta (si riattacca la fase dopo, chi è impetuoso insegue)
-        const recoil = (x, y) => { if (x.coh > 0 && rnd() < 0.5) { x.y = clamp(x.y - SIDE[x.side].dir * 2, 0, H - x.d); x.opp = null; y.opp = null; if (y.p.imp || y.p.mounted && !y.p.light) { y.y = clamp(y.y + SIDE[y.side].dir * 2, 0, H - y.d); y.opp = x; x.opp = y; y.first = x.first = true; } } };
-        if (r.lossA > r.lossB && r.lossA < 99) recoil(a, b); else if (r.lossB > r.lossA && r.lossB < 99) recoil(b, a);
+        // nessun arretramento: le unità restano a contatto finché una delle due viene eliminata
       });
       ALL.forEach((u) => { if (!u.gone && u.coh <= 0) rout(u, u.opp); });
       ALL.forEach((u) => { if (u.flanked && (u.flanked.gone || !u.opp)) u.flanked = false; });
@@ -230,7 +272,7 @@
         const u = alive(SIDE[s].arr).find((x) => x.corps === g.corps && !x.opp && x.coh < x.p.coh && x.coh > 0 && x.p.cat !== "El" && !x.p.expendable);
         if (u && rnd() < 0.5 + 0.15 * g.value) { u.coh += 1; ev("rally", { a: u.id }); } });
       snap();
-      // ---------- rotta dell'esercito ----------
+      // ---------- punto di rottura dell'esercito (sconfitta) ----------
       const brA = lossOf("A") >= SIDE.A.coh, brB = lossOf("B") >= SIDE.B.coh;
       if (brA || brB) { result = brA && brB ? "D" : brA ? "L" : "W"; broke = brA && brB ? "AB" : brA ? "A" : "B"; ev("break", { s: broke }); break; }
     }
@@ -253,6 +295,6 @@
     const a = clamp(Math.round(5 + (fb - fa) * 5), 1, 9); return [a, 10 - a];
   }
 
-  const api = { play, score, makeTerrain, autoDeploy, ORDERS, POSTURES, REGION_PIECES, TERR_LEVEL };
+  const api = { play, score, makeTerrain, autoDeploy, goodFor, ORDERS, POSTURES, REGION_PIECES, TERR_LEVEL };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.ADLG_BATTLE = api;
 })(typeof window !== "undefined" ? window : globalThis);

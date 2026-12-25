@@ -547,6 +547,6 @@
     const a = clamp(Math.round(5 + (fb - fa) * 5), 1, 9); return [a, 10 - a];
   }
 
-  const api = { play, score, makeTerrain, autoDeploy, goodFor, ORDERS, POSTURES, REGION_PIECES, TERR_LEVEL };
+  const api = { play, score, makeTerrain, autoDeploy, goodFor, ORDERS, POSTURES, REGION_PIECES, TERR_LEVEL, MOVE };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.ADLG_BATTLE = api;
 })(typeof window !== "undefined" ? window : globalThis);

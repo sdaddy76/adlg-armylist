@@ -29,7 +29,10 @@
     const s = ST[k];
     if (s.src === "cur") { s.army = AP().army ? JSON.parse(JSON.stringify(AP().army)) : null; s.curSig = JSON.stringify(AP().army || null); }
     else if (s.src === "bot") {
+      s.botFrom = null;
       if (s.botList === "hist") { const h = histOpponents(armyOf(ST.A)); s.army = botArmy(null, h.ids, h.year); s.histFor = histSig(); }
+      else if (s.botList === "tourp") { // un iscritto a caso del torneo scelto: il bot gioca il suo esercito (le unità le compone lui: la lista vera resta privata)
+        const e = await tourEntrant(); s.botFrom = e; s.army = e ? botArmy(e.list_id) : null; }
       else s.army = botArmy(+s.botList || null);
       s.list = s.army && s.army.list; }
     else if (s.src === "typ") { const id = s.list || (k === "B" ? 87 : 130); s.list = id; s.army = SIM().typicalArmy(id, (ST.A.army && ST.A.army.points) || 200, LISTS, A); }
@@ -68,9 +71,9 @@
     const ids = Object.keys(LISTS).filter((x) => /^\d+$/.test(x)).map(Number).sort((a, b) => a - b);
     const src = `<label>${T("sfSrc")} <select data-sf="src" data-k="${k}">${opts.map(([v, l]) => `<option value="${v}"${s.src === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
       ${s.src === "typ" ? `<label><select data-sf="list" data-k="${k}">${ids.map((i) => `<option value="${i}"${+s.list === i ? " selected" : ""}>#${i} ${esc(listName(LISTS[i]))}</option>`).join("")}</select></label>` : ""}
-      ${s.src === "bot" ? `<label><select data-sf="botlist" data-k="${k}"><option value="">🎲 ${T("sfBotRandom")}</option><option value="hist"${s.botList === "hist" ? " selected" : ""}>📜 ${T("sfBotHist")}</option><optgroup label="${esc(T("sfBotPick"))}">${ids.map((i) => `<option value="${i}"${+s.botList === i ? " selected" : ""}>#${i} ${esc(listName(LISTS[i]))}</option>`).join("")}</optgroup></select></label>` : ""}
+      ${s.src === "bot" ? `<label><select data-sf="botlist" data-k="${k}"><option value="">🎲 ${T("sfBotRandom")}</option><option value="hist"${s.botList === "hist" ? " selected" : ""}>📜 ${T("sfBotHist")}</option>${tourSel() ? `<option value="tourp"${s.botList === "tourp" ? " selected" : ""}>🏆 ${esc(T("sfBotTourP", { t: tourSel().name }))}</option>` : ""}<optgroup label="${esc(T("sfBotPick"))}">${ids.map((i) => `<option value="${i}"${+s.botList === i ? " selected" : ""}>#${i} ${esc(listName(LISTS[i]))}</option>`).join("")}</optgroup></select></label>` : ""}
       ${s.src === "mine" ? `<label><select data-sf="mine" data-k="${k}"><option value="">—</option>${(mine || []).map((m) => `<option value="${m.id}"${s.mineId === m.id ? " selected" : ""}>${esc(m.name)} (#${m.list_id})</option>`).join("")}</select></label>` : ""}`;
-    if (!ar && s.src === "bot") return `<div class="card sfside sf-${k}"><h3>${T("sfSideB")}</h3><div class="row wrapr">${src}</div><p class="err">${T("sfBotNone")}</p></div>`;
+    if (!ar && s.src === "bot") return `<div class="card sfside sf-${k}"><h3>${T("sfSideB")}</h3><div class="row wrapr">${src}</div><p class="err">${T(s.botList === "tourp" ? "sfBotTourNone" : "sfBotNone")}</p></div>`;
     if (!ar) return `<div class="card sfside sf-${k}"><h3>${k === "A" ? T("sfSideA") : T("sfSideB")}</h3><div class="row wrapr">${src}</div><p class="mut">${T("sfNoArmy")}</p></div>`;
     const cost = A.armyCost(ar, LISTS); const inp = sideInput(ar);
     const ords = BT().ORDERS, posts = BT().POSTURES;
@@ -78,6 +81,7 @@
       <select data-sf="ord" data-k="${k}" data-ci="${ci}">${ords.map((o) => `<option value="${o}"${(s.orders[ci] || "attack") === o ? " selected" : ""}>${T("ord_" + o)}</option>`).join("")}</select></label>` : "").join("");
     return `<div class="card sfside sf-${k}"><h3><span class="sfdot" style="background:${COL[k]}"></span>${k === "A" ? T("sfSideA") : T("sfSideB")}</h3>
       <div class="row wrapr">${src}</div>
+      ${s.src === "bot" && s.botFrom ? `<p class="small">🏆 ${T("sfBotTourWho", { n: esc(s.botFrom.name || "?") })} <button type="button" class="btn small" data-sf-act="reroll" data-k="${k}">🎲 ${T("sfBotReroll")}</button></p>` : ""}
       <p><b>${esc(s.src === "mine" && s.name ? s.name : listTitle(ar))}</b> · ${cost.total}/${ar.points} pt · ${T("initiative")} ${A.initiative(ar, LISTS).total}</p>
       ${(() => { const e = errsOf(ar, tourSel()); return e.length ? `<p class="err small">⚠ ${T("sfInvalid", { n: e.length })}: ${esc(e[0].text)}</p>` : `<p class="ok small">✓ ${tourSel() ? T("sfValidTour", { t: tourSel().name }) : T("sfValid")}</p>`; })()}
       ${s.src === "bot" ? `<p class="mut">🤖 ${T("sfBotNote")}</p></div>` : `<p class="mut small">${T("sfDeploy")}: ${inp.free ? T("sfDeployFree") : T("sfDeployAuto")}</p></div>`}`;
@@ -111,6 +115,13 @@
   }
 
   // ---------- il bot: lista valida secondo le regole della lista e del torneo ----------
+  // iscritti del torneo scelto: nome ed esercito principale sono pubblici solo quando il torneo lo consente (mai le unità)
+  const ENTR = {};
+  async function tourEntrant() {
+    const t = tourSel(); if (!t) return null;
+    if (!ENTR[t.id]) { const { data } = await sb.rpc("adlg_tournament_entrants", { p_tournament: t.id }); ENTR[t.id] = data && data.show ? (data.players || []).filter((x) => x.list_id && LISTS[x.list_id]) : []; }
+    const P = ENTR[t.id]; return P.length ? P[Math.floor(Math.random() * P.length)] : null;
+  }
   const tourSel = () => (ST.tour ? (AP().TOURS || []).find((t) => String(t.id) === String(ST.tour)) || null : null);
   const pointsOf = () => { const t = tourSel(); return (t && +t.points) || (ST.A.army && ST.A.army.points) || 200; };
   const errsOf = (ar, t) => A.validate(ar, LISTS).filter((m) => m.level === "err").concat(t ? A.tournamentCheck(ar, LISTS, t, troopName).filter((m) => m.level === "err") : []);
@@ -272,7 +283,7 @@
   // pezzi di terreno con la loro lettera (A, B, C…): servono per l'ordine «Difendi il terreno»
   const pieceLetter = (i) => String.fromCharCode(65 + i);
   const pieceName = (t, i) => `${pieceLetter(i)} · ${T("ter_" + t.t)}`;
-  const terrSvg = (terrain) => (terrain || []).map((t, i) => `<g class="sfterr"><rect class="sft t-${t.t}" x="${t.x}" y="${t.y}" width="${t.w}" height="${t.h}" rx="${t.t === "village" ? .6 : Math.min(t.w, t.h) / 2.2}"><title>${esc(pieceName(t, i))}</title></rect>`
+  const terrSvg = (terrain) => (terrain || []).map((t, i) => `<g class="sfterr sftip" data-ti="${i}" data-tt="${t.t}" data-tw="${t.w}" data-th="${t.h}" role="button" tabindex="0" aria-label="${esc(pieceName(t, i))}"><rect class="sft t-${t.t}" x="${t.x}" y="${t.y}" width="${t.w}" height="${t.h}" rx="${t.t === "village" ? .6 : Math.min(t.w, t.h) / 2.2}"><title>${esc(pieceName(t, i))}</title></rect>`
     + `<text class="sftl" x="${t.x + t.w / 2}" y="${t.y + t.h / 2 + 1.4}" text-anchor="middle">${pieceLetter(i)}</text></g>`).join("");
   const matOf = (region) => (region === "Deserto" || region === "Steppa" ? "desert" : "grass");
   const matSvg = (region) => `<image href="img/mats/${matOf(region)}.jpg" x="0" y="0" width="120" height="80" preserveAspectRatio="none"/>`;
@@ -308,6 +319,18 @@
   }
   const paintBtns = () => { const b = document.getElementById("sfPlay"); if (b) { b.textContent = ST.play.on ? "⏸" : "▶"; b.setAttribute("aria-label", ST.play.on ? T("sfPause") : T("sfPlayBtn")); } };
 
+  // ---------- scheda di un pezzo di terreno (regolamento pag. 29, 65, 72-74) ----------
+  const MV_TYPES = ["LI", "MI", "HI", "LH", "Cv", "Kn", "El", "LCh", "HCh", "WWg"];
+  function terrTipHtml(t, i) {
+    const lv = BT().TERR_LEVEL[t.t] || 0; const ud = (v) => String(Math.round(v / 4 * 10) / 10).replace(".", ",");
+    const mv = MV_TYPES.map((k) => { const v = (BT().MOVE[k] || [])[lv]; return `<span class="sfmv"><b>${k}</b> ${v ? v : "✕"}</span>`; }).join(" ");
+    const row = (h, v) => `<tr><th>${h}</th><td>${v}</td></tr>`;
+    return `<div class="uthead"><div class="sftbig t-${t.t}">${pieceLetter(i)}</div><div><b>${esc(T("ter_" + t.t))}</b><div class="mut small">${T("terCat_" + lv)} · ${T("terSize", { w: ud(t.w), h: ud(t.h) })}</div></div></div>
+      <table class="uttab">${row(T("terMove"), `${mv}<div class="mut small">${T("terMoveH")}</div>`)}${row(T("terFight"), T("terFight_" + lv))}${row(T("terMore"), T("terNote_" + t.t))}
+      ${lv ? row(T("terSfida"), T("terSfidaH")) : ""}</table><div class="mut small">${T("terRef")}</div>`;
+  }
+  const terrTip = (g) => { const t = { t: g.dataset.tt, w: +g.dataset.tw, h: +g.dataset.th }; if (t.t) AP().unitTip(g, { html: terrTipHtml(t, +g.dataset.ti) }); };
+
   // ---------- scheda di un'unità (anche avversaria) toccandola sul tavolo o nel replay ----------
   let TIP_R = null; // partita mostrata nel replay
   function tipData(el) {
@@ -318,8 +341,12 @@
     const CL = LISTS[ar.corps[su.ci] && ar.corps[su.ci].ally ? ar.corps[su.ci].ally.list : ar.list];
     return { b: { it: su.it, u: su.au, pr: AP().unitProf(su.it, su.au) || su.p, ui: su.ui }, CL, ci: su.ci, ar };
   }
-  document.addEventListener("click", (e) => { const g = e.target.closest && e.target.closest("#sfDeploy .sftip:not(.sfdrag), #sfUnits .sftip"); if (!g) return;
-    const x = tipData(g); if (x) AP().unitTip(g, x); });
+  document.addEventListener("click", (e) => { const g = e.target.closest && e.target.closest("#sfDeploy .sftip:not(.sfdrag), #sfUnits .sftip, #sfBoard .sftip, .sfboard .sfterr"); if (!g) return;
+    if (g.dataset.ti != null) { terrTip(g); return; } const x = tipData(g); if (x) AP().unitTip(g, x); });
+  // un altro iscritto a caso dello stesso torneo
+  document.addEventListener("click", async (e) => { const b = e.target.closest && e.target.closest('[data-sf-act="reroll"]'); if (!b) return; const k = b.dataset.k;
+    b.disabled = true; ST[k].army = null; ST.prep = null; ST.res = null; await loadSide(k); renderSfida(); });
+  document.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.classList && e.target.classList.contains("sfterr")) { e.preventDefault(); terrTip(e.target); } });
 
   // ---------- regole dello schieramento ----------
   // i corpi non si mescolano: l'intervallo laterale occupato da un corpo non può sovrapporsi a quello di un altro; niente basette sovrapposte
@@ -762,7 +789,7 @@
       const k = el.dataset.k, s = k && ST[k]; const v = el.value;
       if (el.dataset.sf === "src") { s.src = v; s.army = null; if (v === "mine") s.mineId = (mine && mine[0] && mine[0].id) || null; await loadSide(k); }
       if (el.dataset.sf === "list") { s.list = +v; s.army = null; await loadSide(k); }
-      if (el.dataset.sf === "botlist") { s.botList = v === "hist" ? "hist" : v ? +v : null; s.army = null; await loadSide(k); }
+      if (el.dataset.sf === "botlist") { s.botList = v === "hist" || v === "tourp" ? v : v ? +v : null; s.army = null; await loadSide(k); }
       if (el.dataset.sf === "mine") { s.mineId = v || null; s.army = null; await loadSide(k); }
       if (el.dataset.sf === "ord") s.orders[+el.dataset.ci] = v;
       // «Difendi il terreno»: pezzo scelto con la sua lettera; di partenza il più vicino al proprio bordo
@@ -775,7 +802,7 @@
         if (t.o) s.orders.then[ci] = t; else delete s.orders.then[ci]; s.then = s.orders.then; }
       if (el.dataset.sf === "post") s.posture = v;
       if (el.dataset.sf === "region") ST.region = v;
-      if (el.dataset.sf === "tour") { ST.tour = v || ""; if (ST.B.src === "bot") { ST.B.army = null; await loadSide("B"); } }
+      if (el.dataset.sf === "tour") { ST.tour = v || ""; if (ST.B.src === "bot") { if (ST.B.botList === "tourp" && !ST.tour) ST.B.botList = null; ST.B.army = null; await loadSide("B"); } }
       if (["src", "list", "mine", "botlist", "tour"].includes(el.dataset.sf)) { ST.prep = null; ST.res = null; }
       renderSfida();
     }));

@@ -563,10 +563,10 @@ function showUnitTip(el, host) {
 function showTipAt(el, x) {
   if (!TIP_EL) { TIP_EL = document.createElement("div"); TIP_EL.className = "unittip"; TIP_EL.setAttribute("role", "tooltip"); document.body.appendChild(TIP_EL);
     document.addEventListener("pointerdown", (e) => { if (!e.target.closest(".dbase,.unittip,.sftip")) hideUnitTip(); }); window.addEventListener("scroll", hideUnitTip, { passive: true }); }
-  TIP_EL.innerHTML = unitTipHtml(x); TIP_EL.hidden = false;
+  TIP_EL.innerHTML = x.html || unitTipHtml(x); TIP_EL.hidden = false;
   const r = el.getBoundingClientRect(), tw = TIP_EL.offsetWidth, th = TIP_EL.offsetHeight;
   let left = Math.min(window.innerWidth - tw - 8, Math.max(8, r.left + r.width / 2 - tw / 2));
-  let top = r.top - th - 8; if (top < 8) top = r.bottom + 8;
+  let top = r.top - th - 8; if (top < 8) top = r.bottom + 8; if (top + th > window.innerHeight - 8) top = Math.max(8, window.innerHeight - th - 8);
   TIP_EL.style.left = left + "px"; TIP_EL.style.top = top + "px";
 }
 function wireUnitTips(host) {

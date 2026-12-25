@@ -1131,3 +1131,10 @@ nav.sftabs a.on { background: var(--acc); color: #fff; border-color: var(--acc);
 .sftl{font:700 4px sans-serif;fill:#fff;paint-order:stroke;stroke:rgba(0,0,0,.65);stroke-width:.7px;pointer-events:none}
 .sftip{cursor:pointer}
 .sftgt{display:flex;gap:.4em;align-items:center;flex-wrap:wrap;margin:.25em 0}
+.sfterr.sftip{cursor:help}
+.sfterr:focus-visible .sft{stroke:#fff;stroke-width:.6px}
+.sftbig{width:2.4em;height:2.4em;border-radius:.4em;display:grid;place-items:center;font:700 1.1em sans-serif;color:#fff;text-shadow:0 1px 2px #000;flex:none}
+.sftbig.t-hill{background:#9c8b5a}.sftbig.t-wood{background:#3f6b3a}.sftbig.t-marsh{background:#5d7a6e}.sftbig.t-village{background:#8a5a3c}
+.sftbig.t-field{background:#b9a64e}.sftbig.t-rough{background:#8b7d64}.sftbig.t-river{background:#4b7fa6}.sftbig.t-road{background:#a08f72}
+.sfmv{display:inline-block;margin:0 .35em .15em 0;white-space:nowrap}
+.unittip{max-height:calc(100vh - 16px);overflow:auto}

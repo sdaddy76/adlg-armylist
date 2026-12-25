@@ -363,6 +363,7 @@ const TERR_SIZE = { hill: [16, 10], wood: [14, 10], field: [16, 12], marsh: [14,
 window.ADLG_APP = {
   get LISTS() { return LISTS; }, get army() { return army; }, get session() { return session; }, get profile() { return profile; }, get TOURS() { return TOURS; }, sb, A, G, T, esc,
   listName, troopName, corpsColor, freeKey: (...a) => freeKey(...a), freeBases: (ar) => freeBases(ar), freeDefaults: (...a) => freeDefaults(...a), toast: (m) => toast(m),
+  unitTip: (el, x) => showTipAt(el, x), hideTip: () => hideUnitTip(), unitProf: (it, u) => unitProf(it, u),
 };
 let FREE_SEL = null;
 // selezione di più basette (vista in linea e tavolo libero): Ctrl/⌘ o Maiusc + clic, oppure la modalità «Selezione multipla» per il tocco
@@ -556,9 +557,12 @@ function unitTipHtml(x) {
     ${row(T("tipCorps"), ci === 0 ? T("corpsCiC") : T("corps", { n: ci + 1 }))}</table>`;
 }
 function showUnitTip(el, host) {
-  const x = host._tips && host._tips[+el.dataset.tip]; if (!x) return;
+  const x = host._tips && host._tips[+el.dataset.tip]; if (!x) return; showTipAt(el, x);
+}
+// scheda di un'unità (o di un generale) accanto a un elemento qualsiasi: x = { b: { it, u, pr, ui }, CL, ci, ar } oppure { gen: true, ci, ar }
+function showTipAt(el, x) {
   if (!TIP_EL) { TIP_EL = document.createElement("div"); TIP_EL.className = "unittip"; TIP_EL.setAttribute("role", "tooltip"); document.body.appendChild(TIP_EL);
-    document.addEventListener("pointerdown", (e) => { if (!e.target.closest(".dbase,.unittip")) hideUnitTip(); }); window.addEventListener("scroll", hideUnitTip, { passive: true }); }
+    document.addEventListener("pointerdown", (e) => { if (!e.target.closest(".dbase,.unittip,.sftip")) hideUnitTip(); }); window.addEventListener("scroll", hideUnitTip, { passive: true }); }
   TIP_EL.innerHTML = unitTipHtml(x); TIP_EL.hidden = false;
   const r = el.getBoundingClientRect(), tw = TIP_EL.offsetWidth, th = TIP_EL.offsetHeight;
   let left = Math.min(window.innerWidth - tw - 8, Math.max(8, r.left + r.width / 2 - tw / 2));

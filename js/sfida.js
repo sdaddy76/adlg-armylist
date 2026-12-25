@@ -49,14 +49,15 @@
     const S = SIM().armyUnits(ar, LISTS, A); let i = 0;
     const CAMP = (tr) => /^(campo fortificato|accampamento fortificato|campo sacro)/i.test(tr || "");
     ar.corps.forEach((c, ci) => { const L = LISTS[c.ally ? c.ally.list : ar.list]; if (!L) return;
-      (c.units || []).forEach((u) => { const x = A.slotById(L, u.slot); const it = x && x.slot.items[u.item]; if (!it) return;
+      (c.units || []).forEach((u, ui) => { const x = A.slotById(L, u.slot); const it = x && x.slot.items[u.item]; if (!it) return;
         if (CAMP(it.troop) || /^(fortificazion|fortificationi|ostacol|campo|accampamento)/i.test(it.troop || "") || !it.type) return;
-        for (let k = 0; k < (u.qty || 1); k++) { const su = S.units[i++]; if (!su) return; su.key = freeKey(ci, u, k); su.d = Math.max(1, G.depthOf(G.family(it), it) / 10); su.ci = ci; } }); });
+        for (let k = 0; k < (u.qty || 1); k++) { const su = S.units[i++]; if (!su) return; su.key = freeKey(ci, u, k); su.d = Math.max(1, G.depthOf(G.family(it), it) / 10); su.ci = ci; su.au = u; su.ui = ui; } }); });
     // posizioni: quelle del tavolo libero del costruttore, se l'esercito è stato schierato; altrimenti quelle predefinite
     const W = 120, H = 80; const bases = freeBases(ar); const def = freeDefaults(ar, bases, W, H);
-    const place = {}; bases.forEach((b) => { const p0 = (ar.free && ar.place && ar.place[b.key]) || def[b.key]; const o = (off && off[b.ci]) || { dx: 0, dy: 0 }; const q = (uoff && uoff[b.key]) || { dx: 0, dy: 0 };
-      place[b.key] = { x: Math.max(0, Math.min(W - 4, p0.x + o.dx + q.dx)), y: Math.max(zoneOf(b.it), Math.min(H - b.d, p0.y + o.dy + q.dy)) }; });
-    return { S, place, free: !!(ar.free && ar.place && Object.keys(ar.place).length) };
+    const place = {}, clamped = new Set(); bases.forEach((b) => { const p0 = (ar.free && ar.place && ar.place[b.key]) || def[b.key]; const o = (off && off[b.ci]) || { dx: 0, dy: 0 }; const q = (uoff && uoff[b.key]) || { dx: 0, dy: 0 };
+      const rx = p0.x + o.dx + q.dx, ry = p0.y + o.dy + q.dy; const x = Math.max(0, Math.min(W - 4, rx)), y = Math.max(zoneOf(b.it), Math.min(H - b.d, ry));
+      if (Math.abs(x - rx) > .05 || Math.abs(y - ry) > .05) clamped.add(b.key); place[b.key] = { x, y }; });
+    return { S, place, clamped, free: !!(ar.free && ar.place && Object.keys(ar.place).length) };
   }
 
   function regionsFor(arA, arB) { const r = new Set([...SIM().regionsOf(LISTS[arA.list] || {}), ...SIM().regionsOf(LISTS[arB.list] || {})]); return r.size ? [...r] : ["Pianura"]; }
@@ -84,11 +85,13 @@
   // strategia di ogni corpo, con la spiegazione di quella scelta
   function stratHtml(k, ar, orders, title) {
     const WHENS = ["ph:3", "ph:5", "ph:7", "foe:25", "foe:50", "own:34", "own:50"];
+    const terr = (ST.prep && ST.prep.terrain) || []; const ORDS = BT().ORDERS.filter((x) => x !== "defend" || terr.length);
     const rows = ar.corps.map((c, ci) => { if (!nUnits(c)) return ""; const o = orders[ci] || "attack"; const th = (orders.then || {})[ci] || null; const wv = th ? th.when + ":" + th.n : "ph:5";
+      const tg = (orders.tgt || {})[ci]; const pick = o === "defend" || (th && th.o === "defend") ? `<label class="sftgt">${T("sfDefPiece")} <select data-sf="tgt" data-k="${k}" data-ci="${ci}">${terr.map((t, i) => `<option value="${i}"${+tg === i ? " selected" : ""}>${esc(pieceName(t, i))}</option>`).join("")}</select></label>` : "";
       return `<div class="sford"><label><span><span class="sfdot" style="background:${corpsColor(c, ci)}"></span>${esc(corpsName(ar, ci))} <small class="mut">${T("sfUnits", { n: nUnits(c) })}</small></span>
-        <select data-sf="ord" data-k="${k}" data-ci="${ci}">${BT().ORDERS.map((x) => `<option value="${x}"${o === x ? " selected" : ""}>${T("ord_" + x)}</option>`).join("")}</select></label>
-        <small class="mut sfordh">${T("ordh_" + o)}</small>
-        <div class="sfthen row wrapr"><label>${T("sfThen")} <select data-sf="then" data-k="${k}" data-ci="${ci}"><option value="">${T("sfThenNone")}</option>${BT().ORDERS.filter((x) => x !== o).map((x) => `<option value="${x}"${th && th.o === x ? " selected" : ""}>${T("ord_" + x)}</option>`).join("")}</select></label>
+        <select data-sf="ord" data-k="${k}" data-ci="${ci}">${ORDS.map((x) => `<option value="${x}"${o === x ? " selected" : ""}>${T("ord_" + x)}</option>`).join("")}</select></label>
+        <small class="mut sfordh">${T("ordh_" + o)}</small>${pick}
+        <div class="sfthen row wrapr"><label>${T("sfThen")} <select data-sf="then" data-k="${k}" data-ci="${ci}"><option value="">${T("sfThenNone")}</option>${ORDS.filter((x) => x !== o).map((x) => `<option value="${x}"${th && th.o === x ? " selected" : ""}>${T("ord_" + x)}</option>`).join("")}</select></label>
         ${th ? `<label>${T("sfWhen")} <select data-sf="when" data-k="${k}" data-ci="${ci}">${WHENS.map((w) => `<option value="${w}"${wv === w ? " selected" : ""}>${T("when_" + w.replace(":", "_"))}</option>`).join("")}</select></label>` : ""}</div></div>`; }).join("");
     return `<div class="card sfside sf-${k}"><h3>${title}</h3><p class="mut small">${T("vmStratHelp")}</p><div class="sfords">${rows}</div></div>`;
   }
@@ -231,7 +234,16 @@
     if (ini.win === "B" && ST.B.src === "bot") { pickRegion(chooseRegion(arB, defRegions(arA))); ST.prep.botPicked = true; }
   }
   // l'attaccante ha scelto la regione: il sistema tira i pezzi di terreno di quella regione
-  function pickRegion(region) { const P = ST.prep; if (!P) return; P.region = region; P.terrain = BT().makeTerrain(region, 120, 80, SIM().rng(P.seed * 7 + 11)); P.stage = "deploy"; }
+  function pickRegion(region) { const P = ST.prep; if (!P) return; P.region = region; P.terrain = BT().makeTerrain(region, 120, 80, SIM().rng(P.seed * 7 + 11)); P.stage = "deploy"; botDefend(P.terrain); }
+  // il bot, visto il terreno: un corpo che starebbe sulla difensiva tiene un pezzo di terreno favorevole nella propria metà del tavolo
+  function botDefend(terr) {
+    if (ST.B.src !== "bot" || !ST.B.orders || !terr || !terr.length) return; const ar = armyOf(ST.B); if (!ar) return; const S = SIM().armyUnits(ar, LISTS, A); const o = ST.B.orders;
+    Object.keys(o).filter((k) => /^\d+$/.test(k) && (o[k] === "hold" || o[k] === "cautious")).forEach((ci) => {
+      const us = S.units.filter((u) => u.corps === +ci && !u.p.light); if (!us.length) return;
+      const good = terr.map((t, i) => ({ t, i, n: us.filter((u) => BT().goodFor(u, t)).length })).filter((x) => x.n * 2 >= us.length && x.t.y + x.t.h / 2 < 44) // metà del bot: in alto
+        .sort((a, b) => b.n - a.n || (a.t.t === "hill" ? -1 : 1))[0];
+      if (!good || Math.random() < .3) return; o[ci] = "defend"; o.tgt = o.tgt || {}; o.tgt[ci] = good.i; });
+  }
   // 2° passo: dopo schieramento e ordini, il sistema gioca la battaglia
   function fight() {
     sync();
@@ -254,18 +266,23 @@
     let g = it ? G.glyph(it, col, 34, null, "", LISTS[u.list]) : "";
     g = g.replace(/^<svg([^>]*?) width="[^"]*" height="[^"]*"/, `<svg$1 x="0" y="0" width="4" height="${u.d}" preserveAspectRatio="none"`);
     const rot = u.side === "B" ? ` transform="rotate(180 2 ${u.d / 2})"` : "";
-    return `<g class="sfu${gone ? " gone" : ""}${eng ? " eng" : ""}" data-u="${k}" transform="translate(${x} ${y})"><g${rot}>${g || `<rect width="4" height="${u.d}" fill="${col}"/>`}</g>
+    return `<g class="sfu sftip${gone ? " gone" : ""}${eng ? " eng" : ""}" data-u="${k}"${u.key ? ` data-uk="${esc(u.key)}" data-us="${u.side}"` : ""} transform="translate(${x} ${y})"><g${rot}>${g || `<rect width="4" height="${u.d}" fill="${col}"/>`}</g>
       <rect class="sfbd" x="0" y="0" width="4" height="${u.d}" fill="none" stroke="${u.side === "A" ? COL.A : COL.B}" stroke-width=".35"/>${!gone ? `<text x="2" y="${u.d / 2 + .5}" class="sfcoh">${u.corps + 1}</text>` : ""}<title>${esc(T("sfBaseTip", { c: u.corps + 1, h: coh < 99 ? coh : "" }))}</title></g>`;
   }
+  // pezzi di terreno con la loro lettera (A, B, C…): servono per l'ordine «Difendi il terreno»
+  const pieceLetter = (i) => String.fromCharCode(65 + i);
+  const pieceName = (t, i) => `${pieceLetter(i)} · ${T("ter_" + t.t)}`;
+  const terrSvg = (terrain) => (terrain || []).map((t, i) => `<g class="sfterr"><rect class="sft t-${t.t}" x="${t.x}" y="${t.y}" width="${t.w}" height="${t.h}" rx="${t.t === "village" ? .6 : Math.min(t.w, t.h) / 2.2}"><title>${esc(pieceName(t, i))}</title></rect>`
+    + `<text class="sftl" x="${t.x + t.w / 2}" y="${t.y + t.h / 2 + 1.4}" text-anchor="middle">${pieceLetter(i)}</text></g>`).join("");
   const matOf = (region) => (region === "Deserto" || region === "Steppa" ? "desert" : "grass");
   const matSvg = (region) => `<image href="img/mats/${matOf(region)}.jpg" x="0" y="0" width="120" height="80" preserveAspectRatio="none"/>`;
   function boardSvg(r) {
     const { res } = r; const W = res.W, H = res.H;
-    const terr = res.terrain.map((t) => `<rect class="sft t-${t.t}" x="${t.x}" y="${t.y}" width="${t.w}" height="${t.h}" rx="${t.t === "village" ? .6 : Math.min(t.w, t.h) / 2.2}"><title>${esc(T("ter_" + t.t))}</title></rect>`).join("");
+    const terr = terrSvg(res.terrain);
     return `<svg id="sfBoard" class="sfboard" viewBox="-1 -1 ${W + 2} ${H + 2}" role="img" aria-label="${esc(T("sfReplay"))}">${matSvg(r.region)}${terr}<g id="sfUnits"></g></svg>`;
   }
   function drawFrame(r, f, t) { // t ∈ [0,1): interpolazione verso la fase successiva
-    const host = document.getElementById("sfUnits"); if (!host) return;
+    const host = document.getElementById("sfUnits"); if (!host) return; TIP_R = r;
     const F = r.res.frames; const a = F[f], b = F[Math.min(F.length - 1, f + 1)]; const ease = t * t * (3 - 2 * t);
     const fr = { u: a.u.map((p, k) => { const q = b.u[k]; return t && f + 1 < F.length ? [p[0] + (q[0] - p[0]) * ease, p[1] + (q[1] - p[1]) * ease, t > .5 ? q[2] : p[2], t > .7 ? q[3] : p[3], t > .5 ? q[4] : p[4]] : p; }) };
     const gf = (t > .5 && b.g ? b.g : a.g) || [];
@@ -291,10 +308,25 @@
   }
   const paintBtns = () => { const b = document.getElementById("sfPlay"); if (b) { b.textContent = ST.play.on ? "⏸" : "▶"; b.setAttribute("aria-label", ST.play.on ? T("sfPause") : T("sfPlayBtn")); } };
 
+  // ---------- scheda di un'unità (anche avversaria) toccandola sul tavolo o nel replay ----------
+  let TIP_R = null; // partita mostrata nel replay
+  function tipData(el) {
+    const side = el.dataset.us || el.dataset.dk; if (!side) return null;
+    const ar = el.closest("#sfUnits") ? TIP_R && (side === "A" ? TIP_R.arA : TIP_R.arB) : ST[side] && armyOf(ST[side]); if (!ar) return null;
+    if (el.dataset.gen) { const ci = +el.dataset.dc; return ar.corps[ci] ? { gen: true, ci, ar } : null; }
+    const key = el.dataset.uk || el.dataset.key; const su = sideInput(ar, {}, {}).S.units.find((u) => u.key === key); if (!su) return null;
+    const CL = LISTS[ar.corps[su.ci] && ar.corps[su.ci].ally ? ar.corps[su.ci].ally.list : ar.list];
+    return { b: { it: su.it, u: su.au, pr: AP().unitProf(su.it, su.au) || su.p, ui: su.ui }, CL, ci: su.ci, ar };
+  }
+  document.addEventListener("click", (e) => { const g = e.target.closest && e.target.closest("#sfDeploy .sftip:not(.sfdrag), #sfUnits .sftip"); if (!g) return;
+    const x = tipData(g); if (x) AP().unitTip(g, x); });
+
   // ---------- regole dello schieramento ----------
   // i corpi non si mescolano: l'intervallo laterale occupato da un corpo non può sovrapporsi a quello di un altro; niente basette sovrapposte
-  function deployProblem(k) {
+  // mv = basette appena spostate ({ ci } per un corpo intero, { key } per una sola): non possono uscire dal tavolo né superare la linea di schieramento
+  function deployProblem(k, mv) {
     const P = ST.prep; const ar = armyOf(ST[k]); const inp = sideInput(ar, P.off[k], P.uoff[k]); const us = inp.S.units.map((u) => ({ u, p: inp.place[u.key] })).filter((x) => x.p);
+    if (mv && us.some(({ u }) => (mv.key ? u.key === mv.key : u.ci === mv.ci) && inp.clamped.has(u.key))) return "sfDepZone";
     for (let i = 0; i < us.length; i++) for (let j = i + 1; j < us.length; j++) { const a = us[i], b = us[j];
       if (a.p.x < b.p.x + 4 - .2 && b.p.x < a.p.x + 4 - .2 && a.p.y < b.p.y + b.u.d - .2 && b.p.y < a.p.y + a.u.d - .2) return "sfDepOverlap"; }
     const span = {}; us.forEach(({ u, p }) => { const s = span[u.ci] = span[u.ci] || [1e9, -1e9]; s[0] = Math.min(s[0], p.x); s[1] = Math.max(s[1], p.x + 4); });
@@ -310,7 +342,7 @@
   // ---------- schieramento: si trascinano le unità (o i corpi interi) sul tavolo con il terreno ----------
   function deployHtml(mt) {
     const P = ST.prep; const W = 120, H = 80;
-    const terr = P.terrain.map((t) => `<rect class="sft t-${t.t}" x="${t.x}" y="${t.y}" width="${t.w}" height="${t.h}" rx="${t.t === "village" ? .6 : Math.min(t.w, t.h) / 2.2}"><title>${esc(T("ter_" + t.t))}</title></rect>`).join("");
+    const terr = terrSvg(P.terrain);
     let units = "", gens = "", camps = "";
     // lo schieramento dell'avversario (giocatore o bot) resta segreto fino alla battaglia
     const hid = (k) => ST[k].src === "hidden" || (ST[k].src === "bot" && P.stage === "deploy");
@@ -319,9 +351,9 @@
       { const c = campPlace(ar, (P.coff || {})[k]); const x = k === "A" ? c.x : W - c.x - c.w, y = k === "A" ? c.y : H - c.y - c.d;
         camps += campSvg(LISTS[c.list], c.kind, false, x, y, drag ? { cls: " sfdrag", attr: `data-dk="${k}" data-camp="1"` } : { cls: " sfbot" }); }
       Object.entries(gp).forEach(([ci, g]) => { const x = k === "A" ? g.x : W - g.x - 4, y = k === "A" ? g.y : H - g.y - 4; const c = ar.corps[ci];
-        gens += genSvg(LISTS[g.list], g.q, k === "A" ? corpsColor(c, +ci) : COL.B, x, y, drag ? { cls: " sfdrag", attr: `data-dk="${k}" data-dc="${ci}" data-gen="1"` } : { cls: " sfbot" }); });
+        gens += genSvg(LISTS[g.list], g.q, k === "A" ? corpsColor(c, +ci) : COL.B, x, y, drag ? { cls: " sfdrag sftip", attr: `data-dk="${k}" data-dc="${ci}" data-gen="1"` } : { cls: " sfbot sftip", attr: `data-us="${k}" data-dc="${ci}" data-gen="1"` }); });
       inp.S.units.forEach((u) => { const p = inp.place[u.key]; if (!p) return; const x = k === "A" ? p.x : W - p.x - 4, y = k === "A" ? p.y : H - p.y - u.d;
-        const fake = { u: [[x, y, u.p.coh, 0, 0]] }; units += unitSvg({ side: k, it: u.it, list: u.list, corps: u.corps, d: u.d }, fake, 0, ar).replace('class="sfu', ST[k].src === "bot" || ST[k].src === "opp" || P.locked ? 'class="sfbot sfu' : `data-dk="${k}" data-dc="${u.corps}" data-key="${esc(u.key)}" class="sfdrag sfu`); }); }
+        const fake = { u: [[x, y, u.p.coh, 0, 0]] }; units += unitSvg({ side: k, it: u.it, list: u.list, corps: u.corps, d: u.d, key: u.key }, fake, 0, ar).replace('class="sfu', ST[k].src === "bot" || ST[k].src === "opp" || P.locked ? 'class="sfbot sfu' : `data-dk="${k}" data-dc="${u.corps}" data-key="${esc(u.key)}" class="sfdrag sfu`); }); }
     const r = P.ini; const who = (s) => (P.names ? P.names[s] : s === "A" ? T("sfSideAShort") : T("sfSideBShort"));
     return `<div class="card sfprep"><h3>${T("sfPrepTitle")}</h3>
       <p>${T("sfRegionIs", { r: `<b>${esc(T("reg_" + P.region) || P.region)}</b>` })} ${T("sfTerrDone", { n: P.terrain.length })}</p>
@@ -339,17 +371,28 @@
       g.addEventListener("pointerdown", (e) => { e.preventDefault(); const k = g.dataset.dk, c = +g.dataset.dc, key = g.dataset.key; const gen = !!g.dataset.gen, camp = !!g.dataset.camp; const whole = !!ST.whole && !gen && !camp;
         ST.prep.goff = ST.prep.goff || { A: {}, B: {} }; ST.prep.coff = ST.prep.coff || { A: {}, B: {} };
         const o = camp ? ST.prep.coff[k].c || { dx: 0, dy: 0 } : gen ? ST.prep.goff[k][c] || { dx: 0, dy: 0 } : whole ? ST.prep.off[k][c] || { dx: 0, dy: 0 } : ST.prep.uoff[k][key] || { dx: 0, dy: 0 };
-        drag = { k, c, key, whole, gen, camp, p0: pt(e), o0: { ...o }, els: whole ? [...svg.querySelectorAll(`.sfdrag[data-dk="${k}"][data-dc="${c}"]`)] : [g] }; drag.els.forEach((x) => (x.dataset.t0 = x.getAttribute("transform")));
+        drag = { k, c, key, whole, gen, camp, g, lx: 0, ly: 0, moved: false, p0: pt(e), o0: { ...o }, els: whole ? [...svg.querySelectorAll(`.sfdrag[data-dk="${k}"][data-dc="${c}"]`)] : [g] }; drag.els.forEach((x) => (x.dataset.t0 = x.getAttribute("transform"))); drag.base = deployProblem(k);
         svg.setPointerCapture(e.pointerId); drag.els.forEach((x) => x.classList.add("sfgrab")); }); });
-    svg.addEventListener("pointermove", (e) => { if (!drag) return; const p = pt(e); let dx = p.x - drag.p0.x, dy = p.y - drag.p0.y;
-      drag.dx = dx; drag.dy = dy; drag.els.forEach((x) => { const m = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(x.dataset.t0); x.setAttribute("transform", `translate(${+m[1] + dx} ${+m[2] + dy})`); }); });
-    svg.addEventListener("pointerup", () => { if (!drag) return; const sg = drag.k === "A" ? 1 : -1; // l'avversario guarda dall'altro lato: gli spostamenti si invertono
-      const nv = { dx: drag.o0.dx + sg * (drag.dx || 0), dy: drag.o0.dy + sg * (drag.dy || 0) };
-      const store = drag.camp ? ST.prep.coff[drag.k] : drag.gen ? ST.prep.goff[drag.k] : drag.whole ? ST.prep.off[drag.k] : ST.prep.uoff[drag.k], id = drag.camp ? "c" : drag.gen || drag.whole ? drag.c : drag.key; const before = store[id];
-      // lo spostamento vale solo se rispetta le regole: corpi non mescolati, nessuna basetta sopra un'altra
-      store[id] = nv; const bad = deployProblem(drag.k);
-      if (bad) { if (before) store[id] = before; else delete store[id]; AP().toast(T(bad)); }
-      drag = null; renderSfida(); });
+    // durante il trascinamento la basetta si ferma dove le regole lo impongono: niente sopra un'altra basetta, niente corpi mescolati,
+    // niente oltre la linea di schieramento o fuori dal tavolo
+    const storeOf = (d) => (d.camp ? ST.prep.coff[d.k] : d.gen ? ST.prep.goff[d.k] : d.whole ? ST.prep.off[d.k] : ST.prep.uoff[d.k]);
+    const idOf = (d) => (d.camp ? "c" : d.gen || d.whole ? d.c : d.key);
+    const nvOf = (d, dx, dy) => { const sg = d.k === "A" ? 1 : -1; return { dx: d.o0.dx + sg * dx, dy: d.o0.dy + sg * dy }; }; // l'avversario guarda dall'altro lato
+    const problemAt = (d, dx, dy) => { const st = storeOf(d), id = idOf(d), before = st[id]; st[id] = nvOf(d, dx, dy);
+      const bad = deployProblem(d.k, d.camp || d.gen ? null : d.whole ? { ci: d.c } : { key: d.key }); if (before) st[id] = before; else delete st[id]; return bad; };
+    const fits = (d, dx, dy) => { const b = problemAt(d, dx, dy); return !b || (d.base && b !== "sfDepZone"); };
+    const paint = (d) => d.els.forEach((x) => { const m = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(x.dataset.t0); x.setAttribute("transform", `translate(${+m[1] + d.lx} ${+m[2] + d.ly})`); });
+    let raf = 0, lastP = null;
+    const step = () => { raf = 0; if (!drag || !lastP) return; const dx = lastP.x - drag.p0.x, dy = lastP.y - drag.p0.y; lastP = null;
+      if (Math.hypot(dx, dy) > .6) drag.moved = true; if (!drag.moved) return;
+      const c = [[dx, dy], [dx, drag.ly], [drag.lx, dy]].find(([x, y]) => fits(drag, x, y));
+      if (c && (c[0] !== drag.lx || c[1] !== drag.ly)) { drag.lx = c[0]; drag.ly = c[1]; paint(drag); }
+      else if (!c && !drag.warned) { drag.warned = true; const b = problemAt(drag, dx, dy); if (b) AP().toast(T(b)); } };
+    svg.addEventListener("pointermove", (e) => { if (!drag) return; lastP = pt(e); if (!raf) raf = requestAnimationFrame(step); });
+    svg.addEventListener("pointerup", (e) => { if (!drag) return; if (raf) cancelAnimationFrame(raf); lastP = pt(e); step(); const d = drag; drag = null;
+      d.els.forEach((x) => x.classList.remove("sfgrab"));
+      if (!d.moved) { const el = d.els.find((x) => x === d.g) || d.els[0]; const x = tipData(el); if (x) AP().unitTip(el, x); return; } // tocco senza trascinare: scheda dell'unità
+      if (d.lx || d.ly) { storeOf(d)[idOf(d)] = nvOf(d, d.lx, d.ly); } renderSfida(); });
     const wh = host.querySelector("#sfWhole"); if (wh) wh.onchange = () => { ST.whole = wh.checked; };
     const rs = host.querySelector("#sfDepReset"); if (rs) rs.onclick = () => { ST.prep.off = { A: {}, B: {} }; ST.prep.uoff = { A: {}, B: {} }; ST.prep.goff = { A: {}, B: {} }; ST.prep.coff = { A: {}, B: {} }; renderSfida(); };
     const ng = host.querySelector("#sfNewGame"); if (ng) ng.onclick = () => { prepare(); renderSfida(); };
@@ -366,6 +409,7 @@
       e.filter((x) => x.k === "flank").forEach((x) => lines.push(T("evFlank", { a: nameOf(r, x.a), b: nameOf(r, x.b) })));
       e.filter((x) => x.k === "rout").forEach((x) => lines.push(x.b ? T("evRout", { a: nameOf(r, x.a), b: nameOf(r, x.b) }) : T("evRoutShot", { a: nameOf(r, x.a) })));
       e.filter((x) => x.k === "switch").forEach((x) => { const ar = x.s === "A" ? r.arA : r.arB; lines.push(T("evSwitch", { c: esc(corpsName(ar, x.c)), s: whoS(r, x.s), o: T("ord_" + x.o) })); });
+      { const seen = new Set(); e.filter((x) => x.k === "avoid" && !seen.has(x.a) && seen.add(x.a)).forEach((x) => lines.push(T("evAvoid", { a: nameOf(r, x.a), t: ((n) => (document.documentElement.lang === "de" ? n : n.charAt(0).toLowerCase() + n.slice(1)))(T("ter_" + x.t)) }))); }
       e.filter((x) => x.k === "feint").forEach((x) => lines.push(T("evFeint", { a: nameOf(r, x.a) })));
       e.filter((x) => x.k === "campAssault").forEach((x) => lines.push(T("evCampAssault", { a: nameOf(r, x.a), r: x.r })));
       e.filter((x) => x.k === "campTaken").forEach((x) => lines.push(`<b>⛺ ${T("evCampTaken", { a: nameOf(r, x.a), s: whoS(r, x.s), n: x.kind === "std" ? 4 : 6 })}</b>`));
@@ -406,7 +450,7 @@
         <button type="button" id="sfPlay" class="pri">▶</button><button type="button" id="sfNext" aria-label="${esc(T("sfNext"))}">▶|</button>
         <input type="range" id="sfSlider" min="0" max="${res.frames.length - 1}" value="0" aria-label="${esc(T("sfPhaseSel"))}"><span id="sfPh" class="mut"></span></div>
       <p class="mut small">${T("sfLegend")}</p>
-      ${r.bot ? `<p class="small"><b>🤖 ${T("sfBotPlan")}</b> ${r.arB.corps.map((c, ci) => { const th = (r.bot.orders.then || {})[ci]; return r.bot.orders[ci] ? `${esc(corpsName(r.arB, ci))}: ${T("ord_" + r.bot.orders[ci])}${th ? ` → ${T("ord_" + th.o)} (${T("when_" + th.when + "_" + th.n)})` : ""}` : ""; }).filter(Boolean).join(" · ")}</p>` : ""}
+      ${r.bot ? `<p class="small"><b>🤖 ${T("sfBotPlan")}</b> ${r.arB.corps.map((c, ci) => { const th = (r.bot.orders.then || {})[ci]; const tg = (r.bot.orders.tgt || {})[ci]; return r.bot.orders[ci] ? `${esc(corpsName(r.arB, ci))}: ${T("ord_" + r.bot.orders[ci])}${r.bot.orders[ci] === "defend" && tg != null ? " " + pieceLetter(+tg) : ""}${th ? ` → ${T("ord_" + th.o)} (${T("when_" + th.when + "_" + th.n)})` : ""}` : ""; }).filter(Boolean).join(" · ")}</p>` : ""}
       <h4>${T("sfReport")}</h4><ol id="sfLog" class="sflog">${report(r)}</ol>
       <p class="mut small">${T("sfDisclaimer")}</p></div>`;
   }
@@ -721,6 +765,10 @@
       if (el.dataset.sf === "botlist") { s.botList = v === "hist" ? "hist" : v ? +v : null; s.army = null; await loadSide(k); }
       if (el.dataset.sf === "mine") { s.mineId = v || null; s.army = null; await loadSide(k); }
       if (el.dataset.sf === "ord") s.orders[+el.dataset.ci] = v;
+      // «Difendi il terreno»: pezzo scelto con la sua lettera; di partenza il più vicino al proprio bordo
+      if (el.dataset.sf === "tgt") { s.orders.tgt = s.orders.tgt || {}; s.orders.tgt[+el.dataset.ci] = +v; }
+      if ((el.dataset.sf === "ord" || el.dataset.sf === "then") && v === "defend") { const ci = +el.dataset.ci; s.orders.tgt = s.orders.tgt || {};
+        if (s.orders.tgt[ci] == null) { const terr = (ST.prep && ST.prep.terrain) || []; let best = 0; terr.forEach((t, i) => { const c = t.y + t.h / 2, b = terr[best].y + terr[best].h / 2; if (k === "B" ? c < b : c > b) best = i; }); s.orders.tgt[ci] = best; } }
       // seconda strategia del corpo e condizione per passarci (salvata dentro gli ordini, così vale anche per le partite tra giocatori)
       if (el.dataset.sf === "then" || el.dataset.sf === "when") { const ci = +el.dataset.ci; s.orders.then = s.orders.then || {}; const t = s.orders.then[ci] || { o: "", when: "ph", n: 5 };
         if (el.dataset.sf === "then") t.o = v; else { const [w, n] = v.split(":"); t.when = w; t.n = +n; }

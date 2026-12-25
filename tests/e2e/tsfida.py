@@ -68,15 +68,25 @@ with sync_playwright() as p:
       g=pg.locator(sel).first; bb=g.bounding_box()
       pg.mouse.move(bb['x']+bb['width']/2, bb['y']+bb['height']/2); pg.mouse.down(); pg.mouse.move(bb['x']+bb['width']/2+dx, bb['y']+bb['height']/2+dy, steps=5); pg.mouse.up(); pg.wait_for_timeout(500)
     # una singola unità del corpo 2 si sposta un po' in avanti: ammesso
-    dragby('#sfDeploy .sfdrag[data-dk="A"][data-dc="1"]', 0, -15)
+    # oltre la linea di schieramento non si va: la basetta si ferma
+    dragby('#sfDeploy .sfdrag[data-dk="A"][data-dc="1"]', 0, -120)
+    if pg.evaluate("()=>{const ST=window.__SFIDA;return Object.values(ST.prep.uoff.A).some(o=>o.dy<-0.5)}"): errs.append('unità spostata oltre la linea di schieramento')
+    pg.evaluate("()=>{window.__SFIDA.prep.uoff.A={}}")
+    dragby('#sfDeploy .sfdrag[data-dk="A"][data-dc="1"]', 0, 15)
     if pg.evaluate("()=>Object.keys(window.__SFIDA.prep.uoff.A).length") != 1: errs.append('spostamento di una unità non registrato')
     # un'unità del corpo 2 portata in mezzo al corpo 3: rifiutato (i corpi non si mescolano)
     tx=pg.evaluate("()=>{const a=document.querySelector('#sfDeploy .sfdrag[data-dk=\"A\"][data-dc=\"1\"]').getBoundingClientRect();const b=[...document.querySelectorAll('#sfDeploy .sfdrag[data-dk=\"A\"][data-dc=\"2\"]')];const m=b[Math.floor(b.length/2)].getBoundingClientRect();return m.x-a.x}")
-    dragby('#sfDeploy .sfdrag[data-dk="A"][data-dc="1"]', tx, -40)
+    dragby('#sfDeploy .sfdrag[data-dk="A"][data-dc="1"]', tx, 0)
     if pg.evaluate("()=>Object.keys(window.__SFIDA.prep.uoff.A).length") != 1: errs.append('unità tra le file di un altro corpo accettata')
     # il corpo intero si sposta
-    pg.check('#sfWhole'); dragby('#sfDeploy .sfdrag[data-dk="A"][data-dc="0"]', 0, -10)
+    pg.check('#sfWhole'); dragby('#sfDeploy .sfdrag[data-dk="A"][data-dc="0"]', 0, 10)
     if '"0"' not in pg.evaluate("()=>JSON.stringify(window.__SFIDA.prep.off.A)"): errs.append('spostamento del corpo non registrato')
+    before=pg.evaluate("()=>JSON.stringify(window.__SFIDA.prep.off.A)")
+    a=pg.locator('#sfDeploy .sfu.sfdrag[data-dk="A"][data-dc="0"]').first.bounding_box(); b2=pg.locator('#sfDeploy .sfu.sfdrag[data-dk="A"][data-dc="1"]').first.bounding_box()
+    dragby('#sfDeploy .sfu.sfdrag[data-dk="A"][data-dc="0"]', b2['x']-a['x'], b2['y']-a['y'])
+    if pg.evaluate("()=>{const ST=window.__SFIDA;return ST.ADLG_DP?null:null}") is None:
+      bad=pg.evaluate("()=>{const q=[...document.querySelectorAll('#sfDeploy .sfu')].map(e=>e.getBoundingClientRect());let n=0;for(let i=0;i<q.length;i++)for(let j=i+1;j<q.length;j++){const a=q[i],b=q[j];if(Math.min(a.right,b.right)-Math.max(a.left,b.left)>3&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>3)n++;}return n}")
+      if bad: errs.append('corpo schierato sopra un altro (%d basette sovrapposte)'%bad)
     terr=pg.evaluate("()=>window.__SFIDA.prep.terrain.length")
     # basette dei generali: una per corpo, trascinabili; il generale si aggrega all'unità più vicina
     ng=pg.locator('#sfDeploy .sfgen.sfdrag[data-dk="A"]').count(); nc=pg.evaluate("()=>window.__SFIDA.A.army.corps.filter(c=>c.general&&c.units&&c.units.length).length")
@@ -129,7 +139,23 @@ with sync_playwright() as p:
     if pg.locator('#sfDeploy .sfbot').count() < 5: errs.append('dopo lo schieramento non si vede quello del bot')
     if pg.locator('#sfBackDeploy').count(): errs.append('si può tornare a schierare dopo aver visto il bot')
     if pg.locator('[data-sf="ord"][data-k="B"]').count(): errs.append('strategie del bot modificabili')
+    # toccando un'unità avversaria se ne vede la scheda
+    pg.locator('#sfDeploy .sfbot.sfu').first.click(); pg.wait_for_timeout(300)
+    if not pg.locator('.unittip:visible').count() or len(pg.inner_text('.unittip'))<10: errs.append('scheda dell\'unità avversaria assente')
+    # lettere dei pezzi di terreno e ordine «Difendi il terreno» con la scelta del pezzo
+    nt=pg.evaluate("()=>window.__SFIDA.prep.terrain.length")
+    if pg.locator('#sfDeploy .sftl').count()!=nt: errs.append('lettere dei terreni assenti')
+    if nt:
+      pg.select_option('[data-sf="ord"][data-k="A"][data-ci="1"]', 'defend'); pg.wait_for_timeout(300)
+      if not pg.locator('[data-sf="tgt"][data-k="A"][data-ci="1"]').count(): errs.append('scelta del terreno da difendere assente')
+      else:
+        pg.select_option('[data-sf="tgt"][data-k="A"][data-ci="1"]', str(nt-1)); pg.wait_for_timeout(300)
+        if pg.evaluate("()=>window.__SFIDA.A.orders.tgt[1]")!=nt-1: errs.append('terreno da difendere non salvato')
     pg.click('#sfGo'); pg.wait_for_timeout(1500)
+    # nel replay: lettere dei terreni e scheda delle unità
+    if pg.locator('#sfBoard .sftl').count()!=nt: errs.append('lettere dei terreni assenti nel replay')
+    pg.locator('#sfUnits .sfu').first.click(force=True); pg.wait_for_timeout(300)
+    if not pg.locator('.unittip:visible').count(): errs.append('scheda dell\'unità assente nel replay')
     if not pg.locator('.sfdice').count(): errs.append('tiri dei dadi assenti dal resoconto')
     if not pg.locator('#sfUnits .sfgen').count(): errs.append('generali assenti nel replay')
     if pg.locator('#sfUnits .sfcamp').count()!=2: errs.append('accampamenti assenti nel replay')

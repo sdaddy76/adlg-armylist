@@ -1127,3 +1127,7 @@ nav.sftabs { display: flex; flex-wrap: wrap; gap: .4rem; margin: .4rem 0 1rem; b
 nav.sftabs a { color: var(--acc); background: var(--card, #fff); border: 1px solid var(--line, #d9cdb4); border-radius: 999px; padding: .45rem .9rem; text-decoration: none; font-weight: 600; opacity: 1; }
 nav.sftabs a:hover, nav.sftabs a:focus-visible { border-color: var(--acc); }
 nav.sftabs a.on { background: var(--acc); color: #fff; border-color: var(--acc); }
+/* Sfida: lettere dei pezzi di terreno (ordine «Difendi il terreno»), unità da toccare per la scheda */
+.sftl{font:700 4px sans-serif;fill:#fff;paint-order:stroke;stroke:rgba(0,0,0,.65);stroke-width:.7px;pointer-events:none}
+.sftip{cursor:pointer}
+.sftgt{display:flex;gap:.4em;align-items:center;flex-wrap:wrap;margin:.25em 0}

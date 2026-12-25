@@ -10,7 +10,7 @@
   const SIM = root.ADLG_SIM || (typeof require !== "undefined" ? require("./sim.js") : null);
 
   // strategie dei corpi: attacco, difesa, schermaglia, aggiramento a sinistra/destra, avanzata cauta, impegno, riserva
-  const ORDERS = ["attack", "hold", "skirmish", "flankL", "flankR", "cautious", "pin", "reserve", "feint", "shootback", "obliqueL", "obliqueR", "weak", "camp"];
+  const ORDERS = ["attack", "hold", "skirmish", "flankL", "flankR", "cautious", "pin", "reserve", "feint", "shootback", "obliqueL", "obliqueR", "weak", "camp", "defend"];
   // condizioni per passare alla seconda strategia: dalla fase n, quando il nemico ha perso n% della coesione, quando il corpo ha perso n% delle unità
   const WHEN = ["ph", "foe", "own"];
   const POSTURES = ["cautious", "balanced", "aggressive"];
@@ -129,7 +129,7 @@
       if (o === "hold" && post === "aggressive" && phase >= 4) o = "attack";
       if (o === "attack" && post === "cautious" && phase <= 1) o = "hold";
       if (o === "pin" && phase >= 7) o = "attack"; // dopo aver tenuto impegnato il nemico, attacca
-      if (u.p.light && !["flankL", "flankR", "reserve", "feint", "shootback", "camp"].includes(o)) o = o === "hold" ? "hold" : "skirmish";
+      if (u.p.light && !["flankL", "flankR", "reserve", "feint", "shootback", "camp", "defend"].includes(o)) o = o === "hold" ? "hold" : "skirmish";
       if (o === "shootback" && !u.p.shoot) o = "holdT"; // chi non tira resta fermo dietro ai tiratori
       if (o === "skirmish" && !u.p.light) o = "holdT"; // in schermaglia le truppe non leggere restano ferme (o entrano nel terreno)
       return o;
@@ -157,7 +157,7 @@
       u.opp = e; e.opp = u; u.first = e.first = true; u.chg = true; e.chg = false; if (flank) { e.flanked = u; ev("flank", { a: u.id, b: e.id }); } else ev("charge", { a: u.id, b: e.id });
     };
     const evade = (u, from) => { // le truppe leggere sfuggono alla carica (pag. 46)
-      const back = speedOf(u) * 0.8; u.y = clamp(u.y - SIDE[u.side].dir * back, 0, H - u.d); ev("evade", { a: u.id, b: from.id });
+      const x0 = u.x, y0 = u.y; const back = speedOf(u) * 0.8; u.y = clamp(u.y - SIDE[u.side].dir * back, 0, H - u.d); settle(u, x0, y0); ev("evade", { a: u.id, b: from.id });
     };
     const corpsDone = new Set();
     const rout = (u, by) => { // unità eliminata (nel regolamento non c'è rotta)
@@ -189,6 +189,61 @@
       if (withTerrain && !terrain.some((t) => goodFor(u, t) && inside(u, t))) { const t = u.tgtT || terrainFor(u, false); if (t) { u.tgtT = t; goInto(u, t); } }
     };
 
+    // difesa di un pezzo di terreno scelto dal giocatore (lettera A, B, C… sul tavolo): il corpo vi si dispone in linea e lo tiene,
+    // contrattaccando chi arriva a portata. Chi in quel terreno si disordinerebbe si schiera subito davanti, sul lato verso il nemico.
+    const pieceOf = (u) => { const cfg = SIDE[u.side].cfg; const tg = (cfg.orders && cfg.orders.tgt) || cfg.tgt || {}; const i = tg[u.corps]; return i != null && terrain[+i] ? terrain[+i] : null; };
+    const defendSpot = (u, t) => {
+      if (u.dSpot && u.dSpot.t === t) return u.dSpot;
+      const mates = SIDE[u.side].arr.filter((x) => x.corps === u.corps && !x.gone).sort((a, b) => a.x - b.x || a.id - b.id);
+      const n = mates.length, i = Math.max(0, mates.indexOf(u)); const span = Math.max(t.w, n * BW); const x0 = t.x + t.w / 2 - span / 2;
+      const x = clamp(x0 + (i + 0.5) * span / n - BW / 2, 0, W - BW); const good = goodFor(u, t) && x + BW > t.x + 0.5 && x < t.x + t.w - 0.5;
+      const y = u.side === "A" ? (good ? t.y : t.y - u.d) : (good ? t.y + t.h - u.d : t.y + t.h);
+      return (u.dSpot = { t, x, y: clamp(y, 0, H - u.d) }); };
+    const defendMove = (u, s, sp) => {
+      const t = pieceOf(u); if (!t) { holdMove(u, s, sp, true); return; }
+      const p = defendSpot(u, t); const dx = p.x - u.x, dy = p.y - u.y, d = Math.hypot(dx, dy);
+      if (d < 0.3) { holdMove(u, s, sp, false); return; }
+      // sulla strada verso il terreno da difendere: carica solo chi gli si para davanti a portata
+      const near = alive(SIDE[s].foe).filter((e) => gap(u, e) >= -0.1 && gap(u, e) <= Math.min(sp, Math.abs(dy) + 0.5) && ovl(u, e) > BW * 0.3)[0];
+      if (near) { holdMove(u, s, sp, false); return; }
+      const f = Math.min(1, sp / d); u.x = clamp(u.x + dx * f, 0, W - BW); u.y = clamp(u.y + dy * f, 0, H - u.d); };
+    // terreno che disordina l'unità (accidentato o difficile, se non le è favorevole)
+    const badPiece = (u) => terrain.find((t) => (TERR_LEVEL[t.t] || 0) >= 1 && !goodFor(u, t) && u.x + BW > t.x + 0.3 && u.x < t.x + t.w - 0.3 && u.y + u.d > t.y + 0.3 && u.y < t.y + t.h - 0.3) || null;
+    // ci entra solo se il confronto con il nemico che va ad affrontare è nettamente favorevole (almeno 2 punti di fattore)
+    const worthIt = (u) => { const e = u.opp || nearestFoe(u, (x) => !x.p.light); if (!e || (!u.opp && gap(u, e) > speedOf(u) * 2)) return false;
+      const edge = SIM.cf(u.p, e.p, false) - SIM.cf(e.p, u.p, false) + (e.coh < e.p.coh ? 1 : 0); return edge >= 2; };
+    const undoMove = (u, x0, y0, evN) => {
+      const e = u.opp; if (e && e.opp === u) { e.opp = null; e.first = false; if (e.flanked === u) e.flanked = false; }
+      if (u.helpFlank && u.helpFlank.flanked === u) u.helpFlank.flanked = false;
+      u.opp = null; u.first = false; u.chg = false; u.helpFlank = null; u.helpSup = null; u.x = x0; u.y = y0;
+      for (let i = events.length - 1; i >= evN; i--) if ((events[i].k === "charge" || events[i].k === "flank") && events[i].a === u.id) events.splice(i, 1); };
+    // invece di entrare nel terreno: prosegue diritto se così lo evita, altrimenti lo aggira di lato
+    const sidestep = (u, x0, y0, y1, t, sp, charged) => {
+      const ok = (x, y) => { const sx = u.x, sy = u.y; u.x = x; u.y = y; const b = badPiece(u); u.x = sx; u.y = sy; return !b; };
+      if (!charged && y1 !== y0 && ok(x0, y1)) { u.y = y1; return; }
+      const l = t.x - BW - 0.3 - x0, r = t.x + t.w + 0.3 - x0; const opts = [l, r].filter((d) => x0 + d >= 0 && x0 + d <= W - BW).sort((a, b) => Math.abs(a) - Math.abs(b));
+      for (const d of opts) { const x = x0 + clamp(d, -sp, sp); if (ok(x, y0)) { u.x = x; return; } } };
+
+    // ---------- niente basette sovrapposte (amiche o nemiche) ----------
+    // un'unità che si muove si ferma prima di entrare in un'altra; il contatto (bordi che si toccano) è ammesso
+    const hitsAny = (u, x, y) => ALL.some((o) => o !== u && !o.gone && x < o.x + BW - 0.3 && o.x < x + BW - 0.3 && y < o.y + o.d - 0.3 && o.y < y + u.d - 0.3);
+    const settle = (u, x0, y0) => { if (!hitsAny(u, u.x, u.y)) return true; const x1 = u.x, y1 = u.y;
+      if (hitsAny(u, x0, y0)) return false; // partiva già sovrapposta: resta dov'è (non dovrebbe accadere)
+      let lo = 0, hi = 1; for (let i = 0; i < 14; i++) { const m = (lo + hi) / 2; if (hitsAny(u, x0 + (x1 - x0) * m, y0 + (y1 - y0) * m)) hi = m; else lo = m; }
+      u.x = x0 + (x1 - x0) * lo; u.y = y0 + (y1 - y0) * lo; return false; };
+    const touching = (u, e) => { const gx = Math.max(0, Math.abs(u.x - e.x) - BW), gy = Math.max(0, u.y < e.y ? e.y - (u.y + u.d) : u.y - (e.y + e.d)); return gx <= 0.4 && gy <= 0.4; };
+    const dropEngage = (u, evN) => { const e = u.opp; if (e && e.opp === u) { e.opp = null; e.first = false; if (e.flanked === u) e.flanked = false; }
+      if (u.helpFlank && u.helpFlank.flanked === u) u.helpFlank.flanked = false;
+      u.opp = null; u.first = false; u.chg = false; u.helpFlank = null; u.helpSup = null;
+      for (let i = events.length - 1; i >= evN; i--) if ((events[i].k === "charge" || events[i].k === "flank") && events[i].a === u.id) events.splice(i, 1); };
+    // dopo un passo: chi carica si allinea al nemico (se c'è posto); nessuna sovrapposizione; la mischia vale solo se le basette si toccano
+    const fixUp = (u, x0, y0, evN, sp) => {
+      const fresh = events.slice(evN).some((e) => (e.k === "charge" || e.k === "flank") && e.a === u.id) || ((u.helpSup || u.helpFlank) && !u.opp);
+      const e = u.opp; if (fresh && e && e.opp === u && !e.flanked && Math.abs(e.x - u.x) > 0.05 && !hitsAny(u, e.x, u.y)) u.x = e.x; // si conforma
+      if (!fresh && sp != null) { const d = Math.hypot(u.x - x0, u.y - y0); if (d > sp + 0.05) { const f = sp / d; u.x = x0 + (u.x - x0) * f; u.y = y0 + (u.y - y0) * f; } } // distanza di movimento
+      settle(u, x0, y0);
+      if (fresh) { const t = u.opp || u.helpSup || u.helpFlank; if (t && !touching(u, t)) dropEngage(u, evN); } };
+
     // ---------- punti comando (pag. 25-28) ----------
     // ogni corpo, quando si attiva, tira 1D6 + valore del generale, diviso 2 per eccesso = PC. Ogni PC muove un'unità o un gruppo
     // (unità affiancate dello stesso tipo, montate o a piedi); +1 PC se il gruppo è fuori dal raggio di comando (4/6/8 UD, doppio
@@ -211,7 +266,7 @@
         return near || (o === "holdT" || o === "hold") && !terrain.some((t) => goodFor(u, t) && inside(u, t)) && !!terrainFor(u, false); });
       return true; };
     const commandPhase = (s) => {
-      SIDE[s].arr.forEach((u) => { u.moves = 0; u.spCap = null; u.rallied = false; u.sackHold = false;
+      SIDE[s].arr.forEach((u) => { u.moves = 0; u.spCap = null; u.grp = null; u.rallied = false; u.sackHold = false;
         if (u.sack && !u.gone) { if (1 + Math.floor(rnd() * 6) >= 4) u.sack = false; else u.sackHold = true; } });
       const corpsIds = [...new Set(alive(SIDE[s].arr).map((u) => u.corps))];
       corpsIds.forEach((ci) => {
@@ -229,7 +284,7 @@
         need.forEach((grp) => { let c = costOf(grp); if (hasGen(grp) && freePc) { c = Math.max(0, c - 1 - (genMelee ? 1 : 0)); freePc = 0; } if (pc < c) return; pc -= c; grp.mv = 1; moved++; });
         // PC avanzati: altri ordini (fino a 3) ai gruppi ancora lontani dal nemico
         need.filter((grp) => grp.mv).forEach((grp) => { while (grp.mv < 3 && grp.every((u) => minGapFoe(u, s) > 4 * BW + speedOf(u) * grp.mv) && pc >= costOf(grp)) { pc -= costOf(grp); grp.mv++; } });
-        need.forEach((grp) => { if (!grp.mv) return; const cap = grp.length > 1 ? Math.min(...grp.map((u) => speedOf(u))) : null; grp.forEach((u) => { u.moves = grp.mv; u.spCap = cap; }); });
+        need.forEach((grp) => { if (!grp.mv) return; const cap = grp.length > 1 ? Math.min(...grp.map((u) => speedOf(u))) : null; grp.forEach((u) => { u.moves = grp.mv; u.spCap = cap; u.grp = grp; }); });
         // recupero (pag. 55): lontano dal nemico 3+ gratis; entro 4 UD 4+ con 1 PC; in mischia 5+ con 2 PC (+1 fuori raggio). Chi recupera non muove.
         alive(SIDE[s].arr).filter((u) => u.corps === ci && u.coh < u.p.coh && u.coh > 0 && u.p.cat !== "El" && !u.p.expendable).forEach((u) => {
           const far = !u.opp && minGapFoe(u, s) > 4 * BW;
@@ -262,14 +317,37 @@
       const sides = opt.initA === false ? ["B", "A"] : ["A", "B"];
       for (const s of sides) {
         commandPhase(s);
+        const done = new Set(); const foeCamp = SIDE[SIDE[s].foeTag].camp;
+        const campTouch = (u) => { if (foeCamp && !foeCamp.taken && !u.opp && !u.gone && touchCamp(u, foeCamp)) assaultCamp(u, foeCamp); };
+        // un passo di una singola unità: ordine del corpo, accampamento, terreno che disordina, distanza, nessuna sovrapposizione
+        const stepUnit = (u) => { const x0 = u.x, y0 = u.y, was = badPiece(u), evN = events.length, sp0 = speedOf(u); moveOnce(u, s); const c = inCamp(u);
+          if (c) { u.x = x0; u.y = y0; if (c === foeCamp) assaultCamp(u, c); return false; }
+          // le truppe che il terreno disordina non ci entrano volentieri: solo con un netto vantaggio sul nemico
+          const t = !was && badPiece(u); if (t && !worthIt(u)) { const y1 = u.y, charged = !!u.opp; undoMove(u, x0, y0, evN); sidestep(u, x0, y0, y1, t, sp0, charged); ev("avoid", { a: u.id, t: t.t }); }
+          fixUp(u, x0, y0, evN, sp0); return true; };
+        // gruppo (unità affiancate o in colonna che hanno ricevuto lo stesso ordine): lontano dal nemico si muove in blocco,
+        // con lo stesso spostamento per tutti e alla velocità del più lento; vicino al nemico ognuno carica per conto suo
+        const groupMove = (grp) => { const n = Math.max(...grp.map((m) => m.moves));
+          for (let k = 0; k < n; k++) { const live = grp.filter((m) => !m.gone && !m.opp && !m.sackHold); if (!live.length) return;
+            const near = live.some((m) => minGapFoe(m, s) <= speedOf(m) + BW * 1.5);
+            if (near) { live.forEach((m) => { if (!m.opp && !m.gone) stepUnit(m); }); continue; }
+            const byX = [...live].sort((a, b) => a.x - b.x); const L = byX[Math.floor((byX.length - 1) / 2)];
+            const lx = L.x, ly = L.y; moveOnce(L, s); let dx = L.x - lx, dy = L.y - ly; L.x = lx; L.y = ly;
+            const cap = Math.min(...live.map((m) => speedOf(m))); const d = Math.hypot(dx, dy); if (d > cap && d > 0) { dx *= cap / d; dy *= cap / d; }
+            if (Math.hypot(dx, dy) < 0.05) continue;
+            live.sort((a, b) => (b.x * dx + b.y * dy) - (a.x * dx + a.y * dy)).forEach((m) => { // prima chi sta davanti nella direzione di marcia
+              const x0 = m.x, y0 = m.y, was = badPiece(m); m.x = clamp(m.x + dx, 0, W - BW); m.y = clamp(m.y + dy, 0, H - m.d);
+              const c = inCamp(m); if (c) { m.x = x0; m.y = y0; if (c === foeCamp) assaultCamp(m, c); return; }
+              const t = !was && badPiece(m); if (t && !worthIt(m)) { const y1 = m.y; m.x = x0; m.y = y0; sidestep(m, x0, y0, y1, t, speedOf(m), false); ev("avoid", { a: m.id, t: t.t }); }
+              settle(m, x0, y0); }); } };
         alive(SIDE[s].arr).forEach((u) => {
-          if (u.opp || u.p.cat === "Art" && phase > 1) return;
+          if (done.has(u) || u.opp || u.p.cat === "Art" && phase > 1) return;
           if (u.sackHold) return; // sta saccheggiando il campo
-          if (!u.moves) { spontaneous(u, s); return; }
-          for (let k = 0; k < u.moves && !u.opp; k++) { const x0 = u.x, y0 = u.y; moveOnce(u, s); const c = inCamp(u);
-            if (c) { u.x = x0; u.y = y0; if (c === SIDE[SIDE[s].foeTag].camp) assaultCamp(u, c); break; } }
-          // a contatto con il campo nemico (davanti) lo attacca anche senza esserci entrato
-          const c = SIDE[SIDE[s].foeTag].camp; if (c && !c.taken && !u.opp && touchCamp(u, c)) assaultCamp(u, c);
+          if (!u.moves) { const x0 = u.x, y0 = u.y, evN = events.length; spontaneous(u, s); if (u.x !== x0 || u.y !== y0) fixUp(u, x0, y0, evN, null); return; }
+          const grp = (u.grp || []).filter((m) => !m.gone && !m.opp && !m.sackHold && m.moves && !done.has(m) && !(m.p.cat === "Art" && phase > 1));
+          if (grp.length > 1) { grp.forEach((m) => done.add(m)); groupMove(grp); grp.forEach(campTouch); return; }
+          done.add(u); for (let k = 0; k < u.moves && !u.opp; k++) if (!stepUnit(u)) break;
+          campTouch(u); // a contatto con il campo nemico (davanti) lo attacca anche senza esserci entrato
         });
         SIDE[s].arr.forEach((u) => { u.spCap = null; });
       }
@@ -289,6 +367,7 @@
             return;
           }
           if (o === "hold" || o === "holdT") { holdMove(u, s, sp, true); return; }
+          if (o === "defend") { defendMove(u, s, sp); return; }
           if (o === "cautious") {
             // avanza fino a un terreno favorevole (meglio una collina) e da lì difende; senza terreno si ferma a metà tavolo.
             // Attacca solo se il nemico vicino è già indebolito o se il confronto gli è favorevole.
@@ -396,7 +475,7 @@
           const a = arr[i], b = arr[j]; const ox = ovl(a, b); if (ox <= 0.3 || Math.abs(a.y - b.y) >= (a.d + b.d) / 2) continue;
           const mv = a.opp && b.opp ? null : a.opp ? b : b.opp ? a : (a.x <= b.x ? b : a); if (!mv) continue;
           const other = mv === a ? b : a; const dirx = mv.x >= other.x ? 1 : -1;
-          let nx = mv.x + dirx * ox; if (nx < 0 || nx > W - BW) nx = mv.x - dirx * (BW + ox); mv.x = clamp(nx, 0, W - BW);
+          let nx = mv.x + dirx * ox; if (nx < 0 || nx > W - BW) nx = mv.x - dirx * (BW + ox); nx = clamp(nx, 0, W - BW); if (!hitsAny(mv, nx, mv.y)) mv.x = nx;
         } }
       // ---------- tiro ----------
       const hits = new Set();

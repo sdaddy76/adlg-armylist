@@ -397,6 +397,20 @@
       `<rect x=".5" y=".5" width="39" height="39" fill="url(#gl-sheen)"/></svg>`;
   }
 
+  // basetta dell'accampamento (40×80 mm = 1×2 UD): tende e carri nei colori dell'esercito; palizzata se fortificato,
+  // piccolo tempio se sacro; fumo e fiamme se è stato catturato
+  function campGlyph(L, kind, taken) {
+    const BN = L && root.BANNERS ? root.BANNERS.colorsFor(L) : null; const c1 = (BN && BN[0]) || "#c9b38a", c2 = (BN && BN[1]) || "#7a5c3a";
+    const tent = (x, y, k, col) => `<path d="M${x} ${y} l${6 * k} ${-9 * k} l${6 * k} ${9 * k} z" fill="${col}" stroke="#3a2c1a" stroke-width=".6"/><path d="M${x + 6 * k} ${y - 9 * k} v${-3 * k}" stroke="#3a2c1a" stroke-width=".6"/><path d="M${x + 6 * k} ${y - 12 * k} l${3 * k} ${1 * k} l${-3 * k} ${1 * k}" fill="${c2}"/><path d="M${x + 4.5 * k} ${y} l${1.5 * k} ${-4 * k} l${1.5 * k} ${4 * k}" fill="#2b2014"/>`;
+    const wagon = (x, y) => `<rect x="${x}" y="${y - 4}" width="10" height="4" fill="#8a6b45" stroke="#3a2c1a" stroke-width=".5"/><path d="M${x} ${y - 4} q5 -5 10 0" fill="${c1}" stroke="#3a2c1a" stroke-width=".5"/><circle cx="${x + 2}" cy="${y}" r="1.6" fill="#3a2c1a"/><circle cx="${x + 8}" cy="${y}" r="1.6" fill="#3a2c1a"/>`;
+    let g = `<rect x=".5" y=".5" width="79" height="39" fill="url(#gl-sand)" stroke="#6b5a3a" stroke-width="1.2"/>`;
+    g += tent(6, 30, 1.25, c1) + tent(26, 26, 1.05, c2) + tent(44, 31, 1.2, c1) + wagon(62, 33) + `<path d="M8 36 h64" stroke="#a8946a" stroke-width=".8" stroke-dasharray="2 2"/>`;
+    if (kind === "sacred") g += `<g transform="translate(60 6)"><path d="M0 9 l6 -5 l6 5 z" fill="#e8d9a8" stroke="#5a4a2a" stroke-width=".5"/><rect x="1" y="9" width="10" height="7" fill="#efe4c0" stroke="#5a4a2a" stroke-width=".5"/><path d="M3 9v7M6 9v7M9 9v7" stroke="#5a4a2a" stroke-width=".5"/></g>`;
+    if (kind === "fort") g += `<rect x="2" y="2" width="76" height="36" fill="none" stroke="#5b3d1e" stroke-width="2.4" stroke-dasharray="2.2 1.2"/>`;
+    if (taken) g += `<rect x=".5" y=".5" width="79" height="39" fill="#000" opacity=".35"/><path d="M30 24 q4 -8 0 -14 q8 6 4 14 z M48 26 q3 -6 0 -11 q6 5 3 11z" fill="#e8612c" opacity=".9"/><path d="M33 8 q6 -6 2 -8 M50 12 q5 -5 2 -9" stroke="#555" stroke-width="2" fill="none" opacity=".7"/>`;
+    return `<svg class="glyph camp" viewBox="0 0 80 40" preserveAspectRatio="none" role="img">${g}</svg>`;
+  }
+
   // gradienti e trame condivisi (inseriti una volta nel documento)
   function defs() {
     const speck = (cols, n, seed) => { const R = rng(seed); let s = ""; for (let i = 0; i < n; i++) s += `<circle cx="${(R() * 12).toFixed(2)}" cy="${(R() * 12).toFixed(2)}" r="${(.2 + R() * .35).toFixed(2)}" fill="${cols[i % cols.length]}"/>`; return s; };
@@ -406,5 +420,5 @@
       <pattern id="gl-sand" width="12" height="12" patternUnits="userSpaceOnUse"><rect width="12" height="12" fill="#dcc157"/>${speck(["#e6cd6a", "#cdb04a", "#e9d47c", "#c9ab44"], 18, 11)}</pattern>
     </defs></svg>`;
   }
-  root.GLYPHS = { glyph, genGlyph, family, depthOf, defs, CORPS, ALLY, styleFor, cultOf };
+  root.GLYPHS = { glyph, genGlyph, campGlyph, family, depthOf, defs, CORPS, ALLY, styleFor, cultOf };
 })(typeof window !== "undefined" ? window : globalThis);

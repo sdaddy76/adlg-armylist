@@ -209,13 +209,13 @@
   const GEN_VALUE = { Ordinario: 0, Competente: 1, Brillante: 2, Stratega: 3 };
   const CAMP = (tr) => /^(campo fortificato|accampamento fortificato|campo sacro)/i.test(tr || "");
   function armyUnits(army, lists, A) {
-    const units = [], gens = []; let camp = false;
+    const units = [], gens = []; let camp = false, campKind = "std";
     (army.corps || []).forEach((c, ci) => {
       const L = lists[c.ally ? c.ally.list : army.list]; if (!L) return;
       gens.push({ corps: ci, value: GEN_VALUE[c.general && c.general.quality] || 0, ally: !!c.ally, unreliable: !!(c.general && c.general.unreliable) });
       (c.units || []).forEach((u) => {
         const x = A.slotById(L, u.slot); const it = x && x.slot.items[u.item]; if (!it) return;
-        if (CAMP(it.troop)) { camp = true; return; }
+        if (CAMP(it.troop)) { camp = true; campKind = /sacro/i.test(it.troop) ? "sacred" : "fort"; return; }
         if (/^(fortificazion|fortificationi|ostacol|campo|accampamento)/i.test(it.troop || "") || !it.type) return;
         let q = it.quality || "O"; const mods = [];
         (u.upgrades || []).forEach((n) => { const e = upgradeEffect(n); if (e.quality) q = e.quality; if (e.mod) mods.push(e.mod); });
@@ -223,7 +223,7 @@
         for (let k = 0; k < (u.qty || 1); k++) units.push({ p, corps: ci, label: it.label || it.troop, troop: it.troop, it, list: L.id });
       });
     });
-    return { units, gens, camp, list: army.list, points: army.points, initiative: A.initiative ? A.initiative(army, lists).total : 0 };
+    return { units, gens, camp, campKind, list: army.list, points: army.points, initiative: A.initiative ? A.initiative(army, lists).total : 0 };
   }
 
   // ---------- composizione tipica di una lista (per il confronto generico) ----------

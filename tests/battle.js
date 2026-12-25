@@ -48,4 +48,15 @@ ok(back === 0, `nessun arretramento delle truppe non leggere (${back})`);
   const r2 = BT.play({ S: SA, orders: { 0: "attack", 1: "attack", 2: "attack", 3: "attack" } }, { S: SB }, { seed: 3 });
   const g = r2.events.filter((e) => e.k === "pc" && e.ph === 1 && e.s === "A");
   ok(g.reduce((a, e) => a + e.g, 0) < SA.units.length / 2, "unità affiancate formano gruppi (meno gruppi che unità)"); }
+// accampamenti: chi punta al campo nemico lo cattura (normale: subito); +4 punti di perdita (6 se fortificato o sacro)
+{ let taken = 0, fortTaken = 0, lossOk = true;
+  for (let k = 1; k <= 20; k++) { const r = BT.play({ S: SA, orders: allOf("camp") }, { S: SB, orders: allOf("hold"), camp: { kind: k % 2 ? "std" : "fort" } }, { seed: k });
+    const ev = r.events.find((e) => e.k === "campTaken"); if (ev) { if (ev.kind === "fort") fortTaken++; taken++;
+      const f = r.frames.find((x) => x.ct && x.ct[1]); if (f && f.lossB < (k % 2 ? 4 : 6)) lossOk = false; } }
+  ok(taken > 0, `il campo nemico viene catturato (${taken} su 20)`); ok(lossOk, "campo catturato: perdite dell'esercito +4 / +6");
+  const r = BT.play({ S: SA, orders: allOf("hold") }, { S: SB, orders: allOf("hold"), camp: {} }, { seed: 2 });
+  ok(r.camps && r.camps.B && r.camps.B.w === 8 && r.camps.B.d === 4 && r.camps.B.y === 0, "campo del lato B sul suo bordo, 2×1 UD"); }
+// seconda strategia: il corpo cambia piano quando la condizione si verifica
+{ const r = BT.play({ S: SA, orders: allOf("hold"), then: { 0: { o: "attack", when: "ph", n: 3 } } }, { S: SB, orders: allOf("hold") }, { seed: 5 });
+  const sw = r.events.find((e) => e.k === "switch" && e.s === "A" && e.c === 0); ok(sw && sw.ph === 3, "seconda strategia dalla fase 3"); }
 console.log(fail ? `${fail} errori` : "ok"); process.exit(fail ? 1 : 0);

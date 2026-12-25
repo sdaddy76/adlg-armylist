@@ -10,7 +10,9 @@
   const SIM = root.ADLG_SIM || (typeof require !== "undefined" ? require("./sim.js") : null);
 
   // strategie dei corpi: attacco, difesa, schermaglia, aggiramento a sinistra/destra, avanzata cauta, impegno, riserva
-  const ORDERS = ["attack", "hold", "skirmish", "flankL", "flankR", "cautious", "pin", "reserve"];
+  const ORDERS = ["attack", "hold", "skirmish", "flankL", "flankR", "cautious", "pin", "reserve", "feint", "shootback", "obliqueL", "obliqueR", "weak", "camp"];
+  // condizioni per passare alla seconda strategia: dalla fase n, quando il nemico ha perso n% della coesione, quando il corpo ha perso n% delle unità
+  const WHEN = ["ph", "foe", "own"];
   const POSTURES = ["cautious", "balanced", "aggressive"];
   const BW = 4; // larghezza di una basetta (1 UD = 4 cm)
   // movimento per fase in UD (semplificato dal regolamento)
@@ -81,7 +83,14 @@
       });
     };
     const A = mk(sideA, "A"), B = mk(sideB, "B"); const ALL = [...A, ...B];
-    const SIDE = { A: { arr: A, foe: B, cfg: sideA, dir: -1 }, B: { arr: B, foe: A, cfg: sideB, dir: 1 } };
+    const SIDE = { A: { arr: A, foe: B, cfg: sideA, dir: -1, foeTag: "B" }, B: { arr: B, foe: A, cfg: sideB, dir: 1, foeTag: "A" } };
+    // accampamenti (pag. 7, 66, 69, 76): basetta 1×2 UD (fino a 2×3) sul proprio bordo; std = normale, fort = fortificato, sacred = sacro
+    const campOf = (cfg, tag) => { const c = cfg.camp; if (!c) return null; const w = c.w || 2 * BW, d = c.d || BW;
+      const x = c.x != null ? c.x : W / 2 - w / 2, y = c.y != null ? c.y : H - d; // posizione sul proprio bordo (in basso)
+      return { x: tag === "A" ? x : W - x - w, y: tag === "A" ? y : H - y - d, w, d, kind: c.kind || "std", taken: false, by: null }; };
+    SIDE.A.camp = campOf(sideA, "A"); SIDE.B.camp = campOf(sideB, "B");
+    const campLoss = (c) => (c && c.taken ? (c.kind === "std" ? 4 : 6) : 0); // accampamento catturato 4, fortificato o sacro 6
+    const inCamp = (u) => ["A", "B"].map((k) => SIDE[k].camp).find((c) => c && u.x + BW > c.x + 0.2 && u.x < c.x + c.w - 0.2 && u.y + u.d > c.y + 0.2 && u.y < c.y + c.d - 0.2);
     // generali: la basetta schierata (cfg.genAt[corpo] = {x,y} sul proprio bordo) si aggrega all'unità del corpo più vicina;
     // senza posizione, alla prima unità non leggera del corpo
     const gensOf = (cfg, arr, tag) => cfg.S.gens.map((g) => { const pool = arr.filter((u) => u.corps === g.corps); let pick = null;
@@ -92,7 +101,7 @@
     SIDE.A.gens = gensOf(sideA, A, "A"); SIDE.B.gens = gensOf(sideB, B, "B");
     const cohTot = (s) => SIDE[s].arr.filter((u) => !u.p.expendable).length + (SIDE[s].cfg.S.camp ? 1 : 0);
     SIDE.A.coh = cohTot("A"); SIDE.B.coh = cohTot("B");
-    const lossOf = (s) => SIDE[s].arr.reduce((a, u) => a + (u.p.expendable ? 0 : u.gone ? 2 : u.coh < u.p.coh ? 1 : 0), 0) + SIDE[s].gens.reduce((a, g) => a + (g.lost ? 1 + g.value : 0), 0);
+    const lossOf = (s) => SIDE[s].arr.reduce((a, u) => a + (u.p.expendable ? 0 : u.gone ? 2 : u.coh < u.p.coh ? 1 : 0), 0) + SIDE[s].gens.reduce((a, g) => a + (g.lost ? 1 + g.value : 0), 0) + campLoss(SIDE[s].camp);
     const alive = (arr) => arr.filter((u) => !u.gone);
     const front = (u) => (u.side === "A" ? u.y : u.y + u.d); // bordo anteriore
     const gap = (a, b) => (a.side === "A" ? a.y - (b.y + b.d) : b.y - (a.y + a.d)); // distanza tra i fronti (cm)
@@ -102,18 +111,26 @@
     const ev = (k, o) => events.push({ ph: phase, k, ...o });
     const GENS = () => [...SIDE.A.gens, ...SIDE.B.gens];
     const snap = () => phases.push({ ph: phase, u: ALL.map((u) => [Math.round(u.x * 10) / 10, Math.round(u.y * 10) / 10, u.coh, u.gone ? 1 : 0, u.opp ? 1 : 0]), lossA: lossOf("A"), lossB: lossOf("B"),
-      g: GENS().map((g) => [g.unit ? ALL.indexOf(g.unit) : -1, g.lost ? 1 : 0]) }); // generali: unità a cui sono aggregati, perso
+      g: GENS().map((g) => [g.unit ? ALL.indexOf(g.unit) : -1, g.lost ? 1 : 0]), ct: [SIDE.A.camp && SIDE.A.camp.taken ? 1 : 0, SIDE.B.camp && SIDE.B.camp.taken ? 1 : 0] }); // generali: unità a cui sono aggregati, perso
     snap();
 
     // ordine effettivo di un corpo in questa fase (atteggiamento e riserva)
     const orderOf = (u) => {
       const cfg = SIDE[u.side].cfg; let o = (cfg.orders && cfg.orders[u.corps]) || "attack"; const post = cfg.posture || "balanced";
+      // seconda strategia: quando la condizione si verifica il corpo cambia piano (e non torna indietro)
+      const th = (cfg.then || (cfg.orders && cfg.orders.then) || {})[u.corps]; const sw = SIDE[u.side].sw || (SIDE[u.side].sw = {});
+      if (th && th.o && !sw[u.corps]) { const n = +th.n || 0; const own = SIDE[u.side].arr.filter((x) => x.corps === u.corps && !x.p.expendable);
+        if ((th.when === "ph" && phase >= n) || (th.when === "foe" && lossOf(SIDE[u.side].foeTag) >= SIDE[SIDE[u.side].foeTag].coh * n / 100)
+          || (th.when === "own" && own.length && own.filter((x) => x.gone).length >= own.length * n / 100)) { sw[u.corps] = th.o; ev("switch", { s: u.side, c: u.corps, o: th.o }); } }
+      if (sw[u.corps]) o = sw[u.corps];
+      if (o === "camp" && SIDE[SIDE[u.side].foeTag].camp && SIDE[SIDE[u.side].foeTag].camp.taken) o = "attack";
       const corpsHurt = SIDE[u.side].arr.some((x) => x.corps === u.corps && (x.gone || x.coh < x.p.coh));
       if (o === "reserve" && (phase >= 4 || corpsHurt)) o = "attack";
       if (o === "hold" && post === "aggressive" && phase >= 4) o = "attack";
       if (o === "attack" && post === "cautious" && phase <= 1) o = "hold";
       if (o === "pin" && phase >= 7) o = "attack"; // dopo aver tenuto impegnato il nemico, attacca
-      if (u.p.light && o !== "flankL" && o !== "flankR" && o !== "reserve") o = o === "hold" ? "hold" : "skirmish";
+      if (u.p.light && !["flankL", "flankR", "reserve", "feint", "shootback", "camp"].includes(o)) o = o === "hold" ? "hold" : "skirmish";
+      if (o === "shootback" && !u.p.shoot) o = "holdT"; // chi non tira resta fermo dietro ai tiratori
       if (o === "skirmish" && !u.p.light) o = "holdT"; // in schermaglia le truppe non leggere restano ferme (o entrano nel terreno)
       return o;
     };
@@ -194,14 +211,15 @@
         return near || (o === "holdT" || o === "hold") && !terrain.some((t) => goodFor(u, t) && inside(u, t)) && !!terrainFor(u, false); });
       return true; };
     const commandPhase = (s) => {
-      SIDE[s].arr.forEach((u) => { u.moves = 0; u.spCap = null; u.rallied = false; });
+      SIDE[s].arr.forEach((u) => { u.moves = 0; u.spCap = null; u.rallied = false; u.sackHold = false;
+        if (u.sack && !u.gone) { if (1 + Math.floor(rnd() * 6) >= 4) u.sack = false; else u.sackHold = true; } });
       const corpsIds = [...new Set(alive(SIDE[s].arr).map((u) => u.corps))];
       corpsIds.forEach((ci) => {
         const g = SIDE[s].gens.find((x) => x.corps === ci); const ok = g && !g.lost;
         if (ok && (!g.unit || g.unit.gone)) { const pool = alive(SIDE[s].arr).filter((u) => u.corps === ci); g.unit = pool.find((u) => !u.p.light && !u.p.expendable) || pool[0] || null; }
         const d = 1 + Math.floor(rnd() * 6); let pc = Math.ceil((d + (ok ? g.value : 0)) / 2); const pc0 = pc; let freePc = ok && g.unit ? 1 : 0;
         const genMelee = ok && g.unit && g.unit.opp; // generale impegnato in mischia: +1 PC per ogni ordine
-        const us = alive(SIDE[s].arr).filter((u) => u.corps === ci && !u.opp && !(u.p.cat === "Art" && phase > 1));
+        const us = alive(SIDE[s].arr).filter((u) => u.corps === ci && !u.opp && !u.sackHold && !(u.p.cat === "Art" && phase > 1));
         const grps = groupsOf(us);
         const range = (grp) => CMD_R[Math.min(3, ok ? g.value : 0)] * BW * (grp.every((u) => u.p.light) ? 2 : 1);
         const costOf = (grp) => 1 + (!ok || !g.unit || Math.min(...grp.map((u) => dist(u, g.unit))) > range(grp) ? 1 : 0) + (genMelee ? 1 : 0);
@@ -221,11 +239,20 @@
         ev("pc", { s, c: ci, d, n: pc0, g: grps.length, m: moved, left: pc });
       });
     };
+    // attacco al campo (pag. 66): quello normale o sacro è preso appena attaccato; quello fortificato non può essere attaccato dai leggeri
+    // e cade con 5-6 al dado per fanti ed elefanti, con 6 per i montati. Chi lo prende si ferma a saccheggiarlo.
+    const touchCamp = (u, c) => u.x + BW > c.x + 0.5 && u.x < c.x + c.w - 0.5 && (u.side === "A" ? Math.abs(u.y - (c.y + c.d)) <= 0.6 : Math.abs(u.y + u.d - c.y) <= 0.6);
+    const assaultCamp = (u, c) => { if (c.taken || u.p.expendable) return; if (c.kind === "fort" && u.p.light) return;
+      if (u.side === "A") u.y = c.y + c.d; else u.y = c.y - u.d;
+      if (c.kind === "fort") { const r = 1 + Math.floor(rnd() * 6); ev("campAssault", { a: u.id, r }); if (r < (u.p.mounted && u.p.cat !== "El" ? 6 : 5)) return; }
+      c.taken = true; c.by = u.id; u.sack = true; ev("campTaken", { a: u.id, s: u.side === "A" ? "B" : "A", kind: c.kind }); };
     // senza ordini: carica spontanea su un nemico entro 1 UD davanti, carica incontrollata delle truppe impetuose a portata
     const spontaneous = (u, s) => { if (u.rallied || u.p.light) return; const dir = SIDE[s].dir; const sp = speedOf(u);
       const reach = u.p.imp && orderOf(u) !== "reserve" ? sp : BW;
       const e = alive(SIDE[s].foe).filter((x) => gap(u, x) >= -0.1 && gap(u, x) <= reach && ovl(u, x) > BW * 0.3).sort((a, b) => gap(u, a) - gap(u, b))[0];
-      if (!e) return; u.y += dir * Math.max(0, gap(u, e)); engage(u, e, false); };
+      if (!e) return; u.y += dir * Math.max(0, gap(u, e));
+      if (e.p.light && !e.opp && !u.p.light) { const pe = e.p.cat === "LH" ? 0.85 : u.p.mounted ? 0.4 : 0.65; if (rnd() < pe) { evade(e, u); return; } }
+      engage(u, e, false); };
 
     let result = "D", broke = null;
     for (phase = 1; phase <= MAXP; phase++) {
@@ -237,8 +264,12 @@
         commandPhase(s);
         alive(SIDE[s].arr).forEach((u) => {
           if (u.opp || u.p.cat === "Art" && phase > 1) return;
+          if (u.sackHold) return; // sta saccheggiando il campo
           if (!u.moves) { spontaneous(u, s); return; }
-          for (let k = 0; k < u.moves && !u.opp; k++) moveOnce(u, s);
+          for (let k = 0; k < u.moves && !u.opp; k++) { const x0 = u.x, y0 = u.y; moveOnce(u, s); const c = inCamp(u);
+            if (c) { u.x = x0; u.y = y0; if (c === SIDE[SIDE[s].foeTag].camp) assaultCamp(u, c); break; } }
+          // a contatto con il campo nemico (davanti) lo attacca anche senza esserci entrato
+          const c = SIDE[SIDE[s].foeTag].camp; if (c && !c.taken && !u.opp && touchCamp(u, c)) assaultCamp(u, c);
         });
         SIDE[s].arr.forEach((u) => { u.spCap = null; });
       }
@@ -277,6 +308,47 @@
             u.x += clamp(e.x - u.x, -sp / 4, sp / 4); u.x = clamp(u.x, 0, W - BW);
             return;
           }
+          if (o === "feint") {
+            // finta ritirata: si avvicina fino a provocare il nemico (entro la sua carica), poi ripiega due volte per attirarlo fuori
+            // posizione; dopo aver ripiegato, o se il nemico che lo insegue è rimasto isolato o disordinato, contrattacca
+            u.fb = u.fb || 0; const reach = speedOf(foe) + 0.5;
+            const lured = alive(SIDE[s].foe).filter((e) => !e.opp && gap(u, e) <= reach && Math.abs(e.x - u.x) <= BW * 2);
+            if (u.fb >= 2 && lured.length) { const t = lured.sort((a, b) => (a.coh < a.p.coh ? -1 : 0) - (b.coh < b.p.coh ? -1 : 0) || gap(u, a) - gap(u, b))[0];
+              const gt = gap(u, t); u.x = clamp(u.x + clamp(t.x - u.x, -sp / 2, sp / 2), 0, W - BW); if (gt <= sp && ovl(u, t) > BW * 0.3) { u.y += dir * Math.max(0, gt); engage(u, t, false); } return; }
+            if (lured.length && u.fb < 2) { u.fb++; ev("feint", { a: u.id }); u.y = clamp(u.y - dir * sp, 0, H - u.d); return; }
+            if (g0 > reach + 0.3) u.y += dir * Math.min(sp, g0 - reach + 0.2); // si porta appena dentro la portata della carica nemica
+            u.x = clamp(u.x + clamp(foe.x - u.x, -sp / 3, sp / 3), 0, W - BW);
+            return;
+          }
+          if (o === "shootback") {
+            // tiro e ripiegamento: i tiratori restano alla loro gittata e fuori dalla carica nemica; se il nemico si avvicina indietreggiano.
+            // Caricano solo un nemico già disordinato contro cui il confronto non è sfavorevole.
+            const reach = foe.p.light ? BW : speedOf(foe) + 1; const rg = ((RANGE[u.p.shoot] || 1) - 0.3) * BW;
+            if (foe.coh < foe.p.coh && g0 <= sp && ovl(u, foe) > BW * 0.3 && SIM.cf(u.p, foe.p, true) >= SIM.cf(foe.p, u.p, true) - 1) { u.y += dir * Math.max(0, g0); engage(u, foe, false); return; }
+            const want = Math.max(reach, Math.min(rg, reach + BW)); // il più vicino possibile per tirare, ma fuori dalla sua carica
+            if (g0 > want + 0.3) u.y += dir * Math.min(sp, g0 - want);
+            else if (g0 < want - 0.3) u.y = clamp(u.y - dir * Math.min(sp, want - g0), 0, H - u.d);
+            u.x = clamp(u.x + clamp(foe.x - u.x, -sp / 3, sp / 3), 0, W - BW);
+            return;
+          }
+          if (o === "obliqueL" || o === "obliqueR") {
+            // ordine obliquo: l'ala indicata avanza per prima, le altre unità partono una dopo l'altra (l'ultima resta indietro: fianco rifiutato)
+            const mine = alive(SIDE[s].arr).filter((x) => x.corps === u.corps && !x.p.light).sort((a, b) => a.x - b.x);
+            const leftFirst = (o === "obliqueL") === (s === "A"); const i = mine.indexOf(u); const n = Math.max(1, mine.length - 1);
+            const r = i < 0 ? 0 : (leftFirst ? i : mine.length - 1 - i) / n; // 0 = ala di testa, 1 = ala rifiutata
+            if (phase < 1 + Math.round(r * 4)) { holdMove(u, s, sp, false); return; }
+          }
+          if (o === "camp") {
+            // presa del campo: punta all'accampamento nemico evitando di fermarsi a combattere; lo attacca appena ci arriva
+            const c = SIDE[SIDE[s].foeTag].camp;
+            if (c && !c.taken && !(c.kind === "fort" && u.p.light)) {
+              // diritto verso il fronte del campo (spostamento in diagonale con tutta la capacità di movimento)
+              const tx = clamp(clamp(u.x, c.x - BW + 1, c.x + c.w - 1), 0, W - BW), ty = s === "A" ? c.y + c.d : c.y - u.d;
+              const dx = tx - u.x, dy = ty - u.y, d = Math.hypot(dx, dy); const f = d > 0 ? Math.min(1, sp / d) : 0;
+              u.x = clamp(u.x + dx * f, 0, W - BW); u.y = clamp(u.y + dy * f, 0, H - u.d);
+              if (touchCamp(u, c)) assaultCamp(u, c); return;
+            }
+          }
           if ((o === "flankL" || o === "flankR") && !u.flankDone) {
             // sposta il corpo verso il bordo indicato, poi piega verso l'interno sul fianco della linea nemica
             const left = o === "flankL"; const toward = (s === "A") === left ? -1 : 1; // sinistra di A = x minori; per B è il contrario
@@ -296,13 +368,18 @@
           const post = SIDE[s].cfg.posture || "balanced";
           // bersaglio: il nemico libero più vicino (le linee si accoppiano unità contro unità); se sono tutti impegnati, il più vicino
           const okT = (e) => !(u.p.cat === "El" && e.p.light);
-          const target = nearestFoe(u, (e) => okT(e) && !e.opp) || nearestFoe(u, okT);
+          // attacco al punto debole: cerca le unità più fragili (disordinate, mediocri, leggere, di un corpo già provato) entro una certa distanza
+          const weakScore = (e) => { const d = Math.max(0, gap(u, e)) + Math.abs(e.x - u.x) * 0.7; const corpsLoss = alive(SIDE[s].foe).filter((x) => x.corps === e.corps).length < SIDE[s].foe.filter((x) => x.corps === e.corps).length;
+            return d - (e.coh < e.p.coh ? 14 : 0) - (e.p.q === "M" ? 10 : 0) - (e.p.light ? 6 : 0) - (corpsLoss ? 5 : 0) + (e.p.q === "E" ? 8 : 0) - (e.opp ? 4 : 0); };
+          const target = o === "weak" ? (u.tgtW && !u.tgtW.gone ? u.tgtW : (u.tgtW = alive(SIDE[s].foe).filter(okT).sort((a, b) => weakScore(a) - weakScore(b))[0]))
+            : nearestFoe(u, (e) => okT(e) && !e.opp) || nearestFoe(u, okT);
           if (!target) return; const gt = gap(u, target);
           // prudente: non carica un nemico contro cui parte svantaggiato, lo aspetta
           if (post === "cautious" && gt <= sp && !target.p.light) { const edge = SIM.cf(u.p, target.p, true) + SIM.firstTurn(u.p, target.p, 0) - SIM.cf(target.p, u.p, true) - SIM.firstTurn(target.p, u.p, 0); if (edge < 0) { u.y += dir * Math.max(0, gt - sp - 1); return; } }
           // aggressivo: se il bersaglio è già impegnato di fronte, lo aggira e lo colpisce sul fianco
           if (post === "aggressive" && target.opp && gt <= sp && !u.p.light) { u.y += dir * Math.max(0, gt); u.x = clamp(target.x + (u.x < target.x ? -BW : BW), 0, W - BW); engage(u, target, true); return; }
-          const lat = clamp(target.x - u.x, -sp * 0.5, sp * 0.5); u.x = clamp(u.x + lat, 0, W - BW);
+          const lat = clamp(target.x - u.x, -sp * (o === "weak" ? 0.8 : 0.5), sp * (o === "weak" ? 0.8 : 0.5)); u.x = clamp(u.x + lat, 0, W - BW);
+          if (o === "weak" && target.opp && gt <= sp && !u.p.light && Math.abs(target.x - u.x) > BW * 0.6) { u.y += dir * Math.max(0, gt); engage(u, target, true); return; } // già impegnato: lo prende sul fianco
           if (gt <= sp && ovl(u, target) > BW * 0.3) {
             u.y += dir * Math.max(0, gt);
             if (target.p.light && !target.opp && !u.p.light) { // le truppe leggere evitano lo scontro (LH quasi sempre, LI spesso)
@@ -378,7 +455,7 @@
     return {
       result, broke, phases: Math.min(phase, MAXP), lossA, lossB, cohA: SIDE.A.coh, cohB: SIDE.B.coh, terrain, W, H, seed: opt.seed || 1,
       units: ALL.map((u) => ({ id: u.id, side: u.side, corps: u.corps, label: u.label, troop: u.troop, type: u.p.type, q: u.p.q, cat: u.p.cat, d: u.d, it: u.it, list: u.list, key: u.key })),
-      frames: phases, events, gens: GENS().map((g, i) => ({ side: i < SIDE.A.gens.length ? "A" : "B", corps: g.corps, value: g.value })),
+      frames: phases, events, camps: { A: SIDE.A.camp && { x: SIDE.A.camp.x, y: SIDE.A.camp.y, w: SIDE.A.camp.w, d: SIDE.A.camp.d, kind: SIDE.A.camp.kind }, B: SIDE.B.camp && { x: SIDE.B.camp.x, y: SIDE.B.camp.y, w: SIDE.B.camp.w, d: SIDE.B.camp.d, kind: SIDE.B.camp.kind } }, gens: GENS().map((g, i) => ({ side: i < SIDE.A.gens.length ? "A" : "B", corps: g.corps, value: g.value })),
     };
   }
 

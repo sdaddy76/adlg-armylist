@@ -13,7 +13,6 @@ def rest(r, TOUR):
   if 'rpc/adlg_sfida_unlock' in u:
     ok=json.loads(r.request.post_data).get('p_pass')=='giusta'; UNL['ok']=UNL['ok'] or ok; return r.fulfill(status=200, content_type='application/json', body=json.dumps(ok))
   if '/rest/v1/adlg_sfida_access' in u: return r.fulfill(status=200, content_type='application/json', body=json.dumps([{"user_id":"u-sf"}] if UNL['ok'] else []))
-  if 'rpc/adlg_tournament_entrants' in u: return r.fulfill(status=200, content_type='application/json', body=json.dumps({"show":True,"complete":True,"players":[{"name":"Mario R.","list_id":156,"elo":1500}]}))
   if '/rest/v1/profiles' in u: return r.fulfill(status=200, content_type='application/json', body=json.dumps([{"id":"u-sf","first_name":"S","last_name":"F","club":"C","is_admin":False}]))
   r.fulfill(status=200, content_type='application/json', body='[]')
 with sync_playwright() as p:
@@ -176,13 +175,14 @@ with sync_playwright() as p:
     yrs=pg.evaluate("()=>{const a=window.__SFIDA.B.army; const L=window.ADLG_APP.LISTS[a.list]; return [L.years, a.year]}")
     if not (yrs[0][0] <= 1300 and yrs[0][1] >= 1000 and 1000 <= yrs[1] <= 1300): errs.append('lista del bot fuori dal periodo del torneo '+str(yrs))
     if pg.locator('.sfside.sf-B .ok').count() != 1: errs.append('lista del bot non valida per il torneo')
-    # avversario: un iscritto a caso del torneo (nome ed esercito pubblici; le unità le compone il bot)
-    pg.select_option('[data-sf="botlist"][data-k="B"]', 'tourp'); pg.wait_for_timeout(1200)
-    if pg.evaluate("()=>window.__SFIDA.B.army && window.__SFIDA.B.army.list")!=156: errs.append('il bot non gioca l\'esercito dell\'iscritto al torneo')
-    if 'Mario R.' not in pg.locator('.sfside.sf-B').inner_text(): errs.append('nome dell\'iscritto non mostrato')
-    if not pg.locator('[data-sf-act="reroll"]').count(): errs.append('pulsante per un altro iscritto assente')
-    else: pg.click('[data-sf-act="reroll"]'); pg.wait_for_timeout(1200)
-    if pg.locator('.sfside.sf-B .ok').count() != 1: errs.append('lista dell\'iscritto non valida per il torneo')
+    # avversario: un esercito a caso tra quelli ammessi dal torneo, lista fatta dal bot; «Un altro esercito» ne pesca un altro
+    if 'medievale' not in pg.locator('[data-sf="botlist"][data-k="B"] option').first.inner_text(): errs.append('scelta casuale non legata al torneo')
+    seen=set()
+    for i in range(4):
+      if not pg.locator('[data-sf-act="reroll"]').count(): errs.append('pulsante per un altro esercito assente'); break
+      pg.click('[data-sf-act="reroll"]'); pg.wait_for_timeout(800); seen.add(pg.evaluate("()=>window.__SFIDA.B.army.list"))
+      if pg.locator('.sfside.sf-B .ok').count() != 1: errs.append('esercito del bot non valido per il torneo')
+    if len(seen)<2: errs.append('il bot pesca sempre lo stesso esercito %s'%seen)
     pg.locator('#sfOut').scroll_into_view_if_needed(); pg.wait_for_timeout(3000)
 
     sw=pg.evaluate("()=>[document.documentElement.scrollWidth, innerWidth]")

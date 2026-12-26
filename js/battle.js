@@ -23,7 +23,17 @@
   // gittata in UD
   const RANGE = { bow: 4, longbow: 4, xbow: 4, firearm: 3, sling: 3, javelin: 1, art: 8 };
   // terreno: 1 = accidentato, 2 = difficile (per il combattimento e il movimento)
-  const TERR_LEVEL = { wood: 2, marsh: 2, village: 2, rough: 1, field: 1, river: 1, hill: 0, road: 0 };
+  // categoria (pag. 70-73): 0 aperto, 1 accidentato, 2 difficile, 3 intransitabile
+  // hill = collina dolce, hillS = collina ripida, plant = piantagione, dunes = dune di sabbia, gully = dirupo, imp = intransitabile
+  const TERR_LEVEL = { wood: 2, marsh: 2, village: 2, hillS: 2, dunes: 2, rough: 1, field: 1, plant: 1, gully: 1, river: 1, hill: 0, road: 0, imp: 3 };
+  // tabella dei terreni per regione (pag. 74): massimo di pezzi per tipo; mand = terreno obbligatorio del difensore
+  const REGION_TABLE = {
+    Pianura: { mand: "field", max: { hill: 1, field: 4, plant: 2, marsh: 1, gully: 1, village: 1 } },
+    Foresta: { mand: "wood", max: { hill: 2, hillS: 2, rough: 3, wood: 4, marsh: 2, gully: 1, village: 1, imp: 1 } },
+    Montagna: { mand: "hillS", max: { hillS: 4, rough: 2, wood: 2, marsh: 1, gully: 2, village: 1, imp: 1 } },
+    Deserto: { mand: "dunes", max: { hill: 2, hillS: 2, rough: 2, plant: 1, dunes: 4, gully: 1, imp: 1 } },
+    Steppa: { mand: "hill", max: { hill: 4, rough: 3, marsh: 1, gully: 1 } },
+  };
   // pezzi di terreno tipici di ogni regione (pag. 74, semplificato)
   const REGION_PIECES = {
     Pianura: ["field", "hill", "rough", "village"], Foresta: ["wood", "wood", "marsh", "hill"], Montagna: ["hill", "hill", "rough", "wood"],
@@ -31,8 +41,10 @@
   };
   // terreno che non disordina: le colline per tutti; boschi, paludi, villaggi e terreno accidentato solo per la fanteria leggera e media
   const FOOT_OK = { LI: 1, LMI: 1, MI: 1 };
-  const goodFor = (u, t) => t.t === "hill" || (FOOT_OK[u.p.cat] && (t.t === "wood" || t.t === "marsh" || t.t === "village" || t.t === "rough" || t.t === "field"));
-  const SIZE = { hill: [16, 10], wood: [14, 10], field: [16, 12], marsh: [14, 9], rough: [14, 9], village: [8, 8], river: [40, 4], road: [40, 3] };
+  const goodFor = (u, t) => t.t === "hill" || (t.t !== "imp" && FOOT_OK[u.p.cat] && (TERR_LEVEL[t.t] || 0) >= 1);
+  // dimensioni in cm (un terreno sta in un cerchio di 6 UD e contiene un rettangolo di almeno 2×3 UD, pag. 70)
+  const SIZE = { hill: [16, 10], hillS: [14, 10], wood: [14, 10], field: [16, 12], plant: [14, 10], marsh: [14, 9], rough: [14, 9], dunes: [16, 10], gully: [14, 8], imp: [12, 8], village: [12, 8], river: [40, 4], road: [40, 3] };
+  const HIGH = { hill: 1, hillS: 1 }; // colline: +1 a chi sta più in alto
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const ovl = (a, b) => Math.min(a.x + BW, b.x + BW) - Math.max(a.x, b.x); // sovrapposizione laterale in cm
@@ -83,6 +95,15 @@
       });
     };
     const A = mk(sideA, "A"), B = mk(sideB, "B"); const ALL = [...A, ...B];
+    // marcia sul fianco (pag. 79-80): il corpo indicato non è sul tavolo finché non arriva da un bordo laterale
+    // cfg.flank = { ci, side: "L"|"R" } (sinistra/destra dal punto di vista del giocatore)
+    const FM = {}; [["A", sideA, A], ["B", sideB, B]].forEach(([tag, cfg, arr]) => { const f = cfg.flank; if (!f || f.ci == null) return;
+      const us = arr.filter((u) => u.corps === +f.ci); if (!us.length) return; us.forEach((u) => { u.off = true; });
+      // lato del tavolo (sistema di A): la sinistra di B è la destra di A
+      const edge = (f.side === "R") === (tag === "A") ? "R" : "L";
+      FM[tag] = { ci: +f.ci, side: f.side, edge, tries: 0, due: 0, arrived: false, repelled: false, onlyLH: us.every((u) => u.p.cat === "LH"), size: us.reduce((a, u) => a + (u.p.light ? .5 : 1), 0) }; });
+    // stesso lato del tavolo per tutti e due: è respinto il corpo più piccolo (le truppe leggere contano mezza unità); pari = entrambi
+    if (FM.A && FM.B && FM.A.edge === FM.B.edge) { if (FM.A.size <= FM.B.size) FM.A.repelled = true; if (FM.B.size <= FM.A.size) FM.B.repelled = true; }
     const SIDE = { A: { arr: A, foe: B, cfg: sideA, dir: -1, foeTag: "B" }, B: { arr: B, foe: A, cfg: sideB, dir: 1, foeTag: "A" } };
     // accampamenti (pag. 7, 66, 69, 76): basetta 1×2 UD (fino a 2×3) sul proprio bordo; std = normale, fort = fortificato, sacred = sacro
     const campOf = (cfg, tag) => { const c = cfg.camp; if (!c) return null; const w = c.w || 2 * BW, d = c.d || BW;
@@ -99,18 +120,20 @@
         pick = pool.reduce((b, u) => { const d = Math.hypot(u.x + BW / 2 - gx - BW / 2, u.y + u.d / 2 - gy - BW / 2); return !b || d < b.d ? { u, d } : b; }, null).u; }
       pick = pick || pool.find((u) => !u.p.light && !u.p.expendable) || pool[0]; return { ...g, unit: pick || null, lost: false }; });
     SIDE.A.gens = gensOf(sideA, A, "A"); SIDE.B.gens = gensOf(sideB, B, "B");
-    const cohTot = (s) => SIDE[s].arr.filter((u) => !u.p.expendable).length + (SIDE[s].cfg.S.camp ? 1 : 0);
+    // coesione: le unità in marcia sul fianco non contano finché non arrivano (pag. 69)
+    const cohTot = (s) => SIDE[s].arr.filter((u) => !u.p.expendable && !u.off).length + (SIDE[s].cfg.S.camp ? 1 : 0);
     SIDE.A.coh = cohTot("A"); SIDE.B.coh = cohTot("B");
-    const lossOf = (s) => SIDE[s].arr.reduce((a, u) => a + (u.p.expendable ? 0 : u.gone ? 2 : u.coh < u.p.coh ? 1 : 0), 0) + SIDE[s].gens.reduce((a, g) => a + (g.lost ? 1 + g.value : 0), 0) + campLoss(SIDE[s].camp);
-    const alive = (arr) => arr.filter((u) => !u.gone);
+    const lossOf = (s) => SIDE[s].arr.reduce((a, u) => a + (u.p.expendable || u.off || u.fmLost ? 0 : u.gone ? 2 : u.coh < u.p.coh ? 1 : 0), 0) + SIDE[s].gens.reduce((a, g) => a + (g.lost ? 1 + g.value : 0), 0) + campLoss(SIDE[s].camp);
+    const alive = (arr) => arr.filter((u) => !u.gone && !u.off);
     const front = (u) => (u.side === "A" ? u.y : u.y + u.d); // bordo anteriore
     const gap = (a, b) => (a.side === "A" ? a.y - (b.y + b.d) : b.y - (a.y + a.d)); // distanza tra i fronti (cm)
     const terrAt = (u) => { let lv = 0; terrain.forEach((t) => { if (u.x + BW > t.x && u.x < t.x + t.w && u.y + u.d > t.y && u.y < t.y + t.h) lv = Math.max(lv, TERR_LEVEL[t.t] || 0); }); return lv; };
-    const onHill = (u) => terrain.some((t) => t.t === "hill" && u.x + BW > t.x && u.x < t.x + t.w && u.y + u.d > t.y && u.y < t.y + t.h);
+    const onHill = (u) => terrain.some((t) => HIGH[t.t] && u.x + BW > t.x && u.x < t.x + t.w && u.y + u.d > t.y && u.y < t.y + t.h);
+    const inGully = (u) => terrain.some((t) => t.t === "gully" && u.x + BW > t.x && u.x < t.x + t.w && u.y + u.d > t.y && u.y < t.y + t.h); // dirupo: +1 a chi sta fuori
     const phases = []; const events = []; let phase = 0;
     const ev = (k, o) => events.push({ ph: phase, k, ...o });
     const GENS = () => [...SIDE.A.gens, ...SIDE.B.gens];
-    const snap = () => phases.push({ ph: phase, u: ALL.map((u) => [Math.round(u.x * 10) / 10, Math.round(u.y * 10) / 10, u.coh, u.gone ? 1 : 0, u.opp ? 1 : 0]), lossA: lossOf("A"), lossB: lossOf("B"),
+    const snap = () => phases.push({ ph: phase, u: ALL.map((u) => [Math.round(u.x * 10) / 10, Math.round(u.y * 10) / 10, u.coh, u.off ? 2 : u.gone ? 1 : 0, u.opp ? 1 : 0]), lossA: lossOf("A"), lossB: lossOf("B"),
       g: GENS().map((g) => [g.unit ? ALL.indexOf(g.unit) : -1, g.lost ? 1 : 0]), ct: [SIDE.A.camp && SIDE.A.camp.taken ? 1 : 0, SIDE.B.camp && SIDE.B.camp.taken ? 1 : 0] }); // generali: unità a cui sono aggregati, perso
     snap();
 
@@ -226,7 +249,8 @@
 
     // ---------- niente basette sovrapposte (amiche o nemiche) ----------
     // un'unità che si muove si ferma prima di entrare in un'altra; il contatto (bordi che si toccano) è ammesso
-    const hitsAny = (u, x, y) => ALL.some((o) => o !== u && !o.gone && x < o.x + BW - 0.3 && o.x < x + BW - 0.3 && y < o.y + o.d - 0.3 && o.y < y + u.d - 0.3);
+    const IMP = terrain.filter((t) => TERR_LEVEL[t.t] >= 3);
+    const hitsAny = (u, x, y) => IMP.some((t) => x < t.x + t.w - 0.3 && t.x < x + BW - 0.3 && y < t.y + t.h - 0.3 && t.y < y + u.d - 0.3) || ALL.some((o) => o !== u && !o.gone && !o.off && x < o.x + BW - 0.3 && o.x < x + BW - 0.3 && y < o.y + o.d - 0.3 && o.y < y + u.d - 0.3);
     const settle = (u, x0, y0) => { if (!hitsAny(u, u.x, u.y)) return true; const x1 = u.x, y1 = u.y;
       if (hitsAny(u, x0, y0)) return false; // partiva già sovrapposta: resta dov'è (non dovrebbe accadere)
       let lo = 0, hi = 1; for (let i = 0; i < 14; i++) { const m = (lo + hi) / 2; if (hitsAny(u, x0 + (x1 - x0) * m, y0 + (y1 - y0) * m)) hi = m; else lo = m; }
@@ -243,6 +267,41 @@
       if (!fresh && sp != null) { const d = Math.hypot(u.x - x0, u.y - y0); if (d > sp + 0.05) { const f = sp / d; u.x = x0 + (u.x - x0) * f; u.y = y0 + (u.y - y0) * f; } } // distanza di movimento
       settle(u, x0, y0);
       if (fresh) { const t = u.opp || u.helpSup || u.helpFlank; if (t && !touching(u, t)) dropEngage(u, evN); } };
+
+    // ---------- marcia sul fianco (pag. 79-80) ----------
+    // ogni fase di movimento si tira 1D6: 6 al primo tentativo, 5-6 ai successivi (+1 se solo cavalleria leggera) = arriva nel turno dopo;
+    // all'arrivo entra dal bordo laterale con un movimento perpendicolare (anche una carica); i nemici entro 4 UD fuggono
+    // (perdono 1 punto coesione se non possono), artiglieria e carri da guerra sono eliminati. Chi non trova posto è perso
+    const flankStep = (s) => { const f = FM[s]; if (!f || f.arrived) return;
+      if (!f.due) { const r = 1 + Math.floor(rnd() * 6) + (f.onlyLH ? 1 : 0); const need = f.tries ? 5 : 6; f.tries++;
+        if (r >= need) { f.due = phase + 1; ev("fmRoll", { s, r, ok: 1, side: f.side }); } else ev("fmRoll", { s, r, ok: 0 }); return; }
+      if (phase < f.due) return; f.arrived = true;
+      const us = SIDE[s].arr.filter((u) => u.off); const left = f.edge === "L", dirIn = left ? 1 : -1; const xe = left ? 0 : W - BW;
+      // dove entrare: all'altezza della linea nemica (respinta: entro 5 UD dal proprio bordo lungo)
+      const foes = alive(SIDE[s].foe); const ownY = s === "A" ? H - 12 : 12;
+      // entra all'altezza del nemico più vicino a quel bordo laterale (meglio se non è già in mischia)
+      const nearE = foes.slice().sort((a, b) => (left ? a.x - b.x : b.x - a.x) + (a.opp ? 20 : 0) - (b.opp ? 20 : 0))[0];
+      const yT = f.repelled || !nearE ? ownY : nearE.y + nearE.d / 2;
+      const placed = [];
+      us.forEach((u) => { u.off = false; let ok = false;
+        for (let col = 0; col < 3 && !ok; col++) for (let k = 0; k < 24 && !ok; k++) { const dy = (k % 2 ? -1 : 1) * Math.ceil(k / 2) * (u.d + .2);
+          const x = xe + dirIn * col * (BW + .2), y = clamp(yT - u.d / 2 + dy, 0, H - u.d);
+          if (f.repelled && (s === "A" ? y < H - 20 : y + u.d > 20)) continue;
+          if (!hitsAny(u, x, y)) { u.x = x; u.y = y; ok = true; } }
+        if (ok) placed.push(u); else { u.gone = true; u.fmLost = true; ev("fmLost", { a: u.id }); } });
+      SIDE[s].coh += placed.filter((u) => !u.p.expendable).length; ev(f.repelled ? "fmRepelled" : "fmArrive", { s, side: f.side, n: placed.length });
+      if (!f.repelled) alive(SIDE[s].foe).forEach((e) => { // panico all'arrivo
+        const near = placed.some((u) => Math.max(0, Math.abs(e.x - u.x) - BW) <= 16 && Math.max(0, e.y > u.y ? e.y - (u.y + u.d) : u.y - (e.y + e.d)) <= 16); if (!near) return;
+        if (e.p.cat === "Art" || moveKind(e.p) === "WWg") { rout(e, null); ev("fmPanic", { a: e.id, how: "lost" }); return; }
+        if (e.opp || ALL.some((x) => x.helpSup === e || x.opp && x.opp.opp === e && x === e)) return; // in mischia: continua a combattere
+        const x0 = e.x, y0 = e.y, want = speedOf(e) || BW; e.x = clamp(e.x + dirIn * want, 0, W - BW); settle(e, x0, y0);
+        if (Math.abs(e.x - x0) < want / 2) { e.coh -= 1; ev("fmPanic", { a: e.id, how: "coh" }); if (e.coh <= 0) rout(e, null); } else ev("fmPanic", { a: e.id, how: "evade" }); });
+      // primo movimento perpendicolare al bordo: avanzata diritta o carica sul primo nemico che incontra
+      placed.forEach((u) => { if (u.gone) return; u.moves = 0; const sp = speedOf(u) || BW; const x0 = u.x, y0 = u.y;
+        const tgt = f.repelled ? null : alive(SIDE[s].foe).filter((e) => Math.min(u.y + u.d, e.y + e.d) - Math.max(u.y, e.y) > .3 && (e.x - u.x) * dirIn > 0 && Math.abs(e.x - u.x) - BW <= sp)
+          .sort((a, b) => Math.abs(a.x - u.x) - Math.abs(b.x - u.x))[0];
+        if (tgt) { u.x = tgt.x - dirIn * BW; settle(u, x0, y0); if (touching(u, tgt)) engage(u, tgt, true); }
+        else { u.x = clamp(u.x + dirIn * sp, 0, W - BW); settle(u, x0, y0); } }); };
 
     // ---------- punti comando (pag. 25-28) ----------
     // ogni corpo, quando si attiva, tira 1D6 + valore del generale, diviso 2 per eccesso = PC. Ogni PC muove un'unità o un gruppo
@@ -316,7 +375,7 @@
       // prima chi ha vinto l'iniziativa (A se opt.initA), poi l'altro
       const sides = opt.initA === false ? ["B", "A"] : ["A", "B"];
       for (const s of sides) {
-        commandPhase(s);
+        commandPhase(s); flankStep(s);
         const done = new Set(); const foeCamp = SIDE[SIDE[s].foeTag].camp;
         const campTouch = (u) => { if (foeCamp && !foeCamp.taken && !u.opp && !u.gone && touchCamp(u, foeCamp)) assaultCamp(u, foeCamp); };
         // un passo di una singola unità: ordine del corpo, accampamento, terreno che disordina, distanza, nessuna sovrapposizione
@@ -510,7 +569,7 @@
         const ctx = { first: a.first, terrA: a.chg ? Math.max(tA, tB) : tA, terrB: b.chg ? Math.max(tA, tB) : tB, supA: supOf(a), supB: supOf(b),
           flankA: !!a.flanked && !a.flanked.p.light, flankB: !!b.flanked && !b.flanked.p.light, noAbilA: !!a.flanked, noAbilB: !!b.flanked, // fattore 0 solo se chi è sul fianco non è leggero
           sitA: b.flanked === a ? 1 : 0, sitB: a.flanked === b ? 1 : 0, // unità principale sul fianco o retro del nemico
-          hiA: onHill(a) && !onHill(b) ? 1 : 0, hiB: onHill(b) && !onHill(a) ? 1 : 0, // altezza
+          hiA: (onHill(a) && !onHill(b)) || (inGully(b) && !inGully(a)) ? 1 : 0, hiB: (onHill(b) && !onHill(a)) || (inGully(a) && !inGully(b)) ? 1 : 0, // altezza
           genA: gA ? 1 : 0, genB: gB ? 1 : 0 }; // il generale aggregato combatte con la sua unità
         const r = SIM.melee(a, b, ctx, rnd);
         // il generale che combatte rischia: se la sua unità perde coesione, con 1 al dado viene ucciso (pag. 28)
@@ -547,6 +606,6 @@
     const a = clamp(Math.round(5 + (fb - fa) * 5), 1, 9); return [a, 10 - a];
   }
 
-  const api = { play, score, makeTerrain, autoDeploy, goodFor, ORDERS, POSTURES, REGION_PIECES, TERR_LEVEL, MOVE };
+  const api = { play, score, makeTerrain, autoDeploy, goodFor, ORDERS, POSTURES, REGION_PIECES, REGION_TABLE, SIZE, TERR_LEVEL, MOVE };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.ADLG_BATTLE = api;
 })(typeof window !== "undefined" ? window : globalThis);

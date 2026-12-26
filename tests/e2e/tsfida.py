@@ -44,53 +44,106 @@ with sync_playwright() as p:
     # avversario: lista 87; ordini
     pg.select_option('[data-sf="list"][data-k="B"]', '87'); pg.wait_for_timeout(500)
     if pg.locator('[data-sf="ord"]').count(): errs.append('strategie mostrate prima del tiro d\'iniziativa')
+    # preparazione da regolamento (pag. 73-80): si gioca il turno di chi tocca, fino al passo indicato
+    def drive(stop, flank=False, ctrl=True):
+      seen=set(); tried=[False]
+      for step in range(160):
+        st=pg.evaluate("()=>{const P=window.__SFIDA.prep;return {s:P.stage, pend:!!(P.ctrl&&P.ctrl.pend), mv:P.ctrl&&P.ctrl.pend?P.ctrl.pend.move:0, dep:P.dep?P.dep.turn:null}}")
+        s_=st['s']
+        if s_==stop or s_=='strategy': return s_
+        if s_ not in seen:
+          seen.add(s_)
+          if s_=='region':
+            opts=pg.eval_on_selector_all('#prRegion option','o=>o.map(x=>x.value)')
+            defl=pg.evaluate("()=>{const ST=window.__SFIDA,P=ST.prep;return window.ADLG_SIM.regionsOf(window.ADLG_APP.LISTS[ST[P.def].army.list])}")
+            if opts and sorted(opts)!=sorted(defl): errs.append('regioni proposte non del difensore %s %s'%(opts,defl))
+        if pg.locator('[data-pr="role"]').count(): pg.click('[data-pr="role"][data-v="att"]')
+        elif pg.locator('[data-pr="region"]').count(): pg.click('[data-pr="region"]')
+        elif pg.locator('[data-pr="pickok"]').count():
+          k=pg.evaluate("()=>{const P=window.__SFIDA.prep;return P.pickTurn}")
+          n=pg.evaluate("(k)=>window.__SFIDA.prep.pick[k].length", k)
+          if n>=2: pg.click('[data-pr="pickok"]')
+          else:
+            en=pg.locator('[data-pr="pick+"]:not([disabled])')
+            if not en.count(): errs.append('nessun terreno sceglibile'); return s_
+            v=en.first.get_attribute('data-v'); en.first.click(); pg.wait_for_timeout(150)
+            if v!='village' and pg.locator('[data-pr="pick+"][data-v="%s"]:not([disabled])'%v).count():
+              pg.click('[data-pr="pick+"][data-v="%s"]'%v); pg.wait_for_timeout(150)
+              mine=pg.evaluate("(a)=>{const P=window.__SFIDA.prep;return P.pick[a[0]].filter(x=>x===a[1]).length+(a[0]===P.def&&P.mand===a[1]?1:0)}", [k,v])
+              if mine>2: errs.append('più di due terreni uguali per giocatore')
+        elif s_=='terrPlace':
+          c=pg.evaluate("()=>window.__SFIDA.prep.cur"); pg.locator('#prBoard').scroll_into_view_if_needed(); bb=pg.locator('#prBoard .prsec.on rect').bounding_box(); n0=pg.evaluate("()=>window.__SFIDA.prep.terrain.length")
+          pg.mouse.click(bb['x']+bb['width']/2, bb['y']+bb['height']/2); pg.wait_for_timeout(250)
+          # (posizione nel settore e regola del bordo: garantite dal piazzamento; il bot può poi spostare i terreni nel controllo)
+          continue
+        elif s_=='terrCtrl':
+          if st['pend']:
+            if st['mv'] and not tried[0]:
+              tried[0]=True; pg.locator('#prBoard').scroll_into_view_if_needed(); bb=pg.locator('#prBoard').bounding_box(); pg.mouse.click(bb['x']+bb['width']*.5, bb['y']+bb['height']*.5)
+            else: pg.click('[data-pr="ckeep"]')
+          elif ctrl and not tried[0] and pg.locator('#prBoard .sfterr').count():
+            pg.evaluate("()=>{const g=[...document.querySelectorAll('#prBoard .sfterr')].find(g=>g.dataset.tt!=='village');if(g)g.dispatchEvent(new MouseEvent('click',{bubbles:true}))}")
+            if not pg.evaluate("()=>!!window.__SFIDA.prep.ctrl.pend"): tried[0]=True
+          else: pg.click('[data-pr="skip"]')
+        elif s_=='plan':
+          opts=pg.eval_on_selector_all('#prFlankCi option','o=>o.map(x=>x.value)')
+          if flank and len(opts)>1: pg.select_option('#prFlankCi', opts[1])
+          pg.click('[data-pr="plan"]')
+        elif s_=='deploy': pg.click('[data-pr="corps"]')
+        pg.wait_for_timeout(250)
+      dbg=pg.evaluate("()=>{const P=window.__SFIDA.prep;return JSON.stringify({cur:P.cur,terr:P.terrain})}")
+      bb=pg.locator('#prBoard .prsec.on rect').bounding_box() if pg.locator('#prBoard .prsec.on rect').count() else None
+      at=pg.evaluate("(p)=>{const e=document.elementFromPoint(p[0],p[1]);return e?e.tagName+'.'+e.getAttribute('class'):'-'}", [bb['x']+bb['width']/2, bb['y']+bb['height']/2]) if bb else None
+      print('DBG', dbg, bb, at)
+      errs.append('preparazione bloccata al passo %s'%pg.evaluate("()=>window.__SFIDA.prep.stage")); return None
     def roll():
-      # tiro d'iniziativa: l'attaccante sceglie tra le regioni del DIFENSORE, poi il sistema tira il terreno
       pg.click('#sfPrep'); pg.wait_for_timeout(600)
-      P=pg.evaluate("()=>{const P=window.__SFIDA.prep;return {win:P.ini.win, region:P.region, bot:!!P.botPicked}}")
-      txt=pg.inner_text('.sfregion')
-      if 'Vichinghi' not in txt and 'Vikings' not in txt and '#' not in txt: pass
-      if pg.locator('#sfRegionSel').count():
-        opts=pg.eval_on_selector_all('#sfRegionSel option', 'o=>o.map(x=>x.value)')
-        defl=pg.evaluate("(w)=>{const ST=window.__SFIDA;const ar=(w==='A'?ST.B:ST.A).army;return window.ADLG_SIM.regionsOf(window.ADLG_APP.LISTS[ar.list])}", P['win'])
-        if sorted(opts)!=sorted(defl): errs.append('regioni proposte non del difensore %s %s'%(opts,defl))
-        if P['win']!='A' and pg.evaluate("()=>window.__SFIDA.B.src")=='bot': errs.append('regione chiesta all\'utente con il bot attaccante')
-        pg.click('#sfRegionGo'); pg.wait_for_timeout(600)
-      elif P['win']=='A': errs.append('l\'attaccante non può scegliere la regione')
+      if not pg.evaluate("()=>window.__SFIDA.prep.rules"): errs.append('preparazione non da regolamento')
+      drive('deploy')
       if not pg.evaluate("()=>!!window.__SFIDA.prep.region"): errs.append('regione non scelta')
+      if pg.evaluate("()=>window.__SFIDA.prep.terrain.length")<2: errs.append('meno di due terreni sul tavolo')
     def toStrategy():
-      pg.click('#sfDeployDone'); pg.wait_for_timeout(500)
+      drive('strategy')
       if pg.locator('#sfDeploy .sfdrag').count(): errs.append('tavolo modificabile durante la strategia')
       if not pg.locator('[data-sf="ord"][data-k="A"]').count(): errs.append('strategie non mostrate dopo lo schieramento')
     roll()
-    if pg.locator('#sfDeploy .sfdrag').count() < 10: errs.append('tavolo di schieramento vuoto')
-    def dragby(sel, dx, dy):
-      g=pg.locator(sel).first; bb=g.bounding_box()
+    # il proprio turno di schieramento: si muove solo il corpo che si sta schierando
+    for _ in range(8):
+      tn=pg.evaluate("()=>{const P=window.__SFIDA.prep;return P.stage!=='deploy'?'x':P.dep.turn}")
+      if tn!='B': break
+      pg.click('[data-pr="corps"]'); pg.wait_for_timeout(300)
+    if pg.evaluate("()=>window.__SFIDA.prep.stage")!='deploy' or pg.evaluate("()=>window.__SFIDA.prep.dep.turn")!='A': errs.append('turno di schieramento del giocatore mancante: %s'%pg.evaluate("()=>JSON.stringify(window.__SFIDA.prep.dep)")); print(errs); b.close(); raise SystemExit
+    cur=pg.evaluate("()=>window.__SFIDA.prep.dep.cur")
+    if pg.locator('#sfDeploy .sfu.sfdrag[data-dk="A"]').count() < 1: errs.append('corpo da schierare non trascinabile')
+    if pg.locator('#sfDeploy .sfu.sfdrag[data-dk="A"]:not([data-dc="%d"])'%cur).count(): errs.append('trascinabili anche corpi diversi da quello di turno')
+    def dragby(sel, dx, dy, last=False):
+      g=pg.locator(sel).last if last else pg.locator(sel).first; g.scroll_into_view_if_needed(); pg.wait_for_timeout(100); bb=g.bounding_box()
       pg.mouse.move(bb['x']+bb['width']/2, bb['y']+bb['height']/2); pg.mouse.down(); pg.mouse.move(bb['x']+bb['width']/2+dx, bb['y']+bb['height']/2+dy, steps=5); pg.mouse.up(); pg.wait_for_timeout(500)
-    # una singola unità del corpo 2 si sposta un po' in avanti: ammesso
+    U='#sfDeploy .sfu.sfdrag[data-dk="A"][data-dc="%d"]'%cur
     # oltre la linea di schieramento non si va: la basetta si ferma
-    dragby('#sfDeploy .sfdrag[data-dk="A"][data-dc="1"]', 0, -120)
-    if pg.evaluate("()=>{const ST=window.__SFIDA;return Object.values(ST.prep.uoff.A).some(o=>o.dy<-0.5)}"): errs.append('unità spostata oltre la linea di schieramento')
-    pg.evaluate("()=>{window.__SFIDA.prep.uoff.A={}}")
-    dragby('#sfDeploy .sfdrag[data-dk="A"][data-dc="1"]', 0, 15)
-    if pg.evaluate("()=>Object.keys(window.__SFIDA.prep.uoff.A).length") != 1: errs.append('spostamento di una unità non registrato')
-    # un'unità del corpo 2 portata in mezzo al corpo 3: rifiutato (i corpi non si mescolano)
-    tx=pg.evaluate("()=>{const a=document.querySelector('#sfDeploy .sfdrag[data-dk=\"A\"][data-dc=\"1\"]').getBoundingClientRect();const b=[...document.querySelectorAll('#sfDeploy .sfdrag[data-dk=\"A\"][data-dc=\"2\"]')];const m=b[Math.floor(b.length/2)].getBoundingClientRect();return m.x-a.x}")
-    dragby('#sfDeploy .sfdrag[data-dk="A"][data-dc="1"]', tx, 0)
-    if pg.evaluate("()=>Object.keys(window.__SFIDA.prep.uoff.A).length") != 1: errs.append('unità tra le file di un altro corpo accettata')
-    # il corpo intero si sposta
-    pg.check('#sfWhole'); dragby('#sfDeploy .sfdrag[data-dk="A"][data-dc="0"]', 0, 10)
-    if '"0"' not in pg.evaluate("()=>JSON.stringify(window.__SFIDA.prep.off.A)"): errs.append('spostamento del corpo non registrato')
-    before=pg.evaluate("()=>JSON.stringify(window.__SFIDA.prep.off.A)")
-    a=pg.locator('#sfDeploy .sfu.sfdrag[data-dk="A"][data-dc="0"]').first.bounding_box(); b2=pg.locator('#sfDeploy .sfu.sfdrag[data-dk="A"][data-dc="1"]').first.bounding_box()
-    dragby('#sfDeploy .sfu.sfdrag[data-dk="A"][data-dc="0"]', b2['x']-a['x'], b2['y']-a['y'])
-    if pg.evaluate("()=>{const ST=window.__SFIDA;return ST.ADLG_DP?null:null}") is None:
-      bad=pg.evaluate("()=>{const q=[...document.querySelectorAll('#sfDeploy .sfu')].map(e=>e.getBoundingClientRect());let n=0;for(let i=0;i<q.length;i++)for(let j=i+1;j<q.length;j++){const a=q[i],b=q[j];if(Math.min(a.right,b.right)-Math.max(a.left,b.left)>3&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>3)n++;}return n}")
-      if bad: errs.append('corpo schierato sopra un altro (%d basette sovrapposte)'%bad)
+    before=pg.evaluate("()=>JSON.stringify(window.__SFIDA.prep.uoff.A)")
+    dragby(U, 0, -120, last=True)
+    if pg.evaluate("()=>JSON.stringify(window.__SFIDA.prep.uoff.A)")!=before and pg.evaluate("(c)=>{const ST=window.__SFIDA;return Object.entries(ST.prep.uoff.A).some(([k,o])=>o.dy<-30)}", cur): errs.append('unità spostata oltre la linea di schieramento')
+    sc=pg.locator('#sfDeploy').bounding_box()['width']/122  # pixel per cm sul tavolo
+    mv=pg.evaluate("""(c)=>{const T=window.__SFIDA_T,ST=window.__SFIDA,P=ST.prep;const i=T.sideInput(T.armyOf(ST.A),P.off.A,P.uoff.A);
+      for(const u of i.S.units.filter(u=>u.ci===c).reverse()) for(const dy of [6,10,3,-2]){const o=P.uoff.A[u.key]||{dx:0,dy:0};P.uoff.A[u.key]={dx:o.dx,dy:o.dy+dy};const bad=T.deployProblem('A',{key:u.key});P.uoff.A[u.key]=o;if(!bad)return [u.key,dy];}return null}""", cur)
+    if not mv: errs.append('nessuno spostamento ammesso per il corpo di turno')
+    else:
+      before=pg.evaluate("()=>JSON.stringify(window.__SFIDA.prep.uoff.A)")
+      dragby('#sfDeploy .sfu.sfdrag[data-key="%s"]'%mv[0], 0, mv[1]*sc)
+      aft=pg.evaluate("()=>JSON.stringify(window.__SFIDA.prep.uoff.A)")
+      if aft==before:
+        errs.append('spostamento di una unità non registrato')
+    # il corpo intero si sposta; mai sopra un corpo già schierato (anche dell'avversario no: è nell'altra metà)
+    pg.check('#sfWhole'); dragby(U, 0, 10)
+    if str(cur) not in pg.evaluate("()=>JSON.stringify(Object.keys(window.__SFIDA.prep.off.A))"): errs.append('spostamento del corpo non registrato')
+    bad=pg.evaluate("()=>{const q=[...document.querySelectorAll('#sfDeploy .sfu')].map(e=>e.getBoundingClientRect());let n=0;for(let i=0;i<q.length;i++)for(let j=i+1;j<q.length;j++){const a=q[i],b=q[j];if(Math.min(a.right,b.right)-Math.max(a.left,b.left)>3&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>3)n++;}return n}")
+    if bad: errs.append('basette sovrapposte nello schieramento (%d)'%bad)
+    pg.uncheck('#sfWhole')
     terr=pg.evaluate("()=>window.__SFIDA.prep.terrain.length")
     # basette dei generali: una per corpo, trascinabili; il generale si aggrega all'unità più vicina
-    ng=pg.locator('#sfDeploy .sfgen.sfdrag[data-dk="A"]').count(); nc=pg.evaluate("()=>window.__SFIDA.A.army.corps.filter(c=>c.general&&c.units&&c.units.length).length")
-    if ng < 1 or ng != nc: errs.append('basette dei generali: %d su %d corpi' % (ng, nc))
+    ng=pg.locator('#sfDeploy .sfgen.sfdrag[data-dk="A"]').count()
+    if ng != 1: errs.append('basetta del generale del corpo di turno: %d' % ng)
     g0=pg.locator('#sfDeploy .sfgen[data-dk="A"]').first; bb=g0.bounding_box()
     pg.mouse.move(bb['x']+bb['width']/2, bb['y']+bb['height']/2); pg.mouse.down(); pg.mouse.move(bb['x']+bb['width']/2+40, bb['y']+bb['height']/2-10, steps=5); pg.mouse.up(); pg.wait_for_timeout(400)
     if not pg.evaluate("()=>Object.keys(window.__SFIDA.prep.goff.A).length"): errs.append('basetta del generale non trascinata')
@@ -132,12 +185,19 @@ with sync_playwright() as p:
     if pg.evaluate("()=>window.__SFIDA.B.army && window.__SFIDA.B.army.list") != 87: errs.append('lista specifica del bot non usata')
     pg.select_option('[data-sf="botlist"][data-k="B"]', ''); pg.wait_for_timeout(800)
     if pg.locator('[data-sf="ord"][data-k="B"]').count(): errs.append('ordini del bot modificabili')
-    roll()
-    if pg.locator('#sfDeploy .sfbot').count() or pg.locator('#sfDeploy [data-dk="B"]').count(): errs.append('schieramento del bot visibile prima della battaglia')
-    if '🔒' not in pg.inner_text('.sfprep'): errs.append('avviso «schieramento avversario segreto» assente')
+    # contro il bot: schieramento a corpi alternati; si vedono solo i corpi già schierati; il bot fa le sue mosse da solo
+    pg.click('#sfPrep'); pg.wait_for_timeout(600)
+    drive('deploy', flank=True)
+    st=pg.evaluate("()=>{const P=window.__SFIDA.prep;return {d:P.dep.done, l:P.dep.left, t:P.dep.turn, f:P.flank, def:P.def}}")
+    print('schieramento', st)
+    nb=pg.locator('#sfDeploy .sfbot.sfu').count(); bdone=len(st['d']['B'])
+    if bdone==0 and nb: errs.append('corpi del bot visibili prima di essere schierati')
+    if st['def']=='B' and bdone<1: errs.append('il difensore (bot) non ha schierato per primo')
     toStrategy()
     if pg.locator('#sfDeploy .sfbot').count() < 5: errs.append('dopo lo schieramento non si vede quello del bot')
-    if pg.locator('#sfBackDeploy').count(): errs.append('si può tornare a schierare dopo aver visto il bot')
+    f=pg.evaluate("()=>window.__SFIDA.prep.flank.A")
+    if f and pg.locator('#sfDeploy .sfu[data-us="A"][data-uk^="%d-"], #sfDeploy .sfu[data-dk="A"][data-dc="%d"]'%(f['ci'],f['ci'])).count(): errs.append('corpo in marcia sul fianco schierato sul tavolo')
+    if f and '🐎' not in pg.inner_text('#sfidaBody'): errs.append('marcia sul fianco non indicata nella strategia')
     if pg.locator('[data-sf="ord"][data-k="B"]').count(): errs.append('strategie del bot modificabili')
     # toccando un'unità avversaria se ne vede la scheda
     pg.locator('#sfDeploy .sfbot.sfu').first.click(); pg.wait_for_timeout(300)
@@ -161,7 +221,7 @@ with sync_playwright() as p:
     if nt:
       pg.evaluate("()=>document.querySelector('#sfBoard .sfterr').dispatchEvent(new MouseEvent('click',{bubbles:true}))"); pg.wait_for_timeout(300)
       if not pg.locator('.unittip:visible .sftbig').count(): errs.append('scheda del terreno assente nel replay')
-    pg.locator('#sfUnits .sfu').first.click(force=True); pg.wait_for_timeout(300)
+    pg.evaluate("()=>{const g=document.querySelector('#sfUnits .sfu:not(.gone)');if(g)g.dispatchEvent(new MouseEvent('click',{bubbles:true}))}"); pg.wait_for_timeout(300)
     if not pg.locator('.unittip:visible').count(): errs.append('scheda dell\'unità assente nel replay')
     if not pg.locator('.sfdice').count(): errs.append('tiri dei dadi assenti dal resoconto')
     if not pg.locator('#sfUnits .sfgen').count(): errs.append('generali assenti nel replay')

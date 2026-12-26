@@ -474,8 +474,9 @@
     if (keys.length > 4) return "prAmbMax4"; if (new Set(us.map((u) => u.ci)).size > 1) return "prAmbOneCorps";
     const light = us.length && us.every((u) => u.p.light); const lat = k === P.def && y >= 40 && (x + BW <= 40 || x >= 80);
     if (!(y >= (light ? 52 : 60) || lat) || x < 0 || x + BW > TW || y + BW > TH) return "prAmbZone";
-    const t = ownTerr(k).find((t) => x >= t.x && y >= t.y && x + BW <= t.x + t.w && y + BW <= t.y + t.h);
-    if (!t || !ambTerrOk(t, us)) return "prAmbTerr";
+    // la strada non conta: il segnalino può stare su una strada che attraversa un terreno adatto (errata 2024)
+    const ts = ownTerr(k).filter((t) => t.t !== "road" && x >= t.x && y >= t.y && x + BW <= t.x + t.w && y + BW <= t.y + t.h);
+    if (!ts.some((t) => ambTerrOk(t, us))) return "prAmbTerr";
     if ((P.amb[k] || []).some((m) => Math.abs(m.x - x) < BW && Math.abs(m.y - y) < BW)) return "prAmbOverlap";
     return null; }
   const BW = 4;
@@ -514,6 +515,9 @@
     const busy = inp.S.units.filter((u) => u.ci !== ci && P.dep.done[k].includes(u.ci)).map((u) => inp.place[u.key]).filter(Boolean).map((p) => [p.x - .5, p.x + 4.5])
       .concat((P.terrain || []).filter((t) => (t.t === "river" && t.lv > 0) || t.t === "coast" || t.t === "imp").map((t) => (k === "A" ? t : { x: 120 - t.x - t.w, y: 80 - t.y - t.h, w: t.w, h: t.h })).filter((t) => t.y + t.h > ZLIGHT).map((t) => [t.x - .5, t.x + t.w + .5]));
     const main = mine.filter((u) => !isLightIt(u.it)), light = mine.filter((u) => isLightIt(u.it));
+    // artiglieria pesante: il corpo evita anche i terreni non aperti che toccano la sua linea (errata 2024)
+    if (main.some((u) => u.p.cat === "Art" && !u.p.light)) (P.terrain || []).filter((t) => t.t !== "road" && BT().LV(t) > 0).map((t) => (k === "A" ? t : { x: 120 - t.x - t.w, y: 80 - t.y - t.h, w: t.w, h: t.h }))
+      .filter((t) => t.y + t.h > ZMAIN).forEach((t) => busy.push([t.x - .5, t.x + t.w + .5]));
     const pref = mine.reduce((a, u) => a + (inp.raw[u.key] ? inp.raw[u.key].x : 60), 0) / mine.length; const lo = main.length ? 16 : 0;
     // la linea più larga che trova posto; se non c'è spazio, su più file
     let best = null, perRow = 1, lightRow = light.length;
@@ -874,6 +878,9 @@
     // nessuna unità in un fiume (non in secca), in una zona costiera o in un terreno intransitabile (pag. 78)
     const wet = (P.terrain || []).filter((t) => (t.t === "river" && t.lv > 0) || t.t === "coast" || t.t === "imp").map((t) => (k === "A" ? t : { x: 120 - t.x - t.w, y: 80 - t.y - t.h, w: t.w, h: t.h }));
     if (us.some(({ u, p }) => wet.some((t) => p.x < t.x + t.w - .2 && t.x < p.x + 4 - .2 && p.y < t.y + t.h - .2 && t.y < p.y + u.d - .2))) return "sfDepWater";
+    // artiglieria pesante solo in terreno aperto, nemmeno su una strada che attraversa un terreno (errata 2024, pag. 78)
+    const rough = (P.terrain || []).filter((t) => t.t !== "road" && (BT().LV ? BT().LV(t) : 1) > 0).map((t) => (k === "A" ? t : { x: 120 - t.x - t.w, y: 80 - t.y - t.h, w: t.w, h: t.h }));
+    if (us.some(({ u, p }) => u.p.cat === "Art" && !u.p.light && rough.some((t) => p.x < t.x + t.w - .2 && t.x < p.x + 4 - .2 && p.y < t.y + t.h - .2 && t.y < p.y + u.d - .2))) return "sfDepArt";
     // accampamento: nessuna unità sopra, in terreno aperto (pag. 76)
     const c = campPlace(ar, (P.coff || {})[k]);
     if (us.some(({ u, p }) => p.x < c.x + c.w - .2 && c.x < p.x + 4 - .2 && p.y < c.y + c.d - .2 && c.y < p.y + u.d - .2)) return "sfDepCamp";
@@ -957,6 +964,9 @@
       e.filter((x) => x.k === "rout").forEach((x) => lines.push(x.b ? T("evRout", { a: nameOf(r, x.a), b: nameOf(r, x.b) }) : T("evRoutShot", { a: nameOf(r, x.a) })));
       e.filter((x) => x.k === "switch").forEach((x) => { const ar = x.s === "A" ? r.arA : r.arB; lines.push(T("evSwitch", { c: esc(corpsName(ar, x.c)), s: whoS(r, x.s), o: T("ord_" + x.o) })); });
       { const seen = new Set(); e.filter((x) => x.k === "avoid" && !seen.has(x.a) && seen.add(x.a)).forEach((x) => lines.push(T("evAvoid", { a: nameOf(r, x.a), t: ((n) => (document.documentElement.lang === "de" ? n : n.charAt(0).toLowerCase() + n.slice(1)))(T("ter_" + x.t)) }))); }
+      e.filter((x) => x.k === "hesitant").forEach((x) => lines.push(`<b>😟 ${T("evHesitant", { s: whoS(r, x.s), c: x.c + 1 })}</b>`));
+      e.filter((x) => x.k === "messenger").forEach((x) => lines.push(`📜 ${T("evMessenger", { s: whoS(r, x.s), c: x.c + 1 })}`));
+      e.filter((x) => x.k === "reliable").forEach((x) => lines.push(`<b>🤝 ${T("evReliable_" + x.how, { s: whoS(r, x.s), c: x.c + 1 })}</b>`));
       e.filter((x) => x.k === "ambush").forEach((x) => lines.push(`<b>🌳 ${T(x.n ? "evAmbush" : "evDecoy", { s: whoS(r, x.s), n: x.n })}</b>`));
       e.filter((x) => x.k === "fmRoll" && x.ok).forEach((x) => { const ar = x.s === "A" ? r.arA : r.arB; const f = (r.flank || {})[x.s]; lines.push(`🐎 ${T("evFmRoll", { c: esc(f ? corpsName(ar, f.ci) : "?"), s: whoS(r, x.s), r: x.r })}`); });
       e.filter((x) => x.k === "fmArrive" || x.k === "fmRepelled").forEach((x) => { const ar = x.s === "A" ? r.arA : r.arB; const f = (r.flank || {})[x.s];

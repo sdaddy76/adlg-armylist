@@ -400,6 +400,10 @@
       } else if (r.type === "max_items_upgrade") {
         const n = (r.slots || []).reduce((a, id) => a + ((upByName[r.upgrade] || {})[id] || 0), 0);
         if (n > r.max) push("err", T("ruleHave",{w:where,text:HOOK.td(r.text),have:n}));
+      } else if (r.type === "option_max") { // con un'opzione attiva: massimo per alcune voci o truppe (es. Sasanidi dal 629: niente catafratti)
+        const si = list.sections.findIndex((x) => x.title === r.option); if (si < 0 || !sectionEnabled(list.sections[si], si, enabled)) return;
+        const n = sum(r.slots) + (r.items || []).reduce((a, [id, ii]) => a + (itemCounts[id + "|" + ii] || 0), 0);
+        if (n > r.max) push("err", T("ruleHave",{w:where,text:HOOK.td(r.text),have:n}));
       } else if (r.type === "requires") {
         if (c(r.slot) > 0 && c(r.requires) < (r.min || 1)) push("err", T("ruleText",{w:where,text:HOOK.td(r.text)}));
       } else if (r.type === "manual") {

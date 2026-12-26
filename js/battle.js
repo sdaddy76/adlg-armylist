@@ -158,7 +158,7 @@
     const counts = (t, x, y, d) => !(t.t === "river" && onRoad(x, y, d)) && t.t !== "road";
     const terrAt = (u) => { let lv = 0; terrain.forEach((t) => { if (counts(t, u.x, u.y, u.d) && u.x + BW > t.x && u.x < t.x + t.w && u.y + u.d > t.y && u.y < t.y + t.h) lv = Math.max(lv, LV(t)); }); return lv; };
     const onHill = (u) => terrain.some((t) => HIGH[t.t] && u.x + BW > t.x && u.x < t.x + t.w && u.y + u.d > t.y && u.y < t.y + t.h);
-    const inRiver = (u) => terrain.some((t) => t.t === "river" && LV(t) > 0 && !onRoad(u.x, u.y, u.d) && u.x + BW > t.x && u.x < t.x + t.w && u.y + u.d > t.y && u.y < t.y + t.h); // chi difende l'argine: +1
+    const inRiver = (u) => terrain.some((t) => t.t === "river" && LV(t) > 0 && u.x + BW > t.x && u.x < t.x + t.w && u.y + u.d > t.y && u.y < t.y + t.h); // chi difende l'argine: +1 anche contro chi è sul ponte (errata 2024)
     const inGully = (u) => terrain.some((t) => t.t === "gully" && u.x + BW > t.x && u.x < t.x + t.w && u.y + u.d > t.y && u.y < t.y + t.h); // dirupo: +1 a chi sta fuori
     const phases = []; const events = []; let phase = 0;
     const ev = (k, o) => events.push({ ph: phase, k, ...o });
@@ -204,11 +204,11 @@
     const nearestFoe = (u, filt) => { let best = null, bd = 1e9; alive(SIDE[u.side].foe).forEach((e) => { if (filt && !filt(e)) return; const dx = Math.abs(e.x - u.x), dy = Math.max(0, gap(u, e)); const d = dy + dx * 1.5; if (d < bd) { bd = d; best = e; } }); return best; };
     const engage = (u, e, flank) => {
       if (e.opp && e.opp !== u) { // già impegnato di fronte: chi arriva appoggia o colpisce sul fianco
-        if (flank && !e.flanked) { e.flanked = u; u.helpFlank = e; ev("flank", { a: u.id, b: e.id }); }
+        if (flank && !e.flanked) { makeReliable(e.side, hesG(e), "attack"); e.flanked = u; u.helpFlank = e; ev("flank", { a: u.id, b: e.id }); }
         else { u.helpSup = e; }
         return;
       }
-      u.opp = e; e.opp = u; u.first = e.first = true; u.chg = true; e.chg = false; if (flank) { e.flanked = u; ev("flank", { a: u.id, b: e.id }); } else ev("charge", { a: u.id, b: e.id });
+      makeReliable(e.side, hesG(e), "attack"); u.opp = e; e.opp = u; u.first = e.first = true; u.chg = true; e.chg = false; if (flank) { e.flanked = u; ev("flank", { a: u.id, b: e.id }); } else ev("charge", { a: u.id, b: e.id });
     };
     const evade = (u, from) => { // le truppe leggere sfuggono alla carica (pag. 46)
       const x0 = u.x, y0 = u.y; const back = speedOf(u) * 0.8; u.y = clamp(u.y - SIDE[u.side].dir * back, 0, H - u.d); settle(u, x0, y0); ev("evade", { a: u.id, b: from.id });
@@ -292,13 +292,26 @@
         u.x = -99; u.y = -99; for (const [dx, dy] of cand) { const x = clamp(m.x + dx, 0, W - BW), y = clamp(m.y + dy, 0, H - u.d); if (!hitsAny(u, x, y)) { u.x = x; u.y = y; break; } }
         if (u.x < 0) { u.x = clamp(m.x, 0, W - BW); u.y = clamp(m.y, 0, H - u.d); } }); });
     const markerGap = (u, m) => Math.max(Math.max(0, Math.abs(u.x - m.x) - BW), Math.max(0, u.y < m.y ? m.y - (u.y + u.d) : u.y - (m.y + BW)));
-    const reveal = (m, how) => { if (m.rev) return; m.rev = true; m.units.forEach((u) => { u.hid = false; }); ev("ambush", { s: m.side, n: m.units.length, how }); };
+    const reveal = (m, how) => { if (m.rev) return; m.rev = true; m.units.forEach((u) => { u.hid = false; }); if (how !== "own" && m.units.length) makeReliable(m.side, hesG(m.units[0]), "ambush"); ev("ambush", { s: m.side, n: m.units.length, how }); };
     // un nemico arriva entro 1 UD da un segnalino: l'imboscata si scopre e chi l'ha scoperta si ferma
     const revealNear = (u) => { let hit = false; AMB.forEach((m) => { if (!m.rev && m.side !== u.side && markerGap(u, m) <= BW + .05) { reveal(m, "near"); hit = true; } }); return hit; };
     // chi è entro 4 UD da un segnalino nemico non fa il secondo o il terzo movimento
     const nearMarker = (u) => AMB.some((m) => !m.rev && m.side !== u.side && markerGap(u, m) <= 4 * BW);
     // chi l'ha piazzata la scopre quando un nemico è entro 4 UD, per poter agire (pag. 78)
-    const revealOwn = (s) => AMB.forEach((m) => { if (!m.rev && m.side === s && alive(SIDE[s].foe).some((e) => markerGap(e, m) <= 4 * BW)) reveal(m, "own"); });
+    // ---------- generale alleato o inaffidabile (pag. 80) ----------
+    // nel primo turno di ogni esercito: con 1 al dado il corpo è riluttante (non muove, non tira, non recupera, non rivela le sue imboscate,
+    // la sua marcia sul fianco non entra). Torna affidabile con 6 al dado dei PC (+1 se il generale in capo spende 2 PC),
+    // oppure subito se il nemico gli arriva entro 4 UD, lo attacca o gli tira addosso.
+    const hesG = (u) => SIDE[u.side].gens.find((g) => g.corps === u.corps && g.hes);
+    const isHes = (u) => !!hesG(u);
+    const makeReliable = (s, g, how) => { if (!g || !g.hes) return; g.hes = false; ev("reliable", { s, c: g.corps, how }); };
+    const testHesitant = (s) => { if (SIDE[s].tested) return; SIDE[s].tested = true;
+      SIDE[s].gens.forEach((g) => { if (!(g.ally || g.unreliable) || g.lost) return; const d = 1 + Math.floor(rnd() * 6); if (d === 1) { g.hes = true; ev("hesitant", { s, c: g.corps }); } }); };
+    const nearHes = (s) => SIDE[s].gens.forEach((g) => { if (!g.hes) return;
+      const mine = SIDE[s].arr.filter((u) => u.corps === g.corps && !u.gone && !u.off && !u.hid);
+      if (mine.some((u) => alive(SIDE[s].foe).some((e) => gap2(u, e) <= 4 * BW))) makeReliable(s, g, "near"); });
+    const gap2 = (u, e) => Math.max(Math.abs(u.x - e.x) - BW, Math.abs((u.y + u.d / 2) - (e.y + e.d / 2)) - (u.d + e.d) / 2, 0);
+    const revealOwn = (s) => AMB.forEach((m) => { if (!m.rev && m.side === s && !m.units.some(isHes) && alive(SIDE[s].foe).some((e) => markerGap(e, m) <= 4 * BW)) reveal(m, "own"); });
     const touching = (u, e) => { const gx = Math.max(0, Math.abs(u.x - e.x) - BW), gy = Math.max(0, u.y < e.y ? e.y - (u.y + u.d) : u.y - (e.y + e.d)); return gx <= 0.4 && gy <= 0.4; };
     const dropEngage = (u, evN) => { const e = u.opp; if (e && e.opp === u) { e.opp = null; e.first = false; if (e.flanked === u) e.flanked = false; }
       if (u.helpFlank && u.helpFlank.flanked === u) u.helpFlank.flanked = false;
@@ -317,6 +330,7 @@
     // all'arrivo entra dal bordo laterale con un movimento perpendicolare (anche una carica); i nemici entro 4 UD fuggono
     // (perdono 1 punto coesione se non possono), artiglieria e carri da guerra sono eliminati. Chi non trova posto è perso
     const flankStep = (s) => { const f = FM[s]; if (!f || f.arrived) return;
+      if (SIDE[s].gens.some((g) => g.corps === f.ci && g.hes)) return; // corpo riluttante: deve prima tornare affidabile
       if (!f.due) { const r = 1 + Math.floor(rnd() * 6) + (f.onlyLH ? 1 : 0); const need = f.tries ? 5 : 6; f.tries++;
         if (r >= need) { f.due = phase + 1; ev("fmRoll", { s, r, ok: 1, side: f.side }); } else ev("fmRoll", { s, r, ok: 0 }); return; }
       if (phase < f.due) return; f.arrived = true;
@@ -371,11 +385,19 @@
     const commandPhase = (s) => {
       SIDE[s].arr.forEach((u) => { u.moves = 0; u.spCap = null; u.grp = null; u.rallied = false; u.sackHold = false;
         if (u.sack && !u.gone) { if (1 + Math.floor(rnd() * 6) >= 4) u.sack = false; else u.sackHold = true; } });
-      const corpsIds = [...new Set(alive(SIDE[s].arr).map((u) => u.corps))];
+      const corpsIds = [...new Set(alive(SIDE[s].arr).map((u) => u.corps))].sort((a, b) => a - b);
+      // corpi riluttanti (anche quello in marcia sul fianco): il generale in capo può spendere 2 PC per dare +1 a uno di loro
+      const hesList = SIDE[s].gens.filter((g) => g.hes && !g.lost); let msg = null;
+      hesList.forEach((g) => { if (corpsIds.includes(g.corps)) return; // fuori tavolo (marcia sul fianco): tira qui
+        const d = 1 + Math.floor(rnd() * 6); if (d >= 6) makeReliable(s, g, "roll"); });
       corpsIds.forEach((ci) => {
         const g = SIDE[s].gens.find((x) => x.corps === ci); const ok = g && !g.lost;
         if (ok && (!g.unit || g.unit.gone)) { const pool = alive(SIDE[s].arr).filter((u) => u.corps === ci); g.unit = pool.find((u) => !u.p.light && !u.p.expendable) || pool[0] || null; }
-        const d = 1 + Math.floor(rnd() * 6); let pc = Math.ceil((d + (ok ? g.value : 0)) / 2); const pc0 = pc; let freePc = ok && g.unit ? 1 : 0;
+        let d = 1 + Math.floor(rnd() * 6);
+        if (g && g.hes) { if (d + (msg === ci ? 1 : 0) >= 6) { makeReliable(s, g, msg === ci ? "msg" : "roll"); d = 1 + Math.floor(rnd() * 6); } // ritira il dado dei PC
+          else { ev("hesStay", { s, c: ci, d }); return; } }
+        let pc = Math.ceil((d + (ok ? g.value : 0)) / 2); const pc0 = pc; let freePc = ok && g.unit ? 1 : 0;
+        if (ci === 0 && pc >= 3 && hesList.some((h) => h.hes && corpsIds.includes(h.corps))) { pc -= 2; msg = hesList.find((h) => h.hes && corpsIds.includes(h.corps)).corps; ev("messenger", { s, c: msg }); }
         const genMelee = ok && g.unit && g.unit.opp; // generale impegnato in mischia: +1 PC per ogni ordine
         const us = alive(SIDE[s].arr).filter((u) => u.corps === ci && !u.opp && !u.sackHold && !(u.p.cat === "Art" && phase > 1));
         const grps = groupsOf(us);
@@ -419,7 +441,7 @@
       // prima chi ha vinto l'iniziativa (A se opt.initA), poi l'altro
       const sides = opt.initA === false ? ["B", "A"] : ["A", "B"];
       for (const s of sides) {
-        revealOwn(s); commandPhase(s); flankStep(s);
+        testHesitant(s); nearHes(s); nearHes(SIDE[s].foeTag); revealOwn(s); commandPhase(s); flankStep(s);
         const done = new Set(); const foeCamp = SIDE[SIDE[s].foeTag].camp;
         const campTouch = (u) => { if (foeCamp && !foeCamp.taken && !u.opp && !u.gone && touchCamp(u, foeCamp)) assaultCamp(u, foeCamp); };
         // un passo di una singola unità: ordine del corpo, accampamento, terreno che disordina, distanza, nessuna sovrapposizione
@@ -584,11 +606,11 @@
       // ---------- tiro ----------
       const hits = new Set();
       for (const s of ["A", "B"]) alive(SIDE[s].arr).forEach((u) => {
-        if (!u.p.shoot || u.opp || u.helpSup || u.helpFlank) return;
+        if (!u.p.shoot || u.opp || u.helpSup || u.helpFlank || isHes(u)) return;
         const r = (RANGE[u.p.shoot] || 2) * BW;
         const tg = alive(SIDE[s].foe).filter((e) => !e.opp && gap(u, e) <= r && gap(u, e) >= 0 && Math.abs(e.x - u.x) <= r);
         if (!tg.length) return; tg.sort((a, b) => gap(u, a) + Math.abs(a.x - u.x) - gap(u, b) - Math.abs(b.x - u.x));
-        const t = tg[0]; const h = SIM.shoot(u, t, rnd, 0); const sr = SIM.shoot.last || {};
+        const t = tg[0]; makeReliable(t.side, hesG(t), "shot"); const h = SIM.shoot(u, t, rnd, 0); const sr = SIM.shoot.last || {};
         const hit = h && !hits.has(t.id); if (hit) { hits.add(t.id); t.coh -= 1; }
         ev("shot", { a: u.id, b: t.id, hit: hit ? 1 : 0, dS: sr.dS, dT: sr.dT, r: sr.r, d: sr.d });
       });

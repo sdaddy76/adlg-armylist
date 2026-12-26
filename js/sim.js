@@ -118,14 +118,15 @@
       let ok = true;
       if (a.mounted && (terrPen(a, terr) < 0 || (b.spear && !charger(b)) || (b.spear && b.foot))) ok = false; // lancieri/picchieri annullano l'Impatto dei montati
       if (a.foot && b.mounted && b.impact) ok = false;
+      if (a.cat === "MI" && a.sub === "spear" && !a.imp && b.mounted) ok = false; // errata 2024: lancieri medi impatto (Almugavari) solo contro i fanti
       if (a.foot && a.imp && b.foot && b.sub === "sword" && !b.imp) ok = false; // ** spadaccini annullano l'Impatto dei fanti Impetuosi
       if (ok) m += 1;
     }
     if (a.spear && b.mounted && b.cat !== "El") m += 1; // @ ricevere la carica dei montati
-    if (a.polearm && b.mounted) m += 1;
+    if (a.polearm && b.mounted && b.cat !== "El") m += 1; // errata 2024: arma ad asta, non contro gli elefanti
     if (a.cat === "LMI" && a.sub === "shot" && b.mounted) m += 1; // arcieri caricati dai montati
     if (a.stakes && b.mounted) m += 1;
-    if (a.cat === "Cv" && !a.impact && ["LMI", "MI"].includes(b.cat) && !terr) m += 1;
+    if (a.cat === "Cv" && !a.impact && (b.cat === "LMI" || (b.cat === "MI" && b.sub === "sword")) && !terr && !b.stakes) m += 1; // errata 2024: solo LMI e spadaccini medi
     if (a.cat === "WWg" && a.q !== "M") m += 1; // pronto a combattere
     return m;
   }
@@ -144,7 +145,7 @@
   function melee(a, b, ctx, rnd) {
     const pa = a.p, pb = b.p; const tA = ctx.terrA != null ? ctx.terrA : ctx.terr || 0, tB = ctx.terrB != null ? ctx.terrB : ctx.terr || 0; const open = !tA && !tB;
     // fanteria leggera distrutta in terreno aperto (pag. 62): non se si trova in terreno accidentato o difficile
-    const KILL = ["LMI", "MI", "HI", "WWg", "Cv", "Ct", "HCh", "Kn"];
+    const KILL = ["LMI", "MI", "HI", "Cv", "Ct", "HCh", "Kn"]; // errata 2024: non in mischia con i carriaggi
     if (!tA && pa.cat === "LI" && KILL.includes(pb.cat)) return { lossA: 99, lossB: 0, roll: null, auto: "A" };
     if (!tB && pb.cat === "LI" && KILL.includes(pa.cat)) return { lossA: 0, lossB: 99, roll: null, auto: "B" };
     // attaccata sul fianco o retro da truppe non leggere: fattore 0; da truppe leggere (o senza conformarsi): solo le abilità annullate
@@ -154,7 +155,7 @@
       if (x.p.cat === "SCh" || y.p.cat === "SCh") { if (ctx.first && y.p.cat === "SCh" && !["LI", "LH", "LMI", "WWg", "El"].includes(x.p.cat)) f = 0; }
       if (y.p.cat === "Art" && !y.p.light && !["LI", "LH"].includes(x.p.cat)) f += 1;
       f += terrPen(x.p, terr);
-      if (ctx.first && !noAb && !(y.p.cat === "WWg" && x.p.cat !== "El")) f += firstTurn(x.p, y.p, terr);
+      if (ctx.first && !noAb && !(y.p.cat === "WWg" && x.p.cat !== "El")) f += firstTurn(x.p, y.p, terr) - (x.p.polearm && y.p.mounted && y.p.cat !== "El" && x.chg ? 1 : 0); // asta: solo se riceve la carica
       if (x.coh < x.p.coh) f -= 1; // disordine
       f += Math.min(3, sup) + extra; // appoggi (al massimo tre) e altri modificatori
       return f;

@@ -1159,3 +1159,7 @@ nav.sftabs a.on { background: var(--acc); color: #fff; border-color: var(--acc);
 .prlog ol{margin:.3em 0;padding-left:1.4em;font-size:.92em}
 .prlog li{margin:.15em 0}
 .prboard{display:block;max-width:min(100%, calc(70vh * 1.5));margin:0 auto}
+/* fiume (per difficoltà), zona costiera, strada */
+.sft.t-river{fill:#4a7fb2;opacity:.8}.sft.t-river.lv0{fill:#a9c3d6;opacity:.7}.sft.t-river.lv2{fill:#3c6d9e}.sft.t-river.lv3{fill:#27527d;opacity:.95}
+.sft.t-coast{fill:#2f5f8f;opacity:.95}.sft.t-road{fill:#b9a27c;opacity:.95;stroke:rgba(0,0,0,.2)}
+.sftbig.t-river{background:#4a7fb2}.sftbig.t-coast{background:#2f5f8f}.sftbig.t-road{background:#b9a27c}

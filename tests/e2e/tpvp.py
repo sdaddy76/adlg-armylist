@@ -127,7 +127,9 @@ with sync_playwright() as p:
             if n >= 2: page.click('[data-pr="pickok"]')
             else: page.locator('[data-pr="pick+"]:not([disabled])').first.click(); page.wait_for_timeout(200); return act(page, flank)
         elif s_ == 'terrPlace':
-            page.locator('#prBoard').scroll_into_view_if_needed(); bb = page.locator('#prBoard .prsec.on rect').bounding_box(); page.mouse.click(bb['x'] + bb['width'] / 2, bb['y'] + bb['height'] / 2)
+            page.locator('#prBoard').scroll_into_view_if_needed()
+            if page.evaluate("()=>!!(window.__SFIDA.prep.cur&&window.__SFIDA.prep.cur.water)"): bb = page.locator('#prBoard').bounding_box(); page.mouse.click(bb['x'] + bb['width'] * .9, bb['y'] + bb['height'] / 2)
+            else: bb = page.locator('#prBoard .prsec.on rect').bounding_box(); page.mouse.click(bb['x'] + bb['width'] / 2, bb['y'] + bb['height'] / 2)
         elif s_ == 'terrCtrl':
             if st['pend']: page.click('[data-pr="ckeep"]')
             else: page.click('[data-pr="skip"]')

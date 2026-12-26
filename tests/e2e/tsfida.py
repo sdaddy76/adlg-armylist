@@ -72,7 +72,14 @@ with sync_playwright() as p:
               mine=pg.evaluate("(a)=>{const P=window.__SFIDA.prep;return P.pick[a[0]].filter(x=>x===a[1]).length+(a[0]===P.def&&P.mand===a[1]?1:0)}", [k,v])
               if mine>2: errs.append('più di due terreni uguali per giocatore')
         elif s_=='terrPlace':
-          c=pg.evaluate("()=>window.__SFIDA.prep.cur"); pg.locator('#prBoard').scroll_into_view_if_needed(); bb=pg.locator('#prBoard .prsec.on rect').bounding_box(); n0=pg.evaluate("()=>window.__SFIDA.prep.terrain.length")
+          c=pg.evaluate("()=>window.__SFIDA.prep.cur"); pg.locator('#prBoard').scroll_into_view_if_needed(); n0=pg.evaluate("()=>window.__SFIDA.prep.terrain.length")
+          if c.get('water'):
+            bb=pg.locator('#prBoard').bounding_box(); pg.mouse.click(bb['x']+bb['width']*0.1, bb['y']+bb['height']/2); pg.wait_for_timeout(250)
+            w=pg.evaluate("(n)=>window.__SFIDA.prep.terrain.find(t=>t.t==='river'||t.t==='coast')", n0)
+            if not w: errs.append('fiume o costa non piazzati')
+            elif w['t']=='river' and not (((8<=w['x'] and w['x']+w['w']<=24) or (96<=w['x'] and w['x']+w['w']<=112)) and w['h']==80 and w.get('lv') is not None): errs.append('fiume fuori dalla fascia tra 2 e 6 UD: %s'%w)
+            continue
+          bb=pg.locator('#prBoard .prsec.on rect').bounding_box()
           pg.mouse.click(bb['x']+bb['width']/2, bb['y']+bb['height']/2); pg.wait_for_timeout(250)
           # (posizione nel settore e regola del bordo: garantite dal piazzamento; il bot può poi spostare i terreni nel controllo)
           continue

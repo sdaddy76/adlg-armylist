@@ -25,14 +25,17 @@
   // terreno: 1 = accidentato, 2 = difficile (per il combattimento e il movimento)
   // categoria (pag. 70-73): 0 aperto, 1 accidentato, 2 difficile, 3 intransitabile
   // hill = collina dolce, hillS = collina ripida, plant = piantagione, dunes = dune di sabbia, gully = dirupo, imp = intransitabile
-  const TERR_LEVEL = { wood: 2, marsh: 2, village: 2, hillS: 2, dunes: 2, rough: 1, field: 1, plant: 1, gully: 1, river: 1, hill: 0, road: 0, imp: 3 };
+  const TERR_LEVEL = { wood: 2, marsh: 2, village: 2, hillS: 2, dunes: 2, rough: 1, field: 1, plant: 1, gully: 1, river: 1, hill: 0, road: 0, imp: 3, coast: 3 };
+  // livello del singolo pezzo: il fiume ha la difficoltà tirata al piazzamento (t.lv: 0 in secca … 3 in piena, pag. 71)
+  const LV = (t) => (t.t === "road" ? 0 : t.lv != null ? t.lv : TERR_LEVEL[t.t] || 0);
   // tabella dei terreni per regione (pag. 74): massimo di pezzi per tipo; mand = terreno obbligatorio del difensore
   const REGION_TABLE = {
-    Pianura: { mand: "field", max: { hill: 1, field: 4, plant: 2, marsh: 1, gully: 1, village: 1 } },
-    Foresta: { mand: "wood", max: { hill: 2, hillS: 2, rough: 3, wood: 4, marsh: 2, gully: 1, village: 1, imp: 1 } },
-    Montagna: { mand: "hillS", max: { hillS: 4, rough: 2, wood: 2, marsh: 1, gully: 2, village: 1, imp: 1 } },
-    Deserto: { mand: "dunes", max: { hill: 2, hillS: 2, rough: 2, plant: 1, dunes: 4, gully: 1, imp: 1 } },
-    Steppa: { mand: "hill", max: { hill: 4, rough: 3, marsh: 1, gully: 1 } },
+    // river e coast insieme al massimo 1 («fiume o zona costiera»); road = strada
+    Pianura: { mand: "field", max: { river: 1, coast: 1, hill: 1, field: 4, plant: 2, marsh: 1, gully: 1, road: 1, village: 1 } },
+    Foresta: { mand: "wood", max: { river: 1, coast: 1, hill: 2, hillS: 2, rough: 3, wood: 4, marsh: 2, gully: 1, road: 1, village: 1, imp: 1 } },
+    Montagna: { mand: "hillS", max: { river: 1, coast: 1, hillS: 4, rough: 2, wood: 2, marsh: 1, gully: 2, road: 1, village: 1, imp: 1 } },
+    Deserto: { mand: "dunes", max: { hill: 2, hillS: 2, rough: 2, plant: 1, dunes: 4, gully: 1, road: 1, imp: 1 } },
+    Steppa: { mand: "hill", max: { river: 1, hill: 4, rough: 3, marsh: 1, gully: 1, road: 1 } },
   };
   // pezzi di terreno tipici di ogni regione (pag. 74, semplificato)
   const REGION_PIECES = {
@@ -41,9 +44,9 @@
   };
   // terreno che non disordina: le colline per tutti; boschi, paludi, villaggi e terreno accidentato solo per la fanteria leggera e media
   const FOOT_OK = { LI: 1, LMI: 1, MI: 1 };
-  const goodFor = (u, t) => t.t === "hill" || (t.t !== "imp" && FOOT_OK[u.p.cat] && (TERR_LEVEL[t.t] || 0) >= 1);
+  const goodFor = (u, t) => t.t === "hill" || (LV(t) < 3 && FOOT_OK[u.p.cat] && LV(t) >= 1);
   // dimensioni in cm (un terreno sta in un cerchio di 6 UD e contiene un rettangolo di almeno 2×3 UD, pag. 70)
-  const SIZE = { hill: [16, 10], hillS: [14, 10], wood: [14, 10], field: [16, 12], plant: [14, 10], marsh: [14, 9], rough: [14, 9], dunes: [16, 10], gully: [14, 8], imp: [12, 8], village: [12, 8], river: [40, 4], road: [40, 3] };
+  const SIZE = { hill: [16, 10], hillS: [14, 10], wood: [14, 10], field: [16, 12], plant: [14, 10], marsh: [14, 9], rough: [14, 9], dunes: [16, 10], gully: [14, 8], imp: [12, 8], village: [12, 8], river: [6, 80], coast: [16, 80], road: [3, 40] };
   const HIGH = { hill: 1, hillS: 1 }; // colline: +1 a chi sta più in alto
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -127,8 +130,13 @@
     const alive = (arr) => arr.filter((u) => !u.gone && !u.off);
     const front = (u) => (u.side === "A" ? u.y : u.y + u.d); // bordo anteriore
     const gap = (a, b) => (a.side === "A" ? a.y - (b.y + b.d) : b.y - (a.y + a.d)); // distanza tra i fronti (cm)
-    const terrAt = (u) => { let lv = 0; terrain.forEach((t) => { if (u.x + BW > t.x && u.x < t.x + t.w && u.y + u.d > t.y && u.y < t.y + t.h) lv = Math.max(lv, TERR_LEVEL[t.t] || 0); }); return lv; };
+    // strade (uno o due tratti) e ponti: dove la strada attraversa il fiume non c'è penalità (pag. 71-73)
+    const ROADS = terrain.filter((t) => t.t === "road").flatMap((t) => t.segs || [t]);
+    const onRoad = (x, y, d) => ROADS.some((r) => x + BW > r.x + .2 && x < r.x + r.w - .2 && y + d > r.y + .2 && y < r.y + r.h - .2);
+    const counts = (t, x, y, d) => !(t.t === "river" && onRoad(x, y, d)) && t.t !== "road";
+    const terrAt = (u) => { let lv = 0; terrain.forEach((t) => { if (counts(t, u.x, u.y, u.d) && u.x + BW > t.x && u.x < t.x + t.w && u.y + u.d > t.y && u.y < t.y + t.h) lv = Math.max(lv, LV(t)); }); return lv; };
     const onHill = (u) => terrain.some((t) => HIGH[t.t] && u.x + BW > t.x && u.x < t.x + t.w && u.y + u.d > t.y && u.y < t.y + t.h);
+    const inRiver = (u) => terrain.some((t) => t.t === "river" && LV(t) > 0 && !onRoad(u.x, u.y, u.d) && u.x + BW > t.x && u.x < t.x + t.w && u.y + u.d > t.y && u.y < t.y + t.h); // chi difende l'argine: +1
     const inGully = (u) => terrain.some((t) => t.t === "gully" && u.x + BW > t.x && u.x < t.x + t.w && u.y + u.d > t.y && u.y < t.y + t.h); // dirupo: +1 a chi sta fuori
     const phases = []; const events = []; let phase = 0;
     const ev = (k, o) => events.push({ ph: phase, k, ...o });
@@ -159,14 +167,15 @@
     };
     // velocità: la capacità del terreno peggiore attraversato (dove si trova e dove arriverebbe); la fanteria pesante in terreno aperto
     // fa 3 UD se parte in zona operativa (a 4 UD o più dal nemico); davanti a un terreno impraticabile si ferma al bordo
-    const lvRect = (x, y, d) => { let lv = 0; terrain.forEach((t) => { if (x + BW > t.x && x < t.x + t.w && y + d > t.y && y < t.y + t.h) lv = Math.max(lv, TERR_LEVEL[t.t] || 0); }); return lv; };
+    const lvRect = (x, y, d) => { let lv = 0; terrain.forEach((t) => { if (counts(t, x, y, d) && x + BW > t.x && x < t.x + t.w && y + d > t.y && y < t.y + t.h) lv = Math.max(lv, LV(t)); }); return lv; };
     const speedOf = (u) => {
       const mv = MOVE[moveKind(u.p)] || MOVE.MI; const dir = SIDE[u.side].dir; const here = terrAt(u);
+      if (onRoad(u.x, u.y, u.d) && onRoad(u.x, u.y + dir * mv[0] * BW, u.d)) { const r = (mv[0] + 1) * BW; return u.spCap ? Math.min(r, u.spCap) : r; } // lungo la strada: come in terreno aperto, +1 UD
       let open = mv[0]; if (moveKind(u.p) === "HI" && SIDE[u.side].foe.some((e) => !e.gone) && Math.min(...alive(SIDE[u.side].foe).map((e) => Math.max(0, gap(u, e)))) >= 4 * BW) open = 3;
       const full = Math.max(open, mv[here]) * BW; const ahead = lvRect(u.x, u.y + dir * full, u.d);
       const lv = Math.max(here, ahead); let s = (lv ? mv[lv] : open) * BW;
       if (!s) { // impraticabile più avanti: avanza fino al bordo
-        let edge = (mv[here] || open) * BW; terrain.forEach((t) => { if (!(TERR_LEVEL[t.t] >= 1) || mv[TERR_LEVEL[t.t]] || !(u.x + BW > t.x && u.x < t.x + t.w)) return;
+        let edge = (mv[here] || open) * BW; terrain.forEach((t) => { if (!(LV(t) >= 1) || mv[LV(t)] || t.t === "road" || !(u.x + BW > t.x && u.x < t.x + t.w)) return;
           const d = dir < 0 ? u.y - (t.y + t.h) : t.y - (u.y + u.d); if (d >= 0) edge = Math.min(edge, d - 0.1); }); s = Math.max(0, edge); }
       if (u.spCap) s = Math.min(s, u.spCap); return s; };
     // nemico più vicino lungo il fronte (preferisce chi è davanti)
@@ -231,7 +240,7 @@
       if (near) { holdMove(u, s, sp, false); return; }
       const f = Math.min(1, sp / d); u.x = clamp(u.x + dx * f, 0, W - BW); u.y = clamp(u.y + dy * f, 0, H - u.d); };
     // terreno che disordina l'unità (accidentato o difficile, se non le è favorevole)
-    const badPiece = (u) => terrain.find((t) => (TERR_LEVEL[t.t] || 0) >= 1 && !goodFor(u, t) && u.x + BW > t.x + 0.3 && u.x < t.x + t.w - 0.3 && u.y + u.d > t.y + 0.3 && u.y < t.y + t.h - 0.3) || null;
+    const badPiece = (u) => terrain.find((t) => LV(t) >= 1 && counts(t, u.x, u.y, u.d) && !goodFor(u, t) && u.x + BW > t.x + 0.3 && u.x < t.x + t.w - 0.3 && u.y + u.d > t.y + 0.3 && u.y < t.y + t.h - 0.3) || null;
     // ci entra solo se il confronto con il nemico che va ad affrontare è nettamente favorevole (almeno 2 punti di fattore)
     const worthIt = (u) => { const e = u.opp || nearestFoe(u, (x) => !x.p.light); if (!e || (!u.opp && gap(u, e) > speedOf(u) * 2)) return false;
       const edge = SIM.cf(u.p, e.p, false) - SIM.cf(e.p, u.p, false) + (e.coh < e.p.coh ? 1 : 0); return edge >= 2; };
@@ -249,8 +258,8 @@
 
     // ---------- niente basette sovrapposte (amiche o nemiche) ----------
     // un'unità che si muove si ferma prima di entrare in un'altra; il contatto (bordi che si toccano) è ammesso
-    const IMP = terrain.filter((t) => TERR_LEVEL[t.t] >= 3);
-    const hitsAny = (u, x, y) => IMP.some((t) => x < t.x + t.w - 0.3 && t.x < x + BW - 0.3 && y < t.y + t.h - 0.3 && t.y < y + u.d - 0.3) || ALL.some((o) => o !== u && !o.gone && !o.off && x < o.x + BW - 0.3 && o.x < x + BW - 0.3 && y < o.y + o.d - 0.3 && o.y < y + u.d - 0.3);
+    const IMP = terrain.filter((t) => LV(t) >= 3);
+    const hitsAny = (u, x, y) => IMP.some((t) => !(t.t === "river" && onRoad(x, y, u.d)) && x < t.x + t.w - 0.3 && t.x < x + BW - 0.3 && y < t.y + t.h - 0.3 && t.y < y + u.d - 0.3) || ALL.some((o) => o !== u && !o.gone && !o.off && x < o.x + BW - 0.3 && o.x < x + BW - 0.3 && y < o.y + o.d - 0.3 && o.y < y + u.d - 0.3);
     const settle = (u, x0, y0) => { if (!hitsAny(u, u.x, u.y)) return true; const x1 = u.x, y1 = u.y;
       if (hitsAny(u, x0, y0)) return false; // partiva già sovrapposta: resta dov'è (non dovrebbe accadere)
       let lo = 0, hi = 1; for (let i = 0; i < 14; i++) { const m = (lo + hi) / 2; if (hitsAny(u, x0 + (x1 - x0) * m, y0 + (y1 - y0) * m)) hi = m; else lo = m; }
@@ -569,7 +578,7 @@
         const ctx = { first: a.first, terrA: a.chg ? Math.max(tA, tB) : tA, terrB: b.chg ? Math.max(tA, tB) : tB, supA: supOf(a), supB: supOf(b),
           flankA: !!a.flanked && !a.flanked.p.light, flankB: !!b.flanked && !b.flanked.p.light, noAbilA: !!a.flanked, noAbilB: !!b.flanked, // fattore 0 solo se chi è sul fianco non è leggero
           sitA: b.flanked === a ? 1 : 0, sitB: a.flanked === b ? 1 : 0, // unità principale sul fianco o retro del nemico
-          hiA: (onHill(a) && !onHill(b)) || (inGully(b) && !inGully(a)) ? 1 : 0, hiB: (onHill(b) && !onHill(a)) || (inGully(a) && !inGully(b)) ? 1 : 0, // altezza
+          hiA: (onHill(a) && !onHill(b)) || (inGully(b) && !inGully(a)) || (inRiver(b) && !inRiver(a)) ? 1 : 0, hiB: (onHill(b) && !onHill(a)) || (inGully(a) && !inGully(b)) || (inRiver(a) && !inRiver(b)) ? 1 : 0, // altezza
           genA: gA ? 1 : 0, genB: gB ? 1 : 0 }; // il generale aggregato combatte con la sua unità
         const r = SIM.melee(a, b, ctx, rnd);
         // il generale che combatte rischia: se la sua unità perde coesione, con 1 al dado viene ucciso (pag. 28)
@@ -606,6 +615,6 @@
     const a = clamp(Math.round(5 + (fb - fa) * 5), 1, 9); return [a, 10 - a];
   }
 
-  const api = { play, score, makeTerrain, autoDeploy, goodFor, ORDERS, POSTURES, REGION_PIECES, REGION_TABLE, SIZE, TERR_LEVEL, MOVE };
+  const api = { play, score, makeTerrain, autoDeploy, goodFor, ORDERS, POSTURES, REGION_PIECES, REGION_TABLE, SIZE, TERR_LEVEL, LV, MOVE };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.ADLG_BATTLE = api;
 })(typeof window !== "undefined" ? window : globalThis);

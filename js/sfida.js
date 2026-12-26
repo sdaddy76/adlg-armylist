@@ -45,8 +45,9 @@
   const ZMAIN = 60, ZLIGHT = 52, ZONE = ZLIGHT;
   const isLightIt = (it) => { const f = G.family(it); return f === "li" || f === "lh" || f === "lcamel"; };
   const zoneOf = (it) => (it && isLightIt(it) ? ZLIGHT : ZMAIN);
+  let LAT = null; // durante il calcolo della battaglia tra giocatori: la regola dei bordi laterali vale per tutta la partita, non per la schermata
   function sideInput(ar, off, uoff, lat) { // lat: regola dei 4 UD dai bordi laterali (di norma: preparazione da regolamento)
-    if (lat === undefined) lat = !!(ST.prep && ST.prep.rules);
+    if (lat === undefined) lat = LAT != null ? LAT : !!(ST.prep && ST.prep.rules);
     const S = SIM().armyUnits(ar, LISTS, A); let i = 0;
     const CAMP = (tr) => /^(campo fortificato|accampamento fortificato|campo sacro)/i.test(tr || "");
     ar.corps.forEach((c, ci) => { const L = LISTS[c.ally ? c.ally.list : ar.list]; if (!L) return;
@@ -294,14 +295,17 @@
 
   // ---- 3. scelta dei terreni: 2-4 a testa, al massimo due uguali (obbligatorio compreso), entro il massimo della regione ----
   const regTable = () => BT().REGION_TABLE[ST.prep.region] || BT().REGION_TABLE.Pianura;
-  const usedOf = (t) => { const P = ST.prep; return [...P.pick.A, ...P.pick.B].filter((x) => x === t).length + (P.mand === t ? 1 : 0); };
+  const WATER = ["river", "coast"], LINEAR = ["river", "coast", "road"]; // fiume o zona costiera (uno solo), strada
+  const usedOf = (t) => { const P = ST.prep; const same = (x) => x === t || (WATER.includes(t) && WATER.includes(x)); return [...P.pick.A, ...P.pick.B].filter(same).length + (P.mand === t ? 1 : 0); };
   const mineOf = (k, t) => { const P = ST.prep; return P.pick[k].filter((x) => x === t).length + (k === P.def && P.mand === t ? 1 : 0); };
   function canAdd(k, t) { const P = ST.prep; const mx = regTable().max[t] || 0;
     if (P.pick[k].length >= 4 || usedOf(t) >= mx || mineOf(k, t) >= 2) return false;
     if (t === "village") return k === P.def && !(P.vtry && P.vtry.k === k && P.vtry.r < 4) && !P.pick[k].includes("village"); // solo il difensore, con 4+
+    if (WATER.includes(t) && k === P.att) return !(P.wtry && P.wtry.r < 4); // l'attaccante ci prova una volta, con 4+ (pag. 74)
     return true; }
   function addPick(k, t) { const P = ST.prep; if (!canAdd(k, t)) return false;
     if (t === "village" && !(P.vtry && P.vtry.k === k)) { const r = d6(); P.vtry = { k, r }; plog(T(r >= 4 ? "prVillageOk" : "prVillageKo", { n: cap(sideName(k)), r })); if (r < 4) return false; }
+    if (WATER.includes(t) && k === P.att && !P.wtry) { const r = d6(); P.wtry = { k, r }; plog(T(r >= 4 ? "prWaterOk" : "prWaterKo", { n: cap(sideName(k)), t: terName(t), r })); if (r < 4) return false; }
     P.pick[k].push(t); return true; }
   function confirmPick(k) { const P = ST.prep; if (P.pick[k].length < 2) return false;
     plog(T("prPickLog", { n: cap(sideName(k)), l: (k === P.def ? [terName(P.mand) + " (" + T("prMand") + ")"] : []).concat(P.pick[k].map(terName)).join(", ") }));
@@ -309,28 +313,45 @@
   // il bot: pochi terreni e aperti se ha molti montati, tanti terreni chiusi se ha molta fanteria
   function botPick(k) { const P = ST.prep; const mx = mixOf(armyOf(ST[k])); const want = mx.m >= 0.4 ? 2 : mx.lf >= 0.4 ? 4 : 3;
     const types = Object.keys(regTable().max); const lv = (t) => BT().TERR_LEVEL[t] || 0;
-    const score = (t) => (t === "hill" ? .4 : 0) + (lv(t) >= 1 ? mx.lf * 1.5 - mx.m * 1.2 : mx.m) - (t === "imp" ? .6 : 0) + Math.random() * .3;
+    const score = (t) => (t === "hill" ? .4 : 0) + (lv(t) >= 1 ? mx.lf * 1.5 - mx.m * 1.2 : mx.m) - (t === "imp" || t === "coast" ? .6 : 0) + Math.random() * .3;
     for (let g = 0; g < 12 && P.pick[k].length < want; g++) { const opts = types.filter((t) => canAdd(k, t)).sort((a, b) => score(b) - score(a)); if (!opts.length) break; addPick(k, opts[0]); }
     for (let g = 0; g < 12 && P.pick[k].length < 2; g++) { const opts = types.filter((t) => canAdd(k, t) && t !== "village"); if (!opts.length) break; addPick(k, opts[0]); }
     if (P.pick[k].length < 2) P.pick[k].push(...["rough", "hill"].slice(0, 2 - P.pick[k].length)); confirmPick(k); }
 
   // ---- 4. piazzamento: obbligatorio e villaggio del difensore, poi a turno a partire dal difensore; 2D6 = settore e bordo ----
   function buildQueue() { const P = ST.prep; const q = [{ side: P.def, t: P.mand, mand: true }];
-    const D = P.pick[P.def].slice(), Aa = P.pick[P.att].slice(); const vi = D.indexOf("village"); if (vi >= 0) { D.splice(vi, 1); q.push({ side: P.def, t: "village" }); }
+    const D = P.pick[P.def].slice(), Aa = P.pick[P.att].slice(); const roads = [];
+    const take = (arr, side, pred) => { for (let i = arr.length - 1; i >= 0; i--) if (pred(arr[i])) { const t = arr.splice(i, 1)[0]; (t === "road" ? roads : q).push({ side, t }); } };
+    take(D, P.def, (t) => WATER.includes(t)); take(Aa, P.att, (t) => WATER.includes(t)); // fiume o zona costiera: lo piazza chi l'ha scelto
+    const vi = D.indexOf("village"); if (vi >= 0) { D.splice(vi, 1); q.push({ side: P.def, t: "village" }); }
+    take(D, P.def, (t) => t === "road"); take(Aa, P.att, (t) => t === "road"); // la strada sempre per ultima
     while (D.length || Aa.length) { if (D.length) q.push({ side: P.def, t: D.shift() }); if (Aa.length) q.push({ side: P.att, t: Aa.shift() }); }
+    q.push(...roads);
     P.queue = q; P.qi = 0; P.reroll = { A: false, B: false }; P.terrain = []; }
   // settori di 10×10 UD: in alto 1-2-3 da sinistra, in basso 6-5-4 (pag. 75)
   const sectorRect = (n) => ({ x: [0, 40, 80, 80, 40, 0][n - 1], y: n <= 3 ? 0 : 40, w: 40, h: 40 });
   function placeOk(t, x, y, w, h, skip) { const P = ST.prep;
     if (x < 0 || y < 0 || x + w > TW || y + h > TH) return false;
-    return !P.terrain.some((o, i) => i !== skip && x < o.x + o.w && o.x < x + w && y < o.y + o.h && o.y < y + h); }
-  function spotsOf(c) { const s = sectorRect(c.sector), out = [];
+    return !P.terrain.some((o, i) => i !== skip && o.t !== "road" && x < o.x + o.w && o.x < x + w && y < o.y + o.h && o.y < y + h); }
+  const waterPiece = () => ST.prep.terrain.find((t) => WATER.includes(t.t));
+  const touches = (a, b) => a.x <= b.x + b.w && b.x <= a.x + a.w && a.y <= b.y + b.h && b.y <= a.y + a.h;
+  // fiume: interamente tra 2 e 6 UD da un lato corto; zona costiera: 4 UD lungo un lato corto (pag. 74)
+  function waterSpots(c) { const out = [];
+    for (const side of ["L", "R"]) { const xs = c.t === "coast" ? [side === "L" ? 0 : TW - c.w] : []; if (c.t === "river") for (let x = 8; x + c.w <= 24; x++) xs.push(side === "L" ? x : TW - x - c.w);
+      xs.forEach((x) => { if (placeOk(c.t, x, 0, c.w, TH)) out.push([x, 0, side]); }); }
+    return out; }
+  function spotsOf(c) { if (c.water) return waterSpots(c); const s = sectorRect(c.sector), out = [];
+    // villaggio con un fiume o una costa: obbligatoriamente accanto (pag. 75)
+    const wp = c.t === "village" && waterPiece();
+    if (wp) { for (let x = 0; x + c.w <= TW; x++) for (let y = 0; y + c.h <= TH; y++) if (touches({ x, y, w: c.w, h: c.h }, wp) && placeOk(c.t, x, y, c.w, c.h)) out.push([x, y]); return out; }
     for (let x = s.x; x + c.w <= s.x + s.w; x++) for (let y = s.y; y + c.h <= s.y + s.h; y++) {
       const edge = x <= 0 || y <= 0 || x + c.w >= TW || y + c.h >= TH, far = x >= 8 && y >= 8 && x + c.w <= TW - 8 && y + c.h <= TH - 8;
       if ((c.edge <= 4 ? edge : far) && placeOk(c.t, x, y, c.w, c.h)) out.push([x, y]); }
     return out; }
   function rollPiece(it) { const P = ST.prep; const sz = BT().SIZE[it.t] || [14, 10];
-    const top = P.terrain.filter((t) => t.y + t.h / 2 < TH / 2).length, bot = P.terrain.length - top; let sector, forced = false;
+    if (WATER.includes(it.t)) return { ...it, water: true, w: sz[0], h: TH, sector: 0, edge: 0 };
+    const area = P.terrain.filter((t) => !LINEAR.includes(t.t)); // strada, fiume e costa non contano (pag. 75)
+    const top = area.filter((t) => t.y + t.h / 2 < TH / 2).length, bot = area.length - top; let sector, forced = false;
     if (Math.abs(top - bot) >= 3) { const d = d6(); const col = d <= 2 ? 0 : d <= 4 ? 1 : 2; sector = top > bot ? [6, 5, 4][col] : [1, 2, 3][col]; forced = true; } // metà con meno terreni
     else sector = d6();
     if (it.t === "imp") for (let g = 0; g < 30 && (sector === 2 || sector === 5); g++) sector = d6(); // l'intransitabile non va nei settori centrali
@@ -338,7 +359,9 @@
   function nextPiece() { const P = ST.prep;
     for (let g = 0; g < 40; g++) {
       if (P.qi >= P.queue.length) { P.cur = null; initCtrl(); return; }
+      if (P.queue[P.qi].t === "road") { buildRoad(P.queue[P.qi]); P.qi++; continue; }
       let c = rollPiece(P.queue[P.qi]);
+      if (c.water) { if (!waterSpots(c).length) { plog(T("prRemoved", { t: terName(c.t) })); P.qi++; continue; } P.cur = c; return; }
       if (!spotsOf(c).length && !spotsOf({ ...c, w: c.h, h: c.w }).length) {
         plog(T("prNoRoom", { n: cap(sideName(c.side)), t: terName(c.t), s: c.sector }));
         if (!P.reroll[c.side]) { P.reroll[c.side] = true; c = rollPiece(P.queue[P.qi]); plog(T("prReroll", { s: c.sector, e: c.edge })); }
@@ -346,14 +369,29 @@
       if (!spotsOf(c).length) { const w = c.w; c.w = c.h; c.h = w; }
       P.cur = c; return; } }
   function placePiece(x, y) { const P = ST.prep, c = P.cur; if (!c || !placeOk(c.t, x, y, c.w, c.h)) return false;
+    if (c.water) { const d = c.t === "river" ? d6() : null; const lv = c.t === "coast" ? 3 : d === 1 ? 0 : d <= 3 ? 1 : d <= 5 ? 2 : 3;
+      P.terrain.push({ t: c.t, x, y: 0, w: c.w, h: TH, lv, by: c.side, mand: false });
+      plog(T(c.t === "river" ? "prRiverLog" : "prCoastLog", { n: cap(sideName(c.side)), l: pieceLetter(P.terrain.length - 1), s: T(x < TW / 2 ? "prLeft" : "prRight"), d, r: T("prRiverLv_" + lv) }));
+      P.qi++; nextPiece(); return true; }
     P.terrain.push({ t: c.t, x, y, w: c.w, h: c.h, by: c.side, mand: !!c.mand });
     plog(T("prPlaced", { n: cap(sideName(c.side)), t: terName(c.t), l: pieceLetter(P.terrain.length - 1), s: c.sector, e: T(c.edge <= 4 ? "prEdgeTouch" : "prEdgeFar"), d: c.edge, f: c.forced ? " " + T("prForced") : "" }));
     P.qi++; nextPiece(); return true; }
   // dal punto toccato: la posizione valida più vicina nel settore
-  function snapPiece(cx, cy) { const c = ST.prep.cur; const sp = spotsOf(c); if (!sp.length) return null; const tx = cx - c.w / 2, ty = cy - c.h / 2;
+  function snapPiece(cx, cy) { const c = ST.prep.cur; const sp = spotsOf(c); if (!sp.length) return null; const tx = cx - c.w / 2, ty = c.water ? 0 : cy - c.h / 2;
     return sp.reduce((b, p) => { const d = (p[0] - tx) ** 2 + (p[1] - ty) ** 2; return !b || d < b.d ? { p, d } : b; }, null).p; }
-  function rotatePiece() { const c = ST.prep.cur; if (!c) return; const r = { ...c, w: c.h, h: c.w }; if (spotsOf(r).length) { c.w = r.w; c.h = r.h; return true; } return false; }
+  function rotatePiece() { const c = ST.prep.cur; if (!c || c.water) return false; const r = { ...c, w: c.h, h: c.w }; if (spotsOf(r).length) { c.w = r.w; c.h = r.h; return true; } return false; }
   function botPlace() { const sp = spotsOf(ST.prep.cur); const p = sp[Math.floor(Math.random() * sp.length)]; placePiece(p[0], p[1]); }
+
+  // strada: per ultima; 2D6 indicano i settori di cui collega i bordi del tavolo (pag. 75); il percorso lo traccia il sistema,
+  // dritto o con una curva per tornante, largo 3/4 di UD; dove incrocia il fiume c'è un ponte
+  function buildRoad(it) { const P = ST.prep; const a = d6(); let b = d6(); const same = a === b; if (same) b = { 1: 4, 2: 5, 3: 6, 4: 1, 5: 2, 6: 3 }[a];
+    const ex = (n) => [20, 60, 100, 100, 60, 20][n - 1], ey = (n) => (n <= 3 ? 0 : TH); const W3 = 3;
+    let x1 = ex(a), y1 = ey(a), x2 = ex(b), y2 = ey(b); if (y1 === y2) y2 = TH - y2; // stesso bordo: la strada attraversa il tavolo
+    const v = (x, ya, yb) => ({ x: x - W3 / 2, y: Math.min(ya, yb), w: W3, h: Math.abs(yb - ya) }), hseg = (y, xa, xb) => ({ x: Math.min(xa, xb) - W3 / 2, y: y - W3 / 2, w: Math.abs(xb - xa) + W3, h: W3 });
+    const segs = x1 === x2 ? [v(x1, y1, y2)] : [v(x1, y1, TH / 2), hseg(TH / 2, x1, x2), v(x2, TH / 2, y2)];
+    const bx = Math.min(...segs.map((q) => q.x)), by = Math.min(...segs.map((q) => q.y)), bw = Math.max(...segs.map((q) => q.x + q.w)) - bx, bh = Math.max(...segs.map((q) => q.y + q.h)) - by;
+    P.terrain.push({ t: "road", x: bx, y: by, w: bw, h: bh, segs, by: it.side, mand: false });
+    plog(T("prRoadLog", { n: cap(sideName(it.side)), l: pieceLetter(P.terrain.length - 1), a, b: same ? b + " (" + T("prRoadSame") + ")" : b })); }
 
   // ---- 5. controllo del terreno: chi ha scelto 2 terreni ha 2 tentativi, chi ne ha scelti 3 uno; prima l'attaccante ----
   function initCtrl() { const P = ST.prep; const n = (k) => ({ 2: 2, 3: 1 })[P.pick[k].length] || 0;
@@ -365,7 +403,7 @@
   function skipCtrl() { const C = ST.prep.ctrl; C.left[C.who] = 0; nextCtrl(); }
   // tenta di controllare il terreno i: 1-2 resta; 3-4 si sposta fino a 4 UD; 5 fino a 6 UD o si ruota (l'intransitabile si può togliere);
   // 6 come 5 e si può anche togliere (non l'obbligatorio; una sola rimozione così per giocatore)
-  function tryCtrl(i) { const P = ST.prep, C = P.ctrl, k = C.who, t = P.terrain[i]; if (!t || C.pend || t.t === "village" || C.tried[k].includes(i)) return false;
+  function tryCtrl(i) { const P = ST.prep, C = P.ctrl, k = C.who, t = P.terrain[i]; if (!t || C.pend || t.t === "village" || LINEAR.includes(t.t) || C.tried[k].includes(i)) return false;
     C.tried[k].push(i); C.left[k]--; const r = d6(); const imp = t.t === "imp";
     const pend = { i, r, move: imp ? 0 : r >= 5 ? 24 : r >= 3 ? 16 : 0, rot: !imp && r >= 5, rem: (imp && r >= 5) || (r === 6 && !t.mand && !C.removed[k]) };
     plog(T("prCtrlRoll", { n: cap(sideName(k)), l: pieceLetter(i), t: terName(t.t), r }) + " " + T(r <= 2 ? "prCtrl12" : r <= 4 ? "prCtrl34" : r === 5 ? "prCtrl5" : "prCtrl6"));
@@ -392,7 +430,7 @@
         if (!ctrlMove(t.x + t.w / 2 + dirX * p.move * .5, t.y + t.h / 2 + dirY * p.move) && !ctrlMove(t.x + t.w / 2 + dirX * p.move, t.y + t.h / 2)) ctrlKeep(); return; }
       ctrlKeep(); return; }
     const harm = (t) => { const lv = BT().TERR_LEVEL[t.t] || 0; const base = lv >= 1 ? mx.m * 1.5 - mx.lf : 0; return base * (myHalf(k, t) ? 1 : .5) + (t.t === "imp" ? .3 : 0); };
-    const cand = P.terrain.map((t, i) => ({ t, i, h: harm(t) })).filter((x) => x.t.t !== "village" && !C.tried[k].includes(x.i) && x.h > .3).sort((a, b) => b.h - a.h)[0];
+    const cand = P.terrain.map((t, i) => ({ t, i, h: harm(t) })).filter((x) => x.t.t !== "village" && !LINEAR.includes(x.t.t) && !C.tried[k].includes(x.i) && x.h > .3).sort((a, b) => b.h - a.h)[0];
     if (!cand) { skipCtrl(); return; } tryCtrl(cand.i); }
 
   // ---- 6. piano di battaglia: marcia sul fianco (un corpo, non quello del generale in capo, senza carri né artiglieria) e accampamento ----
@@ -430,7 +468,8 @@
   // fanteria e cavalleria non leggere sulla linea (a 4 UD o più dai bordi laterali), le truppe leggere davanti
   function autoPlaceCorps(k, ci) { const P = ST.prep; const ar = armyOf(ST[k]); P.uoff[k] = P.uoff[k] || {}; P.off[k] = P.off[k] || {};
     const inp = sideInput(ar, P.off[k], P.uoff[k]); const mine = inp.S.units.filter((u) => u.ci === ci); if (!mine.length) return;
-    const busy = inp.S.units.filter((u) => u.ci !== ci && P.dep.done[k].includes(u.ci)).map((u) => inp.place[u.key]).filter(Boolean).map((p) => [p.x - .5, p.x + 4.5]);
+    const busy = inp.S.units.filter((u) => u.ci !== ci && P.dep.done[k].includes(u.ci)).map((u) => inp.place[u.key]).filter(Boolean).map((p) => [p.x - .5, p.x + 4.5])
+      .concat((P.terrain || []).filter((t) => (t.t === "river" && t.lv > 0) || t.t === "coast" || t.t === "imp").map((t) => (k === "A" ? t : { x: 120 - t.x - t.w, y: 80 - t.y - t.h, w: t.w, h: t.h })).filter((t) => t.y + t.h > ZLIGHT).map((t) => [t.x - .5, t.x + t.w + .5]));
     const main = mine.filter((u) => !isLightIt(u.it)), light = mine.filter((u) => isLightIt(u.it));
     const pref = mine.reduce((a, u) => a + (inp.raw[u.key] ? inp.raw[u.key].x : 60), 0) / mine.length; const lo = main.length ? 16 : 0;
     // la linea più larga che trova posto; se non c'è spazio, su più file
@@ -467,7 +506,7 @@
     const ring = sel && pend.move ? `<circle class="prring" cx="${sel.x + sel.w / 2}" cy="${sel.y + sel.h / 2}" r="${pend.move}"/>` : "";
     const hi = sel ? `<rect class="prsel" x="${sel.x - .5}" y="${sel.y - .5}" width="${sel.w + 1}" height="${sel.h + 1}" rx="1"/>` : "";
     const half = `<line class="prmid" x1="0" y1="40" x2="120" y2="40"/>`;
-    return `<svg id="prBoard" class="sfboard prboard${mode ? " pr-" + mode : ""}" viewBox="-1 -1 ${TW + 2} ${TH + 2}" role="img" aria-label="${esc(T("prBoard"))}">${matSvg(P.region)}${half}${P.stage === "terrPlace" ? sec : ""}${terrSvg(P.terrain)}${ring}${hi}</svg>`; }
+    return `<svg id="prBoard" class="sfboard prboard${mode ? " pr-" + mode : ""}" viewBox="-1 -1 ${TW + 2} ${TH + 2}" role="img" aria-label="${esc(T("prBoard"))}">${matSvg(P.region)}${half}${P.stage === "terrPlace" && !(P.cur && P.cur.water) ? sec : ""}${terrSvg(P.terrain)}${ring}${hi}</svg>`; }
   function prepHtml() {
     const P = ST.prep; ensureDeployTurn(); const act = prepActor(); const me = act && isHuman(act); const nm = (k) => cap(sideName(k)); const arA = armyOf(ST.A), arB = armyOf(ST.B);
     const who = act ? `<p class="prwho">${me ? "👉 " + T(ST.B.src === "bot" || P.remote ? "prYourTurn" : "prTurnOf", { n: nm(act) }) : "⏳ " + T("prWait", { n: nm(act) }) + (P.remote ? ` <button type="button" id="vmReload">↻ ${T("vmReload")}</button>` : "")}</p>` : "";
@@ -484,7 +523,9 @@
         <div class="prchips">${types.map((t) => { const n = P.pick[k].filter((x) => x === t).length; return `<span class="prchip"><span class="sftbig t-${t}">${n || ""}</span>${esc(terName(t))}
           <small class="mut">${usedOf(t)}/${regTable().max[t]}</small><button type="button" data-pr="pick-" data-v="${t}"${n ? "" : " disabled"} aria-label="−">−</button><button type="button" data-pr="pick+" data-v="${t}"${canAdd(k, t) ? "" : " disabled"} aria-label="+">+</button></span>`; }).join("")}</div>
         <p>${T("prChosen", { n: P.pick[k].length })} <button type="button" class="pri" data-pr="pickok"${P.pick[k].length >= 2 ? "" : " disabled"}>${T("prPickOk")}</button></p>`; }
-    if (P.stage === "terrPlace" && P.cur) { const c = P.cur;
+    if (P.stage === "terrPlace" && P.cur && P.cur.water) { const c = P.cur;
+      h += `<p>${T(c.t === "river" ? "prWaterPlaceR" : "prWaterPlaceC", { n: nm(c.side) })}</p>`; if (me) h += `<p class="mut small">${T("prWaterHelp")}</p>`; }
+    else if (P.stage === "terrPlace" && P.cur) { const c = P.cur;
       h += `<p>${T("prPlaceRoll", { n: nm(c.side), t: `<b>${terName(c.t)}</b>`, s: c.sector, e: c.edge, r: T(c.edge <= 4 ? "prEdgeTouch" : "prEdgeFar") })}${c.forced ? " " + T("prForced") : ""}</p>`;
       if (me) h += `<p class="mut small">${T("prPlaceHelp")}</p><p class="row wrapr"><button type="button" data-pr="rot">↻ ${T("prRotate")}</button></p>`; }
     if (P.stage === "terrCtrl" && P.ctrl.who) { const C = P.ctrl;
@@ -531,7 +572,7 @@
       if (P.stage === "terrPlace" && P.cur) { const s = snapPiece(p.x, p.y); if (s) { placePiece(s[0], s[1]); go(); } return; }
       if (P.stage === "terrCtrl") { if (P.ctrl.pend) { if (P.ctrl.pend.move) { if (!ctrlMove(p.x, p.y)) AP().toast(T("prNoMove")); go(); } return; }
         const g = e.target.closest && e.target.closest(".sfterr"); if (!g) return; e.stopPropagation();
-        const i = +g.dataset.ti, t = P.terrain[i]; if (t.t === "village") return AP().toast(T("prNoCtrlVillage")); if (P.ctrl.tried[k].includes(i)) return AP().toast(T("prTried"));
+        const i = +g.dataset.ti, t = P.terrain[i]; if (t.t === "village" || LINEAR.includes(t.t)) return AP().toast(T("prNoCtrlVillage")); if (P.ctrl.tried[k].includes(i)) return AP().toast(T("prTried"));
         tryCtrl(i); go(); } }, true);
     if (P.stage === "terrPlace" && P.cur) { // anteprima del pezzo sotto il dito
       const ghost = document.createElementNS("http://www.w3.org/2000/svg", "rect"); ghost.setAttribute("class", "prghost"); svg.appendChild(ghost);
@@ -550,7 +591,7 @@
     ["pick", "reroll", "planned", "place"].forEach((f) => { if (q[f]) q[f] = swO(q[f]); });
     if (q.cur) { q.cur.side = swK(q.cur.side); q.cur.sector = SECT_FLIP[q.cur.sector] || q.cur.sector; }
     (q.queue || []).forEach((x) => { x.side = swK(x.side); });
-    (q.terrain || []).forEach((t) => { t.by = swK(t.by); t.x = TW - t.x - t.w; t.y = TH - t.y - t.h; });
+    (q.terrain || []).forEach((t) => { t.by = swK(t.by); t.x = TW - t.x - t.w; t.y = TH - t.y - t.h; (t.segs || []).forEach((g) => { g.x = TW - g.x - g.w; g.y = TH - g.y - g.h; }); });
     if (q.ctrl) { const C = q.ctrl; C.order = (C.order || []).map(swK); C.who = swK(C.who); C.left = swO(C.left); C.tried = swO(C.tried); C.removed = swO(C.removed); }
     if (q.dep) { const D = q.dep; D.turn = swK(D.turn); D.done = swO(D.done); D.left = swO(D.left); }
     if (q.vtry) q.vtry.k = swK(q.vtry.k);
@@ -602,8 +643,8 @@
     const g = ST.prep.goff || { A: {}, B: {} };
     const co = ST.prep.coff || {};
     const fl = ST.prep.flank || {};
-    const res = BT().play({ S: iA.S, place: iA.place, genAt: genAtOf(arA, off.A, g.A), camp: campCfg(arA, co.A), orders: ST.A.orders, then: ST.A.then, posture: ST.A.posture, flank: fl.A || null },
-      { S: iB.S, place: iB.place, genAt: genAtOf(arB, off.B, g.B), camp: campCfg(arB, co.B), orders: ST.B.orders, then: ST.B.then, posture: ST.B.posture, flank: fl.B || null },
+    const res = BT().play({ S: iA.S, place: iA.place, genAt: genAtOf(arA, off.A, g.A, ST.prep.uoff.A), camp: campCfg(arA, co.A), orders: ST.A.orders, then: ST.A.then, posture: ST.A.posture, flank: fl.A || null },
+      { S: iB.S, place: iB.place, genAt: genAtOf(arB, off.B, g.B, ST.prep.uoff.B), camp: campCfg(arB, co.B), orders: ST.B.orders, then: ST.B.then, posture: ST.B.posture, flank: fl.B || null },
       { seed, region, terrain, initA: ST.prep.rules ? ST.prep.att === "A" : ini.win === "A" });
     ST.res = { res, ini, region, att: ST.prep.att || ini.win, flank: JSON.parse(JSON.stringify(fl)), bot: ST.B.src === "bot" ? { orders: { ...ST.B.orders }, posture: ST.B.posture } : null, arA: JSON.parse(JSON.stringify(arA)), arB: JSON.parse(JSON.stringify(arB)), score: BT().score(res) };
     ST.play = { f: 0, t: 0, on: false };
@@ -621,9 +662,14 @@
   }
   // pezzi di terreno con la loro lettera (A, B, C…): servono per l'ordine «Difendi il terreno»
   const pieceLetter = (i) => String.fromCharCode(65 + i);
+  const LINEAR_T = ["river", "coast", "road"];
   const pieceName = (t, i) => `${pieceLetter(i)} · ${T("ter_" + t.t)}`;
-  const terrSvg = (terrain) => (terrain || []).map((t, i) => `<g class="sfterr sftip" data-ti="${i}" data-tt="${t.t}" data-tw="${t.w}" data-th="${t.h}" role="button" tabindex="0" aria-label="${esc(pieceName(t, i))}"><rect class="sft t-${t.t}" x="${t.x}" y="${t.y}" width="${t.w}" height="${t.h}" rx="${t.t === "village" ? .6 : Math.min(t.w, t.h) / 2.2}"><title>${esc(pieceName(t, i))}</title></rect>`
-    + `<text class="sftl" x="${t.x + t.w / 2}" y="${t.y + t.h / 2 + 1.4}" text-anchor="middle">${pieceLetter(i)}</text></g>`).join("");
+  const terrSvg = (terrain) => (terrain || []).map((t, i) => { const lv = t.lv != null ? ` data-tl="${t.lv}"` : "";
+    const shape = t.segs ? t.segs.map((q) => `<rect class="sft t-road" x="${q.x}" y="${q.y}" width="${q.w}" height="${q.h}"/>`).join("")
+      : `<rect class="sft t-${t.t}${t.lv != null ? " lv" + t.lv : ""}" x="${t.x}" y="${t.y}" width="${t.w}" height="${t.h}" rx="${t.t === "village" ? .6 : LINEAR_T.includes(t.t) ? .4 : Math.min(t.w, t.h) / 2.2}"/>`;
+    const c = t.segs ? t.segs[0] : t; const lx = c.x + c.w / 2, ly = t.segs ? Math.min(c.y + c.h / 2, 74) : t.t === "river" || t.t === "coast" ? 40 : c.y + c.h / 2;
+    return `<g class="sfterr sftip" data-ti="${i}" data-tt="${t.t}" data-tw="${t.w}" data-th="${t.h}"${lv} role="button" tabindex="0" aria-label="${esc(pieceName(t, i))}"><title>${esc(pieceName(t, i))}</title>${shape}`
+      + `<text class="sftl" x="${lx}" y="${ly + 1.4}" text-anchor="middle">${pieceLetter(i)}</text></g>`; }).join("");
   const matOf = (region) => (region === "Deserto" || region === "Steppa" ? "desert" : "grass");
   const matSvg = (region) => `<image href="img/mats/${matOf(region)}.jpg" x="0" y="0" width="120" height="80" preserveAspectRatio="none"/>`;
   function boardSvg(r) {
@@ -662,14 +708,14 @@
   // ---------- scheda di un pezzo di terreno (regolamento pag. 29, 65, 72-74) ----------
   const MV_TYPES = ["LI", "MI", "HI", "LH", "Cv", "Kn", "El", "LCh", "HCh", "WWg"];
   function terrTipHtml(t, i) {
-    const lv = BT().TERR_LEVEL[t.t] || 0; const ud = (v) => String(Math.round(v / 4 * 10) / 10).replace(".", ",");
+    const lv = BT().LV(t); const ud = (v) => String(Math.round(v / 4 * 10) / 10).replace(".", ",");
     const mv = MV_TYPES.map((k) => { const v = (BT().MOVE[k] || [])[lv]; return `<span class="sfmv"><b>${k}</b> ${v ? v : "✕"}</span>`; }).join(" ");
     const row = (h, v) => `<tr><th>${h}</th><td>${v}</td></tr>`;
-    return `<div class="uthead"><div class="sftbig t-${t.t}">${pieceLetter(i)}</div><div><b>${esc(T("ter_" + t.t))}</b><div class="mut small">${T("terCat_" + lv)} · ${T("terSize", { w: ud(t.w), h: ud(t.h) })}</div></div></div>
+    return `<div class="uthead"><div class="sftbig t-${t.t}">${pieceLetter(i)}</div><div><b>${esc(T("ter_" + t.t))}</b><div class="mut small">${T("terCat_" + lv)}${t.t === "river" ? " (" + T("prRiverLv_" + lv) + ")" : ""}${t.t === "road" ? "" : " · " + T("terSize", { w: ud(t.w), h: ud(t.h) })}</div></div></div>
       <table class="uttab">${row(T("terMove"), `${mv}<div class="mut small">${T("terMoveH")}</div>`)}${row(T("terFight"), T("terFight_" + lv))}${row(T("terMore"), T("terNote_" + t.t))}
       ${lv ? row(T("terSfida"), T("terSfidaH")) : ""}</table><div class="mut small">${T("terRef")}</div>`;
   }
-  const terrTip = (g) => { const t = { t: g.dataset.tt, w: +g.dataset.tw, h: +g.dataset.th }; if (t.t) AP().unitTip(g, { html: terrTipHtml(t, +g.dataset.ti) }); };
+  const terrTip = (g) => { const t = { t: g.dataset.tt, w: +g.dataset.tw, h: +g.dataset.th, lv: g.dataset.tl != null ? +g.dataset.tl : undefined }; if (t.t) AP().unitTip(g, { html: terrTipHtml(t, +g.dataset.ti) }); };
 
   // ---------- scheda di un'unità (anche avversaria) toccandola sul tavolo o nel replay ----------
   let TIP_R = null; // partita mostrata nel replay
@@ -700,6 +746,9 @@
       if (a.p.x < b.p.x + 4 - .2 && b.p.x < a.p.x + 4 - .2 && a.p.y < b.p.y + b.u.d - .2 && b.p.y < a.p.y + a.u.d - .2) return "sfDepOverlap"; }
     const span = {}; us.forEach(({ u, p }) => { const s = span[u.ci] = span[u.ci] || [1e9, -1e9]; s[0] = Math.min(s[0], p.x); s[1] = Math.max(s[1], p.x + 4); });
     const cs = Object.keys(span); for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) { const a = span[cs[i]], b = span[cs[j]]; if (a[0] < b[1] - .2 && b[0] < a[1] - .2) return "sfDepMixed"; }
+    // nessuna unità in un fiume (non in secca), in una zona costiera o in un terreno intransitabile (pag. 78)
+    const wet = (P.terrain || []).filter((t) => (t.t === "river" && t.lv > 0) || t.t === "coast" || t.t === "imp").map((t) => (k === "A" ? t : { x: 120 - t.x - t.w, y: 80 - t.y - t.h, w: t.w, h: t.h }));
+    if (us.some(({ u, p }) => wet.some((t) => p.x < t.x + t.w - .2 && t.x < p.x + 4 - .2 && p.y < t.y + t.h - .2 && t.y < p.y + u.d - .2))) return "sfDepWater";
     // accampamento: nessuna unità sopra, in terreno aperto (pag. 76)
     const c = campPlace(ar, (P.coff || {})[k]);
     if (us.some(({ u, p }) => p.x < c.x + c.w - .2 && c.x < p.x + 4 - .2 && p.y < c.y + c.d - .2 && c.y < p.y + u.d - .2)) return "sfDepCamp";
@@ -719,7 +768,7 @@
     const act = P.rules ? prepActor() : null; const canDrag = (k, ci) => !P.rules || (P.stage === "deploy" && act === k && isHuman(k) && P.dep.cur === ci);
     const campDrag = (k) => !P.rules || ((P.stage === "plan" || P.stage === "deploy") && act === k && isHuman(k));
     for (const k of SIDES) { if (hid(k)) continue; const ar = armyOf(ST[k]); const inp = sideInput(ar, P.off[k], P.uoff[k]);
-      const gp = genPlaces(ar, P.off[k], (P.goff || {})[k]); const drag = !(ST[k].src === "bot" || ST[k].src === "opp" || P.locked);
+      const gp = genPlaces(ar, P.off[k], (P.goff || {})[k], P.uoff[k]); const drag = !(ST[k].src === "bot" || ST[k].src === "opp" || P.locked);
       { const c = campPlace(ar, (P.coff || {})[k]); const x = k === "A" ? c.x : W - c.x - c.w, y = k === "A" ? c.y : H - c.y - c.d;
         camps += campSvg(LISTS[c.list], c.kind, false, x, y, drag && campDrag(k) ? { cls: " sfdrag", attr: `data-dk="${k}" data-camp="1"` } : { cls: " sfbot" }); }
       Object.entries(gp).forEach(([ci, g]) => { if (!vis(k, +ci)) return; const x = k === "A" ? g.x : W - g.x - 4, y = k === "A" ? g.y : H - g.y - 4; const c = ar.corps[ci];
@@ -920,13 +969,13 @@
   const rot = (t) => ({ ...t, x: 120 - t.x - t.w, y: 80 - t.y - t.h }); // il giocatore B vede il tavolo dal suo lato
   const holdAll = (ar) => Object.fromEntries((ar.corps || []).map((_, i) => [i, "hold"]));
   // generali: basetta quadrata di 1 UD; parte dietro il centro del corpo (unità non leggere) e segue lo spostamento del corpo
-  function genPlaces(ar, off, goff) {
-    const inp = sideInput(ar, {}, {}); const out = {};
+  function genPlaces(ar, off, goff, uoff) { // il generale segue il suo corpo (anche gli spostamenti delle singole unità)
+    const inp = sideInput(ar, off || {}, uoff || {}); const out = {};
     ar.corps.forEach((c, ci) => { if (!c.general) return; const us = inp.S.units.filter((u) => u.ci === ci && inp.place[u.key]); if (!us.length) return;
       const main = us.filter((u) => !u.p.light).length ? us.filter((u) => !u.p.light) : us;
       const x0 = main.reduce((a, u) => a + inp.place[u.key].x, 0) / main.length, y0 = Math.max(...main.map((u) => inp.place[u.key].y + u.d)) + .6;
-      const o = (off && off[ci]) || { dx: 0, dy: 0 }, q = (goff && goff[ci]) || { dx: 0, dy: 0 };
-      out[ci] = { x: Math.max(0, Math.min(116, x0 + o.dx + q.dx)), y: Math.max(52, Math.min(76, y0 + o.dy + q.dy)), q: c.general.quality, list: c.ally ? c.ally.list : ar.list }; });
+      const q = (goff && goff[ci]) || { dx: 0, dy: 0 };
+      out[ci] = { x: Math.max(0, Math.min(116, x0 + q.dx)), y: Math.max(52, Math.min(76, y0 + q.dy)), q: c.general.quality, list: c.ally ? c.ally.list : ar.list }; });
     return out;
   }
   const CAMP_W = 8, CAMP_D = 4; // 2×1 UD (40×80 mm), pag. 7
@@ -935,14 +984,16 @@
     return { x, y, w: CAMP_W, d: CAMP_D, kind, list: ar.list }; }
   const campCfg = (ar, coff) => { const c = campPlace(ar, coff); return { x: c.x, y: c.y, w: c.w, d: c.d, kind: c.kind }; };
   const campSvg = (L, kind, taken, x, y, extra) => `<g class="sfcamp${extra.cls || ""}" ${extra.attr || ""} transform="translate(${x} ${y})">${G.campGlyph(L, kind, taken).replace('<svg class="glyph camp"', `<svg class="glyph camp" x="0" y="0" width="${CAMP_W}" height="${CAMP_D}"`)}<title>${esc(T("campTip_" + kind))}</title></g>`;
-  const genAtOf = (ar, off, goff) => Object.fromEntries(Object.entries(genPlaces(ar, off, goff)).map(([k, v]) => [k, { x: v.x, y: v.y }]));
+  const genAtOf = (ar, off, goff, uoff) => Object.fromEntries(Object.entries(genPlaces(ar, off, goff, uoff)).map(([k, v]) => [k, { x: v.x, y: v.y }]));
   const genSvg = (L, q, col, x, y, extra) => `<g class="sfgen${extra.cls || ""}" ${extra.attr || ""} transform="translate(${x} ${y})">${G.genGlyph(L, q, col, 4).replace(/^<svg([^>]*?) width="[^"]*" height="[^"]*"/, '<svg$1 x="0" y="0" width="4" height="4"')}</g>`;
   function matchBattle(m, plans) {
     const pa = plans && plans.a, pb = plans && plans.b; const dA = (pa && pa.deploy) || {}, dB = (pb && pb.deploy) || {};
-    const iA = sideInput(m.army_a, dA.off, dA.uoff, !!m.prep), iB = sideInput(m.army_b, dB.off, dB.uoff, !!m.prep);
+    LAT = !!m.prep; try { return matchBattle0(m, plans, dA, dB, pa, pb); } finally { LAT = null; } }
+  function matchBattle0(m, plans, dA, dB, pa, pb) {
+    const iA = sideInput(m.army_a, dA.off, dA.uoff), iB = sideInput(m.army_b, dB.off, dB.uoff);
     const fA = dA.flank || null, fB = dB.flank || null; const att = m.prep && m.prep.att ? m.prep.att : m.ini.win;
-    const res = BT().play({ S: iA.S, place: iA.place, genAt: genAtOf(m.army_a, dA.off, dA.goff), camp: campCfg(m.army_a, dA.coff), orders: pa ? pa.orders : holdAll(m.army_a), posture: pa ? pa.posture : "balanced", flank: fA },
-      { S: iB.S, place: iB.place, genAt: genAtOf(m.army_b, dB.off, dB.goff), camp: campCfg(m.army_b, dB.coff), orders: pb ? pb.orders : holdAll(m.army_b), posture: pb ? pb.posture : "balanced", flank: fB }, { seed: m.seed, region: m.region, terrain: m.terrain, initA: att === "A" });
+    const res = BT().play({ S: iA.S, place: iA.place, genAt: genAtOf(m.army_a, dA.off, dA.goff, dA.uoff), camp: campCfg(m.army_a, dA.coff), orders: pa ? pa.orders : holdAll(m.army_a), posture: pa ? pa.posture : "balanced", flank: fA },
+      { S: iB.S, place: iB.place, genAt: genAtOf(m.army_b, dB.off, dB.goff, dB.uoff), camp: campCfg(m.army_b, dB.coff), orders: pb ? pb.orders : holdAll(m.army_b), posture: pb ? pb.posture : "balanced", flank: fB }, { seed: m.seed, region: m.region, terrain: m.terrain, initA: att === "A" });
     return { res, ini: m.ini, region: m.region, att, flank: { A: fA, B: fB }, arA: m.army_a, arB: m.army_b, score: BT().score(res), names: { A: m.name_a || "A", B: m.name_b || "B" } };
   }
   async function renderMatch(host, id, force) {

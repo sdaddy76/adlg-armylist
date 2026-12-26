@@ -97,6 +97,7 @@ with sync_playwright() as p:
           if flank and len(opts)>1: pg.select_option('#prFlankCi', opts[1])
           pg.click('[data-pr="plan"]')
         elif s_=='deploy': pg.click('[data-pr="corps"]')
+        elif s_=='dismount': pg.click('[data-pr="disok"]')
         pg.wait_for_timeout(250)
       dbg=pg.evaluate("()=>{const P=window.__SFIDA.prep;return JSON.stringify({cur:P.cur,terr:P.terrain})}")
       bb=pg.locator('#prBoard .prsec.on rect').bounding_box() if pg.locator('#prBoard .prsec.on rect').count() else None

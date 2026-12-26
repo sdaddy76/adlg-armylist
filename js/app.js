@@ -363,7 +363,7 @@ const TERR_SIZE = { hill: [16, 10], wood: [14, 10], field: [16, 12], marsh: [14,
 window.ADLG_APP = {
   get LISTS() { return LISTS; }, get army() { return army; }, get session() { return session; }, get profile() { return profile; }, get TOURS() { return TOURS; }, sb, A, G, T, esc,
   listName, troopName, corpsColor, freeKey: (...a) => freeKey(...a), freeBases: (ar) => freeBases(ar), freeDefaults: (...a) => freeDefaults(...a), toast: (m) => toast(m),
-  unitTip: (el, x) => showTipAt(el, x), hideTip: () => hideUnitTip(), unitProf: (it, u) => unitProf(it, u),
+  unitTip: (el, x) => showTipAt(el, x), troopName: (it) => troopName(it), hideTip: () => hideUnitTip(), unitProf: (it, u) => unitProf(it, u),
 };
 let FREE_SEL = null;
 // selezione di più basette (vista in linea e tavolo libero): Ctrl/⌘ o Maiusc + clic, oppure la modalità «Selezione multipla» per il tocco

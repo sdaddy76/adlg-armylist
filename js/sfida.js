@@ -277,6 +277,7 @@
     if (P.stage === "terrCtrl") return P.ctrl && P.ctrl.who;
     if (P.stage === "plan") return SIDES.find((k) => !P.planned[k]) || null;
     if (P.stage === "deploy") return P.dep.turn;
+    if (P.stage === "dismount") return P.disTurn;
     return null;
   }
   if (/[?&]test=1/.test(location.search)) window.__SFIDA_T = { deployProblem: (...a) => deployProblem(...a), sideInput: (...a) => sideInput(...a), armyOf: (s) => armyOf(s) };
@@ -454,7 +455,7 @@
     return ar.corps.map((c, ci) => ci).filter((ci) => nUnits(ar.corps[ci]) && !(P.flank[k] && P.flank[k].ci === ci) && S.units.some((u) => u.corps === ci)); };
   function ensureDeployTurn() { const P = ST.prep, D = P && P.dep; if (!D || P.stage !== "deploy" || !D.turn) return; const k = D.turn;
     if (!(isHuman(k) || ST[k].src === "bot")) return; if (D.left[k] == null) D.left[k] = leftOf(k);
-    if (!D.left[k].length) { D.turn = D.left[otherOf(k)] && !D.left[otherOf(k)].length ? null : otherOf(k); if (!D.turn) { P.stage = "strategy"; plog(T("prAllDeployed")); } return; }
+    if (!D.left[k].length) { D.turn = D.left[otherOf(k)] && !D.left[otherOf(k)].length ? null : otherOf(k); if (!D.turn) { plog(T("prAllDeployed")); startDismount(); } return; }
     if (D.cur == null || !D.left[k].includes(D.cur)) { D.cur = D.left[k][0]; autoPlaceCorps(k, D.cur); } }
   function startDeploy() { const P = ST.prep;
     P.dep = { turn: P.def, done: { A: [], B: [] }, left: { A: null, B: null }, cur: null }; P.stage = "deploy"; ensureDeployTurn();
@@ -463,7 +464,7 @@
   function corpsDone(k) { const P = ST.prep, D = P.dep; const ci = D.cur; if (ci == null) return;
     D.done[k].push(ci); D.left[k] = D.left[k].filter((x) => x !== ci); plog(T("prDeployed", { n: cap(sideName(k)), c: esc(corpsName(armyOf(ST[k]), ci)) }));
     const o = otherOf(k); D.turn = D.left[o] == null || D.left[o].length ? o : D.left[k].length ? k : null; D.cur = null;
-    if (!D.turn) { P.stage = "strategy"; plog(T("prAllDeployed")); } else ensureDeployTurn(); }
+    if (!D.turn) { plog(T("prAllDeployed")); startDismount(); } else ensureDeployTurn(); }
   // il corpo che entra nello schieramento si dispone da solo nel primo spazio libero della linea, vicino al suo posto naturale:
   // fanteria e cavalleria non leggere sulla linea (a 4 UD o più dai bordi laterali), le truppe leggere davanti
   function autoPlaceCorps(k, ci) { const P = ST.prep; const ar = armyOf(ST[k]); P.uoff[k] = P.uoff[k] || {}; P.off[k] = P.off[k] || {};
@@ -483,6 +484,32 @@
     const dMax = Math.max(1.5, ...main.map((u) => u.d)); main.forEach((u, i) => { const row = Math.floor(i / perRow), col = i % perRow; set(u, best + col * 4, ZMAIN + row * (dMax + .5)); });
     const dL = Math.max(1, ...light.map((u) => u.d)); light.forEach((u, i) => { const row = Math.floor(i / lightRow), col = i % lightRow; set(u, best + col * 4, Math.max(ZLIGHT, ZMAIN - (row + 1) * (dL + .3))); }); }
 
+  // ---- 8. truppe smontate (pag. 21): a schieramento finito decide prima il difensore, poi l'attaccante ----
+  // si può smontare se il nemico ha schierato elefanti, carri da guerra o unità con pali (non contano marce sul fianco e imboscate);
+  // i cavalieri anche quando la lista prevede che smontino
+  function disOptions(k) { const P = ST.prep, o = otherOf(k); const ar = armyOf(ST[k]), oa = armyOf(ST[o]); if (!ar || !oa) return [];
+    const onTab = (kk, u) => corpsVisible(kk, u.ci) && !(P.flank && P.flank[kk] && P.flank[kk].ci === u.ci);
+    const foes = sideInput(oa, P.off[o], P.uoff[o]).S.units.filter((u) => onTab(o, u));
+    const trig = foes.some((u) => u.p.cat === "El" || u.p.cat === "WWg" || u.p.stakes);
+    const knOk = /smont/i.test(JSON.stringify(LISTS[ar.list] || {}));
+    return sideInput(ar, P.off[k], P.uoff[k]).S.units.filter((u) => onTab(k, u) && BT().dismountOf(u.p) && (trig || (u.p.cat === "Kn" && knOk)))
+      .map((u) => ({ key: u.key, ci: u.ci, name: troopLabel(u), to: BT().dismountOf(u.p) })); }
+  const troopLabel = (u) => (AP().troopName ? AP().troopName(u.it) : u.label || u.p.type);
+  function startDismount() { const P = ST.prep; P.stage = "dismount"; P.dis = { A: [], B: [] }; P.disDone = { A: false, B: false }; P.disTurn = P.def; nextDis(); }
+  function nextDis() { const P = ST.prep;
+    for (let g = 0; g < 3; g++) { const k = P.disTurn; if (!k) break; if (P.disDone[k]) { P.disTurn = P.disDone[otherOf(k)] ? null : otherOf(k); continue; }
+      // chi non ha nessuna truppa da smontare passa da solo (se l'avversario è a distanza, lo decide il suo schermo)
+      if ((isHuman(k) || ST[k].src === "bot") && !disOptions(k).length) { P.disDone[k] = true; continue; } break; }
+    if (!P.disTurn || (P.disDone.A && P.disDone.B)) { P.disTurn = null; P.stage = "strategy"; } }
+  function confirmDis(k, keys) { const P = ST.prep; const opts = disOptions(k); P.dis[k] = keys.filter((x) => opts.some((o) => o.key === x)); P.disDone[k] = true;
+    const names = [...new Set(opts.filter((o) => P.dis[k].includes(o.key)).map((o) => o.name))];
+    plog(names.length ? T("prDisLog", { n: cap(sideName(k)), c: P.dis[k].length, l: esc(names.join(", ")) }) : T("prDisNone", { n: cap(sideName(k)) }));
+    P.disTurn = otherOf(k); nextDis(); }
+  // il bot fa smontare cavalieri e cavalleria pesante davanti agli elefanti o ai pali (dove a cavallo soffrono di più)
+  function botDismount(k) { const opts = disOptions(k); confirmDis(k, opts.filter((o) => ["HI"].includes(o.to.cat) && Math.random() < .7).map((o) => o.key)); }
+  // a battaglia: i montati smontati combattono con il profilo a piedi (e la profondità di una basetta a piedi)
+  function applyDis(inp, keys) { (keys || []).forEach((key) => { const u = inp.S.units.find((x) => x.key === key); const f = u && BT().dismountOf(u.p); if (f) { u.p = f; u.d = 1.5; } }); return inp; }
+
   // corpi sul tavolo: già schierati, più quello che si sta schierando
   const corpsVisible = (k, ci) => { const P = ST.prep; if (!P || !P.dep) return !(P && P.rules); return P.dep.done[k].includes(ci) || (P.stage === "deploy" && P.dep.turn === k && P.dep.cur === ci); };
 
@@ -493,10 +520,11 @@
     else if (P.stage === "terrPlace") botPlace();
     else if (P.stage === "terrCtrl") botCtrl(k);
     else if (P.stage === "plan") setPlan(k, botFlank(k));
-    else if (P.stage === "deploy") { ensureDeployTurn(); if (P.dep.turn === k) corpsDone(k); } }
+    else if (P.stage === "deploy") { ensureDeployTurn(); if (P.dep.turn === k) corpsDone(k); }
+    else if (P.stage === "dismount") botDismount(k); }
 
   // ---- interfaccia della preparazione ----
-  const PREP_STEPS = ["role", "region", "terrPick", "terrPlace", "terrCtrl", "plan", "deploy", "strategy"];
+  const PREP_STEPS = ["role", "region", "terrPick", "terrPlace", "terrCtrl", "plan", "deploy", "dismount", "strategy"];
   function prepStepsHtml() { const P = ST.prep; const i = PREP_STEPS.indexOf(P.stage);
     return `<ol class="vmsteps prsteps">${PREP_STEPS.map((s, j) => `<li class="${j === i ? "on" : j < i ? "done" : ""}">${T("prStep_" + s)}</li>`).join("")}</ol>`; }
   function terrBoardHtml(mode) { const P = ST.prep;
@@ -539,9 +567,12 @@
     if (P.stage === "deploy" && me) { const k = act, ar = armyOf(ST[k]);
       h += `<p class="mut small">${T("prDeployHelp")}</p><p class="row wrapr"><label>${T("prCorpsNow")} <select id="prCorps">${P.dep.left[k].map((ci) => `<option value="${ci}"${P.dep.cur === ci ? " selected" : ""}>${esc(corpsName(ar, ci))}</option>`).join("")}</select></label>
         <button type="button" class="pri" data-pr="corps">${T("prCorpsOk")} ✓</button></p>`; }
+    if (P.stage === "dismount" && me) { const opts = disOptions(act);
+      h += `<p class="mut small">${T("prDisHelp")}</p><div class="prdis">${opts.map((o) => `<label class="row"><input type="checkbox" data-dis="${esc(o.key)}"> ${esc(corpsName(armyOf(ST[act]), o.ci))}: ${esc(o.name)} → <b>${esc(T("dis_" + o.to.type.replace(/\s+/g, "_")) || o.to.type)}</b> <small class="mut">(${o.to.cat}, ${T("prCoh", { n: o.to.coh })})</small></label>`).join("")}</div>
+        <p class="row wrapr"><button type="button" class="pri" data-pr="disok">${T("prDisOk")}</button></p>`; }
     const board = ["terrPlace", "terrCtrl"].includes(P.stage) || (P.stage === "terrPick" && P.terrain.length) ? terrBoardHtml(P.stage === "terrPlace" && me ? "place" : P.stage === "terrCtrl" && me ? "ctrl" : "") : "";
     h += board + (P.log.length ? `<details class="prlog"${P.stage === "strategy" ? "" : " open"}><summary>${T("prLog")} (${P.log.length})</summary><ol>${P.log.map((l) => `<li>${l}</li>`).join("")}</ol></details>` : "") + `</div>`;
-    if (["plan", "deploy", "strategy"].includes(P.stage)) { P.locked = !(P.stage === "deploy" && me) && !(P.stage === "plan" && me);
+    if (["plan", "deploy", "dismount", "strategy"].includes(P.stage)) { P.locked = !(P.stage === "deploy" && me) && !(P.stage === "plan" && me);
       h += deployHtml(" ");
       if (P.stage === "strategy") { const fl = (k) => P.flank[k] ? `<p class="mut small">🐎 ${T("prFlankIs", { c: esc(corpsName(armyOf(ST[k]), P.flank[k].ci)), s: T(P.flank[k].side === "L" ? "prLeft" : "prRight") })}</p>` : "";
         if (P.remote && P.myConf) h += fl("A") + `<div class="card sfside sf-A"><h3>⚔ ${T("vmStep3")}</h3><p>${T("vmLaunched", { n: esc(P.names.B) })}</p><p class="row wrapr"><button type="button" id="vmUnlaunch">${T("vmUnlaunch")}</button><button type="button" id="vmReload">↻ ${T("vmReload")}</button></p></div>`;
@@ -563,6 +594,7 @@
       else if (a === "ckeep") ctrlKeep();
       else if (a === "plan") { const bad = deployProblem(k); if (bad) return AP().toast(T(bad)); const ci = host.querySelector("#prFlankCi").value; setPlan(k, ci === "" ? null : { ci: +ci, side: host.querySelector("#prFlankSide").value });
         if (P.remote) { savePlanRemote().then(() => saveRemote()); return; } }
+      else if (a === "disok") confirmDis(k, [...host.querySelectorAll("[data-dis]:checked")].map((x) => x.dataset.dis));
       else if (a === "corps") { const bad = deployProblem(k, { ci: P.dep.cur }); if (bad) return AP().toast(T(bad)); corpsDone(k); }
       go(); }));
     const sel = host.querySelector("#prCorps"); if (sel) sel.onchange = () => { P.dep.cur = +sel.value; autoPlaceCorps(k, P.dep.cur); renderSfida(); };
@@ -587,8 +619,8 @@
   const SECT_FLIP = { 1: 4, 2: 5, 3: 6, 4: 1, 5: 2, 6: 3 };
   function flipPrep(p) { const q = JSON.parse(JSON.stringify(p));
     if (q.ini) q.ini = { win: swK(q.ini.win), a: q.ini.b, b: q.ini.a };
-    ["att", "def", "pickTurn", "actor"].forEach((f) => { if (q[f]) q[f] = swK(q[f]); });
-    ["pick", "reroll", "planned", "place"].forEach((f) => { if (q[f]) q[f] = swO(q[f]); });
+    ["att", "def", "pickTurn", "actor", "disTurn"].forEach((f) => { if (q[f]) q[f] = swK(q[f]); });
+    ["pick", "reroll", "planned", "place", "dis", "disDone"].forEach((f) => { if (q[f]) q[f] = swO(q[f]); });
     if (q.cur) { q.cur.side = swK(q.cur.side); q.cur.sector = SECT_FLIP[q.cur.sector] || q.cur.sector; }
     (q.queue || []).forEach((x) => { x.side = swK(x.side); });
     (q.terrain || []).forEach((t) => { t.by = swK(t.by); t.x = TW - t.x - t.w; t.y = TH - t.y - t.h; (t.segs || []).forEach((g) => { g.x = TW - g.x - g.w; g.y = TH - g.y - g.h; }); });
@@ -596,7 +628,7 @@
     if (q.dep) { const D = q.dep; D.turn = swK(D.turn); D.done = swO(D.done); D.left = swO(D.left); }
     if (q.vtry) q.vtry.k = swK(q.vtry.k);
     return q; }
-  const SHARED = ["rules", "seed", "ini", "stage", "log", "pick", "terrain", "region", "mand", "pickTurn", "vtry", "queue", "qi", "cur", "reroll", "ctrl", "planned", "dep", "att", "def", "nd", "ver"];
+  const SHARED = ["rules", "seed", "ini", "stage", "log", "pick", "terrain", "region", "mand", "pickTurn", "vtry", "queue", "qi", "cur", "reroll", "ctrl", "planned", "dep", "att", "def", "nd", "ver", "dis", "disDone", "disTurn"];
   function sharedOf(P) { const o = {}; SHARED.forEach((k) => { if (P[k] !== undefined) o[k] = P[k]; });
     o.place = SIDES.reduce((a, k) => ({ ...a, [k]: { off: P.off[k] || {}, uoff: P.uoff[k] || {}, goff: (P.goff || {})[k] || {}, coff: (P.coff || {})[k] || {} } }), {});
     return JSON.parse(JSON.stringify(o)); }
@@ -623,6 +655,9 @@
     const old = ST.prep; if (old && old.remote && old.matchId === M.id && old.ver === P.ver) { ["off", "uoff", "goff", "coff"].forEach((f) => { P[f].A = old[f].A; }); if (old.dep && P.dep && old.dep.cur != null && P.dep.turn === "A") P.dep.cur = old.dep.cur; }
     const st = M.state || {}; P.myConf = me === "A" ? !!st.a : !!st.b; P.oppConf = me === "A" ? !!st.b : !!st.a;
     ST.prep = P; ST.res = null; ensureDeployTurn();
+    // tocca a me smontare ma non ho nulla da smontare: passo da solo
+    // (il salvataggio parte dopo il disegno: dentro il disegno aspetterebbe sé stesso)
+    if (P.stage === "dismount" && P.disTurn === "A" && !disOptions("A").length) { confirmDis("A", []); setTimeout(saveRemote, 0); }
     host.insertAdjacentHTML("beforeend", head + `<p class="small">${T("vmDeadline", { d: fmtDate(m.deadline) })}</p>` + prepHtml());
     wire(host); wireDeploy(host); wirePrep(host);
     const q = (x) => host.querySelector(x);
@@ -639,14 +674,14 @@
     sync();
     const arA = armyOf(ST.A), arB = armyOf(ST.B); if (!arA || !arB || !ST.prep || !ST.prep.region) return;
     const { seed, ini, region, terrain, off } = ST.prep;
-    const iA = sideInput(arA, off.A, ST.prep.uoff.A), iB = sideInput(arB, off.B, ST.prep.uoff.B);
+    const dis = ST.prep.dis || {}; const iA = applyDis(sideInput(arA, off.A, ST.prep.uoff.A), dis.A), iB = applyDis(sideInput(arB, off.B, ST.prep.uoff.B), dis.B);
     const g = ST.prep.goff || { A: {}, B: {} };
     const co = ST.prep.coff || {};
     const fl = ST.prep.flank || {};
     const res = BT().play({ S: iA.S, place: iA.place, genAt: genAtOf(arA, off.A, g.A, ST.prep.uoff.A), camp: campCfg(arA, co.A), orders: ST.A.orders, then: ST.A.then, posture: ST.A.posture, flank: fl.A || null },
       { S: iB.S, place: iB.place, genAt: genAtOf(arB, off.B, g.B, ST.prep.uoff.B), camp: campCfg(arB, co.B), orders: ST.B.orders, then: ST.B.then, posture: ST.B.posture, flank: fl.B || null },
       { seed, region, terrain, initA: ST.prep.rules ? ST.prep.att === "A" : ini.win === "A" });
-    ST.res = { res, ini, region, att: ST.prep.att || ini.win, flank: JSON.parse(JSON.stringify(fl)), bot: ST.B.src === "bot" ? { orders: { ...ST.B.orders }, posture: ST.B.posture } : null, arA: JSON.parse(JSON.stringify(arA)), arB: JSON.parse(JSON.stringify(arB)), score: BT().score(res) };
+    ST.res = { res, ini, region, att: ST.prep.att || ini.win, dis: JSON.parse(JSON.stringify(dis)), flank: JSON.parse(JSON.stringify(fl)), bot: ST.B.src === "bot" ? { orders: { ...ST.B.orders }, posture: ST.B.posture } : null, arA: JSON.parse(JSON.stringify(arA)), arB: JSON.parse(JSON.stringify(arB)), score: BT().score(res) };
     ST.play = { f: 0, t: 0, on: false };
   }
 
@@ -827,6 +862,7 @@
     const E = r.res.events; const F = r.res.frames; const out = [];
     for (let ph = 1; ph < F.length; ph++) {
       const e = E.filter((x) => x.ph === ph); const lines = [];
+      if (ph === 1 && r.dis) SIDES.forEach((k) => { const n = (r.dis[k] || []).length; if (n) lines.push(`🐴 ${T("evDis", { s: whoS(r, k), n })}`); });
       e.filter((x) => x.k === "flank").forEach((x) => lines.push(T("evFlank", { a: nameOf(r, x.a), b: nameOf(r, x.b) })));
       e.filter((x) => x.k === "rout").forEach((x) => lines.push(x.b ? T("evRout", { a: nameOf(r, x.a), b: nameOf(r, x.b) }) : T("evRoutShot", { a: nameOf(r, x.a) })));
       e.filter((x) => x.k === "switch").forEach((x) => { const ar = x.s === "A" ? r.arA : r.arB; lines.push(T("evSwitch", { c: esc(corpsName(ar, x.c)), s: whoS(r, x.s), o: T("ord_" + x.o) })); });
@@ -990,11 +1026,11 @@
     const pa = plans && plans.a, pb = plans && plans.b; const dA = (pa && pa.deploy) || {}, dB = (pb && pb.deploy) || {};
     LAT = !!m.prep; try { return matchBattle0(m, plans, dA, dB, pa, pb); } finally { LAT = null; } }
   function matchBattle0(m, plans, dA, dB, pa, pb) {
-    const iA = sideInput(m.army_a, dA.off, dA.uoff), iB = sideInput(m.army_b, dB.off, dB.uoff);
+    const dis = (m.prep && m.prep.dis) || {}; const iA = applyDis(sideInput(m.army_a, dA.off, dA.uoff), dis.A), iB = applyDis(sideInput(m.army_b, dB.off, dB.uoff), dis.B);
     const fA = dA.flank || null, fB = dB.flank || null; const att = m.prep && m.prep.att ? m.prep.att : m.ini.win;
     const res = BT().play({ S: iA.S, place: iA.place, genAt: genAtOf(m.army_a, dA.off, dA.goff, dA.uoff), camp: campCfg(m.army_a, dA.coff), orders: pa ? pa.orders : holdAll(m.army_a), posture: pa ? pa.posture : "balanced", flank: fA },
       { S: iB.S, place: iB.place, genAt: genAtOf(m.army_b, dB.off, dB.goff, dB.uoff), camp: campCfg(m.army_b, dB.coff), orders: pb ? pb.orders : holdAll(m.army_b), posture: pb ? pb.posture : "balanced", flank: fB }, { seed: m.seed, region: m.region, terrain: m.terrain, initA: att === "A" });
-    return { res, ini: m.ini, region: m.region, att, flank: { A: fA, B: fB }, arA: m.army_a, arB: m.army_b, score: BT().score(res), names: { A: m.name_a || "A", B: m.name_b || "B" } };
+    return { res, ini: m.ini, region: m.region, att, dis, flank: { A: fA, B: fB }, arA: m.army_a, arB: m.army_b, score: BT().score(res), names: { A: m.name_a || "A", B: m.name_b || "B" } };
   }
   async function renderMatch(host, id, force) {
     if (!session) { host.insertAdjacentHTML("beforeend", needLogin()); return; }

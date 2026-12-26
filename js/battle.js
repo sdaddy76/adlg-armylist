@@ -80,6 +80,23 @@
     return pos;
   }
 
+  // ---------- truppe smontate (pag. 21) ----------
+  // tipo a piedi in cui smonta un montato, se la lista non dice altro; la qualità resta quella da montato.
+  // Elefanti, carri falcati e carriaggi non smontano mai
+  function dismountOf(p) {
+    if (!p || !p.mounted || ["El", "SCh", "WWg", "Art"].includes(p.cat)) return null;
+    const sh = p.shoot && p.shoot !== "javelin" ? p.shoot : null, jav = p.shoot === "javelin", imp = p.impact || p.imp; const mods = []; let type, coh = null;
+    const shotType = sh === "xbow" ? "Crossbowmen" : sh === "firearm" ? "Handgunners" : "Bowmen";
+    if (p.cat === "LH") type = p.impact || jav ? "Light infantry javelin" : "Light infantry " + (sh === "xbow" ? "crossbow" : "bow"); // fanteria leggera con la stessa arma
+    else if (p.cat === "Cv" && p.camel) { type = sh ? "Bowmen" : "Medium swordsmen"; if (p.imp) mods.push("impetuous"); } // cammello medio
+    else if (p.cat === "Cv" && !p.armour) { if (sh) { type = shotType; } else if (imp) { type = "Medium spearmen"; } else type = "Medium swordsmen"; if (p.imp) mods.push("impetuous"); } // cavalleria media, carro leggero
+    else if (p.cat === "Cv") { mods.push("armour"); if (sh) type = shotType; else if (imp) { type = "Heavy spearmen"; coh = 3; } else { type = "Heavy swordsmen"; coh = 3; } } // cavalleria pesante
+    else if (p.cat === "HCh") { type = "Medium swordsmen"; mods.push("impact", "armour"); } // carro pesante
+    else if (p.cat === "Ct") { type = "Heavy spearmen"; mods.push("heavyarmour"); coh = 3; } // catafratto
+    else if (p.cat === "Kn") { if (p.armour >= 2) { type = "Knight on foot"; coh = 3; } else { type = "Heavy swordsmen"; mods.push("2hw", "armour"); coh = 3; } } // cavaliere pesante / medio
+    else return null;
+    const f = SIM.profile(type, p.q, mods); if (coh) f.coh = coh; f.dismounted = true; f.from = p.type; return f; }
+
   // ---------- la partita ----------
   // side = { S: SIM.armyUnits(...) con u.key e u.d (profondità in cm), place: { key: {x,y} } (cm, bordo proprio in basso),
   //          orders: { corpsIndex: "attack"|... }, posture: "balanced", name }
@@ -615,6 +632,6 @@
     const a = clamp(Math.round(5 + (fb - fa) * 5), 1, 9); return [a, 10 - a];
   }
 
-  const api = { play, score, makeTerrain, autoDeploy, goodFor, ORDERS, POSTURES, REGION_PIECES, REGION_TABLE, SIZE, TERR_LEVEL, LV, MOVE };
+  const api = { play, score, makeTerrain, autoDeploy, goodFor, ORDERS, POSTURES, REGION_PIECES, REGION_TABLE, SIZE, TERR_LEVEL, LV, MOVE, dismountOf };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.ADLG_BATTLE = api;
 })(typeof window !== "undefined" ? window : globalThis);

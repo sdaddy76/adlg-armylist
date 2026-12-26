@@ -113,7 +113,11 @@ with sync_playwright() as p:
     URL = 'http://localhost:8771/?test=1#sfida-m-' + m['id']
     PG = {'A': pa, 'B': pb}; NM = {'A': 'Anna', 'B': 'Bruno'}
     def load(page):
-        page.goto(URL); page.reload(); page.wait_for_selector('.prprep, #vmUnlaunch, .sfres', timeout=15000); page.wait_for_timeout(400)
+        page.goto(URL); page.reload()
+        try: page.wait_for_selector('.prprep, #vmUnlaunch, .sfres', timeout=15000)
+        except Exception:
+            print('DBGERR', EA[-3:], EB[-3:], 'page', 'A' if page is pa else 'B', page.evaluate("()=>{const P=window.__SFIDA.prep;return P?JSON.stringify({s:P.stage,dt:P.disTurn,ver:P.ver,rem:P.remote}):'none'}"), page.url); print('DBG load', m['prep'].get('stage'), m['prep'].get('actor'), m['prep'].get('disTurn'), m['prep'].get('disDone'), PREPLOG[-5:], calls[-12:], page.evaluate("()=>{const t=document.getElementById('toast');return t?t.textContent:''}"), page.inner_text('#sfidaBody')[:300]); raise
+        page.wait_for_timeout(400)
     def act(page, flank=False):
         st = page.evaluate("()=>{const P=window.__SFIDA.prep;return {s:P.stage, pend:!!(P.ctrl&&P.ctrl.pend), mv:P.ctrl&&P.ctrl.pend?P.ctrl.pend.move:0}}"); s_ = st['s']
         if page.locator('[data-pr="role"]').count(): page.click('[data-pr="role"][data-v="def"]')
@@ -138,6 +142,8 @@ with sync_playwright() as p:
             if flank and len(opts) > 1: page.select_option('#prFlankCi', opts[1])
             page.click('[data-pr="plan"]')
         elif s_ == 'deploy': page.click('[data-pr="corps"]')
+        elif s_ == 'dismount':
+            if page.locator('[data-pr="disok"]').count(): page.click('[data-pr="disok"]')
         page.wait_for_timeout(700)
     # i due giocatori si alternano: muove chi è di turno (o tutti e due, nel piano)
     for it in range(80):
@@ -153,6 +159,7 @@ with sync_playwright() as p:
                 load(PG[other]); t = PG[other].inner_text('.prprep')
                 if '⏳' not in t or NM[sd] not in t: errs.append('chi aspetta non vede il turno di %s' % NM[sd])
                 if PG[other].locator('[data-pr="role"], [data-pr="pickok"], [data-pr="corps"]').count(): errs.append('comandi disponibili fuori turno')
+            if m['prep'].get('actor') not in (sd, '*') or m['prep']['stage'] == 'strategy': continue  # ha già passato da solo
             v0 = m['prep']['ver']; act(PG[sd], flank=(sd == 'B'))
             if m['prep']['ver'] == v0: errs.append('mossa di %s non salvata al passo %s' % (NM[sd], stg)); break
     print('preparazione', m['prep']['stage'], 'versioni', m['prep']['ver'], 'mosse', len(PREPLOG), 'attaccante', m['prep'].get('att'))

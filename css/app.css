@@ -1178,3 +1178,5 @@ nav.sftabs a.on { background: var(--acc); color: #fff; border-color: var(--acc);
 .sftries table { border-collapse: collapse; } .sftries td { padding: .15rem .5rem; border-bottom: 1px solid var(--line); }
 .sftries tr.on td { background: rgba(0,0,0,.05); font-weight: 600; }
 #sfSpeed { width: auto; }
+/* trascinamento: dove la basetta non può stare */
+.sfboard .sfbad { opacity: .55; filter: drop-shadow(0 0 .6px #c62828) drop-shadow(0 0 .6px #c62828); }

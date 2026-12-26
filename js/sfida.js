@@ -17,6 +17,7 @@
   const LANGLOW = (x) => (document.documentElement.lang === "de" ? x : x.charAt(0).toLowerCase() + x.slice(1));
   const ST = window.__SFIDA = window.__SFIDA || { A: { src: "cur" }, B: { src: "typ", list: null }, region: "auto", seed: null, res: null, play: null };
   try { ST.speed = ST.speed || +localStorage.getItem("adlg-sf-speed") || 1; } catch (e) { ST.speed = ST.speed || 1; }
+  if (ST.whole === undefined) ST.whole = true; // nello schieramento si sposta di norma tutto il corpo
   let mine = null; // liste salvate dell'utente
 
   const armyOf = (s) => s.army || null;
@@ -282,7 +283,7 @@
     if (P.stage === "ambush") return P.ambTurn;
     return null;
   }
-  if (/[?&]test=1/.test(location.search)) window.__SFIDA_T = { ambProblem, ambUnits, buildRoad, chooseRoad, disOptions, render: () => renderSfida(),  deployProblem: (...a) => deployProblem(...a), sideInput: (...a) => sideInput(...a), armyOf: (s) => armyOf(s) };
+  if (/[?&]test=1/.test(location.search)) window.__SFIDA_T = { autoPlaceCorps, ambProblem, ambUnits, buildRoad, chooseRoad, disOptions, render: () => renderSfida(),  deployProblem: (...a) => deployProblem(...a), sideInput: (...a) => sideInput(...a), armyOf: (s) => armyOf(s) };
   // il bot fa le sue mosse finché tocca a lui
   function prepAdvance() { for (let g = 0; g < 200; g++) { const k = prepActor(); if (!k || isHuman(k) || !ST[k] || ST[k].src !== "bot") return; botAct(k); } }
 
@@ -933,18 +934,25 @@
     const nvOf = (d, dx, dy) => { const sg = d.k === "A" ? 1 : -1; return { dx: d.o0.dx + sg * dx, dy: d.o0.dy + sg * dy }; }; // l'avversario guarda dall'altro lato
     const problemAt = (d, dx, dy) => { const st = storeOf(d), id = idOf(d), before = st[id]; st[id] = nvOf(d, dx, dy);
       const bad = deployProblem(d.k, d.camp || d.gen ? null : d.whole ? { ci: d.c } : { key: d.key }); if (before) st[id] = before; else delete st[id]; return bad; };
-    const fits = (d, dx, dy) => { const b = problemAt(d, dx, dy); return !b || (d.base && b !== "sfDepZone"); };
+    const fits = (d, dx, dy) => { const b = problemAt(d, dx, dy); return !b || (b === d.base && !["sfDepZone", "sfDepOverlap", "sfDepMixed"].includes(b)); }; // un problema che c'era già (es. accampamento) non blocca lo spostamento
     const paint = (d) => d.els.forEach((x) => { const m = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(x.dataset.t0); x.setAttribute("transform", `translate(${+m[1] + d.lx} ${+m[2] + d.ly})`); });
     let raf = 0, lastP = null;
     const step = () => { raf = 0; if (!drag || !lastP) return; const dx = lastP.x - drag.p0.x, dy = lastP.y - drag.p0.y; lastP = null;
       if (Math.hypot(dx, dy) > .6) drag.moved = true; if (!drag.moved) return;
-      const c = [[dx, dy], [dx, drag.ly], [drag.lx, dy]].find(([x, y]) => fits(drag, x, y));
-      if (c && (c[0] !== drag.lx || c[1] !== drag.ly)) { drag.lx = c[0]; drag.ly = c[1]; paint(drag); }
-      else if (!c && !drag.warned) { drag.warned = true; const b = problemAt(drag, dx, dy); if (b) AP().toast(T(b)); } };
+      // la basetta (o il corpo) segue il dito ovunque, anche scavalcando un altro corpo: dove non può stare diventa rossa
+      // e al rilascio si sistema nel posto libero più vicino (a destra o a sinistra dei corpi già schierati)
+      drag.px = dx; drag.py = dy;
+      if (fits(drag, dx, dy)) { drag.lx = dx; drag.ly = dy; drag.bad = false; }
+      else drag.bad = true;
+      paintAt(drag, dx, dy); };
+    const paintAt = (d, x0, y0) => d.els.forEach((x) => { const m = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(x.dataset.t0); x.setAttribute("transform", `translate(${+m[1] + x0} ${+m[2] + y0})`); x.classList.toggle("sfbad", !!d.bad); });
+    // posto libero più vicino al punto di rilascio: prima sulla stessa fila, poi spostandosi anche in profondità
+    const nearestFit = (d, dx, dy) => { for (let r = 0; r <= 100; r += 2) for (const ddy of [0, 2, -2, 4, -4, 6, -6]) for (const sx of r ? [r, -r] : [0]) { const x = dx + sx, y = dy + ddy; if (fits(d, x, y)) return [x, y]; } return null; };
     svg.addEventListener("pointermove", (e) => { if (!drag) return; lastP = pt(e); if (!raf) raf = requestAnimationFrame(step); });
     svg.addEventListener("pointerup", (e) => { if (!drag) return; if (raf) cancelAnimationFrame(raf); lastP = pt(e); step(); const d = drag; drag = null;
       d.els.forEach((x) => x.classList.remove("sfgrab"));
       if (!d.moved) { const el = d.els.find((x) => x === d.g) || d.els[0]; const x = tipData(el); if (x) AP().unitTip(el, x); return; } // tocco senza trascinare: scheda dell'unità
+      if (d.bad) { const f = nearestFit(d, d.px, d.py); if (f) { d.lx = f[0]; d.ly = f[1]; } else { const b = problemAt(d, d.px, d.py); if (b) AP().toast(T(b)); } }
       if (d.lx || d.ly) { storeOf(d)[idOf(d)] = nvOf(d, d.lx, d.ly); } renderSfida(); });
     const wh = host.querySelector("#sfWhole"); if (wh) wh.onchange = () => { ST.whole = wh.checked; };
     const rs = host.querySelector("#sfDepReset"); if (rs) rs.onclick = () => { ST.prep.off = { A: {}, B: {} }; ST.prep.uoff = { A: {}, B: {} }; ST.prep.goff = { A: {}, B: {} }; ST.prep.coff = { A: {}, B: {} }; renderSfida(); };

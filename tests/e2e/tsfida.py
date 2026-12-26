@@ -142,6 +142,8 @@ with sync_playwright() as p:
       pg.mouse.move(bb['x']+bb['width']/2, bb['y']+bb['height']/2); pg.mouse.down(); pg.mouse.move(bb['x']+bb['width']/2+dx, bb['y']+bb['height']/2+dy, steps=5); pg.mouse.up(); pg.wait_for_timeout(500)
     U='#sfDeploy .sfu.sfdrag[data-dk="A"][data-dc="%d"]'%cur
     # oltre la linea di schieramento non si va: la basetta si ferma
+    # si sposta una sola basetta (di norma si trascina tutto il corpo)
+    if pg.locator('#sfWhole').count() and pg.locator('#sfWhole').is_checked(): pg.locator('#sfWhole').uncheck(); pg.wait_for_timeout(100)
     before=pg.evaluate("()=>JSON.stringify(window.__SFIDA.prep.uoff.A)")
     dragby(U, 0, -120, last=True)
     if pg.evaluate("()=>JSON.stringify(window.__SFIDA.prep.uoff.A)")!=before and pg.evaluate("(c)=>{const ST=window.__SFIDA;return Object.entries(ST.prep.uoff.A).some(([k,o])=>o.dy<-30)}", cur): errs.append('unità spostata oltre la linea di schieramento')

@@ -65,6 +65,30 @@ with sync_playwright() as p:
       const o=T.disOptions('A');return {n:o.length,flank:o.filter(x=>x.ci===kn.ci).length,other:o.filter(x=>x.ci!==kn.ci).length}}""")
     print('smontaggio', res)
     if res.get('err') or not res.get('flank'): errs.append('smontaggio in marcia sul fianco: %s'%res)
+    # schieramento: un corpo si può portare dall'altra parte di un corpo già schierato (anche scavalcandolo)
+    pg.evaluate("""()=>{const ST=window.__SFIDA,P=ST.prep,T=window.__SFIDA_T;P.stage='deploy';P.def='A';P.att='B';P.flank={A:null,B:null};P.amb={A:[],B:[]};P.ambKeys={A:[],B:[]};
+      P.off={A:{},B:{}};P.uoff={A:{},B:{}};P.dep={turn:'A',done:{A:[0],B:[]},left:{A:[1,2],B:[0,1,2]},cur:1};T.autoPlaceCorps('A',0);T.autoPlaceCorps('A',1);ST.whole=true;T.render();}""")
+    pg.wait_for_timeout(500)
+    def span(ci):
+      return pg.evaluate("""(ci)=>{const ST=window.__SFIDA,P=ST.prep,T=window.__SFIDA_T;const inp=T.sideInput(T.armyOf(ST.A),P.off.A,P.uoff.A);const xs=inp.S.units.filter(u=>u.ci===ci&&!(u.p&&u.p.light)).map(u=>inp.place[u.key].x);return xs.length?[Math.min(...xs),Math.max(...xs)+4]:null}""", ci)
+    # il corpo 0 a sinistra con spazio libero a destra; il corpo 1 appena a sinistra di lui? no: a destra, poi lo si porta a sinistra scavalcando il corpo 0
+    s0,s1=span(0),span(1)
+    pg.evaluate("(d)=>{const P=window.__SFIDA.prep;P.off.A[0]={dx:d[0],dy:0};P.off.A[1]={dx:d[1],dy:0};window.__SFIDA_T.render()}", [104-(s1[1]-s1[0])-(s0[1]-s0[0])-s0[0], 104-s1[1]])
+    pg.wait_for_timeout(300); s0,s1=span(0),span(1); print('corpi', s0, s1, 'base', pg.evaluate("()=>window.__SFIDA_T.deployProblem('A')"))
+    if s0 and s1:
+      g=pg.locator('#sfDeploy .sfdrag[data-dk="A"][data-dc="1"]:not([data-gen])').first; g.scroll_into_view_if_needed(); bb=g.bounding_box()
+      svg=pg.locator('#sfDeploy').bounding_box(); cm=svg['width']/122
+      # destinazione: dall'altra parte del corpo 0
+      goRight = s1[0] < s0[0]; tgt = (s0[1]+2) if goRight else (s0[0]-(s1[1]-s1[0])-2)
+      dxcm = tgt - s1[0]
+      x0,y0=bb['x']+bb['width']/2, bb['y']+bb['height']/2
+      pg.mouse.move(x0,y0); pg.mouse.down()
+      for k in range(1,21): pg.mouse.move(x0+dxcm*cm*k/20, y0); pg.wait_for_timeout(20)
+      pg.mouse.up(); pg.wait_for_timeout(600)
+      n1=span(1); print('dopo', n1)
+      if not n1 or (goRight and n1[0] < s0[1]-.2) or (not goRight and n1[1] > s0[0]+.2): errs.append('il corpo non passa dall\'altra parte: %s %s -> %s'%(s0,s1,n1))
+      bad=pg.evaluate("()=>window.__SFIDA_T.deployProblem('A',{ci:1})")
+      if bad and bad!='sfDepCampTerr': errs.append('schieramento non valido dopo lo spostamento: %s'%bad)
     print('errs', errs); allerrs+=errs
   b.close()
   sys.exit(1 if allerrs else 0)

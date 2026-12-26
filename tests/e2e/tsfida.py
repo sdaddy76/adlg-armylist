@@ -73,6 +73,11 @@ with sync_playwright() as p:
               if mine>2: errs.append('più di due terreni uguali per giocatore')
         elif s_=='terrPlace':
           c=pg.evaluate("()=>window.__SFIDA.prep.cur"); pg.locator('#prBoard').scroll_into_view_if_needed(); n0=pg.evaluate("()=>window.__SFIDA.prep.terrain.length")
+          if c.get('road'):
+            pg.click('[data-pr="road"][data-v="20"]'); pg.wait_for_timeout(250); seen.add('road')
+            r=pg.evaluate("()=>window.__SFIDA.prep.terrain.filter(t=>t.t==='road').pop()")
+            if not r or not any(abs(g['y']+g['h']/2-20)<.01 and g['w']>g['h'] for g in r['segs']): errs.append('strada non piegata dove scelto: %s'%r)
+            continue
           if c.get('water'):
             bb=pg.locator('#prBoard').bounding_box(); pg.mouse.click(bb['x']+bb['width']*0.1, bb['y']+bb['height']/2); pg.wait_for_timeout(250)
             w=pg.evaluate("(n)=>window.__SFIDA.prep.terrain.find(t=>t.t==='river'||t.t==='coast')", n0)

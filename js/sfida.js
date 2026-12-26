@@ -281,7 +281,7 @@
     if (P.stage === "ambush") return P.ambTurn;
     return null;
   }
-  if (/[?&]test=1/.test(location.search)) window.__SFIDA_T = { ambProblem, ambUnits,  deployProblem: (...a) => deployProblem(...a), sideInput: (...a) => sideInput(...a), armyOf: (s) => armyOf(s) };
+  if (/[?&]test=1/.test(location.search)) window.__SFIDA_T = { ambProblem, ambUnits, buildRoad, chooseRoad, disOptions, render: () => renderSfida(),  deployProblem: (...a) => deployProblem(...a), sideInput: (...a) => sideInput(...a), armyOf: (s) => armyOf(s) };
   // il bot fa le sue mosse finché tocca a lui
   function prepAdvance() { for (let g = 0; g < 200; g++) { const k = prepActor(); if (!k || isHuman(k) || !ST[k] || ST[k].src !== "bot") return; botAct(k); } }
 
@@ -361,7 +361,7 @@
   function nextPiece() { const P = ST.prep;
     for (let g = 0; g < 40; g++) {
       if (P.qi >= P.queue.length) { P.cur = null; initCtrl(); return; }
-      if (P.queue[P.qi].t === "road") { buildRoad(P.queue[P.qi]); P.qi++; continue; }
+      if (P.queue[P.qi].t === "road") { if (!buildRoad(P.queue[P.qi])) return; P.qi++; continue; }
       let c = rollPiece(P.queue[P.qi]);
       if (c.water) { if (!waterSpots(c).length) { plog(T("prRemoved", { t: terName(c.t) })); P.qi++; continue; } P.cur = c; return; }
       if (!spotsOf(c).length && !spotsOf({ ...c, w: c.h, h: c.w }).length) {
@@ -382,18 +382,24 @@
   function snapPiece(cx, cy) { const c = ST.prep.cur; const sp = spotsOf(c); if (!sp.length) return null; const tx = cx - c.w / 2, ty = c.water ? 0 : cy - c.h / 2;
     return sp.reduce((b, p) => { const d = (p[0] - tx) ** 2 + (p[1] - ty) ** 2; return !b || d < b.d ? { p, d } : b; }, null).p; }
   function rotatePiece() { const c = ST.prep.cur; if (!c || c.water) return false; const r = { ...c, w: c.h, h: c.w }; if (spotsOf(r).length) { c.w = r.w; c.h = r.h; return true; } return false; }
-  function botPlace() { const sp = spotsOf(ST.prep.cur); const p = sp[Math.floor(Math.random() * sp.length)]; placePiece(p[0], p[1]); }
+  function botPlace() { if (ST.prep.cur && ST.prep.cur.road) return chooseRoad(ROAD_BENDS[Math.floor(Math.random() * 3)]); const sp = spotsOf(ST.prep.cur); const p = sp[Math.floor(Math.random() * sp.length)]; placePiece(p[0], p[1]); }
 
   // strada: per ultima; 2D6 indicano i settori di cui collega i bordi del tavolo (pag. 75); il percorso lo traccia il sistema,
   // dritto o con una curva per tornante, largo 3/4 di UD; dove incrocia il fiume c'è un ponte
+  // la strada: i dadi danno i due estremi; se non sono sulla stessa colonna chi l'ha scelta decide dove passa la curva (in alto, a metà o in basso)
+  const ROAD_W = 3, ROAD_BENDS = [20, 40, 60];
+  function roadSegs(r, yb) { const v = (x, ya, yy) => ({ x: x - ROAD_W / 2, y: Math.min(ya, yy), w: ROAD_W, h: Math.abs(yy - ya) }), hseg = (y, xa, xb) => ({ x: Math.min(xa, xb) - ROAD_W / 2, y: y - ROAD_W / 2, w: Math.abs(xb - xa) + ROAD_W, h: ROAD_W });
+    return r.x1 === r.x2 ? [v(r.x1, r.y1, r.y2)] : [v(r.x1, r.y1, yb), hseg(yb, r.x1, r.x2), v(r.x2, yb, r.y2)]; }
   function buildRoad(it) { const P = ST.prep; const a = d6(); let b = d6(); const same = a === b; if (same) b = { 1: 4, 2: 5, 3: 6, 4: 1, 5: 2, 6: 3 }[a];
-    const ex = (n) => [20, 60, 100, 100, 60, 20][n - 1], ey = (n) => (n <= 3 ? 0 : TH); const W3 = 3;
-    let x1 = ex(a), y1 = ey(a), x2 = ex(b), y2 = ey(b); if (y1 === y2) y2 = TH - y2; // stesso bordo: la strada attraversa il tavolo
-    const v = (x, ya, yb) => ({ x: x - W3 / 2, y: Math.min(ya, yb), w: W3, h: Math.abs(yb - ya) }), hseg = (y, xa, xb) => ({ x: Math.min(xa, xb) - W3 / 2, y: y - W3 / 2, w: Math.abs(xb - xa) + W3, h: W3 });
-    const segs = x1 === x2 ? [v(x1, y1, y2)] : [v(x1, y1, TH / 2), hseg(TH / 2, x1, x2), v(x2, TH / 2, y2)];
+    const ex = (n) => [20, 60, 100, 100, 60, 20][n - 1], ey = (n) => (n <= 3 ? 0 : TH);
+    const r = { a, b, same, x1: ex(a), y1: ey(a), x2: ex(b), y2: ey(b) }; if (r.y1 === r.y2) r.y2 = TH - r.y2; // stesso bordo: la strada attraversa il tavolo
+    if (r.x1 !== r.x2 && P.rules && isHuman(it.side)) { P.cur = { t: "road", side: it.side, road: r }; return false; }
+    finishRoad(it.side, r, ROAD_BENDS[Math.floor(Math.random() * 3)]); return true; }
+  function finishRoad(side, r, yb) { const P = ST.prep; const segs = roadSegs(r, yb);
     const bx = Math.min(...segs.map((q) => q.x)), by = Math.min(...segs.map((q) => q.y)), bw = Math.max(...segs.map((q) => q.x + q.w)) - bx, bh = Math.max(...segs.map((q) => q.y + q.h)) - by;
-    P.terrain.push({ t: "road", x: bx, y: by, w: bw, h: bh, segs, by: it.side, mand: false });
-    plog(T("prRoadLog", { n: cap(sideName(it.side)), l: pieceLetter(P.terrain.length - 1), a, b: same ? b + " (" + T("prRoadSame") + ")" : b })); }
+    P.terrain.push({ t: "road", x: bx, y: by, w: bw, h: bh, segs, by: side, mand: false });
+    plog(T("prRoadLog", { n: cap(sideName(side)), l: pieceLetter(P.terrain.length - 1), a: r.a, b: r.same ? r.b + " (" + T("prRoadSame") + ")" : r.b })); }
+  function chooseRoad(yb) { const P = ST.prep; const c = P.cur; if (!c || !c.road) return; P.cur = null; finishRoad(c.side, c.road, yb); P.qi++; nextPiece(); }
 
   // ---- 5. controllo del terreno: chi ha scelto 2 terreni ha 2 tentativi, chi ne ha scelti 3 uno; prima l'attaccante ----
   function initCtrl() { const P = ST.prep; const n = (k) => ({ 2: 2, 3: 1 })[P.pick[k].length] || 0;
@@ -527,8 +533,9 @@
     const foes = sideInput(oa, P.off[o], P.uoff[o]).S.units.filter((u) => onTab(o, u) && !inAmb(o, u.key));
     const trig = foes.some((u) => u.p.cat === "El" || u.p.cat === "WWg" || u.p.stakes);
     const knOk = /smont/i.test(JSON.stringify(LISTS[ar.list] || {}));
-    return sideInput(ar, P.off[k], P.uoff[k]).S.units.filter((u) => onTab(k, u) && BT().dismountOf(u.p) && (trig || (u.p.cat === "Kn" && knOk)))
-      .map((u) => ({ key: u.key, ci: u.ci, name: troopLabel(u), to: BT().dismountOf(u.p) })); }
+    const fl = (u) => !!(P.flank && P.flank[k] && P.flank[k].ci === u.ci);
+    return sideInput(ar, P.off[k], P.uoff[k]).S.units.filter((u) => (onTab(k, u) || fl(u)) && !inAmb(k, u.key) && BT().dismountOf(u.p) && (trig || (u.p.cat === "Kn" && knOk)))
+      .map((u) => ({ key: u.key, ci: u.ci, name: troopLabel(u) + (fl(u) ? " — " + T("prDisFlank") : ""), to: BT().dismountOf(u.p) })); }
   const troopLabel = (u) => (AP().troopName ? AP().troopName(u.it) : u.label || u.p.type);
   function startDismount() { const P = ST.prep; P.stage = "dismount"; P.dis = { A: [], B: [] }; P.disDone = { A: false, B: false }; P.disTurn = P.def; nextDis(); }
   function nextDis() { const P = ST.prep;
@@ -570,8 +577,9 @@
     const ring = sel && pend.move ? `<circle class="prring" cx="${sel.x + sel.w / 2}" cy="${sel.y + sel.h / 2}" r="${pend.move}"/>` : "";
     const hi = sel ? `<rect class="prsel" x="${sel.x - .5}" y="${sel.y - .5}" width="${sel.w + 1}" height="${sel.h + 1}" rx="1"/>` : "";
     const half = `<line class="prmid" x1="0" y1="40" x2="120" y2="40"/>`;
+    const road = P.stage === "terrPlace" && P.cur && P.cur.road ? ROAD_BENDS.map((y, i) => `<g class="prroadopt">${roadSegs(P.cur.road, y).map((g) => `<rect x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}"/>`).join("")}<text x="${(P.cur.road.x1 + P.cur.road.x2) / 2}" y="${y - 2}" text-anchor="middle">${i + 1}</text></g>`).join("") : "";
     const amb = P.stage === "ambush" ? ambMarksSvg(prepActor()) + (P.ambPend ? (() => { const q = toBoard(prepActor(), P.ambPend); return `<rect class="prambpend" x="${q.x}" y="${q.y}" width="4" height="4"/>`; })() : "") : "";
-    return `<svg id="prBoard" class="sfboard prboard${mode ? " pr-" + mode : ""}" viewBox="-1 -1 ${TW + 2} ${TH + 2}" role="img" aria-label="${esc(T("prBoard"))}">${matSvg(P.region)}${half}${P.stage === "terrPlace" && !(P.cur && P.cur.water) ? sec : ""}${terrSvg(P.terrain)}${ring}${hi}${amb}</svg>`; }
+    return `<svg id="prBoard" class="sfboard prboard${mode ? " pr-" + mode : ""}" viewBox="-1 -1 ${TW + 2} ${TH + 2}" role="img" aria-label="${esc(T("prBoard"))}">${matSvg(P.region)}${half}${P.stage === "terrPlace" && !(P.cur && P.cur.water) ? sec : ""}${terrSvg(P.terrain)}${ring}${hi}${amb}${road}</svg>`; }
   // segnalini d'imboscata: i propri con il numero, quelli dell'avversario come «?»
   const toBoard = (k, m) => (k === "A" ? { x: m.x, y: m.y } : { x: TW - m.x - BW, y: TH - m.y - BW });
   function ambMarksSvg(viewer) { const P = ST.prep; return SIDES.map((k) => ((P.amb || {})[k] || []).map((m, i) => { const q = toBoard(k, m); const mine = isHuman(k) && (k === viewer || !P.remote);
@@ -593,7 +601,10 @@
         <div class="prchips">${types.map((t) => { const n = P.pick[k].filter((x) => x === t).length; return `<span class="prchip"><span class="sftbig t-${t}">${n || ""}</span>${esc(terName(t))}
           <small class="mut">${usedOf(t)}/${regTable().max[t]}</small><button type="button" data-pr="pick-" data-v="${t}"${n ? "" : " disabled"} aria-label="−">−</button><button type="button" data-pr="pick+" data-v="${t}"${canAdd(k, t) ? "" : " disabled"} aria-label="+">+</button></span>`; }).join("")}</div>
         <p>${T("prChosen", { n: P.pick[k].length })} <button type="button" class="pri" data-pr="pickok"${P.pick[k].length >= 2 ? "" : " disabled"}>${T("prPickOk")}</button></p>`; }
-    if (P.stage === "terrPlace" && P.cur && P.cur.water) { const c = P.cur;
+    if (P.stage === "terrPlace" && P.cur && P.cur.road) { const c = P.cur;
+      h += `<p>${T("prRoadChoose", { n: nm(c.side), a: c.road.a, b: c.road.b })}</p>`;
+      if (me) h += `<p class="row wrapr">${ROAD_BENDS.map((y, i) => `<button type="button" data-pr="road" data-v="${y}">${i + 1} · ${T(["prRoadTop", "prRoadMid", "prRoadLow"][i])}</button>`).join("")}</p>`; }
+    else if (P.stage === "terrPlace" && P.cur && P.cur.water) { const c = P.cur;
       h += `<p>${T(c.t === "river" ? "prWaterPlaceR" : "prWaterPlaceC", { n: nm(c.side) })}</p>`; if (me) h += `<p class="mut small">${T("prWaterHelp")}</p>`; }
     else if (P.stage === "terrPlace" && P.cur) { const c = P.cur;
       h += `<p>${T("prPlaceRoll", { n: nm(c.side), t: `<b>${terName(c.t)}</b>`, s: c.sector, e: c.edge, r: T(c.edge <= 4 ? "prEdgeTouch" : "prEdgeFar") })}${c.forced ? " " + T("prForced") : ""}</p>`;
@@ -641,6 +652,7 @@
       else if (a === "ckeep") ctrlKeep();
       else if (a === "plan") { const bad = deployProblem(k); if (bad) return AP().toast(T(bad)); const ci = host.querySelector("#prFlankCi").value; setPlan(k, ci === "" ? null : { ci: +ci, side: host.querySelector("#prFlankSide").value });
         if (P.remote) { savePlanRemote().then(() => saveRemote()); return; } }
+      else if (a === "road") chooseRoad(+b.dataset.v);
       else if (a === "ambx") P.ambPend = null;
       else if (a === "ambok") { const keys = [...host.querySelectorAll("[data-amb]:checked")].map((x) => x.dataset.amb); const bad = addAmb(k, P.ambPend.x, P.ambPend.y, keys);
         if (bad) return AP().toast(T(bad)); P.ambPend = null; if (P.remote) { savePlanRemote().then(() => saveRemote()); return; } }
@@ -652,6 +664,7 @@
     const svg = host.querySelector("#prBoard"); if (!svg || !k || !isHuman(k)) return;
     const pt = (e) => { const m = svg.getScreenCTM().inverse(); return new DOMPoint(e.clientX, e.clientY).matrixTransform(m); };
     svg.addEventListener("click", (e) => { const p = pt(e); if (P.stage === "terrPlace" || (P.stage === "terrCtrl" && P.ctrl.pend)) e.stopPropagation();
+      if (P.stage === "terrPlace" && P.cur && P.cur.road) return;
       if (P.stage === "terrPlace" && P.cur) { const s = snapPiece(p.x, p.y); if (s) { placePiece(s[0], s[1]); go(); } return; }
       if (P.stage === "ambush") { const x = Math.round(k === "A" ? p.x - 2 : TW - p.x - 2), y = Math.round(k === "A" ? p.y - 2 : TH - p.y - 2);
         P.ambPend = { x: Math.max(0, Math.min(TW - BW, x)), y: Math.max(0, Math.min(TH - BW, y)) }; e.stopPropagation(); renderSfida(); return; }
@@ -674,7 +687,8 @@
     if (q.ini) q.ini = { win: swK(q.ini.win), a: q.ini.b, b: q.ini.a };
     ["att", "def", "pickTurn", "actor", "disTurn", "ambTurn"].forEach((f) => { if (q[f]) q[f] = swK(q[f]); });
     ["pick", "reroll", "planned", "place", "dis", "disDone", "amb", "ambDone"].forEach((f) => { if (q[f]) q[f] = swO(q[f]); });
-    if (q.cur) { q.cur.side = swK(q.cur.side); q.cur.sector = SECT_FLIP[q.cur.sector] || q.cur.sector; }
+    if (q.cur) { q.cur.side = swK(q.cur.side); q.cur.sector = SECT_FLIP[q.cur.sector] || q.cur.sector;
+      if (q.cur.road) { const r = q.cur.road; q.cur.road = { ...r, x1: TW - r.x1, x2: TW - r.x2, y1: TH - r.y1, y2: TH - r.y2 }; } }
     (q.queue || []).forEach((x) => { x.side = swK(x.side); });
     (q.terrain || []).forEach((t) => { t.by = swK(t.by); t.x = TW - t.x - t.w; t.y = TH - t.y - t.h; (t.segs || []).forEach((g) => { g.x = TW - g.x - g.w; g.y = TH - g.y - g.h; }); });
     if (q.ctrl) { const C = q.ctrl; C.order = (C.order || []).map(swK); C.who = swK(C.who); C.left = swO(C.left); C.tried = swO(C.tried); C.removed = swO(C.removed); }

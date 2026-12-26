@@ -1,0 +1,70 @@
+# Sfida: percorso della strada scelto dal giocatore e smontaggio delle truppe in marcia sul fianco
+from playwright.sync_api import sync_playwright
+import re
+import sys, json, base64, time
+# la password la controlla il server (adlg_sfida_unlock): qui il server è simulato, «giusta» è la password di prova
+b64=lambda o: base64.urlsafe_b64encode(json.dumps(o).encode()).decode().rstrip('=')
+exp=int(time.time())+36000
+SESS={"access_token":b64({"alg":"HS256","typ":"JWT"})+"."+b64({"sub":"u-sf","exp":exp,"role":"authenticated"})+".x","refresh_token":"r","expires_at":exp,"expires_in":36000,"token_type":"bearer","user":{"id":"u-sf","email":"sf@example.com","aud":"authenticated","role":"authenticated"}}
+UNL={"ok":False}
+def rest(r, TOUR):
+  u=r.request.url
+  if '/rest/v1/tournaments' in u: return r.fulfill(status=200, content_type='application/json', body=TOUR)
+  if 'rpc/adlg_sfida_unlock' in u:
+    ok=json.loads(r.request.post_data).get('p_pass')=='giusta'; UNL['ok']=UNL['ok'] or ok; return r.fulfill(status=200, content_type='application/json', body=json.dumps(ok))
+  if '/rest/v1/adlg_sfida_access' in u: return r.fulfill(status=200, content_type='application/json', body=json.dumps([{"user_id":"u-sf"}] if UNL['ok'] else []))
+  if '/rest/v1/profiles' in u: return r.fulfill(status=200, content_type='application/json', body=json.dumps([{"id":"u-sf","first_name":"S","last_name":"F","club":"C","is_admin":False}]))
+  r.fulfill(status=200, content_type='application/json', body='[]')
+with sync_playwright() as p:
+  b=p.chromium.launch(); allerrs=[]
+  for vp,lang,loc in [((1300,1000),'it','it-IT')]:
+    pg=b.new_page(viewport={"width":vp[0],"height":vp[1]}, locale=loc); errs=[]; pg.on('pageerror',lambda e:errs.append(str(e)+' '+(e.stack or '')[:400])); pg.on('console', lambda m: errs.append(m.text) if m.type=='error' and 'fonts' not in m.text and 'tile' not in m.text and 'ERR_TUNNEL' not in m.text else None)
+    TOUR='[{"id":"t-med","name":"Torneo medievale","points":200,"list_mode":"period","period_from":1000,"period_to":1300,"rules":[],"event_date":"2027-03-01"}]'
+    UNL['ok']=False
+    pg.route('**/rest/v1/**', lambda r: rest(r, TOUR)); pg.route('**/functions/v1/**', lambda r: r.fulfill(status=200, content_type='application/json', body='{}'))
+    pg.route('**/auth/v1/**', lambda r: r.fulfill(status=200, content_type='application/json', body=json.dumps(SESS["user"])))
+    pg.goto('http://localhost:8771/?test=1'); pg.evaluate(f"()=>{{localStorage.clear();localStorage.setItem('adlg-lang','{lang}');localStorage.setItem('sb-zqhyoxayjeffffbxesww-auth-token', {json.dumps(json.dumps(SESS))})}}")
+    pg.goto('http://localhost:8771/?test=1#home'); pg.wait_for_timeout(1000); pg.evaluate("()=>ADLG_TEST.setArmy(181)")
+    pg.goto('http://localhost:8771/?test=1#sfida'); pg.wait_for_timeout(1500)
+    # area bloccata: serve la password (qui si usa l'impronta salvata, la password non sta nei test)
+    if pg.locator('#sfPass').count() != 1: errs.append('pagina non protetta')
+    if pg.locator('[data-nav="sfida"]').is_visible(): errs.append('voce di menu visibile senza accesso')
+    pg.fill('#sfPass', 'sbagliata'); pg.click('#sfPassF button'); pg.wait_for_timeout(300)
+    if pg.locator('#sfPassErr').is_hidden(): errs.append('password sbagliata accettata')
+    pg.evaluate("()=>localStorage.setItem('adlg-sfida','3e8bd71336f7b3afec82b558202dcbc3bb6c88037c53b5f2007774b6a28abad7')")
+    pg.reload(); pg.wait_for_timeout(1500)
+    if pg.locator('#sfPass').count() != 1: errs.append('vecchia impronta nel browser accettata senza il server')
+    lk = pg.inner_text('#sfidaBody').lower()
+    if any(w in lk for w in ('sfida', 'défi', 'desafío', 'duell', 'challenge', 'battaglia', 'bot', 'torneo')): errs.append('la pagina bloccata rivela la funzione: ' + lk[:120])
+    pg.fill('#sfPass', 'giusta'); pg.click('#sfPassF button'); pg.wait_for_timeout(800)
+    pg.goto('http://localhost:8771/?test=1#home'); pg.wait_for_timeout(800); pg.evaluate("()=>ADLG_TEST.setArmy(181)")
+    pg.goto('http://localhost:8771/?test=1#sfida'); pg.wait_for_selector('[data-sf="list"][data-k="B"]', timeout=15000); pg.wait_for_timeout(500)
+    if pg.locator('[data-nav="sfida"]').count(): errs.append('voce di menu presente: la Sfida si apre solo dal link')
+    print('body', pg.locator('#sfidaBody').inner_text()[:200], errs)
+    # avversario: lista 87; ordini
+    pg.select_option('[data-sf="list"][data-k="B"]', '87'); pg.wait_for_timeout(500)
+    if pg.locator('[data-sf="ord"]').count(): errs.append('strategie mostrate prima del tiro d\'iniziativa')
+    pg.select_option('[data-sf="list"][data-k="B"]', '120'); pg.wait_for_timeout(500)
+    pg.click('#sfPrep'); pg.wait_for_timeout(700)
+    # strada: chi l'ha scelta decide dove passa la curva
+    ok = pg.evaluate("""()=>{const P=window.__SFIDA.prep,T=window.__SFIDA_T;P.stage='terrPlace';P.att='A';P.def='B';P.pick={A:['wood','road'],B:['hill','field']};P.queue=[{t:'road',side:'A'}];P.qi=0;P.terrain=[];
+      for(let i=0;i<40&&!(P.cur&&P.cur.road);i++){P.cur=null;T.buildRoad({t:'road',side:'A'});P.terrain=[];}
+      T.render();return !!(P.cur&&P.cur.road)}""")
+    if not ok: errs.append('la scelta del percorso non viene proposta')
+    else:
+      pg.wait_for_timeout(300)
+      if pg.locator('[data-pr="road"]').count()!=3: errs.append('pulsanti del percorso: %d'%pg.locator('[data-pr="road"]').count())
+      if pg.locator('#prBoard .prroadopt').count()!=3: errs.append('anteprime del percorso mancanti')
+      pg.click('[data-pr="road"][data-v="60"]'); pg.wait_for_timeout(300)
+      r=pg.evaluate("()=>window.__SFIDA.prep.terrain.find(t=>t.t==='road')")
+      if not r or not any(abs(g['y']+g['h']/2-60)<.01 and g['w']>g['h'] for g in r['segs']): errs.append('strada non piegata dove scelto: %s'%r)
+      if pg.evaluate("()=>!!(window.__SFIDA.prep.cur&&window.__SFIDA.prep.cur.road)"): errs.append('scelta della strada non chiusa')
+    # smontaggio: i cavalieri in marcia sul fianco possono smontare (entrano appiedati)
+    res = pg.evaluate("""()=>{const ST=window.__SFIDA,P=ST.prep,T=window.__SFIDA_T;const ar=T.armyOf(ST.A);const us=T.sideInput(ar,{},{}).S.units;
+      const kn=us.find(u=>u.p.cat==='Kn');if(!kn)return {err:'nessun cavaliere'};P.flank={A:{ci:kn.ci,side:'L'},B:null};P.dep={done:{A:[0,1,2,3],B:[0,1,2,3]},turn:null};
+      const o=T.disOptions('A');return {n:o.length,flank:o.filter(x=>x.ci===kn.ci).length,other:o.filter(x=>x.ci!==kn.ci).length}}""")
+    print('smontaggio', res)
+    if res.get('err') or not res.get('flank'): errs.append('smontaggio in marcia sul fianco: %s'%res)
+    print('errs', errs); allerrs+=errs
+  b.close()
+  sys.exit(1 if allerrs else 0)

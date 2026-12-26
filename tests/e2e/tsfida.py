@@ -237,6 +237,15 @@ with sync_playwright() as p:
         pg.select_option('[data-sf="tgt"][data-k="A"][data-ci="1"]', str(nt-1)); pg.wait_for_timeout(300)
         if pg.evaluate("()=>window.__SFIDA.A.orders.tgt[1]")!=nt-1: errs.append('terreno da difendere non salvato')
     pg.click('#sfGo'); pg.wait_for_timeout(1500)
+    # bilancio contro il bot (solo il primo tentativo) e confronto dei tentativi con un'altra strategia
+    nrec=pg.evaluate("()=>JSON.parse(localStorage.getItem('adlg-sf-rec')||'[]').length")
+    if nrec<1 or not pg.locator('.sfrec').count(): errs.append('bilancio contro il bot assente (%d)'%nrec)
+    pg.select_option('[data-sf="ord"][data-k="A"][data-ci="0"]', 'hold'); pg.wait_for_timeout(300)
+    pg.click('#sfGo'); pg.wait_for_timeout(1500)
+    if pg.locator('.sftries tr').count()!=2: errs.append('confronto dei tentativi: %d righe'%pg.locator('.sftries tr').count())
+    if pg.evaluate("()=>JSON.parse(localStorage.getItem('adlg-sf-rec')||'[]').length")!=nrec: errs.append('il secondo tentativo è finito nel bilancio')
+    if pg.locator('#sfSpeed').count(): pg.select_option('#sfSpeed','4'); pg.wait_for_timeout(200)
+    if pg.evaluate("()=>window.__SFIDA.speed")!=4: errs.append('velocità del replay non applicata')
     # nel replay: lettere dei terreni e scheda delle unità
     if pg.locator('#sfBoard .sftl').count()!=nt: errs.append('lettere dei terreni assenti nel replay')
     if nt:

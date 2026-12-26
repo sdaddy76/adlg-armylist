@@ -1171,3 +1171,10 @@ nav.sftabs a.on { background: var(--acc); color: #fff; border-color: var(--acc);
 .prambpend { fill: none; stroke: #ffd34d; stroke-width: .5; }
 .prroadopt rect { fill: rgba(196,160,96,.35); stroke: #8a6a35; stroke-width: .3; stroke-dasharray: 1 .6; }
 .prroadopt text { fill: #5b4320; font-size: 3px; font-weight: 700; }
+/* bilancio contro il bot e confronto dei tentativi */
+.sfrec summary { cursor: pointer; font-weight: 600; }
+.sfrecl { margin: .4rem 0; padding-left: 1.2rem; }
+.sfr-W { color: #2e6b2e; } .sfr-L { color: #9b2c22; } .sfr-D { color: #6b5d2e; }
+.sftries table { border-collapse: collapse; } .sftries td { padding: .15rem .5rem; border-bottom: 1px solid var(--line); }
+.sftries tr.on td { background: rgba(0,0,0,.05); font-weight: 600; }
+#sfSpeed { width: auto; }

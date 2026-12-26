@@ -16,6 +16,7 @@
   // stato della pagina (resta finché non si ricarica)
   const LANGLOW = (x) => (document.documentElement.lang === "de" ? x : x.charAt(0).toLowerCase() + x.slice(1));
   const ST = window.__SFIDA = window.__SFIDA || { A: { src: "cur" }, B: { src: "typ", list: null }, region: "auto", seed: null, res: null, play: null };
+  try { ST.speed = ST.speed || +localStorage.getItem("adlg-sf-speed") || 1; } catch (e) { ST.speed = ST.speed || 1; }
   let mine = null; // liste salvate dell'utente
 
   const armyOf = (s) => s.army || null;
@@ -751,7 +752,27 @@
       { seed, region, terrain, initA: ST.prep.rules ? ST.prep.att === "A" : ini.win === "A" });
     ST.res = { res, ini, region, att: ST.prep.att || ini.win, dis: JSON.parse(JSON.stringify(dis)), flank: JSON.parse(JSON.stringify(fl)), bot: ST.B.src === "bot" ? { orders: { ...ST.B.orders }, posture: ST.B.posture } : null, arA: JSON.parse(JSON.stringify(arA)), arB: JSON.parse(JSON.stringify(arB)), score: BT().score(res) };
     ST.play = { f: 0, t: 0, on: false };
+    const sc = BT().score(res); ST.res.score = ST.res.score || sc;
+    // stessa preparazione rigiocata con altre strategie: si tiene il confronto dei tentativi
+    const P = ST.prep; P.tries = P.tries || []; P.tries.push({ n: P.tries.length + 1, sc, result: res.result, orders: { ...ST.A.orders }, posture: ST.A.posture });
+    ST.res.tries = P.tries.slice();
+    // bilancio contro il bot: conta solo la prima battaglia di ogni preparazione
+    if (ST.B.src === "bot" && P.tries.length === 1) addRecord({ d: Date.now(), a: arA.list, b: arB.list, r: res.result, s: sc });
   }
+  const REC_KEY = "adlg-sf-rec";
+  function getRecord() { try { return JSON.parse(localStorage.getItem(REC_KEY) || "[]"); } catch (e) { return []; } }
+  function addRecord(x) { const r = getRecord(); r.unshift(x); try { localStorage.setItem(REC_KEY, JSON.stringify(r.slice(0, 100))); } catch (e) { /* niente memoria del browser */ } }
+  function recordHtml() { const r = getRecord(); if (!r.length) return "";
+    const w = r.filter((x) => x.r === "W").length, d = r.filter((x) => x.r === "D").length, l = r.filter((x) => x.r === "L").length, pts = r.reduce((a, x) => a + x.s[0], 0);
+    const byArmy = {}; r.forEach((x) => { const k = x.a; const o = byArmy[k] = byArmy[k] || { n: 0, w: 0, p: 0 }; o.n++; if (x.r === "W") o.w++; o.p += x.s[0]; });
+    const best = Object.entries(byArmy).filter(([, o]) => o.n >= 2).sort((a, b) => b[1].p / b[1].n - a[1].p / a[1].n).slice(0, 3);
+    const lt = (id) => (LISTS[id] ? `#${id} ${esc(listName(LISTS[id]))}` : "#" + id);
+    return `<details class="card sfrec"><summary>📊 ${T("sfRecTitle", { w, d, l, avg: (pts / r.length).toFixed(1).replace(".", ",") })}</summary>
+      ${best.length ? `<p class="small">${T("sfRecBest")}: ${best.map(([k, o]) => `${lt(k)} (${(o.p / o.n).toFixed(1).replace(".", ",")} · ${o.n})`).join(" · ")}</p>` : ""}
+      <ol class="small sfrecl">${r.slice(0, 10).map((x) => `<li><b class="sfr-${x.r}">${x.s[0]}–${x.s[1]}</b> ${lt(x.a)} ⚔ ${lt(x.b)} <span class="mut">${new Date(x.d).toLocaleDateString()}</span></li>`).join("")}</ol>
+      <p><button type="button" id="sfRecClear">${T("sfRecClear")}</button></p></details>`; }
+  function triesHtml(r) { const ordName = (o) => T("ord_" + o) || o;
+    return `<div class="sftries"><h4>${T("sfTries")}</h4><table class="small"><tbody>${r.tries.map((t) => `<tr${t.n === r.tries.length ? ' class="on"' : ""}><td>${t.n}</td><td><b class="sfr-${t.result}">${t.sc[0]}–${t.sc[1]}</b></td><td>${Object.entries(t.orders || {}).filter(([k, v]) => /^\d+$/.test(k) && typeof v === "string").map(([, v]) => ordName(v)).join(", ")} · ${T("post_" + t.posture) || ""}</td></tr>`).join("")}</tbody></table><p class="mut small">${T("sfTriesNote")}</p></div>`; }
 
   // ---------- replay ----------
   function unitSvg(u, fr, k, ar) {
@@ -804,7 +825,7 @@
   function playLoop() {
     const r = ST.res, P = ST.play; if (!r || !P.on) return; const F = r.res.frames;
     const now = performance.now(); const dt = Math.min(100, now - (P.last || now)); P.last = now;
-    P.t += dt / 1300; if (P.t >= 1) { P.t = 0; P.f++; } if (P.f >= F.length - 1) { P.f = F.length - 1; P.t = 0; P.on = false; drawFrame(r, P.f, 0); paintBtns(); return; }
+    P.t += dt * (ST.speed || 1) / 1300; if (P.t >= 1) { P.t = 0; P.f++; } if (P.f >= F.length - 1) { P.f = F.length - 1; P.t = 0; P.on = false; drawFrame(r, P.f, 0); paintBtns(); return; }
     drawFrame(r, P.f, P.t); requestAnimationFrame(playLoop);
   }
   const paintBtns = () => { const b = document.getElementById("sfPlay"); if (b) { b.textContent = ST.play.on ? "⏸" : "▶"; b.setAttribute("aria-label", ST.play.on ? T("sfPause") : T("sfPlayBtn")); } };
@@ -980,7 +1001,9 @@
       ${boardSvg(r)}
       <div class="row sfctl"><button type="button" id="sfFirst" aria-label="${esc(T("sfFirst"))}">⏮</button><button type="button" id="sfPrev" aria-label="${esc(T("sfPrev"))}">◀</button>
         <button type="button" id="sfPlay" class="pri">▶</button><button type="button" id="sfNext" aria-label="${esc(T("sfNext"))}">▶|</button>
-        <input type="range" id="sfSlider" min="0" max="${res.frames.length - 1}" value="0" aria-label="${esc(T("sfPhaseSel"))}"><span id="sfPh" class="mut"></span></div>
+        <input type="range" id="sfSlider" min="0" max="${res.frames.length - 1}" value="0" aria-label="${esc(T("sfPhaseSel"))}"><span id="sfPh" class="mut"></span>
+        <select id="sfSpeed" aria-label="${esc(T("sfSpeed"))}">${[0.5, 1, 2, 4].map((v) => `<option value="${v}"${(ST.speed || 1) === v ? " selected" : ""}>${String(v).replace(".", ",")}×</option>`).join("")}</select></div>
+      ${r.tries && r.tries.length > 1 ? triesHtml(r) : ""}
       <p class="mut small">${T("sfLegend")}</p>
       ${r.bot ? `<p class="small"><b>🤖 ${T("sfBotPlan")}</b> ${r.arB.corps.map((c, ci) => { const th = (r.bot.orders.then || {})[ci]; const tg = (r.bot.orders.tgt || {})[ci]; return r.bot.orders[ci] ? `${esc(corpsName(r.arB, ci))}: ${T("ord_" + r.bot.orders[ci])}${r.bot.orders[ci] === "defend" && tg != null ? " " + pieceLetter(+tg) : ""}${th ? ` → ${T("ord_" + th.o)} (${T("when_" + th.when + "_" + th.n)})` : ""}` : ""; }).filter(Boolean).join(" · ")}</p>` : ""}
       <h4>${T("sfReport")}</h4><ol id="sfLog" class="sflog">${report(r)}</ol>
@@ -1291,7 +1314,7 @@
       <div class="sfgrid">${sidePanel("A")}${sidePanel("B")}</div>
       <div class="card row wrapr sfgo"><button type="button" class="pri" id="sfPrep"${arA && arB ? "" : " disabled"}>🎲 ${T(ST.prep ? "sfNewGame" : "sfRollIni")}</button></div>
       ${body}
-      <div id="sfOut">${ST.res ? resultHtml(ST.res) : ""}</div>`;
+      <div id="sfOut">${ST.res ? resultHtml(ST.res) : ""}</div>${bot ? recordHtml() : ""}`;
     wire(host); wireDeploy(host); wirePrep(host);
     const q = (x) => host.querySelector(x);
     if (q("#sfRegionGo")) q("#sfRegionGo").onclick = () => { pickRegion(q("#sfRegionSel").value); renderSfida().then(() => { const d = document.querySelector(".sfprep"); if (d) d.scrollIntoView({ behavior: "smooth" }); }); };
@@ -1324,6 +1347,7 @@
     }));
     const pp = host.querySelector("#sfPrep"); if (pp) pp.onclick = () => { prepare(); renderSfida().then(() => { const d = document.querySelector(".sfprep"); if (d) d.scrollIntoView({ behavior: "smooth" }); }); };
     const go = host.querySelector("#sfGo"); if (go) go.onclick = () => { fight(); renderSfida().then(() => { ST.play.on = true; ST.play.last = 0; paintBtns(); requestAnimationFrame(playLoop); const o = document.getElementById("sfOut"); if (o) o.scrollIntoView({ behavior: "smooth" }); }); };
+    const rc = host.querySelector("#sfRecClear"); if (rc) rc.onclick = () => { try { localStorage.removeItem(REC_KEY); } catch (e) { /* niente memoria del browser */ } renderSfida(); };
     const r = ST.res; if (!r) return; const F = r.res.frames;
     const set = (f) => { ST.play.on = false; ST.play.f = Math.max(0, Math.min(F.length - 1, f)); ST.play.t = 0; drawFrame(r, ST.play.f, 0); paintBtns(); };
     host.querySelector("#sfFirst").onclick = () => set(0);
@@ -1331,6 +1355,7 @@
     host.querySelector("#sfNext").onclick = () => set(ST.play.f + 1);
     host.querySelector("#sfSlider").oninput = (e) => set(+e.target.value);
     host.querySelector("#sfPlay").onclick = () => { if (ST.play.on) { ST.play.on = false; paintBtns(); return; } if (ST.play.f >= F.length - 1) ST.play.f = 0; ST.play.on = true; ST.play.last = 0; paintBtns(); requestAnimationFrame(playLoop); };
+    const sp = host.querySelector("#sfSpeed"); if (sp) sp.onchange = () => { ST.speed = +sp.value; try { localStorage.setItem("adlg-sf-speed", sp.value); } catch (e) { /* niente memoria del browser */ } };
     host.querySelectorAll("#sfLog > li[data-ph]").forEach((li) => (li.onclick = () => set(+li.dataset.ph)));
   }
 

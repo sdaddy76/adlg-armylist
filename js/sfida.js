@@ -45,7 +45,8 @@
   const ZMAIN = 60, ZLIGHT = 52, ZONE = ZLIGHT;
   const isLightIt = (it) => { const f = G.family(it); return f === "li" || f === "lh" || f === "lcamel"; };
   const zoneOf = (it) => (it && isLightIt(it) ? ZLIGHT : ZMAIN);
-  function sideInput(ar, off, uoff) {
+  function sideInput(ar, off, uoff, lat) { // lat: regola dei 4 UD dai bordi laterali (di norma: preparazione da regolamento)
+    if (lat === undefined) lat = !!(ST.prep && ST.prep.rules);
     const S = SIM().armyUnits(ar, LISTS, A); let i = 0;
     const CAMP = (tr) => /^(campo fortificato|accampamento fortificato|campo sacro)/i.test(tr || "");
     ar.corps.forEach((c, ci) => { const L = LISTS[c.ally ? c.ally.list : ar.list]; if (!L) return;
@@ -55,7 +56,7 @@
     // posizioni: quelle del tavolo libero del costruttore, se l'esercito è stato schierato; altrimenti quelle predefinite
     const W = 120, H = 80; const bases = freeBases(ar); const def = freeDefaults(ar, bases, W, H);
     const place = {}, clamped = new Set(); bases.forEach((b) => { const p0 = (ar.free && ar.place && ar.place[b.key]) || def[b.key]; const o = (off && off[b.ci]) || { dx: 0, dy: 0 }; const q = (uoff && uoff[b.key]) || { dx: 0, dy: 0 };
-      const rx = p0.x + o.dx + q.dx, ry = p0.y + o.dy + q.dy; const side = isLightIt(b.it) || !(ST.prep && ST.prep.rules) ? 0 : 16; // le truppe non leggere a 4 UD o più dai bordi laterali (pag. 78)
+      const rx = p0.x + o.dx + q.dx, ry = p0.y + o.dy + q.dy; const side = isLightIt(b.it) || !lat ? 0 : 16; // le truppe non leggere a 4 UD o più dai bordi laterali (pag. 78)
       const x = Math.max(side, Math.min(W - 4 - side, rx)), y = Math.max(zoneOf(b.it), Math.min(H - b.d, ry));
       if (Math.abs(x - rx) > .05 || Math.abs(y - ry) > .05) clamped.add(b.key); place[b.key] = { x, y }; });
     const raw = {}; bases.forEach((b) => { raw[b.key] = (ar.free && ar.place && ar.place[b.key]) || def[b.key]; });
@@ -252,11 +253,13 @@
   // iniziativa → chi la vince sceglie se attaccare o difendere e la regione (dalla lista del difensore) → scelta dei terreni
   // (prima il difensore, con il terreno obbligatorio) → piazzamento con 2D6 (settore e bordo), a partire dal difensore → controllo
   // del terreno con 1D6 (prima l'attaccante) → piano: marcia sul fianco e accampamento → schieramento a corpi alternati (prima il difensore)
-  const isHuman = (k) => k === "A" || ST.B.src !== "bot";
+  // chi gioca su questo schermo: il lato A sempre; il lato B se è un secondo giocatore sullo stesso schermo (non il bot, non l'avversario a distanza)
+  const isHuman = (k) => k === "A" || (ST.B.src !== "bot" && !(ST.prep && ST.prep.remote));
   const otherOf = (k) => (k === "A" ? "B" : "A");
-  const d6 = () => 1 + Math.floor(Math.random() * 6);
+  // dadi della preparazione: derivati dal seme della partita e dal numero del tiro, uguali (e verificabili) per i due giocatori
+  const d6 = () => { const P = ST.prep; P.nd = (P.nd || 0) + 1; return 1 + Math.floor(SIM().rng(P.seed * 7919 + P.nd * 104729)() * 6); };
   const TW = 120, TH = 80;
-  const sideName = (k) => (k === "A" ? T("sfSideAShort") : ST.B.src === "bot" ? T("sfBotName") : T("sfSideBShort"));
+  const sideName = (k) => (ST.prep && ST.prep.names ? ST.prep.names[k] : k === "A" ? T("sfSideAShort") : ST.B.src === "bot" ? T("sfBotName") : T("sfSideBShort"));
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   const terName = (t) => T("ter_" + t);
   const plog = (html) => ST.prep.log.push(html);
@@ -277,7 +280,7 @@
   }
   if (/[?&]test=1/.test(location.search)) window.__SFIDA_T = { deployProblem: (...a) => deployProblem(...a), sideInput: (...a) => sideInput(...a), armyOf: (s) => armyOf(s) };
   // il bot fa le sue mosse finché tocca a lui
-  function prepAdvance() { for (let g = 0; g < 200; g++) { const k = prepActor(); if (!k || isHuman(k)) return; botAct(k); } }
+  function prepAdvance() { for (let g = 0; g < 200; g++) { const k = prepActor(); if (!k || isHuman(k) || !ST[k] || ST[k].src !== "bot") return; botAct(k); } }
 
   // ---- 1. ruolo ----
   function setRole(k, role) { const P = ST.prep; P.att = role === "att" ? k : otherOf(k); P.def = otherOf(P.att);
@@ -408,16 +411,21 @@
     return c ? { ci: c.ci, side: Math.random() < .5 ? "L" : "R" } : null; }
 
   // ---- 7. schieramento a corpi alternati, a partire dal difensore ----
+  // corpi ancora da schierare: li calcola solo chi li possiede (conosce la propria marcia sul fianco, che resta segreta)
+  const leftOf = (k) => { const P = ST.prep, ar = armyOf(ST[k]); const S = sideInput(ar, {}, {}).S;
+    return ar.corps.map((c, ci) => ci).filter((ci) => nUnits(ar.corps[ci]) && !(P.flank[k] && P.flank[k].ci === ci) && S.units.some((u) => u.corps === ci)); };
+  function ensureDeployTurn() { const P = ST.prep, D = P && P.dep; if (!D || P.stage !== "deploy" || !D.turn) return; const k = D.turn;
+    if (!(isHuman(k) || ST[k].src === "bot")) return; if (D.left[k] == null) D.left[k] = leftOf(k);
+    if (!D.left[k].length) { D.turn = D.left[otherOf(k)] && !D.left[otherOf(k)].length ? null : otherOf(k); if (!D.turn) { P.stage = "strategy"; plog(T("prAllDeployed")); } return; }
+    if (D.cur == null || !D.left[k].includes(D.cur)) { D.cur = D.left[k][0]; autoPlaceCorps(k, D.cur); } }
   function startDeploy() { const P = ST.prep;
-    const left = (k) => { const ar = armyOf(ST[k]); return ar.corps.map((c, ci) => ci).filter((ci) => nUnits(ar.corps[ci]) && !(P.flank[k] && P.flank[k].ci === ci) && sideInput(ar, {}, {}).S.units.some((u) => u.corps === ci)); };
-    P.dep = { turn: P.def, done: { A: [], B: [] }, left: { A: left("A"), B: left("B") }, cur: null }; P.stage = "deploy"; P.dep.cur = P.dep.left[P.dep.turn][0];
-    if (P.dep.cur != null) autoPlaceCorps(P.dep.turn, P.dep.cur);
+    P.dep = { turn: P.def, done: { A: [], B: [] }, left: { A: null, B: null }, cur: null }; P.stage = "deploy"; ensureDeployTurn();
     if (ST.B.src === "bot" && ST.B.orders) { botDefend(P.terrain); if (P.flank.B) ST.B.orders[P.flank.B.ci] = "attack"; }
     plog(T(P.flank.A || P.flank.B ? "prPlanFlank" : "prPlanDone")); }
   function corpsDone(k) { const P = ST.prep, D = P.dep; const ci = D.cur; if (ci == null) return;
     D.done[k].push(ci); D.left[k] = D.left[k].filter((x) => x !== ci); plog(T("prDeployed", { n: cap(sideName(k)), c: esc(corpsName(armyOf(ST[k]), ci)) }));
-    const o = otherOf(k); D.turn = D.left[o].length ? o : D.left[k].length ? k : null; D.cur = D.turn ? D.left[D.turn][0] : null; if (D.turn) autoPlaceCorps(D.turn, D.cur);
-    if (!D.turn) { P.stage = "strategy"; plog(T("prAllDeployed")); } }
+    const o = otherOf(k); D.turn = D.left[o] == null || D.left[o].length ? o : D.left[k].length ? k : null; D.cur = null;
+    if (!D.turn) { P.stage = "strategy"; plog(T("prAllDeployed")); } else ensureDeployTurn(); }
   // il corpo che entra nello schieramento si dispone da solo nel primo spazio libero della linea, vicino al suo posto naturale:
   // fanteria e cavalleria non leggere sulla linea (a 4 UD o più dai bordi laterali), le truppe leggere davanti
   function autoPlaceCorps(k, ci) { const P = ST.prep; const ar = armyOf(ST[k]); P.uoff[k] = P.uoff[k] || {}; P.off[k] = P.off[k] || {};
@@ -446,7 +454,7 @@
     else if (P.stage === "terrPlace") botPlace();
     else if (P.stage === "terrCtrl") botCtrl(k);
     else if (P.stage === "plan") setPlan(k, botFlank(k));
-    else if (P.stage === "deploy") corpsDone(k); }
+    else if (P.stage === "deploy") { ensureDeployTurn(); if (P.dep.turn === k) corpsDone(k); } }
 
   // ---- interfaccia della preparazione ----
   const PREP_STEPS = ["role", "region", "terrPick", "terrPlace", "terrCtrl", "plan", "deploy", "strategy"];
@@ -461,8 +469,8 @@
     const half = `<line class="prmid" x1="0" y1="40" x2="120" y2="40"/>`;
     return `<svg id="prBoard" class="sfboard prboard${mode ? " pr-" + mode : ""}" viewBox="-1 -1 ${TW + 2} ${TH + 2}" role="img" aria-label="${esc(T("prBoard"))}">${matSvg(P.region)}${half}${P.stage === "terrPlace" ? sec : ""}${terrSvg(P.terrain)}${ring}${hi}</svg>`; }
   function prepHtml() {
-    const P = ST.prep; const act = prepActor(); const me = act && isHuman(act); const nm = (k) => cap(sideName(k)); const arA = armyOf(ST.A), arB = armyOf(ST.B);
-    const who = act ? `<p class="prwho">${me ? "👉 " + T(ST.B.src === "bot" ? "prYourTurn" : "prTurnOf", { n: nm(act) }) : "⏳ " + T("prWait", { n: nm(act) })}</p>` : "";
+    const P = ST.prep; ensureDeployTurn(); const act = prepActor(); const me = act && isHuman(act); const nm = (k) => cap(sideName(k)); const arA = armyOf(ST.A), arB = armyOf(ST.B);
+    const who = act ? `<p class="prwho">${me ? "👉 " + T(ST.B.src === "bot" || P.remote ? "prYourTurn" : "prTurnOf", { n: nm(act) }) : "⏳ " + T("prWait", { n: nm(act) }) + (P.remote ? ` <button type="button" id="vmReload">↻ ${T("vmReload")}</button>` : "")}</p>` : "";
     let h = `<div class="card sfprep prprep"><h3>🎲 ${T("prTitle")}</h3>${prepStepsHtml()}
       <p>${T("prIni", { a: sideName("A"), b: sideName("B"), ra: P.ini.a, rb: P.ini.b, w: `<b>${sideName(P.ini.win)}</b>` })}</p>`;
     if (P.att) h += `<p>${T("prRoles", { a: `<b>${sideName(P.att)}</b>`, d: `<b>${sideName(P.def)}</b>` })}</p>`;
@@ -495,11 +503,12 @@
     if (["plan", "deploy", "strategy"].includes(P.stage)) { P.locked = !(P.stage === "deploy" && me) && !(P.stage === "plan" && me);
       h += deployHtml(" ");
       if (P.stage === "strategy") { const fl = (k) => P.flank[k] ? `<p class="mut small">🐎 ${T("prFlankIs", { c: esc(corpsName(armyOf(ST[k]), P.flank[k].ci)), s: T(P.flank[k].side === "L" ? "prLeft" : "prRight") })}</p>` : "";
-        h += (ST.B.src === "bot" ? "" : "") + fl("A") + stratHtml("A", arA, ST.A.orders, T("vmStep2") + " · " + T("sfSideA")) + (ST.B.src === "bot" ? "" : fl("B") + stratHtml("B", arB, ST.B.orders, T("vmStep2") + " · " + T("sfSideB")))
-          + `<div class="card row wrapr sfgo"><button type="button" class="pri" id="sfGo">⚔ ${T("vmLaunch")}</button></div>`; } }
+        if (P.remote && P.myConf) h += fl("A") + `<div class="card sfside sf-A"><h3>⚔ ${T("vmStep3")}</h3><p>${T("vmLaunched", { n: esc(P.names.B) })}</p><p class="row wrapr"><button type="button" id="vmUnlaunch">${T("vmUnlaunch")}</button><button type="button" id="vmReload">↻ ${T("vmReload")}</button></p></div>`;
+        else h += fl("A") + stratHtml("A", arA, ST.A.orders, T("vmStep2") + " · " + T("sfSideA")) + (ST.B.src === "bot" || P.remote ? "" : fl("B") + stratHtml("B", arB, ST.B.orders, T("vmStep2") + " · " + T("sfSideB")))
+          + `<div class="card row wrapr sfgo"><button type="button" class="pri" id="${P.remote ? "vmLaunch" : "sfGo"}">⚔ ${T("vmLaunch")}</button>${P.remote ? `<span class="mut small">${T(P.oppConf ? "vmOppReady" : "vmOppNotYet", { n: esc(P.names.B) })}</span>` : ""}</div>`; } }
     return h; }
   function wirePrep(host) {
-    const P = ST.prep; if (!P || !P.rules) return; const k = prepActor(); const go = () => { prepAdvance(); renderSfida(); };
+    const P = ST.prep; if (!P || !P.rules) return; const k = prepActor(); const go = () => { prepAdvance(); if (P.remote) saveRemote(); else renderSfida(); };
     host.querySelectorAll("[data-pr]").forEach((b) => (b.onclick = () => { const a = b.dataset.pr, v = b.dataset.v;
       if (a === "role") setRole(k, v);
       else if (a === "region") setRegion(host.querySelector("#prRegion").value);
@@ -511,7 +520,8 @@
       else if (a === "crot") { if (!ctrlRotate()) AP().toast(T("prNoRotate")); }
       else if (a === "crem") ctrlRemove();
       else if (a === "ckeep") ctrlKeep();
-      else if (a === "plan") { const bad = deployProblem(k); if (bad) return AP().toast(T(bad)); const ci = host.querySelector("#prFlankCi").value; setPlan(k, ci === "" ? null : { ci: +ci, side: host.querySelector("#prFlankSide").value }); }
+      else if (a === "plan") { const bad = deployProblem(k); if (bad) return AP().toast(T(bad)); const ci = host.querySelector("#prFlankCi").value; setPlan(k, ci === "" ? null : { ci: +ci, side: host.querySelector("#prFlankSide").value });
+        if (P.remote) { savePlanRemote().then(() => saveRemote()); return; } }
       else if (a === "corps") { const bad = deployProblem(k, { ci: P.dep.cur }); if (bad) return AP().toast(T(bad)); corpsDone(k); }
       go(); }));
     const sel = host.querySelector("#prCorps"); if (sel) sel.onchange = () => { P.dep.cur = +sel.value; autoPlaceCorps(k, P.dep.cur); renderSfida(); };
@@ -527,6 +537,61 @@
       const ghost = document.createElementNS("http://www.w3.org/2000/svg", "rect"); ghost.setAttribute("class", "prghost"); svg.appendChild(ghost);
       svg.addEventListener("pointermove", (e) => { const p = pt(e); const s = snapPiece(p.x, p.y); if (!s) return;
         ghost.setAttribute("x", s[0]); ghost.setAttribute("y", s[1]); ghost.setAttribute("width", P.cur.w); ghost.setAttribute("height", P.cur.h); }); } }
+
+  // ======== partita a distanza: la stessa preparazione, salvata sul database a ogni mossa ========
+  // stato condiviso nel sistema del giocatore A (A in basso); chi è B lo vede ruotato, con sé in basso.
+  // La marcia sul fianco resta nel piano privato di ciascuno.
+  const swK = (k) => (k === "A" ? "B" : k === "B" ? "A" : k);
+  const swO = (o) => (o && typeof o === "object" && !Array.isArray(o) ? { A: o.B, B: o.A } : o);
+  const SECT_FLIP = { 1: 4, 2: 5, 3: 6, 4: 1, 5: 2, 6: 3 };
+  function flipPrep(p) { const q = JSON.parse(JSON.stringify(p));
+    if (q.ini) q.ini = { win: swK(q.ini.win), a: q.ini.b, b: q.ini.a };
+    ["att", "def", "pickTurn", "actor"].forEach((f) => { if (q[f]) q[f] = swK(q[f]); });
+    ["pick", "reroll", "planned", "place"].forEach((f) => { if (q[f]) q[f] = swO(q[f]); });
+    if (q.cur) { q.cur.side = swK(q.cur.side); q.cur.sector = SECT_FLIP[q.cur.sector] || q.cur.sector; }
+    (q.queue || []).forEach((x) => { x.side = swK(x.side); });
+    (q.terrain || []).forEach((t) => { t.by = swK(t.by); t.x = TW - t.x - t.w; t.y = TH - t.y - t.h; });
+    if (q.ctrl) { const C = q.ctrl; C.order = (C.order || []).map(swK); C.who = swK(C.who); C.left = swO(C.left); C.tried = swO(C.tried); C.removed = swO(C.removed); }
+    if (q.dep) { const D = q.dep; D.turn = swK(D.turn); D.done = swO(D.done); D.left = swO(D.left); }
+    if (q.vtry) q.vtry.k = swK(q.vtry.k);
+    return q; }
+  const SHARED = ["rules", "seed", "ini", "stage", "log", "pick", "terrain", "region", "mand", "pickTurn", "vtry", "queue", "qi", "cur", "reroll", "ctrl", "planned", "dep", "att", "def", "nd", "ver"];
+  function sharedOf(P) { const o = {}; SHARED.forEach((k) => { if (P[k] !== undefined) o[k] = P[k]; });
+    o.place = SIDES.reduce((a, k) => ({ ...a, [k]: { off: P.off[k] || {}, uoff: P.uoff[k] || {}, goff: (P.goff || {})[k] || {}, coff: (P.coff || {})[k] || {} } }), {});
+    return JSON.parse(JSON.stringify(o)); }
+  async function saveRemote() { const P = ST.prep; const sh = sharedOf(P);
+    sh.actor = P.stage === "plan" || P.stage === "strategy" ? "*" : prepActor(); sh.ver = (P.ver || 0) + 1;
+    const { error } = await sb.rpc("adlg_vmatch_prep", { p_id: P.matchId, p_prep: ST.M.side === "A" ? sh : flipPrep(sh) });
+    if (error) AP().toast(T(/turno|conflitto/.test(error.message) ? "prConflict" : "error", { e: error.message }));
+    await renderMatchFresh(P.matchId); }
+  async function savePlanRemote(extra) { const P = ST.prep; const pl = (ST.M && ST.M.plan) || {};
+    const row = { match_id: P.matchId, user_id: session.user.id, deploy: { ...(pl.deploy || {}), off: P.off.A, uoff: P.uoff.A, goff: (P.goff || {}).A || {}, coff: (P.coff || {}).A || {}, flank: P.flank.A || null, done: P.stage === "strategy" },
+      orders: ST.A.orders || {}, posture: ST.A.posture || "balanced", confirmed: false, updated_at: new Date().toISOString(), ...(extra || {}) };
+    const { error } = await sb.from("adlg_vmatch_plan").upsert(row); if (error) { AP().toast(T("error", { e: error.message })); return false; } if (ST.M) ST.M.plan = row; return true; }
+  let pollT = 0;
+  async function renderMatchPrep(host, M, head) {
+    const m = M.m, me = M.side; const mine = me === "A" ? m.name_a : m.name_b, opp = me === "A" ? m.name_b : m.name_a;
+    const myArmy = me === "A" ? m.army_a : m.army_b, oppArmy = me === "A" ? m.army_b : m.army_a;
+    const P = me === "A" ? JSON.parse(JSON.stringify(m.prep)) : flipPrep(m.prep); const pl = M.plan || {};
+    if (!(ST.A && ST.A.src === "match" && ST.A.army === myArmy)) ST.A = { army: myArmy, src: "match", orders: { ...(pl.orders || {}) }, posture: pl.posture || "balanced" };
+    ST.B = { army: oppArmy, src: "opp" };
+    const pa = P.place || {}; const g = (k, f) => JSON.parse(JSON.stringify((pa[k] && pa[k][f]) || {}));
+    Object.assign(P, { rules: true, remote: true, matchId: M.id, names: { A: mine || T("sfSideAShort"), B: opp || "?" }, flank: { A: (pl.deploy && pl.deploy.flank) || null, B: null },
+      off: { A: g("A", "off"), B: g("B", "off") }, uoff: { A: g("A", "uoff"), B: g("B", "uoff") }, goff: { A: g("A", "goff"), B: g("B", "goff") }, coff: { A: g("A", "coff"), B: g("B", "coff") } });
+    // gli spostamenti non ancora confermati del proprio corpo restano mentre si ridisegna la pagina
+    const old = ST.prep; if (old && old.remote && old.matchId === M.id && old.ver === P.ver) { ["off", "uoff", "goff", "coff"].forEach((f) => { P[f].A = old[f].A; }); if (old.dep && P.dep && old.dep.cur != null && P.dep.turn === "A") P.dep.cur = old.dep.cur; }
+    const st = M.state || {}; P.myConf = me === "A" ? !!st.a : !!st.b; P.oppConf = me === "A" ? !!st.b : !!st.a;
+    ST.prep = P; ST.res = null; ensureDeployTurn();
+    host.insertAdjacentHTML("beforeend", head + `<p class="small">${T("vmDeadline", { d: fmtDate(m.deadline) })}</p>` + prepHtml());
+    wire(host); wireDeploy(host); wirePrep(host);
+    const q = (x) => host.querySelector(x);
+    if (q("#vmReload")) q("#vmReload").onclick = () => renderMatchFresh(M.id);
+    if (q("#vmLaunch")) q("#vmLaunch").onclick = async () => { if (await savePlanRemote({ confirmed: true })) renderMatchFresh(M.id); };
+    if (q("#vmUnlaunch")) q("#vmUnlaunch").onclick = async () => { if (await savePlanRemote({ confirmed: false })) renderMatchFresh(M.id); };
+    // in attesa dell'avversario: si ricontrolla da soli ogni 10 secondi
+    clearTimeout(pollT); const act = prepActor(); const waiting = (P.stage !== "strategy" && act && act !== "A" && P.stage !== "plan") || (P.stage === "plan" && P.planned.A) || (P.stage === "strategy" && P.myConf && !P.oppConf);
+    if (waiting) pollT = setTimeout(() => { if (document.visibilityState === "visible" && ST.M && ST.M.id === M.id && location.hash.indexOf(M.id) >= 0) renderMatchFresh(M.id); }, 10000);
+  }
 
   // 2° passo: dopo schieramento e ordini, il sistema gioca la battaglia
   function fight() {
@@ -770,7 +835,7 @@
   // =====================================================================================
   // Partite tra giocatori (database): sfida con invito, schieramento e ordini segreti, battaglia giocata dal sistema
   // =====================================================================================
-  const MCOLS = "id,created_at,created_by,player_a,player_b,name_a,name_b,invite_email,points,rules_tour,tournament_id,game_id,round,status,army_a,army_b,seed,ini,region,terrain,days,deadline,result,played_at";
+  const MCOLS = "prep,id,created_at,created_by,player_a,player_b,name_a,name_b,invite_email,points,rules_tour,tournament_id,game_id,round,status,army_a,army_b,seed,ini,region,terrain,days,deadline,result,played_at";
   const myName = () => { const p = AP().profile; const n = p ? [p.first_name, p.last_name].filter(Boolean).join(" ") || p.display_name : ""; return n || (session && session.user.email ? session.user.email.split("@")[0] : "?"); };
   const sfHash = () => (location.hash || "").replace(/^#sfida-?/, "");
   const go = (h) => { location.hash = "#sfida" + (h ? "-" + h : ""); };
@@ -874,10 +939,11 @@
   const genSvg = (L, q, col, x, y, extra) => `<g class="sfgen${extra.cls || ""}" ${extra.attr || ""} transform="translate(${x} ${y})">${G.genGlyph(L, q, col, 4).replace(/^<svg([^>]*?) width="[^"]*" height="[^"]*"/, '<svg$1 x="0" y="0" width="4" height="4"')}</g>`;
   function matchBattle(m, plans) {
     const pa = plans && plans.a, pb = plans && plans.b; const dA = (pa && pa.deploy) || {}, dB = (pb && pb.deploy) || {};
-    const iA = sideInput(m.army_a, dA.off, dA.uoff), iB = sideInput(m.army_b, dB.off, dB.uoff);
-    const res = BT().play({ S: iA.S, place: iA.place, genAt: genAtOf(m.army_a, dA.off, dA.goff), camp: campCfg(m.army_a, dA.coff), orders: pa ? pa.orders : holdAll(m.army_a), posture: pa ? pa.posture : "balanced" },
-      { S: iB.S, place: iB.place, genAt: genAtOf(m.army_b, dB.off, dB.goff), camp: campCfg(m.army_b, dB.coff), orders: pb ? pb.orders : holdAll(m.army_b), posture: pb ? pb.posture : "balanced" }, { seed: m.seed, region: m.region, terrain: m.terrain, initA: m.ini.win === "A" });
-    return { res, ini: m.ini, region: m.region, arA: m.army_a, arB: m.army_b, score: BT().score(res), names: { A: m.name_a || "A", B: m.name_b || "B" } };
+    const iA = sideInput(m.army_a, dA.off, dA.uoff, !!m.prep), iB = sideInput(m.army_b, dB.off, dB.uoff, !!m.prep);
+    const fA = dA.flank || null, fB = dB.flank || null; const att = m.prep && m.prep.att ? m.prep.att : m.ini.win;
+    const res = BT().play({ S: iA.S, place: iA.place, genAt: genAtOf(m.army_a, dA.off, dA.goff), camp: campCfg(m.army_a, dA.coff), orders: pa ? pa.orders : holdAll(m.army_a), posture: pa ? pa.posture : "balanced", flank: fA },
+      { S: iB.S, place: iB.place, genAt: genAtOf(m.army_b, dB.off, dB.goff), camp: campCfg(m.army_b, dB.coff), orders: pb ? pb.orders : holdAll(m.army_b), posture: pb ? pb.posture : "balanced", flank: fB }, { seed: m.seed, region: m.region, terrain: m.terrain, initA: att === "A" });
+    return { res, ini: m.ini, region: m.region, att, flank: { A: fA, B: fB }, arA: m.army_a, arB: m.army_b, score: BT().score(res), names: { A: m.name_a || "A", B: m.name_b || "B" } };
   }
   async function renderMatch(host, id, force) {
     if (!session) { host.insertAdjacentHTML("beforeend", needLogin()); return; }
@@ -893,8 +959,13 @@
         await sb.rpc("adlg_vmatch_setup", { p_id: id, p_seed: seed, p_ini: ini, p_region: null, p_terrain: null });
         return renderMatch(host, id, true);
       }
+      // preparazione da regolamento (le partite nuove): stato iniziale condiviso, il primo a muovere è chi ha vinto l'iniziativa
+      if (m.status === "setup" && m.seed != null && !m.region && !m.prep && M.side) {
+        const P0 = { rules: true, seed: m.seed, ini: m.ini, region: null, terrain: [], stage: "role", log: [], pick: { A: [], B: [] }, planned: { A: false, B: false }, place: { A: {}, B: {} }, ver: 1, actor: m.ini.win, nd: 0 };
+        await sb.rpc("adlg_vmatch_prep", { p_id: id, p_prep: P0 }); return renderMatch(host, id, true);
+      }
       // scaduto il tempo senza che l'attaccante abbia scelto: la regione la sceglie il sistema
-      if (m.status === "setup" && m.seed != null && !m.region && M.side && m.deadline && new Date(m.deadline) < new Date()) {
+      if (m.status === "setup" && m.seed != null && !m.region && !m.prep && M.side && m.deadline && new Date(m.deadline) < new Date()) {
         const attA = m.ini.win === "A"; const region = chooseRegion(attA ? m.army_a : m.army_b, defRegions(attA ? m.army_b : m.army_a));
         await sb.rpc("adlg_vmatch_region", { p_id: id, p_region: region, p_terrain: BT().makeTerrain(region, 120, 80, SIM().rng(m.seed * 7 + 11)) });
         return renderMatch(host, id, true);
@@ -923,6 +994,7 @@
       ST.res = M.r; host.insertAdjacentHTML("beforeend", head + `<div id="sfOut">${resultHtml(M.r)}</div>`); wire(host); drawFrame(M.r, ST.play.f, 0); paintBtns(); return;
     }
     if (!me) { host.insertAdjacentHTML("beforeend", head + `<div class="card"><p>${T("vmWaitPlayers")}</p></div>`); return; }
+    if (m.prep && m.status === "setup") return renderMatchPrep(host, M, head);
     // ---- preparazione: il mio schieramento e i miei ordini (segreti) ----
     const myArmy = me === "A" ? m.army_a : m.army_b, oppArmy = me === "A" ? m.army_b : m.army_a;
     // iniziativa tirata: l'attaccante sceglie la regione del difensore, vedendo il nome dell'esercito avversario

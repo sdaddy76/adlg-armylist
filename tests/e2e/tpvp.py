@@ -11,7 +11,7 @@ def mksess(uid, email):
 UA, UB = "aaaaaaaa-0000-4000-8000-00000000000a", "bbbbbbbb-0000-4000-8000-00000000000b"
 SESS = {UA: mksess(UA, "anna@example.com"), UB: mksess(UB, "bruno@example.com")}
 NAMES = {UA: "Anna", UB: "Bruno"}
-DB = {"m": {}, "plan": {}}; errs = []; calls = []
+DB = {"m": {}, "plan": {}}; errs = []; calls = []; PREPLOG = []
 def who(req):
     a = req.headers.get('authorization', '')
     try: return json.loads(base64.urlsafe_b64decode(a.split(' ')[1].split('.')[1] + '==='))['sub']
@@ -43,6 +43,14 @@ def mk_handler():
                 if me != att: return out({"message": "solo l'attaccante sceglie la regione"}, 400)
                 if m['region'] is None: m.update(region=body['p_region'], terrain=body['p_terrain'])
                 return out(None)
+            if fn == 'adlg_vmatch_prep':
+                sd = 'A' if me == m['player_a'] else 'B'; P = body['p_prep']; old = m.get('prep')
+                if (P.get('ver') or 0) != ((old or {}).get('ver') or 0) + 1: return out({"message": "conflitto: stato cambiato, ricarica"}, 400)
+                if old and old.get('actor') not in (None, '*', sd): return out({"message": "non è il tuo turno"}, 400)
+                m['prep'] = P
+                if P.get('region'): m['region'] = P['region']
+                if P.get('stage') in ('plan', 'deploy', 'strategy'): m['terrain'] = P['terrain']
+                PREPLOG.append((sd, P.get('stage'), P.get('actor'))); return out(P)
             pa = DB['plan'].get((mid, m['player_a'])) if m else None; pb = DB['plan'].get((mid, m['player_b'])) if m else None
             if fn == 'adlg_vmatch_deploys':
                 da = pa and pa['deploy'].get('done'); db = pb and pb['deploy'].get('done')
@@ -59,7 +67,7 @@ def mk_handler():
             return out(None)
         if path == 'adlg_vmatch':
             if req.method == 'POST':
-                row = dict(id=str(uuid.uuid4()), created_at='2026-12-24T10:00:00Z', invite_token=secrets.token_hex(12), status='invited', player_b=None, name_b=None, army_b=None, seed=None, ini=None, region=None, terrain=None, deadline=None, result=None, played_at=None, tournament_id=None, game_id=None, round=None)
+                row = dict(id=str(uuid.uuid4()), created_at='2026-12-24T10:00:00Z', invite_token=secrets.token_hex(12), status='invited', player_b=None, name_b=None, army_b=None, seed=None, ini=None, region=None, terrain=None, prep=None, deadline=None, result=None, played_at=None, tournament_id=None, game_id=None, round=None)
                 row.update(body); DB['m'][row['id']] = row; return out([{"id": row['id']}], 201)
             vis = [pub(m) for m in DB['m'].values() if me in (m['player_a'], m['player_b'])]
             if 'id' in q: vis = [m for m in vis if m['id'] == q['id'][0][3:]]
@@ -100,55 +108,75 @@ with sync_playwright() as p:
     pb.goto(link.replace('http://localhost:8771/', 'http://localhost:8771/?test=1')); pb.wait_for_selector('#vmAccept', timeout=15000)
     print('invito', pb.inner_text('.vminv')[:160].replace('\n', ' | '))
     if pb.locator('#vmAccept').is_disabled(): errs.append('accetta disabilitato: ' + pb.inner_text('.vminv')[:300])
-    pb.click('#vmAccept'); pb.wait_for_selector('.sfregion', timeout=15000); pb.wait_for_timeout(800)
-    # iniziativa tirata, nessuna regione: l'attaccante la sceglie tra quelle del difensore, l'altro aspetta
-    if m['seed'] is None or m['region'] is not None: errs.append('dopo il tiro la regione deve sceglierla l\'attaccante')
-    attB = m['ini']['win'] == 'B'; patt, pdef = (pb, pa) if attB else (pa, pb)
-    print('attaccante', 'Bruno' if attB else 'Anna', pb.inner_text('.sfregion').replace('\n', ' | ')[:200])
-    if '#155' not in pb.inner_text('.sfregion'): errs.append('esercito avversario non mostrato a Bruno')
-    if not attB:
-        if pb.locator('#sfRegionGo').count(): errs.append('il difensore può scegliere la regione')
-        pa.goto('http://localhost:8771/?test=1#sfida-m-' + m['id']); pa.reload(); pa.wait_for_selector('#sfRegionGo', timeout=15000)
-    defl = pa.evaluate("()=>window.ADLG_SIM.regionsOf(window.ADLG_APP.LISTS[%d])" % (155 if attB else 87))
-    opts = patt.eval_on_selector_all('#sfRegionSel option', 'o=>o.map(x=>x.value)')
-    if sorted(opts) != sorted(defl): errs.append('regioni non del difensore %s %s' % (opts, defl))
-    patt.click('#sfRegionGo'); patt.wait_for_selector('#vmDeployDone', timeout=15000)
-    if not attB: pb.goto('http://localhost:8771/?test=1#sfida-m-' + m['id']); pb.reload(); pb.wait_for_selector('#vmDeployDone', timeout=15000)
-    pb.wait_for_timeout(800)
-    print('dopo accettazione', m['status'], m['seed'], m['region'], len(m['terrain'] or []))
-    if m['status'] != 'setup' or m['seed'] is None or not m['region']: errs.append('partita non creata dal sistema')
-    # passo 1: schieramento (nessun ordine ancora), avversario nascosto
-    if pb.locator('#sfDeploy [data-dk="B"]').count(): errs.append('schieramento avversario visibile prima della battaglia')
-    if pb.locator('#sfDeploy .sfdrag[data-dk="A"]').count() < 8: errs.append('proprie basette non trascinabili')
-    if pb.locator('[data-sf="ord"]').count() or pb.locator('#vmLaunch').count(): errs.append('strategia mostrata prima dello schieramento')
-    nA = pb.locator('#sfDeploy .sfdrag[data-dk="A"]').count()
-    pb.click('#vmDeployDone'); pb.wait_for_selector('#vmReload', timeout=10000); pb.wait_for_timeout(500)
-    # Bruno ha schierato, Anna no: attesa, nessuna strategia, schieramento di Anna ancora nascosto
-    plB = DB['plan'].get((m['id'], UB)); print('piano B dopo schieramento', plB and plB['deploy'].get('done'), plB and plB['confirmed'])
-    if not plB or not plB['deploy'].get('done') or plB['confirmed']: errs.append('schieramento di Bruno non salvato')
-    if pb.locator('[data-sf="ord"]').count() or pb.locator('#vmLaunch').count(): errs.append('strategia prima che l\'avversario abbia schierato')
-    if pb.locator('#sfDeploy .sfbot').count() != nA: errs.append('schieramento di Anna visibile a Bruno prima che abbia finito')
-    # Anna schiera: ora vede lo schieramento di Bruno e sceglie la strategia
-    pa.goto('http://localhost:8771/?test=1#sfida-m-' + m['id']); pa.reload(); pa.wait_for_selector('#vmDeployDone', timeout=15000); pa.wait_for_timeout(500)
-    if pa.locator('#sfDeploy .sfbot').count(): errs.append('schieramento di Bruno visibile ad Anna prima del suo')
-    pa.click('#vmDeployDone'); pa.wait_for_selector('#vmLaunch', timeout=10000); pa.wait_for_timeout(500)
-    if pa.locator('#sfDeploy .sfbot').count() < 2 * 8: errs.append('dopo lo schieramento Anna non vede quello di Bruno (%d)' % pa.locator('#sfDeploy .sfbot').count())
-    if pa.locator('#sfDeploy .sfdrag').count() or pa.locator('#vmBackDeploy').count(): errs.append('schieramento ancora modificabile dopo la rivelazione')
-    lbl = pa.eval_on_selector_all('#sfDeploy .sfcoh', 'e=>[...new Set(e.map(x=>x.textContent))].sort()'); print('numeri sulle basette', lbl)
-    if not set(lbl) <= {'1', '2', '3', '4'}: errs.append('sulle basette non c\'è il numero del corpo: %s' % lbl)
-    # Bruno aggiorna: strategia con entrambi gli schieramenti; cambia un ordine e avvia
-    pb.click('#vmReload'); pb.wait_for_selector('#vmLaunch', timeout=10000); pb.wait_for_timeout(500)
-    sel = pb.locator('[data-sf="ord"][data-k="A"]').first; ci = sel.get_attribute('data-ci'); sel.select_option('flankL'); pb.wait_for_timeout(800)
-    plB = DB['plan'].get((m['id'], UB)); print('piano B', plB and plB['orders'], plB and plB['confirmed'])
-    if not plB or plB['orders'].get(ci) != 'flankL' or plB['confirmed']: errs.append('ordine di Bruno non salvato')
+    pb.click('#vmAccept'); pb.wait_for_selector('.prprep', timeout=15000); pb.wait_for_timeout(800)
+    if m['seed'] is None or not m.get('prep'): errs.append('preparazione da regolamento non creata')
+    URL = 'http://localhost:8771/?test=1#sfida-m-' + m['id']
+    PG = {'A': pa, 'B': pb}; NM = {'A': 'Anna', 'B': 'Bruno'}
+    def load(page):
+        page.goto(URL); page.reload(); page.wait_for_selector('.prprep, #vmUnlaunch, .sfres', timeout=15000); page.wait_for_timeout(400)
+    def act(page, flank=False):
+        st = page.evaluate("()=>{const P=window.__SFIDA.prep;return {s:P.stage, pend:!!(P.ctrl&&P.ctrl.pend), mv:P.ctrl&&P.ctrl.pend?P.ctrl.pend.move:0}}"); s_ = st['s']
+        if page.locator('[data-pr="role"]').count(): page.click('[data-pr="role"][data-v="def"]')
+        elif page.locator('[data-pr="region"]').count():
+            opts = page.eval_on_selector_all('#prRegion option', 'o=>o.map(x=>x.value)')
+            defl = page.evaluate("()=>{const ST=window.__SFIDA,P=ST.prep;return window.ADLG_SIM.regionsOf(window.ADLG_APP.LISTS[ST[P.def].army.list])}")
+            if sorted(opts) != sorted(defl): errs.append('regioni non del difensore %s %s' % (opts, defl))
+            page.click('[data-pr="region"]')
+        elif page.locator('[data-pr="pickok"]').count():
+            k = page.evaluate("()=>window.__SFIDA.prep.pickTurn"); n = page.evaluate("(k)=>window.__SFIDA.prep.pick[k].length", k)
+            if n >= 2: page.click('[data-pr="pickok"]')
+            else: page.locator('[data-pr="pick+"]:not([disabled])').first.click(); page.wait_for_timeout(200); return act(page, flank)
+        elif s_ == 'terrPlace':
+            page.locator('#prBoard').scroll_into_view_if_needed(); bb = page.locator('#prBoard .prsec.on rect').bounding_box(); page.mouse.click(bb['x'] + bb['width'] / 2, bb['y'] + bb['height'] / 2)
+        elif s_ == 'terrCtrl':
+            if st['pend']: page.click('[data-pr="ckeep"]')
+            else: page.click('[data-pr="skip"]')
+        elif s_ == 'plan':
+            opts = page.eval_on_selector_all('#prFlankCi option', 'o=>o.map(x=>x.value)')
+            if flank and len(opts) > 1: page.select_option('#prFlankCi', opts[1])
+            page.click('[data-pr="plan"]')
+        elif s_ == 'deploy': page.click('[data-pr="corps"]')
+        page.wait_for_timeout(700)
+    # i due giocatori si alternano: muove chi è di turno (o tutti e due, nel piano)
+    for it in range(80):
+        P = m['prep']; stg = P['stage']; actor = P.get('actor')
+        if stg == 'strategy': break
+        sides = ['A', 'B'] if actor == '*' else [actor]
+        for sd in sides:
+            if stg == 'plan' and P['planned'].get(sd): continue
+            load(PG[sd])
+            # chi aspetta vede che decide l'avversario
+            other = 'B' if sd == 'A' else 'A'
+            if actor in ('A', 'B') and it % 7 == 0:
+                load(PG[other]); t = PG[other].inner_text('.prprep')
+                if '⏳' not in t or NM[sd] not in t: errs.append('chi aspetta non vede il turno di %s' % NM[sd])
+                if PG[other].locator('[data-pr="role"], [data-pr="pickok"], [data-pr="corps"]').count(): errs.append('comandi disponibili fuori turno')
+            v0 = m['prep']['ver']; act(PG[sd], flank=(sd == 'B'))
+            if m['prep']['ver'] == v0: errs.append('mossa di %s non salvata al passo %s' % (NM[sd], stg)); break
+    print('preparazione', m['prep']['stage'], 'versioni', m['prep']['ver'], 'mosse', len(PREPLOG), 'attaccante', m['prep'].get('att'))
+    if m['prep']['stage'] != 'strategy': errs.append('preparazione non conclusa: %s' % m['prep']['stage'])
+    if not m['region'] or not m['terrain']: errs.append('regione o terreno non salvati sulla partita')
+    plB = DB['plan'].get((m['id'], UB)); fB = plB and plB['deploy'].get('flank')
+    if 'flank' in json.dumps(m['prep']) and fB and json.dumps(fB) in json.dumps(m['prep']): errs.append('marcia sul fianco di Bruno nello stato condiviso')
+    # stesso tavolo per tutti e due (Bruno lo vede ruotato)
+    load(pa); load(pb)
+    ta = pa.evaluate("()=>window.__SFIDA.prep.terrain.map(t=>[t.t,t.x,t.y,t.w,t.h])"); tb = pb.evaluate("()=>window.__SFIDA.prep.terrain.map(t=>[t.t,120-t.x-t.w,80-t.y-t.h,t.w,t.h])")
+    if ta != tb: errs.append('terreno diverso per i due giocatori')
+    if fB:
+        if pa.locator('#sfDeploy [data-us="B"][data-dc="%d"], #sfDeploy .sfu[data-us="B"][data-uk^="%d|"]' % (fB['ci'], fB['ci'])).count(): errs.append('Anna vede il corpo di Bruno in marcia sul fianco')
+        if '🐎' not in pb.inner_text('#sfidaBody'): errs.append('Bruno non vede la sua marcia sul fianco')
+    if pa.locator('#sfDeploy .sfbot').count() < 8: errs.append('Anna non vede lo schieramento di Bruno')
+    # strategia: Bruno cambia un ordine e conferma; Anna conferma; la battaglia è la stessa
+    sel = pb.locator('[data-sf="ord"][data-k="A"]').first; ci = sel.get_attribute('data-ci'); sel.select_option('flankL'); pb.wait_for_timeout(500)
     pb.click('#vmLaunch'); pb.wait_for_selector('#vmUnlaunch', timeout=10000); pb.wait_for_timeout(500)
-    if not DB['plan'][(m['id'], UB)]['confirmed']: errs.append('lancio di Bruno non salvato')
-    if pb.locator('.sfres').count(): errs.append('battaglia giocata prima del lancio di Anna')
-    txt = pa.inner_text('#sfidaBody')
-    pa.reload(); pa.wait_for_selector('#vmLaunch', timeout=15000); pa.wait_for_timeout(500)
-    txt = pa.inner_text('#sfidaBody'); print('Anna', txt[:200].replace('\n', ' | '))
-    if ': ha lanciato la partita' not in txt: errs.append('stato di Bruno non mostrato ad Anna')
-    pa.click('#vmLaunch'); pa.wait_for_selector('.sfres', timeout=15000); pa.wait_for_timeout(800)
+    plB = DB['plan'].get((m['id'], UB))
+    if not plB or not plB['confirmed'] or plB['orders'].get(ci) != 'flankL': errs.append('conferma o ordine di Bruno non salvati')
+    if pb.locator('.sfres').count(): errs.append('battaglia giocata prima della conferma di Anna')
+    load(pa)
+    if 'Bruno' not in pa.inner_text('.sfgo'): errs.append('stato di Bruno non mostrato ad Anna')
+    pa.click('#vmLaunch'); pa.wait_for_timeout(1500)
+    if not pa.locator('.sfres').count(): load(pa)
+    pa.wait_for_selector('.sfres', timeout=15000); pa.wait_for_timeout(800)
     hA = pa.inner_text('.sfhead'); print('A:', hA.replace('\n', ' | ')[:200])
     if m['status'] != 'played' or not m['result']: errs.append('risultato non salvato')
     # Bruno vede la stessa battaglia (stesso punteggio)
@@ -167,7 +195,7 @@ with sync_playwright() as p:
     if 'Coppa virtuale' not in tt or pb.locator('.vmtourtab tbody tr').count() != 1: errs.append('pagina tornei virtuali incompleta')
     pb.click('.vmtourtab a'); pb.wait_for_timeout(3000); print('pagina', pb.url, pb.inner_text('#sfidaBody')[:400].replace('\n',' | '))
     print('tm', tm['status'], tm['seed'], tm['result'] and 1, calls[-8:])
-    pb.wait_for_selector('.sfregion', timeout=5000)
+    pb.wait_for_selector('.prprep', timeout=5000)
     if tm['seed'] is None: errs.append('partita di torneo non creata all\'apertura')
     errs += ['A: ' + e for e in EA] + ['B: ' + e for e in EB]
     br.close()

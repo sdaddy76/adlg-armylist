@@ -900,6 +900,20 @@ function setUpgrade(c, ui, name, on) {
   if (u.qty > 1 || twin) { u.qty--; if (twin) twin.qty++; else c.units.push({ slot: u.slot, item: u.item, qty: 1, upgrades: newUps }); if (u.qty === 0) c.units.splice(ui, 1); }
   else u.upgrades = newUps;
 }
+// miglioria «tutte o nessuna» (es. Promuovi ad élite): si mette o si toglie su tutte le unità della voce, in tutti i comandi della stessa lista
+function upMode(c, slot, name) { const x = A.slotById(listOf(c), slot); const p = x && (x.slot.upgrades || []).find((q) => q.name === name); return p ? p.mode : null; }
+function setUpgradeAll(c0, slot, name, on) {
+  const lid = String(listOf(c0).id); const x = A.slotById(listOf(c0), slot); const p = x.slot.upgrades.find((q) => q.name === name);
+  army.corps.filter((c) => String(listOf(c).id) === lid).forEach((c) => {
+    c.units.forEach((u) => { if (u.slot !== slot || (p.appliesTo && !p.appliesTo.includes(u.item))) return;
+      const has = u.upgrades.includes(name); if (on && !has) u.upgrades = [...u.upgrades, name]; if (!on && has) u.upgrades = u.upgrades.filter((n) => n !== name); });
+    const out = []; c.units.forEach((u) => { const tw = out.find((v) => v.slot === u.slot && v.item === u.item && v.upgrades.slice().sort().join() === u.upgrades.slice().sort().join());
+      if (tw) tw.qty += u.qty; else out.push(u); }); c.units = out; });
+}
+// le migliorie «tutte o nessuna» già prese sulla voce passano anche alle unità nuove
+function inheritedUps(c0, slot, item) { const lid = String(listOf(c0).id); const x = A.slotById(listOf(c0), slot); if (!x) return [];
+  return (x.slot.upgrades || []).filter((p) => p.mode === "all_or_none" && (!p.appliesTo || p.appliesTo.includes(item))
+    && army.corps.some((c) => String(listOf(c).id) === lid && c.units.some((u) => u.slot === slot && u.upgrades.includes(p.name)))).map((p) => p.name); }
 // − / + sulle righe delle migliorie della scheda lista
 function sheetUpgrade(spec, on) {
   const [lid, slot, pi, isAlly] = spec.split("|");
@@ -927,7 +941,8 @@ function sheetUpgrade(spec, on) {
     setUpgrade(c, k, p.name, true);
     render();
   }
-  const doIt = (ii) => { const k = cands[ii][0]; setUpgrade(k.c, k.ui, p.name, on); render(); };
+  const doIt = (ii) => { const k = cands[ii][0]; if (p.mode === "all_or_none") setUpgradeAll(k.c, slot, p.name, on); else setUpgrade(k.c, k.ui, p.name, on); render(); };
+  if (p.mode === "all_or_none") { const k = Object.values(cands)[0]; if (k) { setUpgradeAll(k[0].c, slot, p.name, on); render(); return; } }
   const kinds = Object.keys(cands).map(Number).sort((a, b) => a - b);
   const items0 = x.slot.items.map((it, ii) => ({ it, ii })).filter(({ ii }) => !p.appliesTo || p.appliesTo.includes(ii));
   if (!on) {
@@ -1006,8 +1021,9 @@ document.addEventListener("click", async (e) => {
     const c = army.corps[ci];
     if (String(listOf(c).id) !== lid) { toast(T("wrongCorps", { l: listName(listOf(c)) })); return; }
     const why = checkAdd(c, slot, +item); if (why) { toast(T("cannotAdd", { r: why })); return; }
-    const ex = c.units.find((u) => u.slot === slot && u.item === +item && !u.upgrades.length);
-    if (ex) ex.qty++; else c.units.push({ slot, item: +item, qty: 1, upgrades: [] });
+    const ups = inheritedUps(c, slot, +item); const key = ups.slice().sort().join();
+    const ex = c.units.find((u) => u.slot === slot && u.item === +item && u.upgrades.slice().sort().join() === key);
+    if (ex) ex.qty++; else c.units.push({ slot, item: +item, qty: 1, upgrades: ups });
     render(); const ch = document.querySelector(`.cchip[data-addto="${ci}"]`); if (ch) { ch.classList.remove("pulse"); void ch.offsetWidth; ch.classList.add("pulse"); } return; }
 });
 document.addEventListener("change", (e) => {
@@ -1023,7 +1039,7 @@ document.addEventListener("change", (e) => {
   if (t.dataset.up !== undefined) {
     const u = c.units[+t.dataset.u]; const name = t.dataset.up;
     if (t.checked) { const why = checkAdd(c, u.slot, u.item, name); if (why) { t.checked = false; toast(T("cannot", { r: why })); return; } }
-    setUpgrade(c, +t.dataset.u, name, t.checked);
+    if (upMode(c, u.slot, name) === "all_or_none") setUpgradeAll(c, u.slot, name, t.checked); else setUpgrade(c, +t.dataset.u, name, t.checked);
     render(); return;
   }
   const f = t.dataset.f;

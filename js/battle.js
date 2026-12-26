@@ -115,6 +115,11 @@
       });
     };
     const A = mk(sideA, "A"), B = mk(sideB, "B"); const ALL = [...A, ...B];
+    // imboscate (pag. 77-78): segnalini di 1 UD con fino a 4 unità nascoste (o nessuna: esca); cfg.amb = [{ x, y, keys }] dal proprio bordo
+    const AMB = []; [["A", sideA, A], ["B", sideB, B]].forEach(([tag, cfg, arr]) => (cfg.amb || []).forEach((a, i) => {
+      const x = tag === "A" ? a.x : W - a.x - BW, y = tag === "A" ? a.y : H - a.y - BW;
+      const units = arr.filter((u) => (a.keys || []).includes(u.key) && !u.off); units.forEach((u) => { u.hid = true; });
+      AMB.push({ side: tag, i, x, y, units, rev: false }); }));
     // marcia sul fianco (pag. 79-80): il corpo indicato non è sul tavolo finché non arriva da un bordo laterale
     // cfg.flank = { ci, side: "L"|"R" } (sinistra/destra dal punto di vista del giocatore)
     const FM = {}; [["A", sideA, A], ["B", sideB, B]].forEach(([tag, cfg, arr]) => { const f = cfg.flank; if (!f || f.ci == null) return;
@@ -144,7 +149,7 @@
     const cohTot = (s) => SIDE[s].arr.filter((u) => !u.p.expendable && !u.off).length + (SIDE[s].cfg.S.camp ? 1 : 0);
     SIDE.A.coh = cohTot("A"); SIDE.B.coh = cohTot("B");
     const lossOf = (s) => SIDE[s].arr.reduce((a, u) => a + (u.p.expendable || u.off || u.fmLost ? 0 : u.gone ? 2 : u.coh < u.p.coh ? 1 : 0), 0) + SIDE[s].gens.reduce((a, g) => a + (g.lost ? 1 + g.value : 0), 0) + campLoss(SIDE[s].camp);
-    const alive = (arr) => arr.filter((u) => !u.gone && !u.off);
+    const alive = (arr) => arr.filter((u) => !u.gone && !u.off && !u.hid);
     const front = (u) => (u.side === "A" ? u.y : u.y + u.d); // bordo anteriore
     const gap = (a, b) => (a.side === "A" ? a.y - (b.y + b.d) : b.y - (a.y + a.d)); // distanza tra i fronti (cm)
     // strade (uno o due tratti) e ponti: dove la strada attraversa il fiume non c'è penalità (pag. 71-73)
@@ -158,8 +163,8 @@
     const phases = []; const events = []; let phase = 0;
     const ev = (k, o) => events.push({ ph: phase, k, ...o });
     const GENS = () => [...SIDE.A.gens, ...SIDE.B.gens];
-    const snap = () => phases.push({ ph: phase, u: ALL.map((u) => [Math.round(u.x * 10) / 10, Math.round(u.y * 10) / 10, u.coh, u.off ? 2 : u.gone ? 1 : 0, u.opp ? 1 : 0]), lossA: lossOf("A"), lossB: lossOf("B"),
-      g: GENS().map((g) => [g.unit ? ALL.indexOf(g.unit) : -1, g.lost ? 1 : 0]), ct: [SIDE.A.camp && SIDE.A.camp.taken ? 1 : 0, SIDE.B.camp && SIDE.B.camp.taken ? 1 : 0] }); // generali: unità a cui sono aggregati, perso
+    const snap = () => phases.push({ ph: phase, u: ALL.map((u) => [Math.round(u.x * 10) / 10, Math.round(u.y * 10) / 10, u.coh, u.off ? 2 : u.hid ? 3 : u.gone ? 1 : 0, u.opp ? 1 : 0]), lossA: lossOf("A"), lossB: lossOf("B"),
+      g: GENS().map((g) => [g.unit ? ALL.indexOf(g.unit) : -1, g.lost ? 1 : 0]), ct: [SIDE.A.camp && SIDE.A.camp.taken ? 1 : 0, SIDE.B.camp && SIDE.B.camp.taken ? 1 : 0], mk: AMB.filter((m) => !m.rev).map((m) => [m.x, m.y, m.side === "A" ? 0 : 1]) }); // generali: unità a cui sono aggregati, perso
     snap();
 
     // ordine effettivo di un corpo in questa fase (atteggiamento e riserva)
@@ -281,6 +286,19 @@
       if (hitsAny(u, x0, y0)) return false; // partiva già sovrapposta: resta dov'è (non dovrebbe accadere)
       let lo = 0, hi = 1; for (let i = 0; i < 14; i++) { const m = (lo + hi) / 2; if (hitsAny(u, x0 + (x1 - x0) * m, y0 + (y1 - y0) * m)) hi = m; else lo = m; }
       u.x = x0 + (x1 - x0) * lo; u.y = y0 + (y1 - y0) * lo; return false; };
+    // unità in imboscata: una sul segnalino, le altre accanto in gruppo, senza sovrapporsi
+    AMB.forEach((m) => { const back = m.side === "A" ? 1 : -1;
+      m.units.forEach((u, j) => { const cand = [[0, 0], [-BW, 0], [BW, 0], [0, back * (u.d + .2)], [-BW, back * (u.d + .2)], [BW, back * (u.d + .2)], [-2 * BW, 0], [2 * BW, 0]];
+        u.x = -99; u.y = -99; for (const [dx, dy] of cand) { const x = clamp(m.x + dx, 0, W - BW), y = clamp(m.y + dy, 0, H - u.d); if (!hitsAny(u, x, y)) { u.x = x; u.y = y; break; } }
+        if (u.x < 0) { u.x = clamp(m.x, 0, W - BW); u.y = clamp(m.y, 0, H - u.d); } }); });
+    const markerGap = (u, m) => Math.max(Math.max(0, Math.abs(u.x - m.x) - BW), Math.max(0, u.y < m.y ? m.y - (u.y + u.d) : u.y - (m.y + BW)));
+    const reveal = (m, how) => { if (m.rev) return; m.rev = true; m.units.forEach((u) => { u.hid = false; }); ev("ambush", { s: m.side, n: m.units.length, how }); };
+    // un nemico arriva entro 1 UD da un segnalino: l'imboscata si scopre e chi l'ha scoperta si ferma
+    const revealNear = (u) => { let hit = false; AMB.forEach((m) => { if (!m.rev && m.side !== u.side && markerGap(u, m) <= BW + .05) { reveal(m, "near"); hit = true; } }); return hit; };
+    // chi è entro 4 UD da un segnalino nemico non fa il secondo o il terzo movimento
+    const nearMarker = (u) => AMB.some((m) => !m.rev && m.side !== u.side && markerGap(u, m) <= 4 * BW);
+    // chi l'ha piazzata la scopre quando un nemico è entro 4 UD, per poter agire (pag. 78)
+    const revealOwn = (s) => AMB.forEach((m) => { if (!m.rev && m.side === s && alive(SIDE[s].foe).some((e) => markerGap(e, m) <= 4 * BW)) reveal(m, "own"); });
     const touching = (u, e) => { const gx = Math.max(0, Math.abs(u.x - e.x) - BW), gy = Math.max(0, u.y < e.y ? e.y - (u.y + u.d) : u.y - (e.y + e.d)); return gx <= 0.4 && gy <= 0.4; };
     const dropEngage = (u, evN) => { const e = u.opp; if (e && e.opp === u) { e.opp = null; e.first = false; if (e.flanked === u) e.flanked = false; }
       if (u.helpFlank && u.helpFlank.flanked === u) u.helpFlank.flanked = false;
@@ -401,7 +419,7 @@
       // prima chi ha vinto l'iniziativa (A se opt.initA), poi l'altro
       const sides = opt.initA === false ? ["B", "A"] : ["A", "B"];
       for (const s of sides) {
-        commandPhase(s); flankStep(s);
+        revealOwn(s); commandPhase(s); flankStep(s);
         const done = new Set(); const foeCamp = SIDE[SIDE[s].foeTag].camp;
         const campTouch = (u) => { if (foeCamp && !foeCamp.taken && !u.opp && !u.gone && touchCamp(u, foeCamp)) assaultCamp(u, foeCamp); };
         // un passo di una singola unità: ordine del corpo, accampamento, terreno che disordina, distanza, nessuna sovrapposizione
@@ -409,11 +427,12 @@
           if (c) { u.x = x0; u.y = y0; if (c === foeCamp) assaultCamp(u, c); return false; }
           // le truppe che il terreno disordina non ci entrano volentieri: solo con un netto vantaggio sul nemico
           const t = !was && badPiece(u); if (t && !worthIt(u)) { const y1 = u.y, charged = !!u.opp; undoMove(u, x0, y0, evN); sidestep(u, x0, y0, y1, t, sp0, charged); ev("avoid", { a: u.id, t: t.t }); }
-          fixUp(u, x0, y0, evN, sp0); return true; };
+          fixUp(u, x0, y0, evN, sp0); if (revealNear(u)) return false; return true; };
         // gruppo (unità affiancate o in colonna che hanno ricevuto lo stesso ordine): lontano dal nemico si muove in blocco,
         // con lo stesso spostamento per tutti e alla velocità del più lento; vicino al nemico ognuno carica per conto suo
         const groupMove = (grp) => { const n = Math.max(...grp.map((m) => m.moves));
           for (let k = 0; k < n; k++) { const live = grp.filter((m) => !m.gone && !m.opp && !m.sackHold); if (!live.length) return;
+            if (k > 0 && live.some(nearMarker)) return;
             const near = live.some((m) => minGapFoe(m, s) <= speedOf(m) + BW * 1.5);
             if (near) { live.forEach((m) => { if (!m.opp && !m.gone) stepUnit(m); }); continue; }
             const byX = [...live].sort((a, b) => a.x - b.x); const L = byX[Math.floor((byX.length - 1) / 2)];
@@ -424,14 +443,14 @@
               const x0 = m.x, y0 = m.y, was = badPiece(m); m.x = clamp(m.x + dx, 0, W - BW); m.y = clamp(m.y + dy, 0, H - m.d);
               const c = inCamp(m); if (c) { m.x = x0; m.y = y0; if (c === foeCamp) assaultCamp(m, c); return; }
               const t = !was && badPiece(m); if (t && !worthIt(m)) { const y1 = m.y; m.x = x0; m.y = y0; sidestep(m, x0, y0, y1, t, speedOf(m), false); ev("avoid", { a: m.id, t: t.t }); }
-              settle(m, x0, y0); }); } };
+              settle(m, x0, y0); revealNear(m); }); } };
         alive(SIDE[s].arr).forEach((u) => {
           if (done.has(u) || u.opp || u.p.cat === "Art" && phase > 1) return;
           if (u.sackHold) return; // sta saccheggiando il campo
           if (!u.moves) { const x0 = u.x, y0 = u.y, evN = events.length; spontaneous(u, s); if (u.x !== x0 || u.y !== y0) fixUp(u, x0, y0, evN, null); return; }
           const grp = (u.grp || []).filter((m) => !m.gone && !m.opp && !m.sackHold && m.moves && !done.has(m) && !(m.p.cat === "Art" && phase > 1));
           if (grp.length > 1) { grp.forEach((m) => done.add(m)); groupMove(grp); grp.forEach(campTouch); return; }
-          done.add(u); for (let k = 0; k < u.moves && !u.opp; k++) if (!stepUnit(u)) break;
+          done.add(u); for (let k = 0; k < u.moves && !u.opp; k++) { if (k > 0 && nearMarker(u)) break; if (!stepUnit(u)) break; }
           campTouch(u); // a contatto con il campo nemico (davanti) lo attacca anche senza esserci entrato
         });
         SIDE[s].arr.forEach((u) => { u.spCap = null; });

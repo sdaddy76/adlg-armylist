@@ -278,9 +278,10 @@
     if (P.stage === "plan") return SIDES.find((k) => !P.planned[k]) || null;
     if (P.stage === "deploy") return P.dep.turn;
     if (P.stage === "dismount") return P.disTurn;
+    if (P.stage === "ambush") return P.ambTurn;
     return null;
   }
-  if (/[?&]test=1/.test(location.search)) window.__SFIDA_T = { deployProblem: (...a) => deployProblem(...a), sideInput: (...a) => sideInput(...a), armyOf: (s) => armyOf(s) };
+  if (/[?&]test=1/.test(location.search)) window.__SFIDA_T = { ambProblem, ambUnits,  deployProblem: (...a) => deployProblem(...a), sideInput: (...a) => sideInput(...a), armyOf: (s) => armyOf(s) };
   // il bot fa le sue mosse finché tocca a lui
   function prepAdvance() { for (let g = 0; g < 200; g++) { const k = prepActor(); if (!k || isHuman(k) || !ST[k] || ST[k].src !== "bot") return; botAct(k); } }
 
@@ -443,16 +444,50 @@
     P.coff[k].c = { dx: 0, dy: 0 }; }
   function startPlan() { const P = ST.prep; P.stage = "plan"; P.planned = { A: false, B: false }; P.flank = { A: null, B: null }; P.dep = null; SIDES.forEach(fixCamp); }
   function setPlan(k, flank) { const P = ST.prep; P.flank[k] = flank && flank.ci != null ? flank : null; P.planned[k] = true;
-    if (SIDES.every((s) => P.planned[s])) startDeploy(); }
+    if (SIDES.every((s) => P.planned[s])) startAmbush(); }
   function botFlank(k) { const ar = armyOf(ST[k]); const S = SIM().armyUnits(ar, LISTS, A); if (ar.corps.length < 3 || Math.random() < .55) return null;
     const c = ar.corps.map((c, ci) => ci).filter((ci) => flankOk(ar, ci)).map((ci) => { const us = S.units.filter((u) => u.corps === ci); return { ci, m: us.filter((u) => u.p.mounted).length / us.length, n: us.length }; })
       .filter((x) => x.m >= .8 && x.n <= S.units.length * .4).sort((a, b) => b.m - a.m)[0];
     return c ? { ci: c.ci, side: Math.random() < .5 ? "L" : "R" } : null; }
 
+  // ---- 7. imboscate (pag. 77-78): segnalini di 1 UD prima dello schieramento, prima il difensore ----
+  // fino a 4 unità di un corpo per segnalino (non artiglieria, carri falcati, carriaggi), oppure un'esca vuota;
+  // il segnalino sta interamente in un terreno che permette l'imboscata, entro 5 UD dal proprio bordo (7 UD con sole truppe leggere);
+  // il difensore anche fino a metà tavolo nei settori laterali. Contenuto segreto; i segnalini si vedono.
+  const AMB_ALL = { wood: 1, plant: 1, gully: 1, village: 1 }, AMB_LI = { marsh: 1, field: 1, rough: 1, dunes: 1 };
+  const ambTerrOk = (t, us) => !!(AMB_ALL[t.t] && !us.some((u) => (u.p.cat === "El" && t.t !== "wood" && t.t !== "plant") || (t.t === "village" && u.p.cat === "WWg")))
+    || !!(AMB_LI[t.t] && us.every((u) => u.p.cat === "LI"));
+  const ambMax = (k) => { const ar = armyOf(ST[k]); return ar && ar.corps[0] && ar.corps[0].general && ar.corps[0].general.quality === "Stratega" ? 3 : 2; };
+  const ownTerr = (k) => (ST.prep.terrain || []).map((t) => (k === "A" ? t : { ...t, x: TW - t.x - t.w, y: TH - t.y - t.h }));
+  const ambKeysOf = (k) => ((ST.prep.ambKeys || {})[k] || []).flat();
+  const inAmb = (k, key) => ambKeysOf(k).includes(key);
+  function ambUnits(k) { const ar = armyOf(ST[k]); return sideInput(ar, {}, {}).S.units.filter((u) => !["Art", "SCh", "WWg"].includes(u.p.cat) && !(ST.prep.flank[k] && ST.prep.flank[k].ci === u.ci)); }
+  // posizione (dal proprio bordo) valida per un segnalino con queste unità; null se nessuna
+  function ambProblem(k, x, y, keys) { const P = ST.prep; const us = ambUnits(k).filter((u) => keys.includes(u.key));
+    if (keys.length > 4) return "prAmbMax4"; if (new Set(us.map((u) => u.ci)).size > 1) return "prAmbOneCorps";
+    const light = us.length && us.every((u) => u.p.light); const lat = k === P.def && y >= 40 && (x + BW <= 40 || x >= 80);
+    if (!(y >= (light ? 52 : 60) || lat) || x < 0 || x + BW > TW || y + BW > TH) return "prAmbZone";
+    const t = ownTerr(k).find((t) => x >= t.x && y >= t.y && x + BW <= t.x + t.w && y + BW <= t.y + t.h);
+    if (!t || !ambTerrOk(t, us)) return "prAmbTerr";
+    if ((P.amb[k] || []).some((m) => Math.abs(m.x - x) < BW && Math.abs(m.y - y) < BW)) return "prAmbOverlap";
+    return null; }
+  const BW = 4;
+  function startAmbush() { const P = ST.prep; P.stage = "ambush"; P.amb = { A: [], B: [] }; P.ambKeys = P.ambKeys || { A: [], B: [] }; P.ambDone = { A: false, B: false }; P.ambTurn = P.def; P.ambPend = null; nextAmb(); }
+  function nextAmb() { const P = ST.prep; if (P.ambDone[P.ambTurn]) P.ambTurn = otherOf(P.ambTurn); if (P.ambDone.A && P.ambDone.B) { P.ambTurn = null; startDeploy(); } }
+  function addAmb(k, x, y, keys) { const P = ST.prep; const bad = ambProblem(k, x, y, keys); if (bad) return bad; if (P.amb[k].length >= ambMax(k)) return "prAmbMaxN";
+    P.amb[k].push({ x, y }); P.ambKeys[k] = P.ambKeys[k] || []; P.ambKeys[k].push(keys.slice()); return null; }
+  function doneAmb(k) { const P = ST.prep; P.ambDone[k] = true; P.ambPend = null; plog(T("prAmbLog", { n: cap(sideName(k)), c: P.amb[k].length })); P.ambTurn = otherOf(k); nextAmb(); }
+  // il bot: le sue truppe leggere in un terreno adatto vicino al proprio bordo, a volte con un'esca
+  function botAmbush(k) { const P = ST.prep; const us = ambUnits(k); const byCorps = {}; us.filter((u) => u.p.cat === "LI").forEach((u) => { (byCorps[u.ci] = byCorps[u.ci] || []).push(u); });
+    const grp = Object.values(byCorps).sort((a, b) => b.length - a.length)[0]; const spots = [];
+    ownTerr(k).forEach((t) => { for (let x = Math.ceil(t.x); x + BW <= t.x + t.w; x += 2) for (let y = Math.ceil(t.y); y + BW <= t.y + t.h; y += 2) spots.push([x, y]); });
+    if (grp && Math.random() < .7) { const keys = grp.slice(0, Math.min(3, grp.length)).map((u) => u.key); const ok = spots.filter(([x, y]) => !ambProblem(k, x, y, keys)); if (ok.length) { const [x, y] = ok[Math.floor(Math.random() * ok.length)]; addAmb(k, x, y, keys); } }
+    if (Math.random() < .4) { const ok = spots.filter(([x, y]) => !ambProblem(k, x, y, [])); if (ok.length) { const [x, y] = ok[Math.floor(Math.random() * ok.length)]; addAmb(k, x, y, []); } }
+    doneAmb(k); }
   // ---- 7. schieramento a corpi alternati, a partire dal difensore ----
   // corpi ancora da schierare: li calcola solo chi li possiede (conosce la propria marcia sul fianco, che resta segreta)
   const leftOf = (k) => { const P = ST.prep, ar = armyOf(ST[k]); const S = sideInput(ar, {}, {}).S;
-    return ar.corps.map((c, ci) => ci).filter((ci) => nUnits(ar.corps[ci]) && !(P.flank[k] && P.flank[k].ci === ci) && S.units.some((u) => u.corps === ci)); };
+    return ar.corps.map((c, ci) => ci).filter((ci) => nUnits(ar.corps[ci]) && !(P.flank[k] && P.flank[k].ci === ci) && S.units.some((u) => u.corps === ci && !inAmb(k, u.key))); };
   function ensureDeployTurn() { const P = ST.prep, D = P && P.dep; if (!D || P.stage !== "deploy" || !D.turn) return; const k = D.turn;
     if (!(isHuman(k) || ST[k].src === "bot")) return; if (D.left[k] == null) D.left[k] = leftOf(k);
     if (!D.left[k].length) { D.turn = D.left[otherOf(k)] && !D.left[otherOf(k)].length ? null : otherOf(k); if (!D.turn) { plog(T("prAllDeployed")); startDismount(); } return; }
@@ -468,7 +503,7 @@
   // il corpo che entra nello schieramento si dispone da solo nel primo spazio libero della linea, vicino al suo posto naturale:
   // fanteria e cavalleria non leggere sulla linea (a 4 UD o più dai bordi laterali), le truppe leggere davanti
   function autoPlaceCorps(k, ci) { const P = ST.prep; const ar = armyOf(ST[k]); P.uoff[k] = P.uoff[k] || {}; P.off[k] = P.off[k] || {};
-    const inp = sideInput(ar, P.off[k], P.uoff[k]); const mine = inp.S.units.filter((u) => u.ci === ci); if (!mine.length) return;
+    const inp = sideInput(ar, P.off[k], P.uoff[k]); const mine = inp.S.units.filter((u) => u.ci === ci && !inAmb(k, u.key)); if (!mine.length) return;
     const busy = inp.S.units.filter((u) => u.ci !== ci && P.dep.done[k].includes(u.ci)).map((u) => inp.place[u.key]).filter(Boolean).map((p) => [p.x - .5, p.x + 4.5])
       .concat((P.terrain || []).filter((t) => (t.t === "river" && t.lv > 0) || t.t === "coast" || t.t === "imp").map((t) => (k === "A" ? t : { x: 120 - t.x - t.w, y: 80 - t.y - t.h, w: t.w, h: t.h })).filter((t) => t.y + t.h > ZLIGHT).map((t) => [t.x - .5, t.x + t.w + .5]));
     const main = mine.filter((u) => !isLightIt(u.it)), light = mine.filter((u) => isLightIt(u.it));
@@ -489,7 +524,7 @@
   // i cavalieri anche quando la lista prevede che smontino
   function disOptions(k) { const P = ST.prep, o = otherOf(k); const ar = armyOf(ST[k]), oa = armyOf(ST[o]); if (!ar || !oa) return [];
     const onTab = (kk, u) => corpsVisible(kk, u.ci) && !(P.flank && P.flank[kk] && P.flank[kk].ci === u.ci);
-    const foes = sideInput(oa, P.off[o], P.uoff[o]).S.units.filter((u) => onTab(o, u));
+    const foes = sideInput(oa, P.off[o], P.uoff[o]).S.units.filter((u) => onTab(o, u) && !inAmb(o, u.key));
     const trig = foes.some((u) => u.p.cat === "El" || u.p.cat === "WWg" || u.p.stakes);
     const knOk = /smont/i.test(JSON.stringify(LISTS[ar.list] || {}));
     return sideInput(ar, P.off[k], P.uoff[k]).S.units.filter((u) => onTab(k, u) && BT().dismountOf(u.p) && (trig || (u.p.cat === "Kn" && knOk)))
@@ -521,10 +556,11 @@
     else if (P.stage === "terrCtrl") botCtrl(k);
     else if (P.stage === "plan") setPlan(k, botFlank(k));
     else if (P.stage === "deploy") { ensureDeployTurn(); if (P.dep.turn === k) corpsDone(k); }
-    else if (P.stage === "dismount") botDismount(k); }
+    else if (P.stage === "dismount") botDismount(k);
+    else if (P.stage === "ambush") botAmbush(k); }
 
   // ---- interfaccia della preparazione ----
-  const PREP_STEPS = ["role", "region", "terrPick", "terrPlace", "terrCtrl", "plan", "deploy", "dismount", "strategy"];
+  const PREP_STEPS = ["role", "region", "terrPick", "terrPlace", "terrCtrl", "plan", "ambush", "deploy", "dismount", "strategy"];
   function prepStepsHtml() { const P = ST.prep; const i = PREP_STEPS.indexOf(P.stage);
     return `<ol class="vmsteps prsteps">${PREP_STEPS.map((s, j) => `<li class="${j === i ? "on" : j < i ? "done" : ""}">${T("prStep_" + s)}</li>`).join("")}</ol>`; }
   function terrBoardHtml(mode) { const P = ST.prep;
@@ -534,7 +570,13 @@
     const ring = sel && pend.move ? `<circle class="prring" cx="${sel.x + sel.w / 2}" cy="${sel.y + sel.h / 2}" r="${pend.move}"/>` : "";
     const hi = sel ? `<rect class="prsel" x="${sel.x - .5}" y="${sel.y - .5}" width="${sel.w + 1}" height="${sel.h + 1}" rx="1"/>` : "";
     const half = `<line class="prmid" x1="0" y1="40" x2="120" y2="40"/>`;
-    return `<svg id="prBoard" class="sfboard prboard${mode ? " pr-" + mode : ""}" viewBox="-1 -1 ${TW + 2} ${TH + 2}" role="img" aria-label="${esc(T("prBoard"))}">${matSvg(P.region)}${half}${P.stage === "terrPlace" && !(P.cur && P.cur.water) ? sec : ""}${terrSvg(P.terrain)}${ring}${hi}</svg>`; }
+    const amb = P.stage === "ambush" ? ambMarksSvg(prepActor()) + (P.ambPend ? (() => { const q = toBoard(prepActor(), P.ambPend); return `<rect class="prambpend" x="${q.x}" y="${q.y}" width="4" height="4"/>`; })() : "") : "";
+    return `<svg id="prBoard" class="sfboard prboard${mode ? " pr-" + mode : ""}" viewBox="-1 -1 ${TW + 2} ${TH + 2}" role="img" aria-label="${esc(T("prBoard"))}">${matSvg(P.region)}${half}${P.stage === "terrPlace" && !(P.cur && P.cur.water) ? sec : ""}${terrSvg(P.terrain)}${ring}${hi}${amb}</svg>`; }
+  // segnalini d'imboscata: i propri con il numero, quelli dell'avversario come «?»
+  const toBoard = (k, m) => (k === "A" ? { x: m.x, y: m.y } : { x: TW - m.x - BW, y: TH - m.y - BW });
+  function ambMarksSvg(viewer) { const P = ST.prep; return SIDES.map((k) => ((P.amb || {})[k] || []).map((m, i) => { const q = toBoard(k, m); const mine = isHuman(k) && (k === viewer || !P.remote);
+    const n = mine ? ((P.ambKeys || {})[k] || [])[i] : null; const lbl = mine ? (n && n.length ? n.length : "∅") : "?";
+    return `<g class="sfamb sfamb-${k}"><rect x="${q.x}" y="${q.y}" width="4" height="4" rx=".4"/><text x="${q.x + 2}" y="${q.y + 2.9}" text-anchor="middle">${lbl}</text></g>`; }).join("")).join(""); }
   function prepHtml() {
     const P = ST.prep; ensureDeployTurn(); const act = prepActor(); const me = act && isHuman(act); const nm = (k) => cap(sideName(k)); const arA = armyOf(ST.A), arB = armyOf(ST.B);
     const who = act ? `<p class="prwho">${me ? "👉 " + T(ST.B.src === "bot" || P.remote ? "prYourTurn" : "prTurnOf", { n: nm(act) }) : "⏳ " + T("prWait", { n: nm(act) }) + (P.remote ? ` <button type="button" id="vmReload">↻ ${T("vmReload")}</button>` : "")}</p>` : "";
@@ -570,7 +612,12 @@
     if (P.stage === "dismount" && me) { const opts = disOptions(act);
       h += `<p class="mut small">${T("prDisHelp")}</p><div class="prdis">${opts.map((o) => `<label class="row"><input type="checkbox" data-dis="${esc(o.key)}"> ${esc(corpsName(armyOf(ST[act]), o.ci))}: ${esc(o.name)} → <b>${esc(T("dis_" + o.to.type.replace(/\s+/g, "_")) || o.to.type)}</b> <small class="mut">(${o.to.cat}, ${T("prCoh", { n: o.to.coh })})</small></label>`).join("")}</div>
         <p class="row wrapr"><button type="button" class="pri" data-pr="disok">${T("prDisOk")}</button></p>`; }
-    const board = ["terrPlace", "terrCtrl"].includes(P.stage) || (P.stage === "terrPick" && P.terrain.length) ? terrBoardHtml(P.stage === "terrPlace" && me ? "place" : P.stage === "terrCtrl" && me ? "ctrl" : "") : "";
+    if (P.stage === "ambush" && me) { const k = act; const used = ambKeysOf(k); const us = ambUnits(k).filter((u) => !used.includes(u.key)); const ar = armyOf(ST[k]);
+      h += `<p class="mut small">${T("prAmbHelp", { n: ambMax(k) })}${k === P.def ? " " + T("prAmbDef") : ""}</p><p>${T("prAmbCount", { c: P.amb[k].length, n: ambMax(k) })}</p>`;
+      if (!P.ambPend) h += `<p class="row wrapr"><button type="button" class="pri" data-pr="ambdone">${T("prAmbDone")}</button></p>`;
+      else h += `<p>${T("prAmbPick")}</p><div class="prdis">${us.map((u) => `<label class="row"><input type="checkbox" data-amb="${esc(u.key)}"> ${esc(corpsName(ar, u.ci))}: ${esc(troopLabel(u))}</label>`).join("")}</div>
+        <p class="row wrapr"><button type="button" class="pri" data-pr="ambok">${T("prAmbOk")}</button><button type="button" data-pr="ambx">${T("prAmbCancel")}</button></p>`; }
+    const board = ["terrPlace", "terrCtrl", "ambush"].includes(P.stage) || (P.stage === "terrPick" && P.terrain.length) ? terrBoardHtml(P.stage === "terrPlace" && me ? "place" : P.stage === "terrCtrl" && me ? "ctrl" : P.stage === "ambush" && me ? "ctrl" : "") : "";
     h += board + (P.log.length ? `<details class="prlog"${P.stage === "strategy" ? "" : " open"}><summary>${T("prLog")} (${P.log.length})</summary><ol>${P.log.map((l) => `<li>${l}</li>`).join("")}</ol></details>` : "") + `</div>`;
     if (["plan", "deploy", "dismount", "strategy"].includes(P.stage)) { P.locked = !(P.stage === "deploy" && me) && !(P.stage === "plan" && me);
       h += deployHtml(" ");
@@ -594,6 +641,10 @@
       else if (a === "ckeep") ctrlKeep();
       else if (a === "plan") { const bad = deployProblem(k); if (bad) return AP().toast(T(bad)); const ci = host.querySelector("#prFlankCi").value; setPlan(k, ci === "" ? null : { ci: +ci, side: host.querySelector("#prFlankSide").value });
         if (P.remote) { savePlanRemote().then(() => saveRemote()); return; } }
+      else if (a === "ambx") P.ambPend = null;
+      else if (a === "ambok") { const keys = [...host.querySelectorAll("[data-amb]:checked")].map((x) => x.dataset.amb); const bad = addAmb(k, P.ambPend.x, P.ambPend.y, keys);
+        if (bad) return AP().toast(T(bad)); P.ambPend = null; if (P.remote) { savePlanRemote().then(() => saveRemote()); return; } }
+      else if (a === "ambdone") { doneAmb(k); if (P.remote) { savePlanRemote().then(() => saveRemote()); return; } }
       else if (a === "disok") confirmDis(k, [...host.querySelectorAll("[data-dis]:checked")].map((x) => x.dataset.dis));
       else if (a === "corps") { const bad = deployProblem(k, { ci: P.dep.cur }); if (bad) return AP().toast(T(bad)); corpsDone(k); }
       go(); }));
@@ -602,6 +653,8 @@
     const pt = (e) => { const m = svg.getScreenCTM().inverse(); return new DOMPoint(e.clientX, e.clientY).matrixTransform(m); };
     svg.addEventListener("click", (e) => { const p = pt(e); if (P.stage === "terrPlace" || (P.stage === "terrCtrl" && P.ctrl.pend)) e.stopPropagation();
       if (P.stage === "terrPlace" && P.cur) { const s = snapPiece(p.x, p.y); if (s) { placePiece(s[0], s[1]); go(); } return; }
+      if (P.stage === "ambush") { const x = Math.round(k === "A" ? p.x - 2 : TW - p.x - 2), y = Math.round(k === "A" ? p.y - 2 : TH - p.y - 2);
+        P.ambPend = { x: Math.max(0, Math.min(TW - BW, x)), y: Math.max(0, Math.min(TH - BW, y)) }; e.stopPropagation(); renderSfida(); return; }
       if (P.stage === "terrCtrl") { if (P.ctrl.pend) { if (P.ctrl.pend.move) { if (!ctrlMove(p.x, p.y)) AP().toast(T("prNoMove")); go(); } return; }
         const g = e.target.closest && e.target.closest(".sfterr"); if (!g) return; e.stopPropagation();
         const i = +g.dataset.ti, t = P.terrain[i]; if (t.t === "village" || LINEAR.includes(t.t)) return AP().toast(T("prNoCtrlVillage")); if (P.ctrl.tried[k].includes(i)) return AP().toast(T("prTried"));
@@ -619,8 +672,8 @@
   const SECT_FLIP = { 1: 4, 2: 5, 3: 6, 4: 1, 5: 2, 6: 3 };
   function flipPrep(p) { const q = JSON.parse(JSON.stringify(p));
     if (q.ini) q.ini = { win: swK(q.ini.win), a: q.ini.b, b: q.ini.a };
-    ["att", "def", "pickTurn", "actor", "disTurn"].forEach((f) => { if (q[f]) q[f] = swK(q[f]); });
-    ["pick", "reroll", "planned", "place", "dis", "disDone"].forEach((f) => { if (q[f]) q[f] = swO(q[f]); });
+    ["att", "def", "pickTurn", "actor", "disTurn", "ambTurn"].forEach((f) => { if (q[f]) q[f] = swK(q[f]); });
+    ["pick", "reroll", "planned", "place", "dis", "disDone", "amb", "ambDone"].forEach((f) => { if (q[f]) q[f] = swO(q[f]); });
     if (q.cur) { q.cur.side = swK(q.cur.side); q.cur.sector = SECT_FLIP[q.cur.sector] || q.cur.sector; }
     (q.queue || []).forEach((x) => { x.side = swK(x.side); });
     (q.terrain || []).forEach((t) => { t.by = swK(t.by); t.x = TW - t.x - t.w; t.y = TH - t.y - t.h; (t.segs || []).forEach((g) => { g.x = TW - g.x - g.w; g.y = TH - g.y - g.h; }); });
@@ -628,7 +681,7 @@
     if (q.dep) { const D = q.dep; D.turn = swK(D.turn); D.done = swO(D.done); D.left = swO(D.left); }
     if (q.vtry) q.vtry.k = swK(q.vtry.k);
     return q; }
-  const SHARED = ["rules", "seed", "ini", "stage", "log", "pick", "terrain", "region", "mand", "pickTurn", "vtry", "queue", "qi", "cur", "reroll", "ctrl", "planned", "dep", "att", "def", "nd", "ver", "dis", "disDone", "disTurn"];
+  const SHARED = ["rules", "seed", "ini", "stage", "log", "pick", "terrain", "region", "mand", "pickTurn", "vtry", "queue", "qi", "cur", "reroll", "ctrl", "planned", "dep", "att", "def", "nd", "ver", "dis", "disDone", "disTurn", "amb", "ambDone", "ambTurn"];
   function sharedOf(P) { const o = {}; SHARED.forEach((k) => { if (P[k] !== undefined) o[k] = P[k]; });
     o.place = SIDES.reduce((a, k) => ({ ...a, [k]: { off: P.off[k] || {}, uoff: P.uoff[k] || {}, goff: (P.goff || {})[k] || {}, coff: (P.coff || {})[k] || {} } }), {});
     return JSON.parse(JSON.stringify(o)); }
@@ -638,7 +691,7 @@
     if (error) AP().toast(T(/turno|conflitto/.test(error.message) ? "prConflict" : "error", { e: error.message }));
     await renderMatchFresh(P.matchId); }
   async function savePlanRemote(extra) { const P = ST.prep; const pl = (ST.M && ST.M.plan) || {};
-    const row = { match_id: P.matchId, user_id: session.user.id, deploy: { ...(pl.deploy || {}), off: P.off.A, uoff: P.uoff.A, goff: (P.goff || {}).A || {}, coff: (P.coff || {}).A || {}, flank: P.flank.A || null, done: P.stage === "strategy" },
+    const row = { match_id: P.matchId, user_id: session.user.id, deploy: { ...(pl.deploy || {}), off: P.off.A, uoff: P.uoff.A, goff: (P.goff || {}).A || {}, coff: (P.coff || {}).A || {}, flank: P.flank.A || null, ambKeys: (P.ambKeys || {}).A || [], done: P.stage === "strategy" },
       orders: ST.A.orders || {}, posture: ST.A.posture || "balanced", confirmed: false, updated_at: new Date().toISOString(), ...(extra || {}) };
     const { error } = await sb.from("adlg_vmatch_plan").upsert(row); if (error) { AP().toast(T("error", { e: error.message })); return false; } if (ST.M) ST.M.plan = row; return true; }
   let pollT = 0;
@@ -649,10 +702,10 @@
     if (!(ST.A && ST.A.src === "match" && ST.A.army === myArmy)) ST.A = { army: myArmy, src: "match", orders: { ...(pl.orders || {}) }, posture: pl.posture || "balanced" };
     ST.B = { army: oppArmy, src: "opp" };
     const pa = P.place || {}; const g = (k, f) => JSON.parse(JSON.stringify((pa[k] && pa[k][f]) || {}));
-    Object.assign(P, { rules: true, remote: true, matchId: M.id, names: { A: mine || T("sfSideAShort"), B: opp || "?" }, flank: { A: (pl.deploy && pl.deploy.flank) || null, B: null },
+    Object.assign(P, { rules: true, remote: true, matchId: M.id, names: { A: mine || T("sfSideAShort"), B: opp || "?" }, flank: { A: (pl.deploy && pl.deploy.flank) || null, B: null }, ambKeys: { A: (pl.deploy && pl.deploy.ambKeys) || [], B: [] },
       off: { A: g("A", "off"), B: g("B", "off") }, uoff: { A: g("A", "uoff"), B: g("B", "uoff") }, goff: { A: g("A", "goff"), B: g("B", "goff") }, coff: { A: g("A", "coff"), B: g("B", "coff") } });
     // gli spostamenti non ancora confermati del proprio corpo restano mentre si ridisegna la pagina
-    const old = ST.prep; if (old && old.remote && old.matchId === M.id && old.ver === P.ver) { ["off", "uoff", "goff", "coff"].forEach((f) => { P[f].A = old[f].A; }); if (old.dep && P.dep && old.dep.cur != null && P.dep.turn === "A") P.dep.cur = old.dep.cur; }
+    const old = ST.prep; if (old && old.remote && old.matchId === M.id && old.ver === P.ver) { ["off", "uoff", "goff", "coff"].forEach((f) => { P[f].A = old[f].A; }); P.ambPend = old.ambPend || null; if (old.dep && P.dep && old.dep.cur != null && P.dep.turn === "A") P.dep.cur = old.dep.cur; }
     const st = M.state || {}; P.myConf = me === "A" ? !!st.a : !!st.b; P.oppConf = me === "A" ? !!st.b : !!st.a;
     ST.prep = P; ST.res = null; ensureDeployTurn();
     // tocca a me smontare ma non ho nulla da smontare: passo da solo
@@ -678,8 +731,9 @@
     const g = ST.prep.goff || { A: {}, B: {} };
     const co = ST.prep.coff || {};
     const fl = ST.prep.flank || {};
-    const res = BT().play({ S: iA.S, place: iA.place, genAt: genAtOf(arA, off.A, g.A, ST.prep.uoff.A), camp: campCfg(arA, co.A), orders: ST.A.orders, then: ST.A.then, posture: ST.A.posture, flank: fl.A || null },
-      { S: iB.S, place: iB.place, genAt: genAtOf(arB, off.B, g.B, ST.prep.uoff.B), camp: campCfg(arB, co.B), orders: ST.B.orders, then: ST.B.then, posture: ST.B.posture, flank: fl.B || null },
+    const ambOf = (k) => ((ST.prep.amb || {})[k] || []).map((m, i) => ({ x: m.x, y: m.y, keys: ((ST.prep.ambKeys || {})[k] || [])[i] || [] }));
+    const res = BT().play({ amb: ambOf("A"), S: iA.S, place: iA.place, genAt: genAtOf(arA, off.A, g.A, ST.prep.uoff.A), camp: campCfg(arA, co.A), orders: ST.A.orders, then: ST.A.then, posture: ST.A.posture, flank: fl.A || null },
+      { amb: ambOf("B"), S: iB.S, place: iB.place, genAt: genAtOf(arB, off.B, g.B, ST.prep.uoff.B), camp: campCfg(arB, co.B), orders: ST.B.orders, then: ST.B.then, posture: ST.B.posture, flank: fl.B || null },
       { seed, region, terrain, initA: ST.prep.rules ? ST.prep.att === "A" : ini.win === "A" });
     ST.res = { res, ini, region, att: ST.prep.att || ini.win, dis: JSON.parse(JSON.stringify(dis)), flank: JSON.parse(JSON.stringify(fl)), bot: ST.B.src === "bot" ? { orders: { ...ST.B.orders }, posture: ST.B.posture } : null, arA: JSON.parse(JSON.stringify(arA)), arB: JSON.parse(JSON.stringify(arB)), score: BT().score(res) };
     ST.play = { f: 0, t: 0, on: false };
@@ -724,7 +778,8 @@
       return genSvg(LISTS[c.ally ? c.ally.list : ar.list], c.general && c.general.quality, g.side === "A" ? corpsColor(c, g.corps) : COL.B, p[0], y, { cls: "" }); }).join("");
     const ct = (t > .5 && b.ct ? b.ct : a.ct) || [0, 0];
     const cs = ["A", "B"].map((k, i) => { const c = r.res.camps && r.res.camps[k]; if (!c) return ""; const ar = k === "A" ? r.arA : r.arB; return campSvg(LISTS[ar.list], c.kind, !!ct[i], c.x, c.y, { cls: "" }); }).join("");
-    host.innerHTML = cs + r.res.units.map((u, k) => (fr.u[k][3] === 2 ? "" : unitSvg(u, fr, k, u.side === "A" ? r.arA : r.arB))).join("") + gs;
+    const mk = ((t > .5 && b.mk ? b.mk : a.mk) || []).map(([x, y, s]) => `<g class="sfamb sfamb-${s ? "B" : "A"}"><rect x="${x}" y="${y}" width="4" height="4" rx=".4"/><text x="${x + 2}" y="${y + 2.9}" text-anchor="middle">?</text></g>`).join("");
+    host.innerHTML = cs + r.res.units.map((u, k) => (fr.u[k][3] === 2 || fr.u[k][3] === 3 ? "" : unitSvg(u, fr, k, u.side === "A" ? r.arA : r.arB))).join("") + gs + mk;
     const cur = t > .5 && f + 1 < F.length ? f + 1 : f;
     const lab = document.getElementById("sfPh"); if (lab) lab.textContent = T("sfPhase", { n: F[cur].ph, t: F.length - 1 });
     const la = document.getElementById("sfLA"), lb = document.getElementById("sfLB");
@@ -774,7 +829,7 @@
   // mv = basette appena spostate ({ ci } per un corpo intero, { key } per una sola): non possono uscire dal tavolo né superare la linea di schieramento
   function deployProblem(k, mv) {
     const P = ST.prep; const ar = armyOf(ST[k]); const inp = sideInput(ar, P.off[k], P.uoff[k]);
-    const onTable = (u) => !P.rules || ((corpsVisible(k, u.ci) || (mv && mv.ci === u.ci)) && !(P.flank && P.flank[k] && P.flank[k].ci === u.ci));
+    const onTable = (u) => !P.rules || ((corpsVisible(k, u.ci) || (mv && mv.ci === u.ci)) && !(P.flank && P.flank[k] && P.flank[k].ci === u.ci) && !inAmb(k, u.key));
     const us = inp.S.units.map((u) => ({ u, p: inp.place[u.key] })).filter((x) => x.p && onTable(x.u));
     if (mv && us.some(({ u }) => (mv.key ? u.key === mv.key : u.ci === mv.ci) && inp.clamped.has(u.key))) return "sfDepZone";
     for (let i = 0; i < us.length; i++) for (let j = i + 1; j < us.length; j++) { const a = us[i], b = us[j];
@@ -808,13 +863,13 @@
         camps += campSvg(LISTS[c.list], c.kind, false, x, y, drag && campDrag(k) ? { cls: " sfdrag", attr: `data-dk="${k}" data-camp="1"` } : { cls: " sfbot" }); }
       Object.entries(gp).forEach(([ci, g]) => { if (!vis(k, +ci)) return; const x = k === "A" ? g.x : W - g.x - 4, y = k === "A" ? g.y : H - g.y - 4; const c = ar.corps[ci];
         gens += genSvg(LISTS[g.list], g.q, k === "A" ? corpsColor(c, +ci) : COL.B, x, y, drag && canDrag(k, +ci) ? { cls: " sfdrag sftip", attr: `data-dk="${k}" data-dc="${ci}" data-gen="1"` } : { cls: " sfbot sftip", attr: `data-us="${k}" data-dc="${ci}" data-gen="1"` }); });
-      inp.S.units.forEach((u) => { const p = inp.place[u.key]; if (!p || !vis(k, u.corps)) return; const x = k === "A" ? p.x : W - p.x - 4, y = k === "A" ? p.y : H - p.y - u.d;
+      inp.S.units.forEach((u) => { const p = inp.place[u.key]; if (!p || !vis(k, u.corps) || (P.rules && inAmb(k, u.key))) return; const x = k === "A" ? p.x : W - p.x - 4, y = k === "A" ? p.y : H - p.y - u.d;
         const fake = { u: [[x, y, u.p.coh, 0, 0]] }; units += unitSvg({ side: k, it: u.it, list: u.list, corps: u.corps, d: u.d, key: u.key }, fake, 0, ar).replace('class="sfu', ST[k].src === "bot" || ST[k].src === "opp" || P.locked || !canDrag(k, u.corps) ? 'class="sfbot sfu' : `data-dk="${k}" data-dc="${u.corps}" data-key="${esc(u.key)}" class="sfdrag sfu`); }); }
     const r = P.ini; const who = (s) => (P.names ? P.names[s] : s === "A" ? T("sfSideAShort") : T("sfSideBShort"));
     return `<div class="card sfprep">${P.rules ? `<h3>${T(P.stage === "strategy" ? "prBoardDone" : "prStep_" + P.stage)}</h3>` : `<h3>${T("sfPrepTitle")}</h3>
       <p>${T("sfRegionIs", { r: `<b>${esc(T("reg_" + P.region) || P.region)}</b>` })} ${T("sfTerrDone", { n: P.terrain.length })}</p>
       ${P.locked ? "" : `<p class="mut small">${T("sfDeployHelp")}</p>`}`}
-      <svg id="sfDeploy" class="sfboard" viewBox="-1 -1 ${W + 2} ${H + 2}" role="img" aria-label="${esc(T("sfPrepTitle"))}">${matSvg(P.region)}${terr}<g>${camps}${units}${gens}</g></svg>
+      <svg id="sfDeploy" class="sfboard" viewBox="-1 -1 ${W + 2} ${H + 2}" role="img" aria-label="${esc(T("sfPrepTitle"))}">${matSvg(P.region)}${terr}<g>${camps}${units}${gens}</g>${P.rules ? ambMarksSvg("A") : ""}</svg>
       ${P.locked || (P.rules && P.stage !== "deploy") ? "" : `<label class="sfwhole"><input type="checkbox" id="sfWhole"${ST.whole ? " checked" : ""}> ${T("sfWhole")}</label>`}
       ${SIDES.some(hid) ? `<p class="mut small">🔒 ${T("vmHidden")}${SIDES.some((k) => ST[k].src === "hidden") ? " " + T("vmLateRule") : ""}</p>` : ""}
       <div class="row sfctl">${P.locked || P.rules ? "" : `<button type="button" id="sfDepReset">${T("sfDepReset")}</button>`}${mt ? mt : `<button type="button" class="pri" id="sfGo">⚔ ${T("sfPlayGo")}</button><button type="button" id="sfNewGame">🎲 ${T("sfNewGame")}</button>`}</div></div>`;
@@ -867,6 +922,7 @@
       e.filter((x) => x.k === "rout").forEach((x) => lines.push(x.b ? T("evRout", { a: nameOf(r, x.a), b: nameOf(r, x.b) }) : T("evRoutShot", { a: nameOf(r, x.a) })));
       e.filter((x) => x.k === "switch").forEach((x) => { const ar = x.s === "A" ? r.arA : r.arB; lines.push(T("evSwitch", { c: esc(corpsName(ar, x.c)), s: whoS(r, x.s), o: T("ord_" + x.o) })); });
       { const seen = new Set(); e.filter((x) => x.k === "avoid" && !seen.has(x.a) && seen.add(x.a)).forEach((x) => lines.push(T("evAvoid", { a: nameOf(r, x.a), t: ((n) => (document.documentElement.lang === "de" ? n : n.charAt(0).toLowerCase() + n.slice(1)))(T("ter_" + x.t)) }))); }
+      e.filter((x) => x.k === "ambush").forEach((x) => lines.push(`<b>🌳 ${T(x.n ? "evAmbush" : "evDecoy", { s: whoS(r, x.s), n: x.n })}</b>`));
       e.filter((x) => x.k === "fmRoll" && x.ok).forEach((x) => { const ar = x.s === "A" ? r.arA : r.arB; const f = (r.flank || {})[x.s]; lines.push(`🐎 ${T("evFmRoll", { c: esc(f ? corpsName(ar, f.ci) : "?"), s: whoS(r, x.s), r: x.r })}`); });
       e.filter((x) => x.k === "fmArrive" || x.k === "fmRepelled").forEach((x) => { const ar = x.s === "A" ? r.arA : r.arB; const f = (r.flank || {})[x.s];
         lines.push(`<b>🐎 ${T(x.k === "fmArrive" ? "evFmArrive" : "evFmRepelled", { c: esc(f ? corpsName(ar, f.ci) : "?"), s: whoS(r, x.s), side: T(x.side === "L" ? "prLeftShort" : "prRightShort"), n: x.n })}</b>`); });
@@ -1028,8 +1084,9 @@
   function matchBattle0(m, plans, dA, dB, pa, pb) {
     const dis = (m.prep && m.prep.dis) || {}; const iA = applyDis(sideInput(m.army_a, dA.off, dA.uoff), dis.A), iB = applyDis(sideInput(m.army_b, dB.off, dB.uoff), dis.B);
     const fA = dA.flank || null, fB = dB.flank || null; const att = m.prep && m.prep.att ? m.prep.att : m.ini.win;
-    const res = BT().play({ S: iA.S, place: iA.place, genAt: genAtOf(m.army_a, dA.off, dA.goff, dA.uoff), camp: campCfg(m.army_a, dA.coff), orders: pa ? pa.orders : holdAll(m.army_a), posture: pa ? pa.posture : "balanced", flank: fA },
-      { S: iB.S, place: iB.place, genAt: genAtOf(m.army_b, dB.off, dB.goff, dB.uoff), camp: campCfg(m.army_b, dB.coff), orders: pb ? pb.orders : holdAll(m.army_b), posture: pb ? pb.posture : "balanced", flank: fB }, { seed: m.seed, region: m.region, terrain: m.terrain, initA: att === "A" });
+    const ambOf = (k, d) => (((m.prep || {}).amb || {})[k] || []).map((q, i) => ({ x: q.x, y: q.y, keys: (d.ambKeys || [])[i] || [] }));
+    const res = BT().play({ S: iA.S, place: iA.place, genAt: genAtOf(m.army_a, dA.off, dA.goff, dA.uoff), camp: campCfg(m.army_a, dA.coff), orders: pa ? pa.orders : holdAll(m.army_a), posture: pa ? pa.posture : "balanced", flank: fA, amb: ambOf("A", dA) },
+      { S: iB.S, place: iB.place, genAt: genAtOf(m.army_b, dB.off, dB.goff, dB.uoff), camp: campCfg(m.army_b, dB.coff), orders: pb ? pb.orders : holdAll(m.army_b), posture: pb ? pb.posture : "balanced", flank: fB, amb: ambOf("B", dB) }, { seed: m.seed, region: m.region, terrain: m.terrain, initA: att === "A" });
     return { res, ini: m.ini, region: m.region, att, dis, flank: { A: fA, B: fB }, arA: m.army_a, arB: m.army_b, score: BT().score(res), names: { A: m.name_a || "A", B: m.name_b || "B" } };
   }
   async function renderMatch(host, id, force) {

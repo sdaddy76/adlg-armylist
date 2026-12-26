@@ -1164,3 +1164,8 @@ nav.sftabs a.on { background: var(--acc); color: #fff; border-color: var(--acc);
 .sft.t-coast{fill:#2f5f8f;opacity:.95}.sft.t-road{fill:#b9a27c;opacity:.95;stroke:rgba(0,0,0,.2)}
 .sftbig.t-river{background:#4a7fb2}.sftbig.t-coast{background:#2f5f8f}.sftbig.t-road{background:#b9a27c}
 .prdis{display:flex;flex-direction:column;gap:.35em;margin:.5em 0}
+/* segnalini d'imboscata */
+.sfamb rect { fill: #3d4a2a; stroke: #e8dfb8; stroke-width: .35; stroke-dasharray: .8 .5; }
+.sfamb-B rect { fill: #5a2e2a; }
+.sfamb text { fill: #f4efd8; font-size: 2.6px; font-weight: 700; pointer-events: none; }
+.prambpend { fill: none; stroke: #ffd34d; stroke-width: .5; }

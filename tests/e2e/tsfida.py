@@ -46,7 +46,7 @@ with sync_playwright() as p:
     if pg.locator('[data-sf="ord"]').count(): errs.append('strategie mostrate prima del tiro d\'iniziativa')
     # preparazione da regolamento (pag. 73-80): si gioca il turno di chi tocca, fino al passo indicato
     def drive(stop, flank=False, ctrl=True):
-      seen=set(); tried=[False]
+      seen=set(); tried=[False]; amb=[False]
       for step in range(160):
         st=pg.evaluate("()=>{const P=window.__SFIDA.prep;return {s:P.stage, pend:!!(P.ctrl&&P.ctrl.pend), mv:P.ctrl&&P.ctrl.pend?P.ctrl.pend.move:0, dep:P.dep?P.dep.turn:null}}")
         s_=st['s']
@@ -98,6 +98,14 @@ with sync_playwright() as p:
           pg.click('[data-pr="plan"]')
         elif s_=='deploy': pg.click('[data-pr="corps"]')
         elif s_=='dismount': pg.click('[data-pr="disok"]')
+        elif s_=='ambush':
+          if pg.locator('[data-pr="ambok"]').count():
+            pg.locator('[data-amb]').first.check() if pg.locator('[data-amb]').count() and not amb[0] else None; pg.click('[data-pr="ambok"]'); pg.wait_for_timeout(200)
+            if pg.locator('[data-pr="ambx"]').count() and pg.locator('[data-amb]:checked').count(): pg.locator('[data-amb]:checked').first.uncheck(); pg.click('[data-pr="ambok"]'); pg.wait_for_timeout(200)  # truppa non adatta a quel terreno: diventa un'esca
+            if pg.locator('[data-pr="ambx"]').count(): errs.append('esca rifiutata: '+pg.evaluate("()=>{const t=document.getElementById('toast');return t?t.textContent:''}")); pg.click('[data-pr="ambx"]')
+            amb[0]=True
+          elif not amb[0] and pg.evaluate("""(()=>{const P=window.__SFIDA.prep,T=window.__SFIDA_T,k=(P.ambTurn);for(let x=0;x<=116;x+=2)for(let y=36;y<=76;y+=2){if(!T.ambProblem(k,x,y,[])){const svg=document.getElementById('prBoard'),bx=k==='A'?x+2:120-x-2,by=k==='A'?y+2:80-y-2,q=new DOMPoint(bx,by).matrixTransform(svg.getScreenCTM());svg.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:q.x,clientY:q.y}));return true}}return false})()"""): pass
+          else: amb[0]=False; pg.click('[data-pr="ambdone"]')
         pg.wait_for_timeout(250)
       dbg=pg.evaluate("()=>{const P=window.__SFIDA.prep;return JSON.stringify({cur:P.cur,terr:P.terrain})}")
       bb=pg.locator('#prBoard .prsec.on rect').bounding_box() if pg.locator('#prBoard .prsec.on rect').count() else None

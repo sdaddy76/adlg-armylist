@@ -144,6 +144,10 @@ with sync_playwright() as p:
         elif s_ == 'deploy': page.click('[data-pr="corps"]')
         elif s_ == 'dismount':
             if page.locator('[data-pr="disok"]').count(): page.click('[data-pr="disok"]')
+        elif s_ == 'ambush':
+            if page.locator('[data-pr="ambok"]').count(): page.click('[data-pr="ambok"]')
+            elif not page.evaluate("()=>(window.__SFIDA.prep.amb.A||[]).length") and page.evaluate("""(()=>{const P=window.__SFIDA.prep,T=window.__SFIDA_T,k=(P.ambTurn);for(let x=0;x<=116;x+=2)for(let y=36;y<=76;y+=2){if(!T.ambProblem(k,x,y,[])){const svg=document.getElementById('prBoard'),bx=k==='A'?x+2:120-x-2,by=k==='A'?y+2:80-y-2,q=new DOMPoint(bx,by).matrixTransform(svg.getScreenCTM());svg.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:q.x,clientY:q.y}));return true}}return false})()"""): page.wait_for_timeout(300); page.click('[data-pr="ambok"]')
+            else: page.click('[data-pr="ambdone"]')
         page.wait_for_timeout(700)
     # i due giocatori si alternano: muove chi è di turno (o tutti e due, nel piano)
     for it in range(80):
@@ -155,9 +159,9 @@ with sync_playwright() as p:
             load(PG[sd])
             # chi aspetta vede che decide l'avversario
             other = 'B' if sd == 'A' else 'A'
-            if actor in ('A', 'B') and it % 7 == 0:
+            if actor in ('A', 'B') and it % 7 == 0 and stg != 'dismount':  # nello smontaggio chi non ha nulla da smontare passa da solo: il turno può cambiare mentre si carica
                 load(PG[other]); t = PG[other].inner_text('.prprep')
-                if '⏳' not in t or NM[sd] not in t: errs.append('chi aspetta non vede il turno di %s' % NM[sd])
+                if '⏳' not in t or NM[sd] not in t: errs.append('chi aspetta non vede il turno di %s (%s): %s' % (NM[sd], stg, [l for l in t.split('\n') if '⏳' in l or '👉' in l] or t[-500:]))
                 if PG[other].locator('[data-pr="role"], [data-pr="pickok"], [data-pr="corps"]').count(): errs.append('comandi disponibili fuori turno')
             if m['prep'].get('actor') not in (sd, '*') or m['prep']['stage'] == 'strategy': continue  # ha già passato da solo
             v0 = m['prep']['ver']; act(PG[sd], flank=(sd == 'B'))

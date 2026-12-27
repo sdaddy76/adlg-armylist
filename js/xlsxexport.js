@@ -1,6 +1,6 @@
 // Esporta l'armata nel foglio Excel "Army_list_spreadsheet_V4.xlsx".
 // Il file modello viene aperto così com'è (JSZip) e si scrivono solo le celle da compilare:
-// formattazione, elenchi a tendina e formule restano intatti; Excel ricalcola i totali all'apertura.
+// formattazione, elenchi a tendina e formule restano intatti; i risultati delle formule si scrivono già nel file (visibili anche dove non si ricalcola).
 (function () {
   "use strict";
   const TEMPLATE = "assets/Army_list_spreadsheet_V4.xlsx";
@@ -86,6 +86,91 @@
       if (c.getAttribute("t") === "str" || c.getAttribute("t") === "e") c.removeAttribute("t");
     });
   }
+
+  // ---------- calcolo delle formule del foglio ----------
+  // le formule restano nel file, ma accanto si scrive anche il risultato: così punti e totali si vedono pure nelle anteprime
+  // (mail, telefono, visualizzatori) che non ricalcolano. Funzioni usate dal modello: IF, SUM, VLOOKUP, ROUNDDOWN.
+  const colName = (n) => { let s = ""; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
+  function shiftFormula(f, dr, dc) { // formula condivisa: i riferimenti relativi si spostano come la cella
+    return f.split(/("[^"]*"|'[^']*')/).map((part, i) => i % 2 ? part : part.replace(/(^|[^A-Za-z0-9_.])(\$?)([A-Z]{1,3})(\$?)(\d+)(?![\d(A-Za-z_])/g,
+      (m, pre, d1, col, d2, row) => pre + d1 + (d1 ? col : colName(colNum(col) + dc)) + d2 + (d2 ? row : +row + dr))).join("");
+  }
+  function readSheet(doc, sst) {
+    const cells = new Map(), shared = {};
+    [...doc.getElementsByTagNameNS(NS, "c")].forEach((c) => { const ref = c.getAttribute("r"), t = c.getAttribute("t");
+      const fe = c.getElementsByTagNameNS(NS, "f")[0], ve = c.getElementsByTagNameNS(NS, "v")[0];
+      let v = null; if (t === "inlineStr") v = [...c.getElementsByTagNameNS(NS, "t")].map((x) => x.textContent).join("");
+      else if (ve) v = t === "s" ? sst[+ve.textContent] : t === "str" ? ve.textContent : t === "b" ? ve.textContent === "1" : t === "e" ? { err: ve.textContent } : +ve.textContent;
+      const cell = { v, el: c };
+      if (fe) { const txt = fe.textContent; if (fe.getAttribute("t") === "shared") { const si = fe.getAttribute("si");
+          if (txt) { shared[si] = { f: txt, r: rowNum(ref), c: colNum(ref) }; cell.f = txt; } else cell.si = si; } else if (txt) cell.f = txt; }
+      cells.set(ref, cell); });
+    cells.forEach((cell, ref) => { if (cell.si != null && shared[cell.si]) { const m = shared[cell.si]; cell.f = shiftFormula(m.f, rowNum(ref) - m.r, colNum(ref) - m.c); } });
+    return cells;
+  }
+  function makeCalc(sheets, main) {
+    const memo = new Map(), ERR = (e) => ({ err: e }), isErr = (x) => x && typeof x === "object" && "err" in x;
+    const raw = (sh, ref) => { const c = sheets[sh] && sheets[sh].get(ref); if (!c) return null; if (c.f) return cellVal(sh, ref); return c.v; };
+    function cellVal(sh, ref) { const k = sh + "!" + ref; if (memo.has(k)) return memo.get(k); memo.set(k, ERR("#REF!")); // niente cicli
+      const c = sheets[sh] && sheets[sh].get(ref); let v = null; if (c) v = c.f ? evalF(c.f, sh) : c.v; memo.set(k, v); return v; }
+    function tokens(f) { const out = []; let i = 0;
+      while (i < f.length) { const ch = f[i];
+        if (/\s/.test(ch)) { i++; continue; }
+        if (ch === '"') { let j = i + 1, s = ""; while (j < f.length) { if (f[j] === '"' && f[j + 1] === '"') { s += '"'; j += 2; continue; } if (f[j] === '"') break; s += f[j++]; } out.push({ k: "str", v: s }); i = j + 1; continue; }
+        let m = /^(?:'([^']+)'|([A-Za-z_][\w .]*?))!(\$?[A-Z]{1,3}\$?\d+)(?::(\$?[A-Z]{1,3}\$?\d+))?/.exec(f.slice(i));
+        if (m) { out.push({ k: "ref", sh: m[1] || m[2], a: m[3].replace(/\$/g, ""), b: m[4] && m[4].replace(/\$/g, "") }); i += m[0].length; continue; }
+        m = /^(\$?[A-Z]{1,3}\$?\d+)(?::(\$?[A-Z]{1,3}\$?\d+))?(?![\w(])/.exec(f.slice(i));
+        if (m) { out.push({ k: "ref", a: m[1].replace(/\$/g, ""), b: m[2] && m[2].replace(/\$/g, "") }); i += m[0].length; continue; }
+        m = /^\d+(\.\d+)?/.exec(f.slice(i)); if (m) { out.push({ k: "num", v: +m[0] }); i += m[0].length; continue; }
+        m = /^(TRUE|FALSE)(?![\w(])/i.exec(f.slice(i)); if (m) { out.push({ k: "bool", v: /true/i.test(m[1]) }); i += m[0].length; continue; }
+        m = /^[A-Za-z_][\w.]*(?=\()/.exec(f.slice(i)); if (m) { out.push({ k: "fn", v: m[0].toUpperCase() }); i += m[0].length; continue; }
+        m = /^(<>|<=|>=|[-+*/&=<>(),:^])/.exec(f.slice(i)); if (m) { out.push({ k: "op", v: m[0] }); i += m[0].length; continue; }
+        throw new Error("formula: " + f); }
+      return out; }
+    const num = (x) => isErr(x) ? x : x == null || x === "" ? 0 : typeof x === "boolean" ? +x : typeof x === "number" ? x : isNaN(+x) ? ERR("#VALUE!") : +x;
+    const scal = (x) => (x && x.range ? (x.cells.length ? x.cells[0] : null) : x);
+    function cmp(a, b, op) { a = scal(a); b = scal(b); if (isErr(a)) return a; if (isErr(b)) return b;
+      const s = typeof a === "string" || typeof b === "string"; let x = a == null ? (s ? "" : 0) : a, y = b == null ? (s ? "" : 0) : b;
+      if (s) { x = String(x).toLowerCase(); y = String(y).toLowerCase(); }
+      return { "=": x === y, "<>": x !== y, "<": x < y, ">": x > y, "<=": x <= y, ">=": x >= y }[op]; }
+    function evalF(f, sh) { const tk = tokens(f); let p = 0; const peek = () => tk[p], eat = () => tk[p++];
+      const rangeOf = (t) => { const s2 = t.sh || sh; if (!t.b) return null; const r1 = rowNum(t.a), r2 = rowNum(t.b), c1 = colNum(t.a), c2 = colNum(t.b); const rows = [];
+        for (let r = r1; r <= r2; r++) { const row = []; for (let c = c1; c <= c2; c++) row.push(raw(s2, colName(c) + r)); rows.push(row); } return { range: true, rows, cells: rows.flat() }; };
+      function primary() { const t = eat(); if (!t) return ERR("#VALUE!");
+        if (t.k === "num" || t.k === "str" || t.k === "bool") return t.v;
+        if (t.k === "ref") return t.b ? rangeOf(t) : raw(t.sh || sh, t.a);
+        if (t.k === "op" && t.v === "(") { const v = expr(); eat(); return v; }
+        if (t.k === "op" && t.v === "-") { const v = num(scal(unary())); return isErr(v) ? v : -v; }
+        if (t.k === "op" && t.v === "+") return unary();
+        if (t.k === "fn") { eat(); const args = []; if (!(peek() && peek().v === ")")) { args.push(expr()); while (peek() && peek().v === ",") { eat(); args.push(expr()); } } eat(); return call(t.v, args); }
+        return ERR("#VALUE!"); }
+      function unary() { return primary(); }
+      function mul() { let a = unary(); while (peek() && (peek().v === "*" || peek().v === "/")) { const o = eat().v, b = unary(); const x = num(scal(a)), y = num(scal(b)); if (isErr(x)) a = x; else if (isErr(y)) a = y; else a = o === "*" ? x * y : y === 0 ? ERR("#DIV/0!") : x / y; } return a; }
+      function add() { let a = mul(); while (peek() && (peek().v === "+" || peek().v === "-")) { const o = eat().v, b = mul(); const x = num(scal(a)), y = num(scal(b)); a = isErr(x) ? x : isErr(y) ? y : o === "+" ? x + y : x - y; } return a; }
+      function cat() { let a = add(); while (peek() && peek().v === "&") { eat(); const b = add(); a = String(scal(a) ?? "") + String(scal(b) ?? ""); } return a; }
+      function expr() { let a = cat(); while (peek() && ["=", "<>", "<", ">", "<=", ">="].includes(peek().v)) { const o = eat().v; a = cmp(a, cat(), o); } return a; }
+      function call(fn, a) {
+        if (fn === "IF") { const c = scal(a[0]); if (isErr(c)) return c; const t = typeof c === "string" ? c !== "" : !!num(c); return t ? (a.length > 1 ? scal(a[1]) : true) : (a.length > 2 ? scal(a[2]) : false); }
+        if (fn === "SUM") { let s = 0; for (const x of a) { const vals = x && x.range ? x.cells.filter((v) => typeof v === "number" || isErr(v)) : [num(x)]; for (const v of vals) { if (isErr(v)) return v; s += v; } } return s; }
+        if (fn === "ROUNDDOWN") { const x = num(scal(a[0])), n = num(scal(a[1] ?? 0)); if (isErr(x)) return x; const k = Math.pow(10, n); return Math.trunc(x * k) / k; }
+        if (fn === "VLOOKUP") { const key = scal(a[0]), rg = a[1], col = num(scal(a[2])); if (isErr(key)) return key; if (!rg || !rg.range) return ERR("#N/A");
+          const kk = typeof key === "string" ? key.toLowerCase() : key;
+          const row = rg.rows.find((r) => { const v = r[0]; return typeof v === "string" && typeof kk === "string" ? v.toLowerCase() === kk : v === kk || (v != null && kk != null && +v === +kk && v !== "" && kk !== ""); });
+          if (!row) return ERR("#N/A"); const v = row[col - 1]; return v == null ? 0 : v; }
+        return ERR("#NAME?"); }
+      try { const v = scal(expr()); return v; } catch (e) { return ERR("#VALUE!"); } }
+    return { cellVal, main };
+  }
+  // scrive il risultato di ogni formula del foglio compilato
+  function writeCached(doc, sheets, main) { const calc = makeCalc(sheets, main);
+    sheets[main].forEach((cell, ref) => { if (!cell.f) return; const v = calc.cellVal(main, ref); const c = cell.el;
+      [...c.getElementsByTagNameNS(NS, "v")].forEach((x) => c.removeChild(x)); const ve = doc.createElementNS(NS, "v");
+      if (v && typeof v === "object" && "err" in v) { c.setAttribute("t", "e"); ve.textContent = v.err; }
+      else if (typeof v === "string") { c.setAttribute("t", "str"); ve.textContent = v; }
+      else if (typeof v === "boolean") { c.setAttribute("t", "b"); ve.textContent = v ? "1" : "0"; }
+      else { c.removeAttribute("t"); ve.textContent = String(v == null ? 0 : Math.round(v * 1e9) / 1e9); }
+      c.appendChild(ve); });
+    return calc; }
 
   // ---------- dal modello del sito alle righe del foglio ----------
   function buildRows(ctx, c) {
@@ -179,6 +264,18 @@
       });
     });
     dropCachedFormulaValues(doc);
+    // risultati delle formule (punti per unità, totali dei corpi, totale generale, iniziativa) scritti nel file
+    try {
+      const sstF = zip.file("xl/sharedStrings.xml"); const sst = sstF ? [...new DOMParser().parseFromString(await sstF.async("string"), "application/xml").getElementsByTagNameNS(NS, "si")].map((si) => [...si.getElementsByTagNameNS(NS, "t")].map((x) => x.textContent).join("")) : [];
+      const sheetsData = {};
+      for (const sh of sheets) { const nm = sh.getAttribute("name");
+        const rr = [...rels.getElementsByTagName("Relationship")].find((r) => r.getAttribute("Id") === sh.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id"));
+        const pth = "xl/" + rr.getAttribute("Target").replace(/^\/?xl\//, "");
+        sheetsData[nm] = readSheet(pth === path ? doc : new DOMParser().parseFromString(await zip.file(pth).async("string"), "application/xml"), sst); }
+      const calc = writeCached(doc, sheetsData, lay.sheet);
+      const tot = calc.cellVal(lay.sheet, "J" + rowNum(lay.player));
+      if (typeof tot === "number" && Math.round(tot) !== Math.round(A.armyCost ? (typeof A.armyCost(army, LISTS) === "number" ? A.armyCost(army, LISTS) : A.armyCost(army, LISTS).total) : tot)) warn.push(ctx.T("xlTotalDiff", { x: tot }));
+    } catch (e) { console.warn("calcolo formule", e); }
     zip.file(path, new XMLSerializer().serializeToString(doc));
 
     // apre il file sul foglio compilato e chiede il ricalcolo completo

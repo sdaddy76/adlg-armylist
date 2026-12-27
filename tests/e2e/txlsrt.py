@@ -17,6 +17,12 @@ with sync_playwright() as p:
     path = '/tmp/rt126.xlsx'; d.value.save_as(path)
     import openpyxl; ws = openpyxl.load_workbook(path)['Standard format (200 pts)']
     print('comandanti', ws['E10'].value, ws['E22'].value, ws['E34'].value)
+    # i risultati delle formule sono scritti nel file: punti e totali visibili anche senza ricalcolo
+    wv = openpyxl.load_workbook(path, data_only=True)['Standard format (200 pts)']
+    site = pg.evaluate("()=>{const r=ADLG.armyCost(ADLG_TEST.army(), window.__LISTS||ADLG_LISTS);return typeof r==='number'?r:r.total}") if pg.evaluate("()=>!!(window.ADLG&&ADLG.armyCost&&(window.__LISTS||window.ADLG_LISTS))") else None
+    print('valori', wv['H12'].value, wv['J12'].value, wv['J19'].value, wv['J44'].value, wv['A44'].value, wv['J3'].value, wv['D3'].value, 'sito', site)
+    if not isinstance(wv['J44'].value, (int, float)) or wv['J44'].value <= 0: errs.append('totale non scritto nel file: %s' % wv['J44'].value)
+    if not isinstance(wv['H12'].value, (int, float)): errs.append('costo unità non scritto: %s' % wv['H12'].value)
     if ws['E10'].value != 'C-in-C' or ws['E22'].value or ws['E34'].value: errs.append('generale in capo non segnato nel primo corpo')
     # rilettura con lo stesso codice del sito
     pg.evaluate("()=>new Promise(ok=>{const s=document.createElement('script');s.src='js/vendor/xlsx.full.min.js';s.onload=()=>{const t=document.createElement('script');t.src='js/xlsximport.js';t.onload=ok;document.head.appendChild(t)};document.head.appendChild(s)})")

@@ -2121,7 +2121,7 @@ function renderTournaments(arg, target) {
     const note = data.phase === "public" ? T("entPhasePublic") : data.phase === "closed" ? T("entPhaseClosed") : T("entPhaseOpen");
     el.innerHTML = P.length ? `<p class="small">${note}${staff && !data.complete ? " " + T("entPartial") : ""}</p>${showSt ? `<div class="row lights">${lightsLegend(P.map((x) => x.st))}</div>` : ""}
       <div class="wideonly"><table class="st"><thead><tr><th>${T("player")}</th><th class="n">ID</th><th class="n">ELO</th>${showArmy ? `<th>${T("listCol")}</th>` : ""}</tr></thead><tbody>${P.map((x) =>
-        `<tr><td>${showSt ? listLight(x.st) + " " : ""}${esc(x.name || "")}</td><td class="n">${x.elo_no || ""}</td><td class="n">${x.elo || ""}</td>${showArmy ? `<td class="bancell">${x.list_id && LISTS[x.list_id] ? `${bannerOf(x.list_id, 20)}${esc(listName(LISTS[x.list_id]))}` : `<span class="mut">—</span>`}${profile && profile.is_admin && x.pid && x.sent ? ` <button class="lnk" data-tgresend="${x.pid}" data-name="${esc(x.name || "")}" title="${esc(T("tgResendHelp"))}">📧 ${T("tgResend")}</button>` : ""}</td>` : ""}</tr>`).join("")}</tbody></table></div>` : T("noEntries");
+        `<tr><td>${showSt ? listLight(x.st) + " " : ""}${esc(x.name || "")}</td><td class="n">${x.elo_no || ""}</td><td class="n">${x.elo || ""}</td>${showArmy ? `<td class="bancell">${x.list_id && LISTS[x.list_id] ? `${bannerOf(x.list_id, 20)}${esc(listName(LISTS[x.list_id]))}` : `<span class="mut">—</span>`}${x.pid && x.sent ? ` <button class="lnk" data-entdl="${x.pid}" data-tour="${t.id}" data-name="${esc(x.name || "")}">⬇ ${T("tlDownload")}</button>` : ""}${profile && profile.is_admin && x.pid && x.sent ? ` <button class="lnk" data-tgresend="${x.pid}" data-name="${esc(x.name || "")}" title="${esc(T("tgResendHelp"))}">📧 ${T("tgResend")}</button>` : ""}</td>` : ""}</tr>`).join("")}</tbody></table></div>` : T("noEntries");
   });
 }
 // pagina generale: solo l'elenco con le informazioni principali; il pulsante porta alla pagina del torneo
@@ -2170,6 +2170,16 @@ document.addEventListener("click", (e) => {
   location.hash = "#builder"; setupBuilder(); render(); window.scrollTo(0, 0);
 });
 
+// «⬇ Scarica lista» nell'elenco iscritti: per chi gestisce il torneo (list checker, organizzatori, arbitri, admin) l'Excel dell'ultima lista inviata
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-entdl]"); if (!b || b.disabled) return; e.preventDefault(); b.disabled = true;
+  try {
+    const { data, error } = await sb.rpc("adlg_tournament_lists", { p_tournament: b.dataset.tour }); if (error || !data) throw new Error(error ? error.message : T("tlNoData"));
+    const r = data.find((x) => x.player_id === b.dataset.entdl); const ls = (r && r.lists) || []; if (!ls.length) return toast(T("tlNoData"));
+    for (const x of ls) { const a = x.data && (x.data.army || x.data); if (!a) continue;
+      const { blob, fname } = await makeXlsxFor(a, b.dataset.name); const l = document.createElement("a"); l.href = URL.createObjectURL(blob); l.download = fname; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 4000); }
+  } catch (err) { toast(T("error", { e: err.message })); } finally { b.disabled = false; }
+});
 // «📧 Al correttore»: l'admin rimanda al list checker l'ultima lista di un iscritto (scheda Giocatori ed elenco iscritti)
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-tgresend]"); if (!b || b.disabled) return; e.preventDefault();

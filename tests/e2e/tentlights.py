@@ -11,9 +11,13 @@ CASES = [
       {"name": "Carlo Blu", "elo_no": 103, "elo": 1400, "st": "rejected"}, {"name": "Dario Gialli", "elo_no": 104, "elo": 1350, "st": "missing"}]}),
   ("closed", dict(BASE, lists_closed=True), {"show": True, "phase": "closed", "complete": True, "players": [
       {"name": "Anna Verdi", "elo_no": 101, "elo": 1500}, {"name": "Bruno Neri", "elo_no": 102, "elo": 1450}]}),
+  ("staff", dict(BASE, lists_deadline="2027-04-20T20:00:00Z"), {"show": True, "phase": "open", "complete": False, "players": [
+      {"name": "Anna Verdi", "elo_no": 101, "elo": 1500, "st": "pending", "pid": "p1", "sent": True, "list_id": 126}]}),
   ("public", dict(BASE, lists_closed=True, entries_public=True), {"show": True, "phase": "public", "complete": True, "players": [
       {"name": "Anna Verdi", "elo_no": 101, "elo": 1500, "list_id": 53}, {"name": "Bruno Neri", "elo_no": 102, "elo": 1450, "list_id": 9}]}),
 ]
+A126 = json.loads('{"list": 126, "points": 200, "year": 905, "options": [2], "tournament": null, "corps": [\n  {"ally": null, "general": {"quality": "Stratega", "included": true, "includedIn": 0}, "units": [{"slot": "cavalleria-tematica", "item": 0, "qty": 6, "upgrades": []}, {"slot": "skoutatoi", "item": 0, "qty": 4, "upgrades": []}, {"slot": "kataphraktoi", "item": 0, "qty": 1, "upgrades": []}]},\n  {"ally": null, "general": {"quality": "Competente", "unreliable": true}, "units": [{"slot": "cursores", "item": 0, "qty": 2, "upgrades": []}, {"slot": "arcieri", "item": 0, "qty": 2, "upgrades": []}]},\n  {"ally": {"list": 158, "options": []}, "general": {"quality": "Ordinario"}, "units": [{"slot": "guerrieri-slavi", "item": 0, "qty": 3, "upgrades": []}, {"slot": "cavalleria-slava", "item": 0, "qty": 1, "upgrades": []}]}]}')  # esercito di prova (Bizantini tematici, 157 punti)
+LISTS_RPC = [{"player_id": "p1", "name": "Anna Verdi", "lists": [{"id": "s1", "list_no": 1, "list_id": 126, "total": 157, "data": {"army": A126}}]}]
 errs = []
 with sync_playwright() as p:
     b = p.chromium.launch()
@@ -22,7 +26,7 @@ with sync_playwright() as p:
         def mk(to, ent):
           def handle(route):
             path = up.urlparse(route.request.url).path.split('/rest/v1/')[-1]; body = '[]'
-            if path.startswith('rpc/'): body = json.dumps(ent) if 'entrants' in path else 'false' if 'is_' in path else 'null'
+            if path.startswith('rpc/'): body = json.dumps(ent) if 'entrants' in path else json.dumps(LISTS_RPC) if 'tournament_lists' in path else 'false' if 'is_' in path else 'null'
             elif path.startswith('tournaments'): body = json.dumps([to])
             route.fulfill(status=200, content_type='application/json', body=body)
           return handle
@@ -41,6 +45,10 @@ with sync_playwright() as p:
         if name == "closed" and (n_l or 'Romani' in txt): errs.append('closed: semaforo o esercito visibili')
         if name == "public" and 'Romani Repubblicani' not in txt: errs.append('public: manca esercito')
         pg.locator('#entw-%s' % TID).screenshot(path='/tmp/ent_%s.png' % name)
+        if name == "staff" and A126:
+            with pg.expect_download(timeout=15000) as dl: pg.click('[data-entdl="p1"]')
+            print('download', dl.value.suggested_filename)
+            if not dl.value.suggested_filename.endswith('.xlsx'): errs.append('staff: download non xlsx')
         if name == "open":
             pg.click('.chipbtn[data-tlist="53"]'); pg.wait_for_timeout(800)
             info = pg.evaluate("()=>[location.hash, ADLG_TEST.army().list]")

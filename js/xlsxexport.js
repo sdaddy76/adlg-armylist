@@ -221,7 +221,9 @@
     const opts = (army.options || []).map((si) => L.sections[si] && L.sections[si].title).filter(Boolean);
     // data dell'esercito (anno) e opzioni: «275 BC · Legioni di reclute»
     const yr = army.year != null && army.year !== "" ? (army.year < 0 ? `${Math.abs(army.year)} BC` : `AD ${army.year}`) : "";
-    setCell(doc, "G3", [yr, ctx.armyName, opts.join(", ")].filter(Boolean).join(" · ") || "");
+    // nella cella «Date / option» solo anno e opzioni: il nome della lista sta in «Name» (D3), calcolato dal foglio
+    setCell(doc, "G3", [yr, opts.join(", ")].filter(Boolean).join(" · ") || "");
+    if (!yr) warn.push(ctx.T("xlNoYear"));
     const regions = [...new Set((L.terrain || []).map((t) => REGION[t.split(/[\s(]/)[0].toLowerCase()]).filter(Boolean))];
     ["C6", "E6", "C7", "E7"].forEach((ref, i) => setCell(doc, ref, regions[i] || "----------"));
     if (ctx.player) setCell(doc, lay.player, ctx.player);

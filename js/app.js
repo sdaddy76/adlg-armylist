@@ -1973,7 +1973,7 @@ async function renderTypeStats(O, key) {
 // =====================================================================
 function tourListsHtml(t) {
   if (t.list_mode === "period") { const n = ids.filter((i) => A.tournamentAllows(LISTS[i], t)).length; return `${T("tPeriod")}: ${T("tFrom")} ${yearTxt(t.period_from)} ${T("tTo")} ${yearTxt(t.period_to)} (${n})`; }
-  const chips = () => `<div class="chips">${(t.allowed_lists || []).filter((i) => LISTS[i] && A.tournamentAllows(LISTS[i], t)).map((i) => `<span class="chip">#${i} ${esc(listName(LISTS[i]))}</span>`).join("")}</div>`;
+  const chips = () => `<div class="chips">${(t.allowed_lists || []).filter((i) => LISTS[i] && A.tournamentAllows(LISTS[i], t)).map((i) => `<button type="button" class="chip chipbtn" data-tbuild="${t.id}" data-tlist="${i}" title="${esc(T("createForT"))}">#${i} ${esc(listName(LISTS[i]))}</button>`).join("")}</div>`;
   if (t.list_mode === "lists") return chips();
   if (t.list_mode === "mixed") { const n = ids.filter((i) => A.tournamentAllows(LISTS[i], t)).length; return `${T("tPeriod")}: ${T("tFrom")} ${yearTxt(t.period_from)} ${T("tTo")} ${yearTxt(t.period_to)} (${n}) + ${chips()}`; }
   if (t.allies_required) return `${T("tAllLists")} (${ids.filter((i) => A.tournamentAllows(LISTS[i], t)).length})`;
@@ -2121,7 +2121,7 @@ function renderTournaments(arg, target) {
     const note = data.phase === "public" ? T("entPhasePublic") : data.phase === "closed" ? T("entPhaseClosed") : T("entPhaseOpen");
     el.innerHTML = P.length ? `<p class="small">${note}${staff && !data.complete ? " " + T("entPartial") : ""}</p>${showSt ? `<div class="row lights">${lightsLegend(P.map((x) => x.st))}</div>` : ""}
       <div class="wideonly"><table class="st"><thead><tr><th>${T("player")}</th><th class="n">ID</th><th class="n">ELO</th>${showArmy ? `<th>${T("listCol")}</th>` : ""}</tr></thead><tbody>${P.map((x) =>
-        `<tr><td>${showSt ? listLight(x.st) + " " : ""}${esc(x.name || "")}</td><td class="n">${x.elo_no || ""}</td><td class="n">${x.elo || ""}</td>${showArmy ? `<td class="bancell">${x.list_id && LISTS[x.list_id] ? `${bannerOf(x.list_id, 20)}${esc(listName(LISTS[x.list_id]))}` : `<span class="mut">—</span>`}</td>` : ""}</tr>`).join("")}</tbody></table></div>` : T("noEntries");
+        `<tr><td>${showSt ? listLight(x.st) + " " : ""}${esc(x.name || "")}</td><td class="n">${x.elo_no || ""}</td><td class="n">${x.elo || ""}</td>${showArmy ? `<td class="bancell">${x.list_id && LISTS[x.list_id] ? `${bannerOf(x.list_id, 20)}${esc(listName(LISTS[x.list_id]))}` : `<span class="mut">—</span>`}${profile && profile.is_admin && x.pid && x.sent ? ` <button class="lnk" data-tgresend="${x.pid}" data-name="${esc(x.name || "")}" title="${esc(T("tgResendHelp"))}">📧 ${T("tgResend")}</button>` : ""}</td>` : ""}</tr>`).join("")}</tbody></table></div>` : T("noEntries");
   });
 }
 // pagina generale: solo l'elenco con le informazioni principali; il pulsante porta alla pagina del torneo
@@ -2166,8 +2166,17 @@ document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-tbuild]"); if (!b) return;
   const t = TOURS.find((x) => x.id === b.dataset.tbuild); if (!t) return;
   const ok = ids.filter((i) => A.tournamentAllows(LISTS[i], t));
-  army = A.newArmy(ok.includes(army.list) ? army.list : ok[0], t.points, LISTS); army.tournament = t.id; armyName = ""; currentId = null;
+  const want = +b.dataset.tlist; army = A.newArmy(ok.includes(want) ? want : ok.includes(army.list) ? army.list : ok[0], t.points, LISTS); army.tournament = t.id; armyName = ""; currentId = null;
   location.hash = "#builder"; setupBuilder(); render(); window.scrollTo(0, 0);
+});
+
+// «📧 Al correttore»: l'admin rimanda al list checker l'ultima lista di un iscritto (scheda Giocatori ed elenco iscritti)
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-tgresend]"); if (!b || b.disabled) return; e.preventDefault();
+  if (!confirm(T("tgResendAsk", { n: b.dataset.name }))) return; b.disabled = true;
+  const r = await sb.functions.invoke("send-list", { body: { player_id: b.dataset.tgresend, resend: true, share_url: location.origin + location.pathname } }).catch((e) => ({ error: e }));
+  b.disabled = false; const st = r && r.data && r.data.status;
+  toast(st === "sent" ? T("tgResendOk", { n: b.dataset.name }) : st === "no_list" ? T("tgResendNoList", { n: b.dataset.name }) : st === "not_configured" ? T("tgResendNoChecker") : T("error", { e: (r && r.error && r.error.message) || (r && r.data && r.data.error) || "?" }));
 });
 
 function wireMyTours() {
@@ -3367,10 +3376,6 @@ function tgPlayers(P) {
     const { error } = await sb.rpc("adlg_withdraw_decide", { p_player: b.dataset.wdok || b.dataset.wdno, p_ok: !!b.dataset.wdok });
     if (error) { b.disabled = false; return toast(T("error", { e: error.message })); } toast(T(b.dataset.wdok ? "wdApproved" : "wdRejected")); await tgLoad(TG.t.id); tgDraw(); }));
   // admin: rimanda al list checker l'ultima lista dell'iscritto, con il foglio Excel (l'admin non ne vede il contenuto)
-  P.querySelectorAll("[data-tgresend]").forEach((b) => (b.onclick = async () => { if (!confirm(T("tgResendAsk", { n: b.dataset.name }))) return; b.disabled = true;
-    const r = await sb.functions.invoke("send-list", { body: { player_id: b.dataset.tgresend, resend: true, share_url: location.origin + location.pathname } }).catch((e) => ({ error: e }));
-    b.disabled = false; const st = r && r.data && r.data.status;
-    toast(st === "sent" ? T("tgResendOk", { n: b.dataset.name }) : st === "no_list" ? T("tgResendNoList", { n: b.dataset.name }) : st === "not_configured" ? T("tgResendNoChecker") : T("error", { e: (r && r.error && r.error.message) || (r && r.data && r.data.error) || "?" })); }));
   P.querySelectorAll("[data-tgdrop]").forEach((b) => (b.onclick = async () => { if (!confirm(T("tgDropAsk"))) return;
     const { error } = await sb.from("tournament_players").update({ dropped: true, withdraw_req: null }).eq("id", b.dataset.tgdrop); if (error) return toast(T("error", { e: error.message })); await tgLoad(TG.t.id); tgDraw(); }));
   P.querySelectorAll("[data-tgdel]").forEach((b) => (b.onclick = async () => { if (!confirm(T("tgDelAsk", { n: b.dataset.name || "" }))) return; const { error } = await sb.from("tournament_players").delete().eq("id", b.dataset.tgdel); if (error) return toast(T("error", { e: error.message })); await tgLoad(TG.t.id); tgDraw(); }));

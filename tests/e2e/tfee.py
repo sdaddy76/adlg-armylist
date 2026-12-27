@@ -45,8 +45,9 @@ with sync_playwright() as p:
     n=len(SAVED); pg.click('#tfSave'); pg.wait_for_timeout(500); print('stripe-blocked', len(SAVED)==n)
     pg.fill('#tfFeeLink','https://example.com/pay'); pg.click('#tfSave'); pg.wait_for_timeout(500); print('other-blocked', len(SAVED)==n)
     pg.check('#tfVirt'); pg.select_option('#tfVDays','3')
-    pg.fill('#tfFeeLink','https://paypal.me/clubtest'); pg.click('#tfSave'); pg.wait_for_timeout(1000)
+    pg.fill('#tfFeeLink','www.paypal.com/ncp/payment/ABC123'); pg.click('#tfSave'); pg.wait_for_timeout(1000) # link PayPal normale, anche senza https://
     d=json.loads(SAVED[-1]) if len(SAVED)>n else {}; d=d[0] if isinstance(d,list) else d
+    if d.get('fee_link') != 'https://www.paypal.com/ncp/payment/ABC123': errs.append('link PayPal normale non accettato: %s' % d.get('fee_link'))
     print('saved', d.get('fee'), d.get('fee_early'), d.get('fee_early_until'), d.get('fee_link'))
     if d.get('virtual') is not True or d.get('vdays') != 3: errs.append('torneo virtuale non salvato: %s %s' % (d.get('virtual'), d.get('vdays')))
     print('errs', errs); b.close()

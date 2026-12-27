@@ -2349,7 +2349,7 @@ async function tourForm(t, noDraft) {
       if (!$("tfCountry").value) { toast(T("tCountryNeeded")); $("tfCountry").focus(); return; }
       if (!nr) { toast(T("tNatNeeded")); document.querySelector("input[name=tfNat]").focus(); return; }
       row.country = $("tfCountry").value; row.national_ranking = nr.value === "1"; }
-    if (NEWCOLS() || "fee" in t) { const fl = $("tfFeeLink").value.trim(), fle = $("tfFeeLinkEarly").value.trim();
+    if (NEWCOLS() || "fee" in t) { const fl = fixUrl($("tfFeeLink").value), fle = fixUrl($("tfFeeLinkEarly").value);
       const fee = $("tfFee").value === "" ? null : Math.max(0, +$("tfFee").value), fe = $("tfFeeEarly").value === "" ? null : Math.max(0, +$("tfFeeEarly").value), feu = $("tfFeeEarlyUntil").value || null;
       if (fl && !payKind(fl)) { toast(T("tFeeLinkBad")); $("tfFeeLink").focus(); return; }
       if (fle && payKind(fle) !== "stripe") { toast(T("tFeeLinkEarlyBad")); $("tfFeeLinkEarly").focus(); return; }
@@ -3856,16 +3856,22 @@ async function tourRegPaint(list) {
 const romeToday = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }); // AAAA-MM-GG
 const isEarly = (t) => t.fee_early != null && t.fee_early_until && romeToday() <= t.fee_early_until;
 const feeNow = (t) => t.fee == null ? null : isEarly(t) ? +t.fee_early : +t.fee;
-function payKind(u) { try { const h = new URL(u).hostname.toLowerCase();
-  if (h === "paypal.me" || h === "www.paypal.me" || ((h === "paypal.com" || h === "www.paypal.com") && /^\/paypalme\//i.test(new URL(u).pathname))) return "paypal";
+// link scritto anche senza https:// (es. www.paypal.com/…): lo si completa
+const fixUrl = (u) => { u = (u || "").trim(); return u && !/^[a-z][a-z0-9+.-]*:\/\//i.test(u) ? "https://" + u : u; };
+function payKind(u) { try { const x = new URL(fixUrl(u)); const h = x.hostname.toLowerCase();
+  if (h === "paypal.me" || h === "www.paypal.me" || ((h === "paypal.com" || h === "www.paypal.com") && /^\/paypalme\//i.test(x.pathname))) return "paypal";
+  if (/(^|\.)paypal\.com$/.test(h)) return "paypallink"; // link PayPal normale (pulsante, link di pagamento, donazione…)
   if (h === "buy.stripe.com") return "stripe"; } catch (e) {} return null; }
 function payUrl(t) {
   const amt = feeNow(t); if (amt == null) return null;
   const link = isEarly(t) && t.fee_link_early ? t.fee_link_early : t.fee_link; if (!link) return null;
-  const k = payKind(link); let u; try { u = new URL(link); } catch (e) { return null; }
+  const k = payKind(link); let u; try { u = new URL(fixUrl(link)); } catch (e) { return null; }
   if (k === "paypal") { // PayPal.me: nome/importo con la valuta (es. paypal.me/club/25EUR)
     const parts = u.pathname.split("/").filter(Boolean); const base = /paypalme/i.test(parts[0]) ? parts.slice(0, 2) : parts.slice(0, 1);
     return `${u.origin}/${base.join("/")}/${(Math.round(amt * 100) / 100).toFixed(2).replace(/\.00$/, "")}EUR`; }
+  if (k === "paypallink") { // link PayPal normale: nei vecchi pulsanti «Paga adesso» o «Dona» si può inserire l'importo, negli altri resta quello del link
+    if (/\/cgi-bin\/webscr/i.test(u.pathname) && /^_(xclick|donations)$/i.test(u.searchParams.get("cmd") || "")) { u.searchParams.set("amount", (Math.round(amt * 100) / 100).toFixed(2)); u.searchParams.set("currency_code", "EUR"); }
+    return u.toString(); }
   if (k === "stripe") { // link di pagamento Stripe: il prezzo è fissato nel link creato dall'organizzatore
     if (session && session.user && session.user.email) u.searchParams.set("prefilled_email", session.user.email);
     return u.toString(); }

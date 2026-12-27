@@ -3285,7 +3285,8 @@ function tgPlayers(P) {
       <td class="bancell">${p.list_id ? bannerOf(p.list_id, 24) : ""}<select name="list_id"><option value="">—</option>${ids.map((i) => `<option value="${i}" ${p.list_id === i ? "selected" : ""}>${i} – ${esc(listName(LISTS[i]))}</option>`).join("")}</select></td>
       <td class="n"><input name="units" type="number" min="1" max="99" value="${p.units ?? ""}" class="num"></td><td class="n"><input name="adjust" type="number" value="${p.adjust || 0}" class="num"></td>
       <td class="n"><input name="tiebreak" type="number" min="1" value="${p.tiebreak ?? ""}" class="num"></td><td><input type="checkbox" name="dropped" ${p.dropped ? "checked" : ""} aria-label="${T("tgDropped")}"></td>
-      <td>${hasGames(p.id) ? (p.dropped ? "" : `<button class="lnk" data-tgdrop="${p.id}" title="${esc(T("tgDropHelp"))}">${T("tgDropBtn")}</button>`) : `<button class="lnk" data-tgdel="${p.id}" data-name="${esc(p.name)}">${T("del")}</button>`}</td></tr>`).join("") + `</tbody></table></div>`;
+      <td>${hasGames(p.id) ? (p.dropped ? "" : `<button class="lnk" data-tgdrop="${p.id}" title="${esc(T("tgDropHelp"))}">${T("tgDropBtn")}</button>`) : `<button class="lnk" data-tgdel="${p.id}" data-name="${esc(p.name)}">${T("del")}</button>`}
+        ${profile && profile.is_admin && (p.user_id || p.submission_id) && !p.dropped ? `<button class="lnk" data-tgresend="${p.id}" data-name="${esc(p.name)}" title="${esc(T("tgResendHelp"))}">📧 ${T("tgResend")}</button>` : ""}</td></tr>`).join("") + `</tbody></table></div>`;
   $("tgImport").onclick = tgImport;
   $("tgEloAuto").onclick = async () => { const { data, error } = await sb.rpc("adlg_elo_rematch_tournament", { p_tournament: TG.t.id }); if (error) return toast(T("error", { e: error.message })); toast(T("eloMatched", { n: data || 0, t: TG.players.length })); await tgLoad(TG.t.id); tgDraw(); };
   if ($("tgCsv")) $("tgCsv").onclick = () => contactsCsv(TG.players.filter((p) => !p.dropped).map((p) => { const c = TG.contacts.get(p.user_id) || {};
@@ -3339,6 +3340,11 @@ function tgPlayers(P) {
   P.querySelectorAll("[data-wdok],[data-wdno]").forEach((b) => (b.onclick = async () => { b.disabled = true;
     const { error } = await sb.rpc("adlg_withdraw_decide", { p_player: b.dataset.wdok || b.dataset.wdno, p_ok: !!b.dataset.wdok });
     if (error) { b.disabled = false; return toast(T("error", { e: error.message })); } toast(T(b.dataset.wdok ? "wdApproved" : "wdRejected")); await tgLoad(TG.t.id); tgDraw(); }));
+  // admin: rimanda al list checker l'ultima lista dell'iscritto, con il foglio Excel (l'admin non ne vede il contenuto)
+  P.querySelectorAll("[data-tgresend]").forEach((b) => (b.onclick = async () => { if (!confirm(T("tgResendAsk", { n: b.dataset.name }))) return; b.disabled = true;
+    const r = await sb.functions.invoke("send-list", { body: { player_id: b.dataset.tgresend, resend: true, share_url: location.origin + location.pathname } }).catch((e) => ({ error: e }));
+    b.disabled = false; const st = r && r.data && r.data.status;
+    toast(st === "sent" ? T("tgResendOk", { n: b.dataset.name }) : st === "no_list" ? T("tgResendNoList", { n: b.dataset.name }) : st === "not_configured" ? T("tgResendNoChecker") : T("error", { e: (r && r.error && r.error.message) || (r && r.data && r.data.error) || "?" })); }));
   P.querySelectorAll("[data-tgdrop]").forEach((b) => (b.onclick = async () => { if (!confirm(T("tgDropAsk"))) return;
     const { error } = await sb.from("tournament_players").update({ dropped: true, withdraw_req: null }).eq("id", b.dataset.tgdrop); if (error) return toast(T("error", { e: error.message })); await tgLoad(TG.t.id); tgDraw(); }));
   P.querySelectorAll("[data-tgdel]").forEach((b) => (b.onclick = async () => { if (!confirm(T("tgDelAsk", { n: b.dataset.name || "" }))) return; const { error } = await sb.from("tournament_players").delete().eq("id", b.dataset.tgdel); if (error) return toast(T("error", { e: error.message })); await tgLoad(TG.t.id); tgDraw(); }));

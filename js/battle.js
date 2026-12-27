@@ -318,10 +318,64 @@
       u.opp = null; u.first = false; u.chg = false; u.helpFlank = null; u.helpSup = null;
       for (let i = events.length - 1; i >= evN; i--) if ((events[i].k === "charge" || events[i].k === "flank") && events[i].a === u.id) events.splice(i, 1); };
     // dopo un passo: chi carica si allinea al nemico (se c'è posto); nessuna sovrapposizione; la mischia vale solo se le basette si toccano
+    // ---------- zona di controllo (pag. 35-38, errata 2024) ----------
+    // ogni unità controlla la fascia di 1 UD davanti al suo fronte. Non la esercitano accampamento, artiglieria, carri da guerra,
+    // chi è in mischia, chi è in un terreno che lo penalizza in combattimento; la fanteria leggera in terreno aperto solo su ciò
+    // che può caricare (LI, LH, El, SCh, Art), su tutti se è in un terreno accidentato o difficile e il nemico pure.
+    const zocBand = (e) => (e.side === "A" ? { x: e.x, y: e.y - BW, w: BW, h: BW } : { x: e.x, y: e.y + e.d, w: BW, h: BW });
+    const inBand = (x, y, d, b) => Math.min(x + BW, b.x + b.w) - Math.max(x, b.x) > 0.05 && Math.min(y + d, b.y + b.h) - Math.max(y, b.y) > 0.05;
+    const exertsZoc = (e, u) => { if (e.gone || e.off || e.hid || e.opp || e.flanked || e.p.cat === "Art" || e.p.cat === "WWg") return false;
+      const te = terrAt(e); if (SIM.terrPen(e.p, te) < 0) return false;
+      if (e.p.cat === "LI") return (te >= 1 && terrAt(u) >= 1) || ["LI", "LH", "El", "SCh", "Art"].includes(u.p.cat);
+      return true; };
+    // nemico più minaccioso per l'unità nella posizione (x, y): il più vicino tra quelli che la tengono nella loro ZdC
+    const threatAt = (u, x, y) => { const sx = u.x, sy = u.y; u.x = x; u.y = y; let best = null, bd = 1e9;
+      alive(SIDE[u.side].foe).forEach((e) => { if (!inBand(x, y, u.d, zocBand(e)) || !exertsZoc(e, u)) return; const d = Math.max(0, gap(u, e)) - ovl(u, e) * 0.01; if (d < bd) { bd = d; best = e; } });
+      u.x = sx; u.y = sy; return best; };
+    // ---------- interpenetrazione (pag. 39) ----------
+    const isShot = (p) => p.cat === "LMI" && p.sub === "shot";
+    const swordFoot = (p) => !p.mixed && !p.imp && (p.cat === "MI" || p.cat === "HI") && p.sub === "sword";
+    const canPass = (u, o) => { if (o.side !== u.side || u.opp || o.opp || o.helpSup || o.helpFlank) return false;
+      if (isHes(o) && (SIDE[o.side].gens.find((g) => g.corps === o.corps) || {}).ally) return false; // alleato inaffidabile: non si attraversa
+      const a = u.p, b = o.p; if (a.cat === "LI" || b.cat === "LI") return true;
+      if ((a.cat === "LH" && b.mounted) || (a.mounted && b.cat === "LH")) return true;
+      if (a.cat === "LMI" && b.cat === "LMI") return true;
+      if ((swordFoot(a) && isShot(b)) || (isShot(a) && swordFoot(b))) return true;
+      return a.foot && (b.cat === "Art" || b.cat === "WWg"); };
+    const overAt = (x, y, d, o) => x < o.x + BW - 0.3 && o.x < x + BW - 0.3 && y < o.y + o.d - 0.3 && o.y < y + d - 0.3;
+    // il percorso si ferma davanti a un nemico o a un amico che non si può attraversare
+    const pathClip = (u, x0, y0) => { const x1 = u.x, y1 = u.y; if (Math.hypot(x1 - x0, y1 - y0) < 0.05) return;
+      const block = (t) => { const x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t;
+        return ALL.some((o) => o !== u && !o.gone && !o.off && overAt(x, y, u.d, o) && !overAt(x0, y0, u.d, o) && !canPass(u, o)); };
+      const N = 16; let k = 1; while (k <= N && !block(k / N)) k++; if (k > N) return;
+      let lo = (k - 1) / N, hi = k / N; for (let i = 0; i < 10; i++) { const m = (lo + hi) / 2; if (block(m)) hi = m; else lo = m; }
+      // bloccata da un amico che non si può attraversare: prova a girargli intorno di lato (se non è in una ZdC nemica)
+      if (lo < 0.7 && !u.opp && !threatAt(u, x0, y0)) for (const off of [BW, -BW, 2 * BW, -2 * BW]) { const xa = clamp(x1 + off, 0, W - BW);
+        const ok = (t) => { const x = x0 + (xa - x0) * t, y = y0 + (y1 - y0) * t; return !ALL.some((o) => o !== u && !o.gone && !o.off && overAt(x, y, u.d, o) && !overAt(x0, y0, u.d, o) && !canPass(u, o)); };
+        let free = true; for (let j = 1; j <= N && free; j++) free = ok(j / N); if (free && !hitsAny(u, xa, y1) && !threatAt(u, xa, y1)) { u.x = xa; u.y = y1; return; } }
+      u.x = x0 + (x1 - x0) * lo; u.y = y0 + (y1 - y0) * lo; };
+    // nella ZdC del nemico più minaccioso: si può solo restare, caricarlo o avvicinarsi allineandosi (niente scivolare di lato
+    // o allontanarsi); chi entra in una ZdC prosegue diritto. Le truppe leggere ne escono evadendo.
+    const zocFix = (u, x0, y0, evN) => { if (u.p.light) return;
+      const z = threatAt(u, x0, y0);
+      if (z) {
+        const tgt = u.opp || u.helpFlank || u.helpSup;
+        if (tgt && tgt !== z && !(z.opp || z.flanked)) { undoMove(u, x0, y0, evN); ev("zoc", { a: u.id, b: z.id });
+          const g0 = gap(u, z); if (g0 >= 0 && g0 <= speedOf(u) && ovl(u, z) > 0.05) { u.y += SIDE[u.side].dir * g0; if (!hitsAny(u, z.x, u.y)) u.x = z.x; if (!hitsAny(u, u.x, u.y)) engage(u, z, false); else { u.x = x0; u.y = y0; } }
+          return; }
+        if (!tgt) { if (Math.abs(u.x - z.x) > Math.abs(x0 - z.x) + 0.05) u.x = x0; // non meno allineata di prima
+          const sx = u.x, sy = u.y; u.x = x0; u.y = y0; const g0 = gap(u, z); u.x = sx; u.y = sy; if (gap(u, z) > g0 + 0.05) u.y = y0; } // non più lontana dal fronte nemico
+        return; }
+      // entra in una ZdC durante il movimento: da lì prosegue diritto
+      const x1 = u.x, y1 = u.y; if (Math.abs(x1 - x0) < 0.05) return; const N = 12; let k = 1;
+      while (k <= N && !threatAt(u, x0 + (x1 - x0) * k / N, y0 + (y1 - y0) * k / N)) k++; if (k > N) return;
+      const e = threatAt(u, x0 + (x1 - x0) * k / N, y0 + (y1 - y0) * k / N); const tgt = u.opp || u.helpFlank || u.helpSup;
+      if (tgt === e) return; u.x = x0 + (x1 - x0) * (k - 1) / N; if (tgt && !touching(u, tgt)) dropEngage(u, evN); };
     const fixUp = (u, x0, y0, evN, sp) => {
       const fresh = events.slice(evN).some((e) => (e.k === "charge" || e.k === "flank") && e.a === u.id) || ((u.helpSup || u.helpFlank) && !u.opp);
       const e = u.opp; if (fresh && e && e.opp === u && !e.flanked && Math.abs(e.x - u.x) > 0.05 && !hitsAny(u, e.x, u.y)) u.x = e.x; // si conforma
       if (!fresh && sp != null) { const d = Math.hypot(u.x - x0, u.y - y0); if (d > sp + 0.05) { const f = sp / d; u.x = x0 + (u.x - x0) * f; u.y = y0 + (u.y - y0) * f; } } // distanza di movimento
+      zocFix(u, x0, y0, evN); pathClip(u, x0, y0);
       settle(u, x0, y0);
       if (fresh) { const t = u.opp || u.helpSup || u.helpFlank; if (t && !touching(u, t)) dropEngage(u, evN); } };
 
@@ -442,6 +496,8 @@
       const sides = opt.initA === false ? ["B", "A"] : ["A", "B"];
       for (const s of sides) {
         testHesitant(s); nearHes(s); nearHes(SIDE[s].foeTag); revealOwn(s); commandPhase(s); flankStep(s);
+        // conformazione delle unità già in mischia che non si erano potute allineare (pag. 50): la fa il giocatore di fase
+        alive(SIDE[s].arr).forEach((u) => { const e = u.opp; if (!e || e.opp !== u || e.flanked === u || u.helpFlank) return; if (Math.abs(u.x - e.x) > 0.05 && !hitsAny(u, e.x, u.y)) u.x = e.x; });
         const done = new Set(); const foeCamp = SIDE[SIDE[s].foeTag].camp;
         const campTouch = (u) => { if (foeCamp && !foeCamp.taken && !u.opp && !u.gone && touchCamp(u, foeCamp)) assaultCamp(u, foeCamp); };
         // un passo di una singola unità: ordine del corpo, accampamento, terreno che disordina, distanza, nessuna sovrapposizione
@@ -465,7 +521,7 @@
               const x0 = m.x, y0 = m.y, was = badPiece(m); m.x = clamp(m.x + dx, 0, W - BW); m.y = clamp(m.y + dy, 0, H - m.d);
               const c = inCamp(m); if (c) { m.x = x0; m.y = y0; if (c === foeCamp) assaultCamp(m, c); return; }
               const t = !was && badPiece(m); if (t && !worthIt(m)) { const y1 = m.y; m.x = x0; m.y = y0; sidestep(m, x0, y0, y1, t, speedOf(m), false); ev("avoid", { a: m.id, t: t.t }); }
-              settle(m, x0, y0); revealNear(m); }); } };
+              pathClip(m, x0, y0); settle(m, x0, y0); revealNear(m); }); } };
         alive(SIDE[s].arr).forEach((u) => {
           if (done.has(u) || u.opp || u.p.cat === "Art" && phase > 1) return;
           if (u.sackHold) return; // sta saccheggiando il campo

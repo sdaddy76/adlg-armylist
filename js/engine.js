@@ -440,6 +440,9 @@
         else { const y = army.year; // anno dell'esercito fuori dal periodo di tutti gli strateghi: avviso, non errore
           if (y != null && y !== "" && !isNaN(+y)) { const rs = main.strategists.map((x) => stratYears(x, main)).filter(Boolean);
             if (rs.length && !rs.some((r) => +y >= r[0] && +y <= r[1])) push("warn", T("stratYear",{w:name,y:YR(+y),s:main.strategists.join(" · ")})); } }
+        // stratega consentito solo con un'opzione della lista (es. #199 Ahmad ibn Buya solo con i Buyidi di Baghdad, errata 2024)
+        (main.rules || []).filter((r) => r.type === "strategist_option").forEach((r) => { const si = main.sections.findIndex((x) => x.title === r.option);
+          if (si >= 0 && !(army.options || []).includes(si)) push("err", T("ruleText",{w:name,text:HOOK.td(r.text)})); });
       }
       if (i === 0 && (g.unreliable || c.ally)) push("err", T("cicReliable"));
       if (g.included) {
@@ -456,6 +459,10 @@
 
     // opzioni alternative / obbligatorie (es. "Scegli tra: …", "Deve essere scelta una delle opzioni")
     optGroupErrors(main, army.options).forEach((t) => push("err", t));
+    // con un'opzione attiva, solo certi alleati (es. #155 Vichinghi in Irlanda: solo alleati irlandesi, errata 2024)
+    (main.rules || []).filter((r) => r.type === "allies_option").forEach((r) => { const si = main.sections.findIndex((x) => x.title === r.option);
+      if (si < 0 || !(army.options || []).includes(si)) return;
+      army.corps.forEach((c, i) => { if (c.ally && !r.lists.map(String).includes(String(c.ally.list))) push("err", T("ruleText",{w:T("corps",{n:i + 1}),text:HOOK.td(r.text)})); }); });
     // truppe dell'esercito principale
     const mainUnits = army.corps.filter((c) => !c.ally).flatMap((c) => c.units || []);
     validateTroops(main, mainUnits, army.options, "main", pts, push, T("army"), army.year);

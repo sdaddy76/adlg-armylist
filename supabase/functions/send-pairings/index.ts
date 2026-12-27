@@ -44,7 +44,7 @@ Deno.serve(async (req) => {
   const { data: ok } = await asUser.rpc("adlg_is_organizer", { p_tournament: body.tournament_id });
   if (!ok) return json({ error: "non autorizzato" }, 403);
 
-  const { data: t } = await admin.from("tournaments").select("id, name").eq("id", body.tournament_id).single();
+  const { data: t } = await admin.from("tournaments").select("id, name, entries_public").eq("id", body.tournament_id).single();
   const { data: games } = await admin.from("tournament_games").select("id, table_no, p1, p2").eq("tournament_id", body.tournament_id).eq("round", round);
   const { data: players } = await admin.from("tournament_players").select("id, name, user_id, list_id").eq("tournament_id", body.tournament_id);
   const { data: tables } = await admin.from("tournament_tables").select("table_no, token").eq("tournament_id", body.tournament_id);
@@ -70,7 +70,8 @@ Deno.serve(async (req) => {
       const { data: prof } = await admin.from("profiles").select("lang").eq("id", me.user_id).maybeSingle();
       const lang: Lang = (["it", "en", "fr", "es", "de"] as const).includes(prof?.lang as Lang) ? (prof!.lang as Lang) : "it";
       const opId = side === g.p1 ? g.p2 : g.p1; const op = opId ? P.get(opId) : null;
-      const line = op ? TABLE[lang](g.table_no, op.name, op.list_id ? String(armies[op.list_id] || "#" + op.list_id) : "") : TX[lang].bye;
+      // l'esercito dell'avversario solo quando il list checker ha pubblicato le liste
+      const line = op ? TABLE[lang](g.table_no, op.name, t?.entries_public && op.list_id ? String(armies[op.list_id] || "#" + op.list_id) : "") : TX[lang].bye;
       const token = op ? tok.get(g.table_no) : null;
       try {
         await tr.sendMail({ from, to: email, replyTo: u.user.email, subject: TX[lang].subj(t?.name || "", round),

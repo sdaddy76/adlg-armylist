@@ -729,7 +729,9 @@ function unitRow(CL, ci, u, ui, neutral) {
 
 const CATK = () => Object.fromEntries(CATALOG.map((c) => [c.key.trim(), c]));
 let CAT = null;
+// ✓/⚠ costo rispetto al catalogo: servivano durante la revisione delle liste, ora solo per gli admin
 function costCheck(it) {
+  if (!(profile && profile.is_admin)) return "";
   if (!it.type) return "";
   CAT = CAT || CATK();
   const c = CAT[it.type.trim()]; if (!c) return "";
@@ -738,6 +740,7 @@ function costCheck(it) {
   return exp === it.cost ? ` <span title="${esc(nm)} ${q}: ${exp} pt" style="color:var(--ok)">✓</span>` : ` <span title="${T("catalog")}: ${esc(nm)} ${q} = ${exp} pt" style="color:var(--warn)">⚠ ${exp}</span>`;
 }
 function upRef(p) {
+  if (!(profile && profile.is_admin)) return "";
   if (!p.ref || !p.ref.length) return "";
   return p.ref.every((r) => r === p.cost) ? `<span style="color:var(--ok)">✓</span>` : `<span style="color:var(--warn)" title="${T("catalog")}: ${p.ref.join(", ")}">⚠ ${[...new Set(p.ref)].join("/")}</span>`;
 }
@@ -749,7 +752,7 @@ function renderRef() {
   const chips = army.corps.map((c, ci) => { const nU = (c.units || []).reduce((a, u) => a + u.qty, 0);
     return `<button type="button" class="cchip" data-addto="${ci}" style="--cc:${corpsColor(c, ci)}"><span class="ccsw"></span><span><b>${ci === 0 ? `<span class="cclong">${T("corps1")}</span><span class="ccshort" title="${esc(T("corps1"))}">${T("corps", { n: 1 })} ★</span>` : T("corps", { n: ci + 1 })}</b>${c.ally ? `<small>${esc(listName(LISTS[c.ally.list]))}</small>` : ""}<small>${T("chipInfo", { u: nU, p: pc[ci] || 0 })}</small></span></button>`; }).join("");
   const tot = A.armyCost(army, LISTS).total; // punti spesi e iniziativa: sempre visibili nella barra fissa mentre si scorre l'elenco
-  const stat = `<span class="cpstat${tot > army.points ? " over" : ""}"><span><b>${tot}/${army.points}</b> pt</span><span>${T("initiative")} <b>${A.initiative(army, LISTS).total}</b></span></span>`;
+  const stat = `<span class="cpstat${tot > army.points ? " over" : ""}"><span><b>${tot}/${army.points}</b> pt</span><span><b>${A.cohesion(army, LISTS).units}</b> ${T("unitsWord")}</span><span>${T("initiative")} <b>${A.initiative(army, LISTS).total}</b></span></span>`;
   let html = `<div class="cpick noprint"><span class="cplab">➕ ${T("addTo")}</span><div class="cchips">${chips}</div>${stat}<select id="addTo" hidden>${targets}</select></div>`;
   const shown = [{ L: LISTS[army.list], opts: army.options, ally: false }];
   army.corps.forEach((c) => { if (c.ally && !shown.some((s) => s.ally && s.L.id === c.ally.list)) shown.push({ L: LISTS[c.ally.list], opts: c.ally.options, ally: true }); });
@@ -810,7 +813,7 @@ function renderRef() {
   paintAddTo();
   const ML = LISTS[army.list];
   $("refNotes").innerHTML = (ML.notes || []).map((n) => `<li>${esc(TD(n))}</li>`).join("") +
-    ((ML.allies || []).length ? `<li><b>${T("allies")}:</b> ${ML.allies.map((a) => LISTS[a.list] ? `<a href="#" data-goto="${a.list}">#${a.list} ${esc(listName(LISTS[a.list]))}</a>` : `${a.list ? "#" + a.list : ""} ${esc(TD(a.name))}`).join(" · ")}</li>` : "");
+    ((ML.allies || []).length ? `<li><b>${T("allies")}:</b> ${ML.allies.map((a) => LISTS[a.list] ? `<a href="#" data-gotoally="${a.list}" title="${esc(T("addAlly"))}">#${a.list} ${esc(listName(LISTS[a.list]))}</a>` : `${a.list ? "#" + a.list : ""} ${esc(TD(a.name))}`).join(" · ")}</li>` : "");
 }
 
 // corpo scelto per le nuove unità: pulsanti colorati al posto del menu a tendina
@@ -986,6 +989,11 @@ document.addEventListener("click", async (e) => {
   const sec = e.target.closest("[data-togsec]");
   if (sec) { const [k, si] = sec.dataset.togsec.split("|"); const host = k === "main" ? army : army.corps[+k].ally; const Lx = LISTS[k === "main" ? army.list : host.list]; const arr = host.options; const i = arr.indexOf(+si); if (i < 0) host.options = A.optToggle(Lx, arr, +si); else arr.splice(i, 1); render(); return; }
   const t = e.target.closest("button,a,[data-goto]"); if (!t) return;
+  // nelle note della lista: l'alleato porta al riquadro «Aggiungi alleato» della stessa pagina, già selezionato
+  if (t.dataset.gotoally) { e.preventDefault(); const sel = $("allySel");
+    if (sel && [...sel.options].some((o) => o.value === t.dataset.gotoally)) { sel.value = t.dataset.gotoally; sel.dispatchEvent(new Event("change")); }
+    const box = $("allyBox"); if (box) box.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (sel && sel.value === t.dataset.gotoally) { sel.focus({ preventScroll: true }); sel.classList.add("flash"); setTimeout(() => sel.classList.remove("flash"), 1600); } else toast(T("allyNotNow")); return; }
   if (t.dataset.goto) { e.preventDefault(); location.hash = "#builder"; openList(+t.dataset.goto); window.scrollTo(0, 0); return; }
   if (LOCKED && t.closest("#refCard,#corps,#optBox,#allyBox")) { toast($("lockBox").textContent); return; }
   if (t.dataset.upadd) { sheetUpgrade(t.dataset.upadd, true); return; }

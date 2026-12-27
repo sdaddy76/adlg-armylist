@@ -78,6 +78,8 @@
   }
   function slotById(list, id) { return allSlots(list).find((x) => x.slot.id === id); }
   // le tabelle "Alleato …" dentro una lista non sono opzioni dell'esercito: si usano solo come corpo alleato
+  // voce riservata a un'opzione della lista («Nobili (solo Croati)»): ammessa solo se quella sezione opzionale è scelta
+  function optOn(list, title, enabled) { const si = (list.sections || []).findIndex((x) => x.title === title); return si < 0 || (enabled || []).includes(si); }
   function sectionEnabled(sec, si, enabled) { return !sec.allyTable && (!sec.optional || (enabled || []).includes(si)); }
   // registra le tabelle alleate interne come liste "virtuali" (chiave "48:1"), non enumerabili: non compaiono negli elenchi delle liste
   function registerAllyTables(lists) {
@@ -346,6 +348,7 @@
         const y = year == null || year === "" ? null : +year;
         if (n > 0 && y != null && ((it.yearFrom != null && y < it.yearFrom) || (it.yearTo != null && y > it.yearTo)))
           push("err", T("itemYears",{w:where,t:NM(it),p:yrTxt(it.yearFrom, it.yearTo)}));
+        if (n > 0 && it.opt && !optOn(list, it.opt, enabled)) push("err", T("itemOpt",{w:where,t:NM(it),o:it.opt}));
         if (it.max == null) return;
         const fr = typeof it.max === "string" && /^(\d+)\/(\d+)$/.exec(it.max);
         if (fr && it.fracGroup) { const g = fracG[it.fracGroup] = fracG[it.fracGroup] || { n: 0, tot: 0, a: +fr[1], b: +fr[2], names: [], it }; g.n += n; g.tot += tot; g.names.push(name); return; }
@@ -521,6 +524,7 @@
     const slot = x.slot, it = slot.items[itemIdx];
     if (x.section.allyTable) return T("allyTableOnly",{o:x.section.title});
     if (!sectionEnabled(x.section, x.si, enabled)) return T("enableOption",{o:x.section.title});
+    if (it && it.opt && !optOn(list, it.opt, enabled)) return T("enableOption",{o:it.opt});
     if ((mode === "ally" || mode === "raw") && isFort(it.troop)) return T("allyNoFortGeneric");
     const name = LB(it);
     const cntU = (id) => slotCount(units, id);

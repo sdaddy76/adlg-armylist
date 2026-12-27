@@ -7,9 +7,11 @@ for (const l of Object.values(L)) {
   l.sections.forEach((s, si) => s.slots.forEach((sl) => {
     const opts = s.optional ? [si] : [];
     // tabelle alleate del libro: si provano come corpo alleato (lista virtuale "id:sezione")
-    const LL = s.allyTable ? L[s.allyTable] : l, mode = s.allyTable ? "ally" : "main", oo = s.allyTable ? [] : opts;
+    const LL = s.allyTable ? L[s.allyTable] : l, mode = s.allyTable ? "ally" : "main", oo0 = s.allyTable ? [] : opts;
     sl.items.forEach((it, ii) => {
       nItems++;
+      // voce riservata a un'opzione («Nobili (solo Croati)»): si prova con quell'opzione attiva
+      const oo = it.opt && !s.allyTable ? [...oo0, l.sections.findIndex((x) => x.title === it.opt)] : oo0;
       // per "sostituisci tutti" fuori opzione o slot sostituiti, l'aggiunta parte da esercito vuoto
       // voci a quota («al massimo 1/4 di …»): si aggiungono dopo qualche unità dello stesso blocco
       const base = it.fracGroup ? [{ slot: sl.id, item: sl.items.findIndex((x) => !x.fracGroup), qty: 3, upgrades: [] }] : [];

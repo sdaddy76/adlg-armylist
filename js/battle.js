@@ -119,7 +119,7 @@
     const AMB = []; [["A", sideA, A], ["B", sideB, B]].forEach(([tag, cfg, arr]) => (cfg.amb || []).forEach((a, i) => {
       const x = tag === "A" ? a.x : W - a.x - BW, y = tag === "A" ? a.y : H - a.y - BW;
       const units = arr.filter((u) => (a.keys || []).includes(u.key) && !u.off); units.forEach((u) => { u.hid = true; });
-      AMB.push({ side: tag, i, x, y, units, rev: false }); }));
+      AMB.push({ side: tag, i, x, y, units, rev: false, behind: !!a.behind }); }));
     // marcia sul fianco (pag. 79-80): il corpo indicato non è sul tavolo finché non arriva da un bordo laterale
     // cfg.flank = { ci, side: "L"|"R" } (sinistra/destra dal punto di vista del giocatore)
     const FM = {}; [["A", sideA, A], ["B", sideB, B]].forEach(([tag, cfg, arr]) => { const f = cfg.flank; if (!f || f.ci == null) return;
@@ -311,6 +311,14 @@
       const mine = SIDE[s].arr.filter((u) => u.corps === g.corps && !u.gone && !u.off && !u.hid);
       if (mine.some((u) => alive(SIDE[s].foe).some((e) => gap2(u, e) <= 4 * BW))) makeReliable(s, g, "near"); });
     const gap2 = (u, e) => Math.max(Math.abs(u.x - e.x) - BW, Math.abs((u.y + u.d / 2) - (e.y + e.d / 2)) - (u.d + e.d) / 2, 0);
+    // imboscata dietro un terreno: si rivela appena un nemico la vede (linea di vista non bloccata da bosco, piantagione, villaggio o collina)
+    const LOSB = terrain.filter((t) => ["wood", "plant", "village", "hill", "hillS"].includes(t.t));
+    const segHit = (x1, y1, x2, y2, r) => { let t0 = 0, t1 = 1; const dx = x2 - x1, dy = y2 - y1;
+      for (const [p, q] of [[-dx, x1 - r.x], [dx, r.x + r.w - x1], [-dy, y1 - r.y], [dy, r.y + r.h - y1]]) {
+        if (Math.abs(p) < 1e-9) { if (q <= 0) return false; continue; } const t = q / p; if (p < 0) { if (t > t1) return false; if (t > t0) t0 = t; } else { if (t < t0) return false; if (t < t1) t1 = t; } }
+      return t1 - t0 > 1e-3; };
+    const revealSeen = () => AMB.forEach((m) => { if (m.rev || !m.behind) return; const cx = m.x + BW / 2, cy = m.y + BW / 2;
+      if (alive(SIDE[m.side].foe).some((e) => { const fx = e.x + BW / 2, fy = e.side === "A" ? e.y : e.y + e.d; return !LOSB.some((t) => segHit(fx, fy, cx, cy, t)); })) reveal(m, "los"); });
     const revealOwn = (s) => AMB.forEach((m) => { if (!m.rev && m.side === s && !m.units.some(isHes) && alive(SIDE[s].foe).some((e) => markerGap(e, m) <= 4 * BW)) reveal(m, "own"); });
     const touching = (u, e) => { const gx = Math.max(0, Math.abs(u.x - e.x) - BW), gy = Math.max(0, u.y < e.y ? e.y - (u.y + u.d) : u.y - (e.y + e.d)); return gx <= 0.4 && gy <= 0.4; };
     const dropEngage = (u, evN) => { const e = u.opp; if (e && e.opp === u) { e.opp = null; e.first = false; if (e.flanked === u) e.flanked = false; }
@@ -495,7 +503,7 @@
       // prima chi ha vinto l'iniziativa (A se opt.initA), poi l'altro
       const sides = opt.initA === false ? ["B", "A"] : ["A", "B"];
       for (const s of sides) {
-        testHesitant(s); nearHes(s); nearHes(SIDE[s].foeTag); revealOwn(s); commandPhase(s); flankStep(s);
+        testHesitant(s); nearHes(s); nearHes(SIDE[s].foeTag); revealSeen(); revealOwn(s); commandPhase(s); flankStep(s);
         // conformazione delle unità già in mischia che non si erano potute allineare (pag. 50): la fa il giocatore di fase
         alive(SIDE[s].arr).forEach((u) => { const e = u.opp; if (!e || e.opp !== u || e.flanked === u || u.helpFlank) return; if (Math.abs(u.x - e.x) > 0.05 && !hitsAny(u, e.x, u.y)) u.x = e.x; });
         const done = new Set(); const foeCamp = SIDE[SIDE[s].foeTag].camp;

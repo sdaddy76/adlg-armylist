@@ -89,6 +89,14 @@ with sync_playwright() as p:
       if not n1 or (goRight and n1[0] < s0[1]-.2) or (not goRight and n1[1] > s0[0]+.2): errs.append('il corpo non passa dall\'altra parte: %s %s -> %s'%(s0,s1,n1))
       bad=pg.evaluate("()=>window.__SFIDA_T.deployProblem('A',{ci:1})")
       if bad and bad!='sfDepCampTerr': errs.append('schieramento non valido dopo lo spostamento: %s'%bad)
+    # imboscata dietro un bosco largo: nascosta; in campo aperto: visibile
+    hid = pg.evaluate("""()=>{const P=window.__SFIDA.prep,T=window.__SFIDA_T;P.att='B';P.def='A';P.terrain=[{t:'wood',x:40,y:52,w:40,h:12}];return [T.ambHidden('A',58,64),T.ambHidden('A',10,70)]}""")
+    if hid != [True, False]: errs.append('imboscata dietro il bosco: %s'%hid)
+    # stratega nel controllo del terreno: un tentativo in più e, se il tiro fallisce, si può ritirare
+    st = pg.evaluate("""()=>{const ST=window.__SFIDA,P=ST.prep,T=window.__SFIDA_T;const ar=T.armyOf(ST.A);ar.corps[0].general.quality='Stratega';
+      P.att='A';P.def='B';P.pick={A:['wood','rough'],B:['hill','field']};P.terrain=[{t:'wood',x:10,y:10,w:14,h:10},{t:'rough',x:60,y:50,w:14,h:10}];T.initCtrl();
+      const C=P.ctrl;return {who:C.who,left:C.left.A,strat:C.strat.A}}""")
+    if st.get('left')!=3 or not st.get('strat'): errs.append('stratega nel controllo del terreno: %s'%st)
     print('errs', errs); allerrs+=errs
   b.close()
   sys.exit(1 if allerrs else 0)

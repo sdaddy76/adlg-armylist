@@ -130,6 +130,7 @@ with sync_playwright() as p:
             k = page.evaluate("()=>window.__SFIDA.prep.pickTurn"); n = page.evaluate("(k)=>window.__SFIDA.prep.pick[k].length", k)
             if n >= 2: page.click('[data-pr="pickok"]')
             else: page.locator('[data-pr="pick+"]:not([disabled])').first.click(); page.wait_for_timeout(200); return act(page, flank)
+        elif s_ == 'terrPlace' and page.locator('[data-pr="roll"]').count(): page.click('[data-pr="roll"]')
         elif s_ == 'terrPlace' and page.locator('[data-pr="road"]').count(): page.click('[data-pr="road"][data-v="40"]')
         elif s_ == 'terrPlace':
             page.locator('#prBoard').scroll_into_view_if_needed()

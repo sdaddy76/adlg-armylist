@@ -71,6 +71,9 @@ with sync_playwright() as p:
               pg.click('[data-pr="pick+"][data-v="%s"]'%v); pg.wait_for_timeout(150)
               mine=pg.evaluate("(a)=>{const P=window.__SFIDA.prep;return P.pick[a[0]].filter(x=>x===a[1]).length+(a[0]===P.def&&P.mand===a[1]?1:0)}", [k,v])
               if mine>2: errs.append('più di due terreni uguali per giocatore')
+        elif s_=='terrPlace' and pg.locator('[data-pr="roll"]').count():
+          pg.click('[data-pr="roll"]'); pg.wait_for_timeout(250); seen.add('roll')
+          if not pg.locator('.prdice .die').count(): errs.append('dadi del piazzamento non mostrati')
         elif s_=='terrPlace':
           c=pg.evaluate("()=>window.__SFIDA.prep.cur"); pg.locator('#prBoard').scroll_into_view_if_needed(); n0=pg.evaluate("()=>window.__SFIDA.prep.terrain.length")
           if c.get('road'):

@@ -72,9 +72,12 @@
     const s = ST[k], ar = armyOf(s);
     const opts = [["cur", T("sfSrcCur")], ["typ", T("sfSrcTyp")]].concat(session ? [["mine", T("sfSrcMine")]] : []).concat(k === "B" ? [["bot", "🤖 " + T("sfSrcBot")]] : []);
     const ids = Object.keys(LISTS).filter((x) => /^\d+$/.test(x)).map(Number).sort((a, b) => a - b);
+    const botIds = tourSel() ? ids.filter((id) => A.tournamentAllows(LISTS[id], tourSel())) : ids; // con un torneo, solo gli eserciti ammessi
     const src = `<label>${T("sfSrc")} <select data-sf="src" data-k="${k}">${opts.map(([v, l]) => `<option value="${v}"${s.src === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
       ${s.src === "typ" ? `<label><select data-sf="list" data-k="${k}">${ids.map((i) => `<option value="${i}"${+s.list === i ? " selected" : ""}>#${i} ${esc(listName(LISTS[i]))}</option>`).join("")}</select></label>` : ""}
-      ${s.src === "bot" ? `<label><select data-sf="botlist" data-k="${k}"><option value="">🎲 ${tourSel() ? esc(T("sfBotRandomTour", { t: tourSel().name })) : T("sfBotRandom")}</option><option value="hist"${s.botList === "hist" ? " selected" : ""}>📜 ${T("sfBotHist")}</option><optgroup label="${esc(T("sfBotPick"))}">${ids.map((i) => `<option value="${i}"${+s.botList === i ? " selected" : ""}>#${i} ${esc(listName(LISTS[i]))}</option>`).join("")}</optgroup></select></label>` : ""}
+      ${s.src === "bot" ? `<label class="sfbottour">🏆 ${T("sfBotTour")} <select data-sf="tour"><option value="">${T("sfRulesNone", { p: (ST.A.army && ST.A.army.points) || 200 })}</option>${(AP().TOURS || []).map((t) => `<option value="${t.id}"${String(ST.tour) === String(t.id) ? " selected" : ""}>${esc(t.name)} · ${t.points || 200} pt</option>`).join("")}</select></label>
+      ${tourSel() ? `<p class="small mut sfbotinfo">🤖 ${T("sfBotTourInfo", { n: botIds.length, t: esc(tourSel().name), p: pointsOf() })}</p>` : ""}
+      <label><select data-sf="botlist" data-k="${k}"><option value="">🎲 ${tourSel() ? esc(T("sfBotRandomTour", { t: tourSel().name })) : T("sfBotRandom")}</option><option value="hist"${s.botList === "hist" ? " selected" : ""}>📜 ${T("sfBotHist")}</option><optgroup label="${esc(tourSel() ? T("sfBotPickTour") : T("sfBotPick"))}">${botIds.map((i) => `<option value="${i}"${+s.botList === i ? " selected" : ""}>#${i} ${esc(listName(LISTS[i]))}</option>`).join("")}</optgroup></select></label>` : ""}
       ${s.src === "mine" ? `<label><select data-sf="mine" data-k="${k}"><option value="">—</option>${(mine || []).map((m) => `<option value="${m.id}"${s.mineId === m.id ? " selected" : ""}>${esc(m.name)} (#${m.list_id})</option>`).join("")}</select></label>` : ""}`;
     if (!ar && s.src === "bot") return `<div class="card sfside sf-${k}"><h3>${T("sfSideB")}</h3><div class="row wrapr">${src}</div><p class="err">${T("sfBotNone")}</p></div>`;
     if (!ar) return `<div class="card sfside sf-${k}"><h3>${k === "A" ? T("sfSideA") : T("sfSideB")}</h3><div class="row wrapr">${src}</div><p class="mut">${T("sfNoArmy")}</p></div>`;
@@ -260,7 +263,10 @@
   const isHuman = (k) => k === "A" || (ST.B.src !== "bot" && !(ST.prep && ST.prep.remote));
   const otherOf = (k) => (k === "A" ? "B" : "A");
   // dadi della preparazione: derivati dal seme della partita e dal numero del tiro, uguali (e verificabili) per i due giocatori
-  const d6 = () => { const P = ST.prep; P.nd = (P.nd || 0) + 1; return 1 + Math.floor(SIM().rng(P.seed * 7919 + P.nd * 104729)() * 6); };
+  const d6 = () => { const P = ST.prep; P.nd = (P.nd || 0) + 1; const v = 1 + Math.floor(SIM().rng(P.seed * 7919 + P.nd * 104729)() * 6);
+    const g = (P.diceG || []).slice(-1)[0]; if (g && g.open) g.v.push(v); return v; };
+  // i tiri di ogni azione (di un giocatore o del bot) si mostrano nel vassoio dei dadi
+  const rollGroup = (who) => { const P = ST.prep; if (!P) return; P.diceG = (P.diceG || []).filter((g) => g.v.length).slice(-2).map((g) => ({ ...g, open: false })); P.diceG.push({ who, v: [], open: true, n: (P.nd || 0) }); };
   const TW = 120, TH = 80;
   const sideName = (k) => (ST.prep && ST.prep.names ? ST.prep.names[k] : k === "A" ? T("sfSideAShort") : ST.B.src === "bot" ? T("sfBotName") : T("sfSideBShort"));
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -283,7 +289,7 @@
     if (P.stage === "ambush") return P.ambTurn;
     return null;
   }
-  if (/[?&]test=1/.test(location.search)) window.__SFIDA_T = { autoPlaceCorps, ambProblem, ambUnits, buildRoad, chooseRoad, disOptions, render: () => renderSfida(),  deployProblem: (...a) => deployProblem(...a), sideInput: (...a) => sideInput(...a), armyOf: (s) => armyOf(s) };
+  if (/[?&]test=1/.test(location.search)) window.__SFIDA_T = { ambHidden, tryCtrl, initCtrl, autoPlaceCorps, ambProblem, ambUnits, buildRoad, chooseRoad, disOptions, render: () => renderSfida(),  deployProblem: (...a) => deployProblem(...a), sideInput: (...a) => sideInput(...a), armyOf: (s) => armyOf(s) };
   // il bot fa le sue mosse finché tocca a lui
   function prepAdvance() { for (let g = 0; g < 200; g++) { const k = prepActor(); if (!k || isHuman(k) || !ST[k] || ST[k].src !== "bot") return; botAct(k); } }
 
@@ -305,11 +311,11 @@
   function canAdd(k, t) { const P = ST.prep; const mx = regTable().max[t] || 0;
     if (P.pick[k].length >= 4 || usedOf(t) >= mx || mineOf(k, t) >= 2) return false;
     if (t === "village") return k === P.def && !(P.vtry && P.vtry.k === k && P.vtry.r < 4) && !P.pick[k].includes("village"); // solo il difensore, con 4+
-    if (WATER.includes(t) && k === P.att) return !(P.wtry && P.wtry.r < 4); // l'attaccante ci prova una volta, con 4+ (pag. 74)
+    if (WATER.includes(t)) return !(P.wtry && P.wtry[k] && P.wtry[k] < 4); // ognuno ci prova una volta, con 4+ (pag. 74): non è automatico
     return true; }
   function addPick(k, t) { const P = ST.prep; if (!canAdd(k, t)) return false;
     if (t === "village" && !(P.vtry && P.vtry.k === k)) { const r = d6(); P.vtry = { k, r }; plog(T(r >= 4 ? "prVillageOk" : "prVillageKo", { n: cap(sideName(k)), r })); if (r < 4) return false; }
-    if (WATER.includes(t) && k === P.att && !P.wtry) { const r = d6(); P.wtry = { k, r }; plog(T(r >= 4 ? "prWaterOk" : "prWaterKo", { n: cap(sideName(k)), t: terName(t), r })); if (r < 4) return false; }
+    if (WATER.includes(t) && !(P.wtry && P.wtry[k])) { const r = d6(); P.wtry = { ...(P.wtry || {}), [k]: r }; plog(T(r >= 4 ? "prWaterOk" : "prWaterKo", { n: cap(sideName(k)), t: terName(t), r })); if (r < 4) return false; }
     P.pick[k].push(t); return true; }
   function confirmPick(k) { const P = ST.prep; if (P.pick[k].length < 2) return false;
     plog(T("prPickLog", { n: cap(sideName(k)), l: (k === P.def ? [terName(P.mand) + " (" + T("prMand") + ")"] : []).concat(P.pick[k].map(terName)).join(", ") }));
@@ -365,7 +371,9 @@
     for (let g = 0; g < 40; g++) {
       if (P.qi >= P.queue.length) { P.cur = null; initCtrl(); return; }
       if (P.queue[P.qi].t === "road") { if (!buildRoad(P.queue[P.qi])) return; P.qi++; continue; }
-      let c = rollPiece(P.queue[P.qi]);
+      const q0 = P.queue[P.qi];
+      if (P.rules && isHuman(q0.side) && !WATER.includes(q0.t) && P.rolledQi !== P.qi) { P.cur = { t: q0.t, side: q0.side, mand: q0.mand, await: true }; return; } // tocca al giocatore tirare i dadi
+      let c = rollPiece(q0);
       if (c.water) { if (!waterSpots(c).length) { plog(T("prRemoved", { t: terName(c.t) })); P.qi++; continue; } P.cur = c; return; }
       if (!spotsOf(c).length && !spotsOf({ ...c, w: c.h, h: c.w }).length) {
         plog(T("prNoRoom", { n: cap(sideName(c.side)), t: terName(c.t), s: c.sector }));
@@ -406,7 +414,10 @@
 
   // ---- 5. controllo del terreno: chi ha scelto 2 terreni ha 2 tentativi, chi ne ha scelti 3 uno; prima l'attaccante ----
   function initCtrl() { const P = ST.prep; const n = (k) => ({ 2: 2, 3: 1 })[P.pick[k].length] || 0;
-    P.ctrl = { order: [P.att, P.def], i: 0, left: { [P.att]: n(P.att), [P.def]: n(P.def) }, tried: { A: [], B: [] }, removed: { A: false, B: false }, pend: null, who: null };
+    // stratega (pag. 76): un tentativo in più oppure, una sola volta, ripetere un tiro fallito
+    const strat = (k) => { const ar = armyOf(ST[k]); return !!(ar && ar.corps[0] && ar.corps[0].general && ar.corps[0].general.quality === "Stratega" && n(k) > 0); };
+    P.ctrl = { order: [P.att, P.def], i: 0, left: { [P.att]: n(P.att) + (strat(P.att) ? 1 : 0), [P.def]: n(P.def) + (strat(P.def) ? 1 : 0) }, base: { [P.att]: n(P.att), [P.def]: n(P.def) },
+      strat: { [P.att]: strat(P.att), [P.def]: strat(P.def) }, tried: { A: [], B: [] }, removed: { A: false, B: false }, pend: null, who: null };
     P.stage = "terrCtrl"; nextCtrl(); }
   function nextCtrl() { const P = ST.prep, C = P.ctrl; C.pend = null;
     while (C.i < 2 && !(C.left[C.order[C.i]] > 0)) C.i++;
@@ -415,10 +426,14 @@
   // tenta di controllare il terreno i: 1-2 resta; 3-4 si sposta fino a 4 UD; 5 fino a 6 UD o si ruota (l'intransitabile si può togliere);
   // 6 come 5 e si può anche togliere (non l'obbligatorio; una sola rimozione così per giocatore)
   function tryCtrl(i) { const P = ST.prep, C = P.ctrl, k = C.who, t = P.terrain[i]; if (!t || C.pend || t.t === "village" || LINEAR.includes(t.t) || C.tried[k].includes(i)) return false;
-    C.tried[k].push(i); C.left[k]--; const r = d6(); const imp = t.t === "imp";
+    C.tried[k].push(i); C.left[k]--; if (C.strat && C.tried[k].length > C.base[k]) C.strat[k] = false; // il tentativo in più dello stratega
+    return ctrlResolve(i, d6()); }
+  function ctrlReroll() { const P = ST.prep, C = P.ctrl, k = C.who; if (!C.pend || !C.pend.fail || !C.strat[k]) return false;
+    C.strat[k] = false; C.left[k] = Math.max(0, C.left[k] - 1); const i = C.pend.i; C.pend = null; plog(T("prCtrlReroll", { n: cap(sideName(k)) })); return ctrlResolve(i, d6()); }
+  function ctrlResolve(i, r) { const P = ST.prep, C = P.ctrl, k = C.who, t = P.terrain[i]; const imp = t.t === "imp";
     const pend = { i, r, move: imp ? 0 : r >= 5 ? 24 : r >= 3 ? 16 : 0, rot: !imp && r >= 5, rem: (imp && r >= 5) || (r === 6 && !t.mand && !C.removed[k]) };
     plog(T("prCtrlRoll", { n: cap(sideName(k)), l: pieceLetter(i), t: terName(t.t), r }) + " " + T(r <= 2 ? "prCtrl12" : r <= 4 ? "prCtrl34" : r === 5 ? "prCtrl5" : "prCtrl6"));
-    if (!pend.move && !pend.rot && !pend.rem) { nextCtrlIfDone(); return true; }
+    if (!pend.move && !pend.rot && !pend.rem) { if (C.strat && C.strat[k]) { C.pend = { i, r, fail: true }; return true; } nextCtrlIfDone(); return true; }
     C.pend = pend; return true; }
   function nextCtrlIfDone() { const C = ST.prep.ctrl; C.pend = null; if (!(C.left[C.who] > 0)) { C.i++; nextCtrl(); } }
   function ctrlMove(cx, cy) { const P = ST.prep, C = P.ctrl, p = C.pend; if (!p || !p.move) return false; const t = P.terrain[p.i];
@@ -435,6 +450,7 @@
   function ctrlKeep() { const P = ST.prep; if (!P.ctrl.pend) return; plog(T("prCtrlKept", { l: pieceLetter(P.ctrl.pend.i) })); nextCtrlIfDone(); }
   // il bot sposta o toglie i terreni che danno fastidio al suo esercito (chiusi se ha molti montati), soprattutto nella sua metà
   function botCtrl(k) { const P = ST.prep, C = P.ctrl; const mx = mixOf(armyOf(ST[k]));
+    if (C.pend && C.pend.fail) { ctrlReroll(); return; }
     if (C.pend) { const p = C.pend; const t = P.terrain[p.i];
       if (p.rem) { ctrlRemove(); return; }
       if (p.move) { const dirY = k === "A" ? -1 : 1, dirX = t.x + t.w / 2 < TW / 2 ? -1 : 1; // lontano dalla propria metà o verso il bordo laterale
@@ -478,14 +494,28 @@
     if (!(y >= (light ? 52 : 60) || lat) || x < 0 || x + BW > TW || y + BW > TH) return "prAmbZone";
     // la strada non conta: il segnalino può stare su una strada che attraversa un terreno adatto (errata 2024)
     const ts = ownTerr(k).filter((t) => t.t !== "road" && x >= t.x && y >= t.y && x + BW <= t.x + t.w && y + BW <= t.y + t.h);
-    if (!ts.some((t) => ambTerrOk(t, us))) return "prAmbTerr";
+    if (!ts.some((t) => ambTerrOk(t, us)) && !ambHidden(k, x, y)) return "prAmbTerr";
     if ((P.amb[k] || []).some((m) => Math.abs(m.x - x) < BW && Math.abs(m.y - y) < BW)) return "prAmbOverlap";
     return null; }
   const BW = 4;
+  // imboscata dietro un bosco, una piantagione, un villaggio o una collina (pag. 77): il segnalino deve essere fuori dalla vista
+  // del nemico da qualunque punto della sua zona di schieramento, compresa la sua area delle imboscate
+  const LOS_BLOCK = ["wood", "plant", "village", "hill", "hillS"];
+  const segHits = (x1, y1, x2, y2, r) => { let t0 = 0, t1 = 1; const dx = x2 - x1, dy = y2 - y1;
+    for (const [p, q] of [[-dx, x1 - r.x], [dx, r.x + r.w - x1], [-dy, y1 - r.y], [dy, r.y + r.h - y1]]) {
+      if (Math.abs(p) < 1e-9) { if (q <= 0) return false; continue; } const t = q / p; if (p < 0) { if (t > t1) return false; if (t > t0) t0 = t; } else { if (t < t0) return false; if (t < t1) t1 = t; } }
+    return t1 - t0 > 1e-3; };
+  function ambHidden(k, x, y) { const P = ST.prep; const bl = ownTerr(k).filter((t) => LOS_BLOCK.includes(t.t)); if (!bl.length) return false;
+    if (bl.some((t) => x < t.x + t.w && t.x < x + BW && y < t.y + t.h && t.y < y + BW)) return false; // dentro il terreno vale l'altra regola
+    // punti di osservazione: il fronte della zona nemica (7 UD dal bordo) e, se il nemico difende, i settori laterali fino a metà tavolo
+    const eye = []; for (let ex = 0; ex <= TW; ex += 2) eye.push([ex, 28]); for (let ey = 0; ey <= 28; ey += 4) eye.push([0, ey], [TW, ey]);
+    if (otherOf(k) === P.def) for (let ex = 0; ex <= TW; ex += 2) if (ex <= 40 || ex >= 80) eye.push([ex, 40]);
+    const corners = [[x, y], [x + BW, y], [x, y + BW], [x + BW, y + BW], [x + BW / 2, y + BW / 2]];
+    return eye.every(([ex, ey]) => corners.every(([cx, cy]) => bl.some((t) => segHits(ex, ey, cx, cy, t)))); }
   function startAmbush() { const P = ST.prep; P.stage = "ambush"; P.amb = { A: [], B: [] }; P.ambKeys = P.ambKeys || { A: [], B: [] }; P.ambDone = { A: false, B: false }; P.ambTurn = P.def; P.ambPend = null; nextAmb(); }
   function nextAmb() { const P = ST.prep; if (P.ambDone[P.ambTurn]) P.ambTurn = otherOf(P.ambTurn); if (P.ambDone.A && P.ambDone.B) { P.ambTurn = null; startDeploy(); } }
   function addAmb(k, x, y, keys) { const P = ST.prep; const bad = ambProblem(k, x, y, keys); if (bad) return bad; if (P.amb[k].length >= ambMax(k)) return "prAmbMaxN";
-    P.amb[k].push({ x, y }); P.ambKeys[k] = P.ambKeys[k] || []; P.ambKeys[k].push(keys.slice()); return null; }
+    P.amb[k].push({ x, y, behind: !ownTerr(k).some((t) => t.t !== "road" && x >= t.x && y >= t.y && x + BW <= t.x + t.w && y + BW <= t.y + t.h) }); P.ambKeys[k] = P.ambKeys[k] || []; P.ambKeys[k].push(keys.slice()); return null; }
   function doneAmb(k) { const P = ST.prep; P.ambDone[k] = true; P.ambPend = null; plog(T("prAmbLog", { n: cap(sideName(k)), c: P.amb[k].length })); P.ambTurn = otherOf(k); nextAmb(); }
   // il bot: le sue truppe leggere in un terreno adatto vicino al proprio bordo, a volte con un'esca
   function botAmbush(k) { const P = ST.prep; const us = ambUnits(k); const byCorps = {}; us.filter((u) => u.p.cat === "LI").forEach((u) => { (byCorps[u.ci] = byCorps[u.ci] || []).push(u); });
@@ -562,7 +592,7 @@
   // corpi sul tavolo: già schierati, più quello che si sta schierando
   const corpsVisible = (k, ci) => { const P = ST.prep; if (!P || !P.dep) return !(P && P.rules); return P.dep.done[k].includes(ci) || (P.stage === "deploy" && P.dep.turn === k && P.dep.cur === ci); };
 
-  function botAct(k) { const P = ST.prep;
+  function botAct(k) { const P = ST.prep; rollGroup(k);
     if (P.stage === "role") setRole(k, botRole(k));
     else if (P.stage === "region") setRegion(chooseRegion(armyOf(ST[k]), defRegions(armyOf(ST[P.def]))));
     else if (P.stage === "terrPick") botPick(k);
@@ -592,6 +622,34 @@
   function ambMarksSvg(viewer) { const P = ST.prep; return SIDES.map((k) => ((P.amb || {})[k] || []).map((m, i) => { const q = toBoard(k, m); const mine = isHuman(k) && (k === viewer || !P.remote);
     const n = mine ? ((P.ambKeys || {})[k] || [])[i] : null; const lbl = mine ? (n && n.length ? n.length : "∅") : "?";
     return `<g class="sfamb sfamb-${k}"><rect x="${q.x}" y="${q.y}" width="4" height="4" rx=".4"/><text x="${q.x + 2}" y="${q.y + 2.9}" text-anchor="middle">${lbl}</text></g>`; }).join("")).join(""); }
+  // ---- dadi: vassoio con gli ultimi tiri, colore e faccia col logo del torneo scelti dal giocatore (memorizzati nel browser) ----
+  const DIE_KEY = "adlg-die";
+  const dieCfg = () => { try { return { color: "#b3202a", pips: "#ffffff", face: 6, img: null, ...JSON.parse(localStorage.getItem(DIE_KEY) || "{}") }; } catch (e) { return { color: "#b3202a", pips: "#ffffff", face: 6, img: null }; } };
+  const saveDie = (c) => { try { localStorage.setItem(DIE_KEY, JSON.stringify(c)); } catch (e) { AP().toast(T("prDieTooBig")); } };
+  const PIPS = { 1: [[2, 2]], 2: [[1, 1], [3, 3]], 3: [[1, 1], [2, 2], [3, 3]], 4: [[1, 1], [3, 1], [1, 3], [3, 3]], 5: [[1, 1], [3, 1], [2, 2], [1, 3], [3, 3]], 6: [[1, 1], [3, 1], [1, 2], [3, 2], [1, 3], [3, 3]] };
+  function dieSvg(v, cls) { const c = dieCfg();
+    const face = c.img && +c.face === v ? `<clipPath id="dclip"><rect x="2" y="2" width="36" height="36" rx="7"/></clipPath><image href="${esc(c.img)}" x="2" y="2" width="36" height="36" preserveAspectRatio="xMidYMid slice" clip-path="url(#dclip)"/>`
+      : PIPS[v].map(([x, y]) => `<circle cx="${x * 10}" cy="${y * 10}" r="3.6" fill="${esc(c.pips)}"/>`).join("");
+    return `<svg class="die ${cls || ""}" viewBox="0 0 40 40" role="img" aria-label="${v}"><rect x="1" y="1" width="38" height="38" rx="8" fill="${esc(c.color)}" stroke="rgba(0,0,0,.35)" stroke-width="1.5"/>${face}</svg>`; }
+  function diceTray() { const P = ST.prep; const gs = (P.diceG || []).filter((g) => g.v.length).slice(-2); if (!gs.length) return "";
+    const last = gs[gs.length - 1];
+    return `<div class="prdice" aria-live="polite">${gs.map((g) => `<div class="prdg${g === last ? " on" : ""}"><span class="small mut">${esc(cap(sideName(g.who)))}</span>${g.v.map((v) => dieSvg(v, g === last && P.diceAnim !== g.n ? "roll" : "")).join("")}</div>`).join("")}
+      <details class="prdieset"><summary class="small">⚙ ${T("prDieSet")}</summary><p class="row wrapr small"><label>${T("prDieColor")} <input type="color" id="prDieColor" value="${esc(dieCfg().color)}"></label>
+        <label>${T("prDiePips")} <input type="color" id="prDiePips" value="${esc(dieCfg().pips)}"></label>
+        <label>${T("prDieImg")} <input type="file" id="prDieImg" accept="image/jpeg,image/png,image/webp"></label>
+        <label>${T("prDieFace")} <select id="prDieFace">${[1, 6].map((f) => `<option${+dieCfg().face === f ? " selected" : ""}>${f}</option>`).join("")}</select></label>
+        ${dieCfg().img ? `<button type="button" id="prDieNoImg">${T("prDieNoImg")}</button>` : ""}</p></details></div>`; }
+  function wireDice(host) { const q = (x) => host.querySelector(x); const c = dieCfg(); const P = ST.prep;
+    const last = (P.diceG || []).filter((g) => g.v.length).slice(-1)[0]; if (last) setTimeout(() => { P.diceAnim = last.n; }, 0); // l'animazione una volta sola
+    if (q("#prDieColor")) q("#prDieColor").onchange = (e) => { saveDie({ ...c, color: e.target.value }); renderSfida(); };
+    if (q("#prDiePips")) q("#prDiePips").onchange = (e) => { saveDie({ ...c, pips: e.target.value }); renderSfida(); };
+    if (q("#prDieFace")) q("#prDieFace").onchange = (e) => { saveDie({ ...c, face: +e.target.value }); renderSfida(); };
+    if (q("#prDieNoImg")) q("#prDieNoImg").onclick = () => { saveDie({ ...c, img: null }); renderSfida(); };
+    if (q("#prDieImg")) q("#prDieImg").onchange = (e) => { const f = e.target.files && e.target.files[0]; if (!f) return;
+      // la faccia col logo si rimpicciolisce a 120 px, così resta nel browser
+      const img = new Image(); const url = URL.createObjectURL(f); img.onload = () => { const cv = document.createElement("canvas"); cv.width = cv.height = 120; const g = cv.getContext("2d");
+        const m = Math.min(img.width, img.height); g.drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, 120, 120); URL.revokeObjectURL(url);
+        saveDie({ ...c, img: cv.toDataURL("image/jpeg", .85) }); renderSfida(); }; img.src = url; }; }
   function prepHtml() {
     const P = ST.prep; ensureDeployTurn(); const act = prepActor(); const me = act && isHuman(act); const nm = (k) => cap(sideName(k)); const arA = armyOf(ST.A), arB = armyOf(ST.B);
     const who = act ? `<p class="prwho">${me ? "👉 " + T(ST.B.src === "bot" || P.remote ? "prYourTurn" : "prTurnOf", { n: nm(act) }) : "⏳ " + T("prWait", { n: nm(act) }) + (P.remote ? ` <button type="button" id="vmReload">↻ ${T("vmReload")}</button>` : "")}</p>` : "";
@@ -599,7 +657,7 @@
       <p>${T("prIni", { a: sideName("A"), b: sideName("B"), ra: P.ini.a, rb: P.ini.b, w: `<b>${sideName(P.ini.win)}</b>` })}</p>`;
     if (P.att) h += `<p>${T("prRoles", { a: `<b>${sideName(P.att)}</b>`, d: `<b>${sideName(P.def)}</b>` })}</p>`;
     if (P.region) h += `<p>${T("sfRegionIs", { r: `<b>${esc(T("reg_" + P.region) || P.region)}</b>` })} · ${T("prMandIs", { t: terName(P.mand) })}</p>`;
-    h += who;
+    h += who + diceTray();
     if (P.stage === "role" && me) h += `<p class="mut small">${T("prRoleHelp")}</p><p class="row wrapr"><button type="button" class="pri" data-pr="role" data-v="att">⚔ ${T("prAtt")}</button><button type="button" class="pri" data-pr="role" data-v="def">🛡 ${T("prDef")}</button></p>`;
     if (P.stage === "region" && me) { const regs = defRegions(armyOf(ST[P.def]));
       h += `<p class="mut small">${T("prRegionHelp", { d: sideName(P.def) })}</p><p class="row wrapr"><select id="prRegion">${regs.map((r) => `<option value="${esc(r)}">${esc(T("reg_" + r) || r)}</option>`).join("")}</select><button type="button" class="pri" data-pr="region">${T("sfPickGo")}</button></p>`; }
@@ -608,7 +666,10 @@
         <div class="prchips">${types.map((t) => { const n = P.pick[k].filter((x) => x === t).length; return `<span class="prchip"><span class="sftbig t-${t}">${n || ""}</span>${esc(terName(t))}
           <small class="mut">${usedOf(t)}/${regTable().max[t]}</small><button type="button" data-pr="pick-" data-v="${t}"${n ? "" : " disabled"} aria-label="−">−</button><button type="button" data-pr="pick+" data-v="${t}"${canAdd(k, t) ? "" : " disabled"} aria-label="+">+</button></span>`; }).join("")}</div>
         <p>${T("prChosen", { n: P.pick[k].length })} <button type="button" class="pri" data-pr="pickok"${P.pick[k].length >= 2 ? "" : " disabled"}>${T("prPickOk")}</button></p>`; }
-    if (P.stage === "terrPlace" && P.cur && P.cur.road) { const c = P.cur;
+    if (P.stage === "terrPlace" && P.cur && P.cur.await) { const c = P.cur;
+      h += `<p>${T("prRollNow", { n: nm(c.side), t: `<b>${terName(c.t)}</b>` })}</p>`;
+      if (me) h += `<p class="row wrapr"><button type="button" class="pri prrollbtn" data-pr="roll">🎲 ${T("prRollBtn")}</button></p>`; }
+    else if (P.stage === "terrPlace" && P.cur && P.cur.road) { const c = P.cur;
       h += `<p>${T("prRoadChoose", { n: nm(c.side), a: c.road.a, b: c.road.b })}</p>`;
       if (me) h += `<p class="row wrapr">${ROAD_BENDS.map((y, i) => `<button type="button" data-pr="road" data-v="${y}">${i + 1} · ${T(["prRoadTop", "prRoadMid", "prRoadLow"][i])}</button>`).join("")}</p>`; }
     else if (P.stage === "terrPlace" && P.cur && P.cur.water) { const c = P.cur;
@@ -618,7 +679,8 @@
       if (me) h += `<p class="mut small">${T("prPlaceHelp")}</p><p class="row wrapr"><button type="button" data-pr="rot">↻ ${T("prRotate")}</button></p>`; }
     if (P.stage === "terrCtrl" && P.ctrl.who) { const C = P.ctrl;
       if (me && !C.pend) h += `<p class="mut small">${T("prCtrlHelp", { n: C.left[act] })}</p><p class="row wrapr"><button type="button" data-pr="skip">${T("prCtrlSkip")}</button></p>`;
-      if (me && C.pend) h += `<p>${T("prCtrlNow", { l: pieceLetter(C.pend.i), r: C.pend.r })}${C.pend.move ? " " + T("prCtrlMoveHelp", { d: C.pend.move / 4 }) : ""}</p><p class="row wrapr">
+      if (me && C.pend && C.pend.fail) h += `<p>${T("prCtrlFail", { l: pieceLetter(C.pend.i), r: C.pend.r })}</p><p class="row wrapr"><button type="button" class="pri" data-pr="creroll">🎲 ${T("prCtrlRerollBtn")}</button><button type="button" data-pr="ckeep">${T("prKeep")}</button></p>`;
+      else if (me && C.pend) h += `<p>${T("prCtrlNow", { l: pieceLetter(C.pend.i), r: C.pend.r })}${C.pend.move ? " " + T("prCtrlMoveHelp", { d: C.pend.move / 4 }) : ""}</p><p class="row wrapr">
         ${C.pend.rot ? `<button type="button" data-pr="crot">↻ ${T("prRotate")}</button>` : ""}${C.pend.rem ? `<button type="button" data-pr="crem">✕ ${T("prRemove")}</button>` : ""}<button type="button" data-pr="ckeep">${T("prKeep")}</button></p>`; }
     if (P.stage === "plan" && me) { const k = act, ar = armyOf(ST[k]); const ok = ar.corps.map((c, ci) => ci).filter((ci) => flankOk(ar, ci));
       h += `<p class="mut small">${T("prPlanHelp")}</p><p class="row wrapr"><label>${T("prFlank")} <select id="prFlankCi"><option value="">${T("prFlankNone")}</option>${ok.map((ci) => `<option value="${ci}">${esc(corpsName(ar, ci))}</option>`).join("")}</select></label>
@@ -646,7 +708,8 @@
     return h; }
   function wirePrep(host) {
     const P = ST.prep; if (!P || !P.rules) return; const k = prepActor(); const go = () => { prepAdvance(); if (P.remote) saveRemote(); else renderSfida(); };
-    host.querySelectorAll("[data-pr]").forEach((b) => (b.onclick = () => { const a = b.dataset.pr, v = b.dataset.v;
+    wireDice(host);
+    host.querySelectorAll("[data-pr]").forEach((b) => (b.onclick = () => { const a = b.dataset.pr, v = b.dataset.v; rollGroup(k);
       if (a === "role") setRole(k, v);
       else if (a === "region") setRegion(host.querySelector("#prRegion").value);
       else if (a === "pick+") addPick(k, v);
@@ -657,9 +720,11 @@
       else if (a === "crot") { if (!ctrlRotate()) AP().toast(T("prNoRotate")); }
       else if (a === "crem") ctrlRemove();
       else if (a === "ckeep") ctrlKeep();
+      else if (a === "creroll") ctrlReroll();
       else if (a === "plan") { const bad = deployProblem(k); if (bad) return AP().toast(T(bad)); const ci = host.querySelector("#prFlankCi").value; setPlan(k, ci === "" ? null : { ci: +ci, side: host.querySelector("#prFlankSide").value });
         if (P.remote) { savePlanRemote().then(() => saveRemote()); return; } }
       else if (a === "road") chooseRoad(+b.dataset.v);
+      else if (a === "roll") { if (P.cur && P.cur.await) { P.rolledQi = P.qi; P.cur = null; nextPiece(); } }
       else if (a === "ambx") P.ambPend = null;
       else if (a === "ambok") { const keys = [...host.querySelectorAll("[data-amb]:checked")].map((x) => x.dataset.amb); const bad = addAmb(k, P.ambPend.x, P.ambPend.y, keys);
         if (bad) return AP().toast(T(bad)); P.ambPend = null; if (P.remote) { savePlanRemote().then(() => saveRemote()); return; } }
@@ -671,7 +736,7 @@
     const svg = host.querySelector("#prBoard"); if (!svg || !k || !isHuman(k)) return;
     const pt = (e) => { const m = svg.getScreenCTM().inverse(); return new DOMPoint(e.clientX, e.clientY).matrixTransform(m); };
     svg.addEventListener("click", (e) => { const p = pt(e); if (P.stage === "terrPlace" || (P.stage === "terrCtrl" && P.ctrl.pend)) e.stopPropagation();
-      if (P.stage === "terrPlace" && P.cur && P.cur.road) return;
+      if (P.stage === "terrPlace" && P.cur && (P.cur.road || P.cur.await)) return;
       if (P.stage === "terrPlace" && P.cur) { const s = snapPiece(p.x, p.y); if (s) { placePiece(s[0], s[1]); go(); } return; }
       if (P.stage === "ambush") { const x = Math.round(k === "A" ? p.x - 2 : TW - p.x - 2), y = Math.round(k === "A" ? p.y - 2 : TH - p.y - 2);
         P.ambPend = { x: Math.max(0, Math.min(TW - BW, x)), y: Math.max(0, Math.min(TH - BW, y)) }; e.stopPropagation(); renderSfida(); return; }
@@ -698,11 +763,13 @@
       if (q.cur.road) { const r = q.cur.road; q.cur.road = { ...r, x1: TW - r.x1, x2: TW - r.x2, y1: TH - r.y1, y2: TH - r.y2 }; } }
     (q.queue || []).forEach((x) => { x.side = swK(x.side); });
     (q.terrain || []).forEach((t) => { t.by = swK(t.by); t.x = TW - t.x - t.w; t.y = TH - t.y - t.h; (t.segs || []).forEach((g) => { g.x = TW - g.x - g.w; g.y = TH - g.y - g.h; }); });
-    if (q.ctrl) { const C = q.ctrl; C.order = (C.order || []).map(swK); C.who = swK(C.who); C.left = swO(C.left); C.tried = swO(C.tried); C.removed = swO(C.removed); }
+    if (q.ctrl) { const C = q.ctrl; C.order = (C.order || []).map(swK); C.who = swK(C.who); C.left = swO(C.left); C.tried = swO(C.tried); C.removed = swO(C.removed); if (C.base) C.base = swO(C.base); if (C.strat) C.strat = swO(C.strat); }
     if (q.dep) { const D = q.dep; D.turn = swK(D.turn); D.done = swO(D.done); D.left = swO(D.left); }
     if (q.vtry) q.vtry.k = swK(q.vtry.k);
+    if (q.wtry) q.wtry = { A: q.wtry.B, B: q.wtry.A };
+    if (q.diceG) q.diceG = q.diceG.map((g) => ({ ...g, who: swK(g.who) }));
     return q; }
-  const SHARED = ["rules", "seed", "ini", "stage", "log", "pick", "terrain", "region", "mand", "pickTurn", "vtry", "queue", "qi", "cur", "reroll", "ctrl", "planned", "dep", "att", "def", "nd", "ver", "dis", "disDone", "disTurn", "amb", "ambDone", "ambTurn"];
+  const SHARED = ["rules", "seed", "ini", "stage", "log", "pick", "terrain", "region", "mand", "pickTurn", "vtry", "wtry", "queue", "qi", "cur", "reroll", "ctrl", "planned", "dep", "att", "def", "nd", "ver", "dis", "disDone", "disTurn", "amb", "ambDone", "ambTurn", "diceG", "rolledQi"];
   function sharedOf(P) { const o = {}; SHARED.forEach((k) => { if (P[k] !== undefined) o[k] = P[k]; });
     o.place = SIDES.reduce((a, k) => ({ ...a, [k]: { off: P.off[k] || {}, uoff: P.uoff[k] || {}, goff: (P.goff || {})[k] || {}, coff: (P.coff || {})[k] || {} } }), {});
     return JSON.parse(JSON.stringify(o)); }
@@ -752,7 +819,7 @@
     const g = ST.prep.goff || { A: {}, B: {} };
     const co = ST.prep.coff || {};
     const fl = ST.prep.flank || {};
-    const ambOf = (k) => ((ST.prep.amb || {})[k] || []).map((m, i) => ({ x: m.x, y: m.y, keys: ((ST.prep.ambKeys || {})[k] || [])[i] || [] }));
+    const ambOf = (k) => ((ST.prep.amb || {})[k] || []).map((m, i) => ({ x: m.x, y: m.y, behind: !!m.behind, keys: ((ST.prep.ambKeys || {})[k] || [])[i] || [] }));
     const res = BT().play({ amb: ambOf("A"), S: iA.S, place: iA.place, genAt: genAtOf(arA, off.A, g.A, ST.prep.uoff.A), camp: campCfg(arA, co.A), orders: ST.A.orders, then: ST.A.then, posture: ST.A.posture, flank: fl.A || null },
       { amb: ambOf("B"), S: iB.S, place: iB.place, genAt: genAtOf(arB, off.B, g.B, ST.prep.uoff.B), camp: campCfg(arB, co.B), orders: ST.B.orders, then: ST.B.then, posture: ST.B.posture, flank: fl.B || null },
       { seed, region, terrain, initA: ST.prep.rules ? ST.prep.att === "A" : ini.win === "A" });
@@ -799,7 +866,7 @@
       : `<rect class="sft t-${t.t}${t.lv != null ? " lv" + t.lv : ""}" x="${t.x}" y="${t.y}" width="${t.w}" height="${t.h}" rx="${t.t === "village" ? .6 : LINEAR_T.includes(t.t) ? .4 : Math.min(t.w, t.h) / 2.2}"/>`;
     const c = t.segs ? t.segs[0] : t; const lx = c.x + c.w / 2, ly = t.segs ? Math.min(c.y + c.h / 2, 74) : t.t === "river" || t.t === "coast" ? 40 : c.y + c.h / 2;
     return `<g class="sfterr sftip" data-ti="${i}" data-tt="${t.t}" data-tw="${t.w}" data-th="${t.h}"${lv} role="button" tabindex="0" aria-label="${esc(pieceName(t, i))}"><title>${esc(pieceName(t, i))}</title>${shape}`
-      + `<text class="sftl" x="${lx}" y="${ly + 1.4}" text-anchor="middle">${pieceLetter(i)}</text></g>`; }).join("");
+      + `<text class="sftl" x="${lx}" y="${ly + 1.4}" text-anchor="middle">${pieceLetter(i)}</text><text class="sfta" x="${lx}" y="${ly + 4.4}" text-anchor="middle">${esc(T("terAb_" + t.t) || "")}</text></g>`; }).join("");
   const matOf = (region) => (region === "Deserto" || region === "Steppa" ? "desert" : "grass");
   const matSvg = (region) => `<image href="img/mats/${matOf(region)}.jpg" x="0" y="0" width="120" height="80" preserveAspectRatio="none"/>`;
   function boardSvg(r) {
@@ -1141,7 +1208,7 @@
   function matchBattle0(m, plans, dA, dB, pa, pb) {
     const dis = (m.prep && m.prep.dis) || {}; const iA = applyDis(sideInput(m.army_a, dA.off, dA.uoff), dis.A), iB = applyDis(sideInput(m.army_b, dB.off, dB.uoff), dis.B);
     const fA = dA.flank || null, fB = dB.flank || null; const att = m.prep && m.prep.att ? m.prep.att : m.ini.win;
-    const ambOf = (k, d) => (((m.prep || {}).amb || {})[k] || []).map((q, i) => ({ x: q.x, y: q.y, keys: (d.ambKeys || [])[i] || [] }));
+    const ambOf = (k, d) => (((m.prep || {}).amb || {})[k] || []).map((q, i) => ({ x: q.x, y: q.y, behind: !!q.behind, keys: (d.ambKeys || [])[i] || [] }));
     const res = BT().play({ S: iA.S, place: iA.place, genAt: genAtOf(m.army_a, dA.off, dA.goff, dA.uoff), camp: campCfg(m.army_a, dA.coff), orders: pa ? pa.orders : holdAll(m.army_a), posture: pa ? pa.posture : "balanced", flank: fA, amb: ambOf("A", dA) },
       { S: iB.S, place: iB.place, genAt: genAtOf(m.army_b, dB.off, dB.goff, dB.uoff), camp: campCfg(m.army_b, dB.coff), orders: pb ? pb.orders : holdAll(m.army_b), posture: pb ? pb.posture : "balanced", flank: fB, amb: ambOf("B", dB) }, { seed: m.seed, region: m.region, terrain: m.terrain, initA: att === "A" });
     return { res, ini: m.ini, region: m.region, att, dis, flank: { A: fA, B: fB }, arA: m.army_a, arB: m.army_b, score: BT().score(res), names: { A: m.name_a || "A", B: m.name_b || "B" } };
@@ -1361,7 +1428,8 @@
         if (t.o) s.orders.then[ci] = t; else delete s.orders.then[ci]; s.then = s.orders.then; }
       if (el.dataset.sf === "post") s.posture = v;
       if (el.dataset.sf === "region") ST.region = v;
-      if (el.dataset.sf === "tour") { ST.tour = v || ""; if (ST.B.src === "bot") { ST.B.army = null; await loadSide("B"); } }
+      if (el.dataset.sf === "tour") { ST.tour = v || ""; const t = tourSel(); if (t && +ST.B.botList && !A.tournamentAllows(LISTS[+ST.B.botList], t)) ST.B.botList = ""; // esercito non ammesso: a caso tra quelli del torneo
+        if (ST.B.src === "bot") { ST.B.army = null; await loadSide("B"); } }
       if (["src", "list", "mine", "botlist", "tour"].includes(el.dataset.sf)) { ST.prep = null; ST.res = null; }
       renderSfida();
     }));

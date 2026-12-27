@@ -299,7 +299,7 @@ header #bSignup:hover{background:#ecd3a0}
 .hnext li{padding:10px 0;border-bottom:1px solid var(--line);display:flex;flex-direction:column}
 .hnext li span{color:var(--mut);font-size:14px}
 .hfoot{display:flex;gap:14px;align-items:flex-start;border-top:1px solid var(--line);padding:20px 0 34px}
-.hfoot img{border-radius:50%;background:#fff;box-shadow:0 0 0 2px var(--parch)}
+.hfoot img{flex:none;width:44px;height:44px;object-fit:contain;border-radius:50%;background:#fff;box-shadow:0 0 0 2px var(--parch)}
 .hfoot p{margin:4px 0 0;font-size:13.5px;max-width:80ch}
 @media(max-width:900px){.hsteps{grid-template-columns:1fr 1fr}.hsteps li::after{display:none}.hcols,.hfeats{grid-template-columns:1fr}}
 @media(max-width:560px){.hsteps{grid-template-columns:1fr}.hlinein{justify-content:flex-start}}
@@ -1180,3 +1180,16 @@ nav.sftabs a.on { background: var(--acc); color: #fff; border-color: var(--acc);
 #sfSpeed { width: auto; }
 /* trascinamento: dove la basetta non può stare */
 .sfboard .sfbad { opacity: .55; filter: drop-shadow(0 0 .6px #c62828) drop-shadow(0 0 .6px #c62828); }
+.sfta{font:600 2.3px sans-serif;fill:#fff;paint-order:stroke;stroke:rgba(0,0,0,.7);stroke-width:.5px;pointer-events:none}
+/* vassoio dei dadi nella preparazione */
+.prdice{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;margin:6px 0 10px}
+.prdg{display:flex;align-items:center;gap:6px;opacity:.55}
+.prdg.on{opacity:1}
+.prdg .die{width:34px;height:34px;filter:drop-shadow(0 2px 2px rgba(0,0,0,.3))}
+.prdg.on .die{width:44px;height:44px}
+.die.roll{animation:dieroll .55s cubic-bezier(.3,1.4,.5,1)}
+@keyframes dieroll{0%{transform:rotate(-200deg) scale(.4);opacity:0}100%{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.die.roll{animation:none}}
+.prdieset{flex-basis:100%}
+.prdieset summary{cursor:pointer;color:var(--mut,#777)}
+.prrollbtn{font-size:1.1em;padding:.6em 1.2em}

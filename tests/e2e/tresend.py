@@ -28,7 +28,7 @@ with sync_playwright() as p:
     pg.goto('http://localhost:8771/?test=1#tgame-%s' % TID); pg.wait_for_selector('html[data-ready=user]', timeout=45000); pg.wait_for_selector('[data-tgtab="players"]', timeout=15000)
     pg.click('[data-tgtab="players"]'); pg.wait_for_selector('.tgp tbody tr', timeout=5000); pg.wait_for_timeout(800)
     n = pg.locator('[data-tgresend]').count(); print('pulsanti', n)
-    if n != 3: errs.append('pulsanti «Al correttore» attesi 3 (iscritti attivi con account): %d' % n)
+    if n != 4: errs.append('pulsanti «Al correttore» attesi 4 (iscritti con account, anche ritirati): %d' % n)
     pg.on('dialog', lambda d: d.accept())
     print('visibile', pg.locator('[data-tgresend="p1"]').is_visible()); pg.evaluate("()=>document.querySelector('[data-tgresend=\"p1\"]').click()"); pg.wait_for_timeout(800)
     sl = [c for c in CALLS if 'send-list' in c[0]]

@@ -333,7 +333,8 @@
     q.push(...roads);
     P.queue = q; P.qi = 0; P.reroll = { A: false, B: false }; P.terrain = []; }
   // settori di 10×10 UD: in alto 1-2-3 da sinistra, in basso 6-5-4 (pag. 75)
-  const sectorRect = (n) => ({ x: [0, 40, 80, 80, 40, 0][n - 1], y: n <= 3 ? 0 : 40, w: 40, h: 40 });
+  // settori numerati come sul tappeto da gioco: 1-2-3 nella metà vicina (in basso, da sinistra), 4-5-6 in quella lontana (4 in alto a destra)
+  const sectorRect = (n) => ({ x: [0, 40, 80, 80, 40, 0][n - 1], y: n <= 3 ? 40 : 0, w: 40, h: 40 });
   function placeOk(t, x, y, w, h, skip) { const P = ST.prep;
     if (x < 0 || y < 0 || x + w > TW || y + h > TH) return false;
     return !P.terrain.some((o, i) => i !== skip && o.t !== "road" && x < o.x + o.w && o.x < x + w && y < o.y + o.h && o.y < y + h); }
@@ -356,7 +357,7 @@
     if (WATER.includes(it.t)) return { ...it, water: true, w: sz[0], h: TH, sector: 0, edge: 0 };
     const area = P.terrain.filter((t) => !LINEAR.includes(t.t)); // strada, fiume e costa non contano (pag. 75)
     const top = area.filter((t) => t.y + t.h / 2 < TH / 2).length, bot = area.length - top; let sector, forced = false;
-    if (Math.abs(top - bot) >= 3) { const d = d6(); const col = d <= 2 ? 0 : d <= 4 ? 1 : 2; sector = top > bot ? [6, 5, 4][col] : [1, 2, 3][col]; forced = true; } // metà con meno terreni
+    if (Math.abs(top - bot) >= 3) { const d = d6(); const col = d <= 2 ? 0 : d <= 4 ? 1 : 2; sector = top > bot ? [1, 2, 3][col] : [6, 5, 4][col]; forced = true; } // metà con meno terreni
     else sector = d6();
     if (it.t === "imp") for (let g = 0; g < 30 && (sector === 2 || sector === 5); g++) sector = d6(); // l'intransitabile non va nei settori centrali
     const edge = d6(); return { ...it, sector, edge, forced, w: sz[0], h: sz[1] }; }
@@ -393,7 +394,7 @@
   function roadSegs(r, yb) { const v = (x, ya, yy) => ({ x: x - ROAD_W / 2, y: Math.min(ya, yy), w: ROAD_W, h: Math.abs(yy - ya) }), hseg = (y, xa, xb) => ({ x: Math.min(xa, xb) - ROAD_W / 2, y: y - ROAD_W / 2, w: Math.abs(xb - xa) + ROAD_W, h: ROAD_W });
     return r.x1 === r.x2 ? [v(r.x1, r.y1, r.y2)] : [v(r.x1, r.y1, yb), hseg(yb, r.x1, r.x2), v(r.x2, yb, r.y2)]; }
   function buildRoad(it) { const P = ST.prep; const a = d6(); let b = d6(); const same = a === b; if (same) b = { 1: 4, 2: 5, 3: 6, 4: 1, 5: 2, 6: 3 }[a];
-    const ex = (n) => [20, 60, 100, 100, 60, 20][n - 1], ey = (n) => (n <= 3 ? 0 : TH);
+    const ex = (n) => [20, 60, 100, 100, 60, 20][n - 1], ey = (n) => (n <= 3 ? TH : 0);
     const r = { a, b, same, x1: ex(a), y1: ey(a), x2: ex(b), y2: ey(b) }; if (r.y1 === r.y2) r.y2 = TH - r.y2; // stesso bordo: la strada attraversa il tavolo
     if (r.x1 !== r.x2 && P.rules && isHuman(it.side)) { P.cur = { t: "road", side: it.side, road: r }; return false; }
     finishRoad(it.side, r, ROAD_BENDS[Math.floor(Math.random() * 3)]); return true; }

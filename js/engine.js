@@ -465,6 +465,12 @@
 
     // opzioni alternative / obbligatorie (es. "Scegli tra: …", "Deve essere scelta una delle opzioni")
     optGroupErrors(main, army.options).forEach((t) => push("err", t));
+    // opzioni legate a un periodo («Prima del 235 a.C.», «Dinastia Tang (618 - 755)»): l'anno dell'esercito deve rientrarvi
+    const optYears = (L, opts, w) => { const y = army.year == null || army.year === "" ? null : +army.year; if (y == null) return;
+      (opts || []).forEach((si) => { const S = (L.sections || [])[si]; if (!S || (S.yearFrom == null && S.yearTo == null)) return;
+        if ((S.yearFrom != null && y < S.yearFrom) || (S.yearTo != null && y > S.yearTo)) push("err", T("optYears",{w,o:S.title,p:yrTxt(S.yearFrom, S.yearTo)})); }); };
+    optYears(main, army.options, T("army"));
+    army.corps.forEach((c) => { if (c.ally && lists[c.ally.list]) optYears(lists[c.ally.list], c.ally.options, T("allyW",{l:LN(lists[c.ally.list])})); });
     // con un'opzione attiva, solo certi alleati (es. #155 Vichinghi in Irlanda: solo alleati irlandesi, errata 2024)
     (main.rules || []).filter((r) => r.type === "allies_option").forEach((r) => { const si = main.sections.findIndex((x) => x.title === r.option);
       if (si < 0 || !(army.options || []).includes(si)) return;

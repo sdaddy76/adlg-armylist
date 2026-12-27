@@ -35,4 +35,15 @@ const si = (L, t) => L.sections.findIndex((s) => s.title === t);
   const e = (a) => A.validate(a, LISTS).filter((x) => x.level === "err").map((x) => x.text).join(" | ");
   ok(/itemStrat|stratega/i.test(e(mk("Ordinario"))), "273 ostaggi senza Tamerlano devono dare errore");
   ok(!/itemStrat|stratega/i.test(e(mk("Stratega"))), "273 ostaggi con Tamerlano ok: " + e(mk("Stratega"))); }
+// periodi: voci e opzioni con anni presi dalle etichette del libro
+{ const e = (a) => A.validate(a, LISTS).filter((x) => x.level === "err").map((x) => x.text).join(" | ");
+  const it = (k, lab) => { for (const S of LISTS[k].sections) for (const sl of S.slots) for (const x of sl.items) if ((x.label || "") === lab) return x; };
+  ok(it(130, "Tenda del profeta (prima del 632)").yearTo === 631, "130 tenda del profeta fino al 631");
+  ok(it(71, "Nobili (dal 204 a.C. al 244 d.C.)").yearFrom === -204 && it(71, "Nobili (dal 204 a.C. al 244 d.C.)").yearTo === 244, "71 nobili a cavallo dell'era");
+  ok(it(50, "Thureforoi (a partire dal 275 d.C.)").yearFrom === -275, "50 refuso d.C. corretto in a.C.");
+  const S55 = LISTS[55].sections.findIndex((x) => x.title === "Annibale in Italia dal 216 al 203 a.C.");
+  ok(LISTS[55].sections[S55].yearFrom === -216 && LISTS[55].sections[S55].yearTo === -203, "55 opzione Annibale in Italia");
+  const T = { list: 55, points: 200, year: -202, options: [S55], tournament: null, layout: [0, 1, 2], corps: [{ ally: null, general: { quality: "Ordinario" }, units: [] }, { ally: null, general: { quality: "Ordinario" }, units: [] }, { ally: null, general: { quality: "Ordinario" }, units: [] }] };
+  ok(/optYears/.test(e(T)), "55 opzione fuori periodo deve dare errore");
+  T.year = -210; ok(!/optYears/.test(e(T)), "55 opzione nel periodo ok"); }
 console.log(fail ? fail + " errori" : "ok liste con opzioni"); process.exit(fail ? 1 : 0);

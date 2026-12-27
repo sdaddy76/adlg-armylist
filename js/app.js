@@ -5626,7 +5626,18 @@ function openMail() {
   if (!session) { toast(T("mailLogin")); openAuth("login"); return; }
   const L = LISTS[army.list];
   $("mSubject").value = `ADLG V4 – ${armyName || "#" + L.id + " " + listName(L)} (${army.points} pt)`;
-  $("mailMsg").textContent = ""; $("mailDlg").showModal(); $("mTo").focus();
+  $("mailMsg").textContent = ""; mailWarnPaint(); $("mailDlg").showModal(); $("mTo").focus();
+}
+// l'email NON iscrive la lista al torneo: se il giocatore è iscritto a tornei con l'invio liste aperto lo avvisiamo
+// e gli offriamo «Invia al list checker» (che registra la lista e la manda al correttore)
+async function mailWarnPaint() {
+  const w = $("mailWarn"); if (!w) return; w.hidden = true; w.innerHTML = "";
+  const reg = await loadMyReg().catch(() => ({})) || {};
+  const open = TOURS.filter((t) => !t.closed && !deadlinePassed(t) && (t.id === army.tournament || (reg[t.id] && !reg[t.id].dropped)) && A.tournamentAllows(LISTS[army.list], t));
+  if (!open.length) return;
+  w.innerHTML = `<b>⚠️ ${T("mailWarnT")}</b><br>${T("mailWarnB")}<div class="row">${open.map((t) => `<button type="button" class="pri" data-mailsend="${t.id}">📨 ${T("mailWarnBtn", { t: esc(t.name) })}</button>`).join("")}</div>`;
+  w.hidden = false;
+  w.querySelectorAll("[data-mailsend]").forEach((b) => (b.onclick = () => { $("mailDlg").close(); army.tournament = b.dataset.mailsend; render(); sendToChecker(); }));
 }
 $("bMail").onclick = openMail;
 $("mCancel").onclick = () => $("mailDlg").close();
@@ -5682,7 +5693,7 @@ $("profForm").onsubmit = async (e) => {
   $("profDlg").close(); toast(T("profileSaved")); onSession();
 };
 if (AUTH_LINK) setTimeout(() => toast(T(AUTH_LINK === "confirmed" ? "emailConfirmed" : "linkInvalid")), 600);
-if (/[?&]test=1/.test(location.search)) window.ADLG_TEST = { tourForm, renderPlayers, get TOURS() { return TOURS; }, setArmy: (id) => { army = SIM.typicalArmy(id, 200, LISTS, A); }, useArmy: (a) => { army = a; }, army: () => army }; // solo per i test automatici
+if (/[?&]test=1/.test(location.search)) window.ADLG_TEST = { tourForm, renderPlayers, get TOURS() { return TOURS; }, setArmy: (id) => { army = SIM.typicalArmy(id, 200, LISTS, A); }, useArmy: (a) => { army = a; }, army: () => army, exportTextFor }; // solo per i test automatici
 sb.auth.getSession().then(({ data }) => { session = data.session; onSession();
   // Link di invito (staff di un torneo): apre la registrazione con l'email già compilata.
   const invite = new URLSearchParams(location.search).get("invito");

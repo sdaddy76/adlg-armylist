@@ -45,6 +45,13 @@ with sync_playwright() as p:
     pg.select_option('[data-sf="list"][data-k="B"]', '87'); pg.wait_for_timeout(500)
     if pg.locator('[data-sf="ord"]').count(): errs.append('strategie mostrate prima del tiro d\'iniziativa')
     pg.select_option('[data-sf="list"][data-k="B"]', '120'); pg.wait_for_timeout(500)
+    # menu degli eserciti: raggruppato per epoca e filtrabile
+    n0=pg.locator('select[data-sf="list"][data-k="B"] option').count()
+    pg.fill('input[data-sfq="list"][data-k="B"]', 'vichingh'); pg.wait_for_timeout(200)
+    n1=pg.locator('select[data-sf="list"][data-k="B"] option').count(); g=pg.locator('select[data-sf="list"][data-k="B"] optgroup').count()
+    print('menu', n0, n1, g)
+    if not (n0 > 100 and 1 < n1 < 12): errs.append('ricerca nel menu degli eserciti: %d -> %d'%(n0,n1))
+    pg.fill('input[data-sfq="list"][data-k="B"]', ''); pg.wait_for_timeout(100)
     pg.click('#sfPrep'); pg.wait_for_timeout(700)
     # strada: chi l'ha scelta decide dove passa la curva
     ok = pg.evaluate("""()=>{const P=window.__SFIDA.prep,T=window.__SFIDA_T;P.stage='terrPlace';P.att='A';P.def='B';P.pick={A:['wood','road'],B:['hill','field']};P.queue=[{t:'road',side:'A'}];P.qi=0;P.terrain=[];

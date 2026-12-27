@@ -68,16 +68,24 @@
 
   function regionsFor(arA, arB) { const r = new Set([...SIM().regionsOf(LISTS[arA.list] || {}), ...SIM().regionsOf(LISTS[arB.list] || {})]); return r.size ? [...r] : ["Pianura"]; }
 
+  // elenco eserciti lungo: raggruppato per epoca e filtrabile scrivendo numero o nome
+  const ERAS = [[-99999, -500, "eraAnc"], [-500, 476, "eraClass"], [476, 1100, "eraEarly"], [1100, 1500, "eraMed"], [1500, 99999, "eraRen"]];
+  function listOptions(ids, selId, q) { const qq = (q || "").trim().toLowerCase();
+    const hit = (id) => !qq || String(id) === qq || String(id).startsWith(qq) || listName(LISTS[id]).toLowerCase().includes(qq);
+    const pick = ids.filter(hit); if (selId && !pick.includes(+selId) && ids.includes(+selId)) pick.unshift(+selId);
+    return ERAS.map(([lo, hi, key]) => { const g = pick.filter((id) => { const y = (LISTS[id].years || [0])[0]; return y >= lo && y < hi; }); if (!g.length) return "";
+      return `<optgroup label="${esc(T(key))}">${g.map((i) => `<option value="${i}"${+selId === i ? " selected" : ""}>#${i} ${esc(listName(LISTS[i]))}</option>`).join("")}</optgroup>`; }).join("")
+      || `<option value="" disabled>${esc(T("sfListNone"))}</option>`; }
   function sidePanel(k) {
     const s = ST[k], ar = armyOf(s);
     const opts = [["cur", T("sfSrcCur")], ["typ", T("sfSrcTyp")]].concat(session ? [["mine", T("sfSrcMine")]] : []).concat(k === "B" ? [["bot", "🤖 " + T("sfSrcBot")]] : []);
     const ids = Object.keys(LISTS).filter((x) => /^\d+$/.test(x)).map(Number).sort((a, b) => a - b);
     const botIds = tourSel() ? ids.filter((id) => A.tournamentAllows(LISTS[id], tourSel())) : ids; // con un torneo, solo gli eserciti ammessi
     const src = `<label>${T("sfSrc")} <select data-sf="src" data-k="${k}">${opts.map(([v, l]) => `<option value="${v}"${s.src === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
-      ${s.src === "typ" ? `<label><select data-sf="list" data-k="${k}">${ids.map((i) => `<option value="${i}"${+s.list === i ? " selected" : ""}>#${i} ${esc(listName(LISTS[i]))}</option>`).join("")}</select></label>` : ""}
+      ${s.src === "typ" ? `<label class="sflistq">🔎 <input type="search" data-sfq="list" data-k="${k}" placeholder="${esc(T("sfListSearch"))}" autocomplete="off"></label><label><select data-sf="list" data-k="${k}">${listOptions(ids, s.list)}</select></label>` : ""}
       ${s.src === "bot" ? `<label class="sfbottour">🏆 ${T("sfBotTour")} <select data-sf="tour"><option value="">${T("sfRulesNone", { p: (ST.A.army && ST.A.army.points) || 200 })}</option>${(AP().TOURS || []).map((t) => `<option value="${t.id}"${String(ST.tour) === String(t.id) ? " selected" : ""}>${esc(t.name)} · ${t.points || 200} pt</option>`).join("")}</select></label>
       ${tourSel() ? `<p class="small mut sfbotinfo">🤖 ${T("sfBotTourInfo", { n: botIds.length, t: esc(tourSel().name), p: pointsOf() })}</p>` : ""}
-      <label><select data-sf="botlist" data-k="${k}"><option value="">🎲 ${tourSel() ? esc(T("sfBotRandomTour", { t: tourSel().name })) : T("sfBotRandom")}</option><option value="hist"${s.botList === "hist" ? " selected" : ""}>📜 ${T("sfBotHist")}</option><optgroup label="${esc(tourSel() ? T("sfBotPickTour") : T("sfBotPick"))}">${botIds.map((i) => `<option value="${i}"${+s.botList === i ? " selected" : ""}>#${i} ${esc(listName(LISTS[i]))}</option>`).join("")}</optgroup></select></label>` : ""}
+      <label class="sflistq">🔎 <input type="search" data-sfq="botlist" data-k="${k}" placeholder="${esc(T("sfListSearch"))}" autocomplete="off"></label><label><select data-sf="botlist" data-k="${k}"><option value="">🎲 ${tourSel() ? esc(T("sfBotRandomTour", { t: tourSel().name })) : T("sfBotRandom")}</option><option value="hist"${s.botList === "hist" ? " selected" : ""}>📜 ${T("sfBotHist")}</option>${listOptions(botIds, s.botList)}</select></label>` : ""}
       ${s.src === "mine" ? `<label><select data-sf="mine" data-k="${k}"><option value="">—</option>${(mine || []).map((m) => `<option value="${m.id}"${s.mineId === m.id ? " selected" : ""}>${esc(m.name)} (#${m.list_id})</option>`).join("")}</select></label>` : ""}`;
     if (!ar && s.src === "bot") return `<div class="card sfside sf-${k}"><h3>${T("sfSideB")}</h3><div class="row wrapr">${src}</div><p class="err">${T("sfBotNone")}</p></div>`;
     if (!ar) return `<div class="card sfside sf-${k}"><h3>${k === "A" ? T("sfSideA") : T("sfSideB")}</h3><div class="row wrapr">${src}</div><p class="mut">${T("sfNoArmy")}</p></div>`;
@@ -1411,6 +1419,13 @@
   }
 
   function wire(host) {
+    // ricerca negli elenchi degli eserciti: si ricostruiscono solo le voci del menu accanto
+    host.querySelectorAll("[data-sfq]").forEach((inp) => (inp.oninput = () => { const k = inp.dataset.k, f = inp.dataset.sfq, sv = ST[k];
+      const sel = host.querySelector(`select[data-sf="${f}"][data-k="${k}"]`); if (!sel) return;
+      const all = Object.keys(LISTS).filter((x) => /^\d+$/.test(x)).map(Number).sort((a, b) => a - b);
+      if (f === "list") sel.innerHTML = listOptions(all, sv.list, inp.value);
+      else { const ids = tourSel() ? all.filter((id) => A.tournamentAllows(LISTS[id], tourSel())) : all; const keep = [...sel.options].filter((o) => o.value === "" || o.value === "hist").map((o) => o.outerHTML).join("");
+        sel.innerHTML = keep + listOptions(ids, sv.botList, inp.value); } }));
     host.querySelectorAll("[data-sf]").forEach((el) => (el.onchange = async () => {
       const k = el.dataset.k, s = k && ST[k]; const v = el.value;
       if (el.dataset.sf === "src") { s.src = v; s.army = null; if (v === "mine") s.mineId = (mine && mine[0] && mine[0].id) || null; await loadSide(k); }

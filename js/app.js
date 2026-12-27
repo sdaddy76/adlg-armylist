@@ -211,7 +211,7 @@ function renderMain() {
     $("armyYear").placeholder = L0 && L0.years ? `${Math.abs(L0.years[0])}–${Math.abs(L0.years[1])}` : ""; }
   const tt = tourOf(); $("selTour").value = tt ? tt.id : ""; $("selPts").disabled = !!tt;
   $("tourInfo").hidden = !tt; if (tt) $("tourInfo").innerHTML = tourInfoHtml(tt);
-  $("bSend").hidden = !tt; dualPaint(tt);
+  $("bSend").hidden = !tt; dualPaint(tt); $("bSendAs").hidden = !(tt && profile && profile.is_admin);
   const ls = tt ? lockState(tt) : { s: "open" };
   LOCKED = ls.s === "closed";
   if (ls.s === "unlocked" && army.list !== ls.list && LISTS[ls.list]) { const keep = army.tournament; army = A.newArmy(ls.list, tt.points, LISTS); army.tournament = keep; currentId = null; }
@@ -1112,6 +1112,7 @@ function wireBuilder() {
   $("bSave").onclick = () => saveArmy(false);
   $("bSaveAs").onclick = () => saveArmy(true);
   $("bSend").onclick = () => sendToChecker();
+  $("bSendAs").onclick = () => sendAsPlayer();
   $("selTour").onchange = () => setTournament($("selTour").value || null);
 }
 
@@ -1414,6 +1415,27 @@ async function geoSearch(addr, loc) {
   return [];
 }
 // ---------- invio al list checker ----------
+// admin: invia al list checker la lista del costruttore a nome di un iscritto del torneo, sempre (anche a liste chiuse o scadute)
+async function sendAsPlayer(pid, slotPick) {
+  const t = tourOf(); if (!t || !(profile && profile.is_admin)) return;
+  if (!army.list) { toast(T("emptyTitle")); return; }
+  if (!pid) {
+    const { data: ps, error } = await sb.from("tournament_players").select("id,name,user_id,dropped").eq("tournament_id", t.id).order("name");
+    if (error) return toast(T("error", { e: error.message })); if (!(ps || []).length) return toast(T("tNone"));
+    return pickMenu(ps.map((p) => ({ label: `${p.dropped ? "⛔ " : ""}${p.name}${p.user_id ? "" : " · " + T("sendAsNoAcc")}`, fn: () => sendAsPlayer(p.id) })));
+  }
+  if (t.dual_lists && !slotPick) return pickMenu([1, 2].map((k) => ({ label: `📋 ${T("dualSendAs", { l: T(k === 1 ? "dualA" : "dualB") })}`, fn: () => sendAsPlayer(pid, k) })));
+  const v = validate(); if (!v.valid && !confirm(T("sendAsInvalid"))) return;
+  let units = null; try { units = A.cohesion(army, LISTS).breakPoint; } catch (e) {}
+  const b = $("bSendAs"); b.disabled = true;
+  try {
+    const r = await sb.rpc("adlg_admin_submit", { p_player: pid, p_list_no: t.dual_lists ? slotPick : 1, p_list_id: army.list, p_total: v.total, p_valid: v.valid, p_text: exportText(), p_data: { army }, p_units: units });
+    if (r.error) return toast(T("error", { e: r.error.message }));
+    const m = await sb.functions.invoke("send-list", { body: { player_id: pid, resend: true, share_url: location.origin + location.pathname } }).catch((e) => ({ error: e }));
+    const st = m && m.data && m.data.status;
+    toast(st === "sent" ? T("sendAsOk") : st === "not_configured" ? T("tgResendNoChecker") : T("sendAsSaved"));
+  } finally { b.disabled = false; }
+}
 async function sendToChecker(slotPick) {
   const t = tourOf(); if (!t) { toast(T("sendNeedT")); return; }
   if (!army.list) { toast(T("emptyTitle")); return; }
@@ -3130,7 +3152,7 @@ function tgDraw() {
     <div class="tabs" role="tablist">${tabs.map((k) => `<button role="tab" aria-selected="${TG.tab === k}" class="${TG.tab === k ? "on" : ""}" data-tgtab="${k}">${T("tg_" + k)}</button>`).join("")}</div>
     ${TG.org ? `<p class="mut small tgsync" id="tgSync" aria-live="polite">${T("tgSyncOn")}</p>` : ""}<div id="tgPane"></div>`;
   const P = $("tgPane");
-  if (TG.tab === "info") renderTournaments(t.id, P);
+  if (TG.tab === "info") Promise.resolve(renderTournaments(t.id, P)).then(() => tgListsBox(P, t));
   if (TG.tab === "players") tgPlayers(P);
   if (TG.tab === "rounds") tgRounds(P);
   if (TG.tab === "standings") tgStandings(P);
@@ -3286,7 +3308,7 @@ function tgPlayers(P) {
       <td class="n"><input name="units" type="number" min="1" max="99" value="${p.units ?? ""}" class="num"></td><td class="n"><input name="adjust" type="number" value="${p.adjust || 0}" class="num"></td>
       <td class="n"><input name="tiebreak" type="number" min="1" value="${p.tiebreak ?? ""}" class="num"></td><td><input type="checkbox" name="dropped" ${p.dropped ? "checked" : ""} aria-label="${T("tgDropped")}"></td>
       <td>${hasGames(p.id) ? (p.dropped ? "" : `<button class="lnk" data-tgdrop="${p.id}" title="${esc(T("tgDropHelp"))}">${T("tgDropBtn")}</button>`) : `<button class="lnk" data-tgdel="${p.id}" data-name="${esc(p.name)}">${T("del")}</button>`}
-        ${profile && profile.is_admin && (p.user_id || p.submission_id) && !p.dropped ? `<button class="lnk" data-tgresend="${p.id}" data-name="${esc(p.name)}" title="${esc(T("tgResendHelp"))}">📧 ${T("tgResend")}</button>` : ""}</td></tr>`).join("") + `</tbody></table></div>`;
+        ${profile && profile.is_admin && (p.user_id || p.submission_id) ? `<button class="lnk" data-tgresend="${p.id}" data-name="${esc(p.name)}" title="${esc(T("tgResendHelp"))}">📧 ${T("tgResend")}</button>` : ""}</td></tr>`).join("") + `</tbody></table></div>`;
   $("tgImport").onclick = tgImport;
   $("tgEloAuto").onclick = async () => { const { data, error } = await sb.rpc("adlg_elo_rematch_tournament", { p_tournament: TG.t.id }); if (error) return toast(T("error", { e: error.message })); toast(T("eloMatched", { n: data || 0, t: TG.players.length })); await tgLoad(TG.t.id); tgDraw(); };
   if ($("tgCsv")) $("tgCsv").onclick = () => contactsCsv(TG.players.filter((p) => !p.dropped).map((p) => { const c = TG.contacts.get(p.user_id) || {};
@@ -3539,6 +3561,25 @@ function teamTable(rows) {
 // l'esercito di ciascuno si mostra in classifica solo quando le liste sono pubbliche: elenco iscritti pubblico,
 // liste chiuse o scadute, oppure torneo iniziato (prima partita). Prima resta riservato a giocatore e list checker.
 const armiesPublic = (t, games) => !!(t && (t.entries_public || t.lists_closed || (t.lists_deadline && Date.now() > new Date(t.lists_deadline).getTime()) || (games || []).length));
+// info del torneo: per list checker, organizzatore e arbitri, gli iscritti con la lista inviata e il pulsante per scaricarla
+async function tgListsBox(P, t) {
+  if (!session) return; const { data, error } = await sb.rpc("adlg_tournament_lists", { p_tournament: t.id }); if (error || !data) return;
+  const box = document.createElement("div"); box.className = "card tglists"; P.appendChild(box);
+  const rows = data; const nSent = rows.filter((r) => r.lists.length).length;
+  box.innerHTML = `<h3>📋 ${T("tlTitle")}</h3><p class="mut small">${T("tlHelp", { a: nSent, n: rows.length })}</p>
+    <table class="st"><thead><tr><th>${T("player")}</th><th>${T("listCol")}</th><th>${T("myReview")}</th><th></th></tr></thead><tbody>${rows.map((r) => {
+      const ls = r.lists; if (!ls.length) return `<tr class="${r.dropped ? "dropped" : ""}"><td>${esc(r.name)}${r.club ? ` <span class="mut small">${esc(r.club)}</span>` : ""}</td><td class="mut" colspan="3">${r.offline ? T("tlOffline") : T("tlNone")}</td></tr>`;
+      return ls.map((x, i) => `<tr class="${r.dropped ? "dropped" : ""}"><td>${i ? "" : esc(r.name) + (r.club ? ` <span class="mut small">${esc(r.club)}</span>` : "")}${t.dual_lists ? ` <span class="badge">${x.list_no === 2 ? "B" : "A"}</span>` : ""}</td>
+        <td class="bancell">${LISTS[x.list_id] ? `${bannerOf(x.list_id, 20)}#${x.list_id} ${esc(listName(LISTS[x.list_id]))}` : "#" + x.list_id} <span class="mut small">${x.total} pt · ${new Date(x.created_at).toLocaleDateString()}</span></td>
+        <td><span class="badge ${x.review_status === "approved" ? "ok" : x.review_status === "rejected" ? "ko" : ""}">${T("rv_" + x.review_status)}</span></td>
+        <td><button type="button" data-tldl="${x.id}" data-name="${esc(r.name)}">⬇ ${T("tlDownload")}</button> <button type="button" class="lnk" data-tltxt="${x.id}">${T("tlText")}</button></td></tr>`).join(""); }).join("")}</tbody></table>`;
+  const byId = {}; rows.forEach((r) => r.lists.forEach((x) => { byId[x.id] = x; }));
+  box.querySelectorAll("[data-tldl]").forEach((b) => (b.onclick = async () => { const x = byId[b.dataset.tldl]; const a = x && x.data && (x.data.army || x.data); if (!a) return toast(T("tlNoData"));
+    b.disabled = true; try { const { blob, fname } = await makeXlsxFor(a, b.dataset.name); const l = document.createElement("a"); l.href = URL.createObjectURL(blob); l.download = fname; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 4000); }
+    catch (e) { toast(T("error", { e: e.message })); } finally { b.disabled = false; } }));
+  box.querySelectorAll("[data-tltxt]").forEach((b) => (b.onclick = () => { const x = byId[b.dataset.tltxt]; const l = document.createElement("a");
+    l.href = URL.createObjectURL(new Blob([x.text || ""], { type: "text/plain;charset=utf-8" })); l.download = `ADLG ${x.list_id} ${(b.closest("tr").cells[0].textContent || "").trim()}.txt`; l.click(); }));
+}
 function tgStandings(P) {
   const o = tgOpts(TG.t); const AP_ = armiesPublic(TG.t, TG.games); const LID = (p) => (AP_ ? p.list_id : null); const rows = TY().standings(TG.players, TG.games, { mode: o.mode, byePts: o.byePts });
   const maxR = Math.max(0, ...TG.games.map((g) => g.round));
@@ -5396,6 +5437,11 @@ if (tok) await loadShared(tok);
 route();
 loadDbNames();
 // file Excel della lista corrente (usato da "Esporta Excel" e dall'invio per email)
+// foglio Excel di un esercito qualunque (lista ricevuta da un iscritto), con il nome del giocatore
+async function makeXlsxFor(a, player) { const keep = [army, armyName, profile];
+  try { army = JSON.parse(JSON.stringify(a)); armyName = ""; profile = { ...(profile || {}), display_name: player || "" }; const r = await makeXlsx();
+    r.fname = `ADLG ${army.list} ${(player || "").replace(/[^\p{L}\p{N} _.-]+/gu, "").trim()} ${army.points}pt.xlsx`.replace(/\s+/g, " "); return r; }
+  finally { [army, armyName, profile] = keep; } }
 async function makeXlsx() {
   const load = (src) => new Promise((ok, ko) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
   if (!window.JSZip) await load("js/vendor/jszip.min.js");

@@ -1,14 +1,14 @@
 # vista pubblica: mai il numero di unità; esercito principale accanto al giocatore negli abbinamenti e in classifica (con ID ed ELO);
-# elenco iscritti sulla pagina del torneo quando le liste sono chiuse e approvate
+# elenco iscritti sulla pagina del torneo con l'esercito quando il list checker ha pubblicato le liste
 import json, urllib.parse as up
 from playwright.sync_api import sync_playwright
 TID = "44444444-4444-4444-4444-444444444444"
 TO = [{"id": TID, "name": "Torneo Pubblico", "location": "Roma", "event_date": "2027-03-01", "end_date": "2027-03-01", "points": 200, "list_mode": "all", "rules": [], "published": True,
-       "created_by": "zz", "schedule": [], "lists_closed": True, "lists_deadline": "2026-12-01T20:00:00Z", "pairing": {"mode": "fixed"}}]
+       "created_by": "zz", "schedule": [], "lists_closed": True, "entries_public": True, "lists_deadline": "2026-12-01T20:00:00Z", "pairing": {"mode": "fixed"}}]
 PUB = {"players": [{"id": "a", "name": "Mario Rossi", "club": "Roma", "list_id": 53, "elo_no": 682, "elo": 1520, "dropped": False},
                    {"id": "b", "name": "Luca Bianchi", "club": "Napoli", "list_id": 9, "elo_no": 910, "elo": 1480, "dropped": False}],
        "games": [{"id": "g1", "round": 1, "table_no": 1, "p1": "a", "p2": "b", "r1": "W", "l1": 3, "l2": 12, "pts1": 95, "pts2": 15}]}
-ENT = {"show": True, "complete": True, "players": [{"name": "Luca Bianchi", "elo_no": 910, "elo": 1480, "list_id": 9}, {"name": "Mario Rossi", "elo_no": 682, "elo": 1520, "list_id": 53}]}
+ENT = {"show": True, "phase": "public", "complete": True, "players": [{"name": "Luca Bianchi", "elo_no": 910, "elo": 1480, "list_id": 9}, {"name": "Mario Rossi", "elo_no": 682, "elo": 1520, "list_id": 53}]}
 def handle(route):
     req = route.request; path = up.urlparse(req.url).path.split('/rest/v1/')[-1]; body = '[]'
     if path.startswith('rpc/'):

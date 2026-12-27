@@ -2110,14 +2110,18 @@ function renderTournaments(arg, target) {
   </div>`).join("") + (target && list.some((t) => t.lat != null) ? mapH : "");
   renderTourMap(list, B); wireMyTours(); tourRegPaint(list);
   B.querySelectorAll("[data-tpedit]").forEach((b) => (b.onclick = () => { PENDING_TEDIT = b.dataset.tpedit; ADMIN_OTHERS_OPEN = true; location.hash = "#tournaments"; }));
-  // iscritti con nome, ID ADLG, ELO ed esercito principale: pubblici quando il list checker ha chiuso le liste e le ha approvate tutte
-  // (mai unità né alleati); chi gestisce il torneo li vede sempre
-  list.filter((t) => t.entries_public || t.lists_closed || deadlinePassed(t) || (session && (t.created_by === session.user.id || (CHECKER_TOURS || []).some((c) => c.id === t.id)))).forEach(async (t) => {
+  // iscritti: con le liste aperte chi ha un account vede nomi, ID, ELO e semaforo della lista; a liste chiuse solo nomi, ID ed ELO;
+  // quando il list checker pubblica le liste anche l'esercito di ciascuno. Chi gestisce il torneo vede sempre tutto (mai unità né alleati).
+  list.forEach(async (t) => {
     const { data } = await sb.rpc("adlg_tournament_entrants", { p_tournament: t.id });
     const el = $("ent-" + t.id), w = $("entw-" + t.id); if (!el || !w || !data || !data.show) return;
     const P = data.players || []; w.hidden = false;
-    el.innerHTML = P.length ? `${data.complete || !(session && (t.created_by === session.user.id || (CHECKER_TOURS || []).some((c) => c.id === t.id))) ? "" : `<p class="small">${T("entPartial")}</p>`}<div class="wideonly"><table class="st"><thead><tr><th>${T("player")}</th><th class="n">ID</th><th class="n">ELO</th><th>${T("listCol")}</th></tr></thead><tbody>${P.map((x) => `<tr><td>${esc(x.name || "")}</td><td class="n">${x.elo_no || ""}</td><td class="n">${x.elo || ""}</td>
-      <td class="bancell">${x.list_id && LISTS[x.list_id] ? `${bannerOf(x.list_id, 20)}${esc(listName(LISTS[x.list_id]))}` : `<span class="mut">—</span>`}</td></tr>`).join("")}</tbody></table></div>` : T("noEntries");
+    const staff = session && (t.created_by === session.user.id || (CHECKER_TOURS || []).some((c) => c.id === t.id) || (profile && profile.is_admin));
+    const showSt = P.some((x) => x.st), showArmy = P.some((x) => x.list_id);
+    const note = data.phase === "public" ? T("entPhasePublic") : data.phase === "closed" ? T("entPhaseClosed") : T("entPhaseOpen");
+    el.innerHTML = P.length ? `<p class="small">${note}${staff && !data.complete ? " " + T("entPartial") : ""}</p>${showSt ? `<div class="row lights">${lightsLegend(P.map((x) => x.st))}</div>` : ""}
+      <div class="wideonly"><table class="st"><thead><tr><th>${T("player")}</th><th class="n">ID</th><th class="n">ELO</th>${showArmy ? `<th>${T("listCol")}</th>` : ""}</tr></thead><tbody>${P.map((x) =>
+        `<tr><td>${showSt ? listLight(x.st) + " " : ""}${esc(x.name || "")}</td><td class="n">${x.elo_no || ""}</td><td class="n">${x.elo || ""}</td>${showArmy ? `<td class="bancell">${x.list_id && LISTS[x.list_id] ? `${bannerOf(x.list_id, 20)}${esc(listName(LISTS[x.list_id]))}` : `<span class="mut">—</span>`}</td>` : ""}</tr>`).join("")}</tbody></table></div>` : T("noEntries");
   });
 }
 // pagina generale: solo l'elenco con le informazioni principali; il pulsante porta alla pagina del torneo
@@ -3558,9 +3562,9 @@ function teamTable(rows) {
     `<tr><td class="n">${x.rank}</td><td><b>${esc(x.team)}</b></td><td class="n"><b>${x.tot}</b></td><td class="n">${x.W}</td><td class="n">${x.D}</td><td class="n">${x.L}</td><td class="mut small">${esc(x.n.join(", "))}</td></tr>`).join("")}</tbody></table>`;
 }
 // ---- classifica ----
-// l'esercito di ciascuno si mostra in classifica solo quando le liste sono pubbliche: elenco iscritti pubblico,
-// liste chiuse o scadute, oppure torneo iniziato (prima partita). Prima resta riservato a giocatore e list checker.
-const armiesPublic = (t, games) => !!(t && (t.entries_public || t.lists_closed || (t.lists_deadline && Date.now() > new Date(t.lists_deadline).getTime()) || (games || []).length));
+// l'esercito di ciascuno si mostra in classifica a tutti solo quando il list checker pubblica le liste;
+// prima lo vedono solo chi gestisce il torneo (organizzatore, list checker, arbitri, admin).
+const armiesPublic = (t) => !!(t && t.entries_public);
 // info del torneo: per list checker, organizzatore e arbitri, gli iscritti con la lista inviata e il pulsante per scaricarla
 async function tgListsBox(P, t) {
   if (!session) return; const { data, error } = await sb.rpc("adlg_tournament_lists", { p_tournament: t.id }); if (error || !data) return;
@@ -3581,7 +3585,7 @@ async function tgListsBox(P, t) {
     l.href = URL.createObjectURL(new Blob([x.text || ""], { type: "text/plain;charset=utf-8" })); l.download = `ADLG ${x.list_id} ${(b.closest("tr").cells[0].textContent || "").trim()}.txt`; l.click(); }));
 }
 function tgStandings(P) {
-  const o = tgOpts(TG.t); const AP_ = armiesPublic(TG.t, TG.games); const LID = (p) => (AP_ ? p.list_id : null); const rows = TY().standings(TG.players, TG.games, { mode: o.mode, byePts: o.byePts });
+  const o = tgOpts(TG.t); const AP_ = armiesPublic(TG.t) || TG.org; const LID = (p) => (AP_ ? p.list_id : null); const rows = TY().standings(TG.players, TG.games, { mode: o.mode, byePts: o.byePts });
   const maxR = Math.max(0, ...TG.games.map((g) => g.round));
   P.innerHTML = `<div class="row"><button id="tgCsv">${T("tgCsv")}</button>${TG.org ? `<button id="tgXls">📗 ${T("tgXls")}</button>` : ""}${TG.org && TG.dbx ? `<button id="tgBk">💾 ${T("dbxBtn")}</button>` : ""}<a class="btnlink" href="#proiettore-${TG.t.id}" target="_blank" rel="noopener">📺 ${T("pjOpen")}</a><span class="mut">${T("tgStandHelp")}</span></div>
     <div class="wideonly"><table class="st sortable tgs"><thead><tr><th class="n" data-s="n">#</th><th data-s="t">${T("player")}</th><th class="n" data-s="n">ID</th><th class="n" data-s="n">ELO</th><th data-s="t">${T("tgClubCol")}</th><th data-s="t">${T("listCol")}</th>

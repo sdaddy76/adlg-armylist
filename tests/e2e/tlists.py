@@ -20,8 +20,8 @@ def handle(route):
     elif path.startswith('submissions'): SUBREAD.append(req.url)
     route.fulfill(status=200, content_type='application/json', body=body)
 CALLS = []; SUBREAD = []; RPCS = []
-ARMY = json.load(open('/home/claude/work/stefan.json'))
-LISTS_RPC = [{'player_id': 'p1', 'name': 'Stefan Madre', 'club': 'Rhein-Main', 'dropped': False, 'offline': False, 'lists': [{'id': 's1', 'list_no': 1, 'list_id': 155, 'total': 200, 'valid': True, 'review_status': 'pending', 'created_at': '2026-12-20T10:00:00Z', 'data': {'army': ARMY}, 'text': 'testo'}]}, {'player_id': 'p0', 'name': 'Nome Cognome0', 'club': 'C', 'dropped': False, 'offline': False, 'lists': []}]
+ARMY = json.loads('{"list": 126, "points": 200, "year": 905, "options": [2], "tournament": null, "corps": [\n  {"ally": null, "general": {"quality": "Stratega", "included": true, "includedIn": 0}, "units": [{"slot": "cavalleria-tematica", "item": 0, "qty": 6, "upgrades": []}, {"slot": "skoutatoi", "item": 0, "qty": 4, "upgrades": []}, {"slot": "kataphraktoi", "item": 0, "qty": 1, "upgrades": []}]},\n  {"ally": null, "general": {"quality": "Competente", "unreliable": true}, "units": [{"slot": "cursores", "item": 0, "qty": 2, "upgrades": []}, {"slot": "arcieri", "item": 0, "qty": 2, "upgrades": []}]},\n  {"ally": {"list": 158, "options": []}, "general": {"quality": "Ordinario"}, "units": [{"slot": "guerrieri-slavi", "item": 0, "qty": 3, "upgrades": []}, {"slot": "cavalleria-slava", "item": 0, "qty": 1, "upgrades": []}]}]}')  # esercito di prova (Bizantini tematici, 157 punti)
+LISTS_RPC = [{'player_id': 'p1', 'name': 'Nome Cognome1', 'club': 'C', 'dropped': False, 'offline': False, 'lists': [{'id': 's1', 'list_no': 1, 'list_id': 126, 'total': 157, 'valid': True, 'review_status': 'pending', 'created_at': '2026-12-20T10:00:00Z', 'data': {'army': ARMY}, 'text': 'testo'}]}, {'player_id': 'p0', 'name': 'Nome Cognome0', 'club': 'C', 'dropped': False, 'offline': False, 'lists': []}]
 def fn(route):
     CALLS.append((route.request.url, route.request.post_data)); route.fulfill(status=200, content_type='application/json', body=json.dumps({'status': 'sent', 'n': 1}))
 with sync_playwright() as p:
@@ -36,7 +36,7 @@ with sync_playwright() as p:
     with pg.expect_download() as d: pg.evaluate("()=>document.querySelector('[data-tldl=s1]').click()")
     path = '/tmp/tl.xlsx'; d.value.save_as(path); ws = openpyxl.load_workbook(path, data_only=True)['Standard format (200 pts)']
     print('excel', d.value.suggested_filename, ws['J44'].value, ws['D44'].value)
-    if ws['J44'].value != 200: errs.append('excel scaricato senza totale giusto: %s' % ws['J44'].value)
+    if ws['J44'].value != 157: errs.append('excel scaricato senza totale giusto: %s' % ws['J44'].value)
     # invio a nome di un iscritto dal costruttore (admin)
     pg.evaluate("()=>{const a=ADLG_TEST.army();}")
     pg.goto('http://localhost:8771/?test=1#builder'); pg.wait_for_selector('html[data-ready=user]', timeout=45000); pg.wait_for_timeout(800)

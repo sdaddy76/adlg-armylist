@@ -11,7 +11,8 @@ for (const l of Object.values(L)) {
     sl.items.forEach((it, ii) => {
       nItems++;
       // voce riservata a un'opzione («Nobili (solo Croati)»): si prova con quell'opzione attiva
-      const oo = it.opt && !s.allyTable ? [...oo0, l.sections.findIndex((x) => x.title === it.opt)] : oo0;
+      const o1 = Array.isArray(it.opt) ? it.opt[0] : it.opt;
+      const oo = o1 ? [...oo0, LL.sections.findIndex((x) => x.title === o1)] : oo0;
       // per "sostituisci tutti" fuori opzione o slot sostituiti, l'aggiunta parte da esercito vuoto
       // voci a quota («al massimo 1/4 di …»): si aggiungono dopo qualche unità dello stesso blocco
       const base = it.fracGroup ? [{ slot: sl.id, item: sl.items.findIndex((x) => !x.fracGroup), qty: 3, upgrades: [] }] : [];

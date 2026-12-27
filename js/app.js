@@ -3536,14 +3536,17 @@ function teamTable(rows) {
     `<tr><td class="n">${x.rank}</td><td><b>${esc(x.team)}</b></td><td class="n"><b>${x.tot}</b></td><td class="n">${x.W}</td><td class="n">${x.D}</td><td class="n">${x.L}</td><td class="mut small">${esc(x.n.join(", "))}</td></tr>`).join("")}</tbody></table>`;
 }
 // ---- classifica ----
+// l'esercito di ciascuno si mostra in classifica solo quando le liste sono pubbliche: elenco iscritti pubblico,
+// liste chiuse o scadute, oppure torneo iniziato (prima partita). Prima resta riservato a giocatore e list checker.
+const armiesPublic = (t, games) => !!(t && (t.entries_public || t.lists_closed || (t.lists_deadline && Date.now() > new Date(t.lists_deadline).getTime()) || (games || []).length));
 function tgStandings(P) {
-  const o = tgOpts(TG.t); const rows = TY().standings(TG.players, TG.games, { mode: o.mode, byePts: o.byePts });
+  const o = tgOpts(TG.t); const AP_ = armiesPublic(TG.t, TG.games); const LID = (p) => (AP_ ? p.list_id : null); const rows = TY().standings(TG.players, TG.games, { mode: o.mode, byePts: o.byePts });
   const maxR = Math.max(0, ...TG.games.map((g) => g.round));
   P.innerHTML = `<div class="row"><button id="tgCsv">${T("tgCsv")}</button>${TG.org ? `<button id="tgXls">📗 ${T("tgXls")}</button>` : ""}${TG.org && TG.dbx ? `<button id="tgBk">💾 ${T("dbxBtn")}</button>` : ""}<a class="btnlink" href="#proiettore-${TG.t.id}" target="_blank" rel="noopener">📺 ${T("pjOpen")}</a><span class="mut">${T("tgStandHelp")}</span></div>
     <div class="wideonly"><table class="st sortable tgs"><thead><tr><th class="n" data-s="n">#</th><th data-s="t">${T("player")}</th><th class="n" data-s="n">ID</th><th class="n" data-s="n">ELO</th><th data-s="t">${T("tgClubCol")}</th><th data-s="t">${T("listCol")}</th>
       <th class="n" data-s="n">${T("tgPts")}</th><th class="n" data-s="n">${T("tgOppScore")}</th><th class="n" data-s="n">${T("oddsWin")[0]}</th><th class="n" data-s="n">${T("oddsDraw")[0]}</th><th class="n" data-s="n">${T("oddsLoss")[0]}</th>
       <th class="n" data-s="n">${T("tgGenKilled")}</th><th class="n" data-s="n">${T("tgCampsTaken")}</th>${Array.from({ length: maxR }, (_, i) => `<th class="n" data-s="n">${T("tgR")}${i + 1}</th>`).join("")}<th class="n" data-s="n">${T("tgAdjust")}</th></tr></thead><tbody>` +
-    rows.map((r) => `<tr class="${r.p.dropped ? "dropped" : ""}"><td class="n">${r.rank}</td><td>${playerLink(r.p, esc(r.p.name))}${r.p.dropped ? ` <small class="mut">(${T("tgDropped").toLowerCase()})</small>` : ""}</td><td class="n" data-v="${r.p.elo_no || 0}">${r.p.elo_no || ""}</td><td class="n" data-v="${eloVal(r.p) || 0}">${eloVal(r.p) || ""}</td><td>${esc(r.p.club || "")}</td><td data-v="${r.p.list_id || ""}" class="bancell">${r.p.list_id ? `${bannerOf(r.p.list_id, 24)}#${r.p.list_id} ${esc(listName(LISTS[r.p.list_id]))}` : ""}</td>
+    rows.map((r) => `<tr class="${r.p.dropped ? "dropped" : ""}"><td class="n">${r.rank}</td><td>${playerLink(r.p, esc(r.p.name))}${r.p.dropped ? ` <small class="mut">(${T("tgDropped").toLowerCase()})</small>` : ""}</td><td class="n" data-v="${r.p.elo_no || 0}">${r.p.elo_no || ""}</td><td class="n" data-v="${eloVal(r.p) || 0}">${eloVal(r.p) || ""}</td><td>${esc(r.p.club || "")}</td><td data-v="${LID(r.p) || ""}" class="bancell">${LID(r.p) ? `${bannerOf(LID(r.p), 24)}#${LID(r.p)} ${esc(listName(LISTS[LID(r.p)]))}` : ""}</td>
       <td class="n"><b>${r.total}</b></td><td class="n">${r.oppScore}</td><td class="n">${r.W}</td><td class="n">${r.D}</td><td class="n">${r.L}</td><td class="n">${r.genKilled}</td><td class="n">${r.campsTaken}</td>
       ${Array.from({ length: maxR }, (_, i) => { const x = r.rounds[i + 1]; return `<td class="n" data-v="${x && x.pts != null ? x.pts : ""}" title="${x && x.op ? esc(pName(x.op)) : x && x.bye ? T("tgByeRow") : ""}">${x ? (x.bye ? `${x.pts}*` : x.pending ? "…" : x.pts) : ""}</td>`; }).join("")}
       <td class="n">${r.p.adjust ? (r.p.adjust > 0 ? "+" : "") + r.p.adjust : ""}</td></tr>`).join("") + `</tbody></table></div>
@@ -3562,7 +3565,7 @@ function tgStandings(P) {
   };
   $("tgCsv").onclick = () => {
     const head = ["#", T("player"), "ID", "ELO", T("tgClubCol"), T("listCol"), T("tgPts"), T("tgOppScore"), "W", "D", "L", T("tgGenKilled"), T("tgCampsTaken"), ...Array.from({ length: maxR }, (_, i) => T("tgR") + (i + 1))];
-    const lines = [head].concat(rows.map((r) => [r.rank, r.p.name, r.p.elo_no || "", eloVal(r.p) || "", r.p.club || "", r.p.list_id ? `#${r.p.list_id} ${listName(LISTS[r.p.list_id])}` : "", r.total, r.oppScore, r.W, r.D, r.L, r.genKilled, r.campsTaken, ...Array.from({ length: maxR }, (_, i) => (r.rounds[i + 1] && r.rounds[i + 1].pts != null ? r.rounds[i + 1].pts : ""))]));
+    const lines = [head].concat(rows.map((r) => [r.rank, r.p.name, r.p.elo_no || "", eloVal(r.p) || "", r.p.club || "", LID(r.p) ? `#${LID(r.p)} ${listName(LISTS[LID(r.p)])}` : "", r.total, r.oppScore, r.W, r.D, r.L, r.genKilled, r.campsTaken, ...Array.from({ length: maxR }, (_, i) => (r.rounds[i + 1] && r.rounds[i + 1].pts != null ? r.rounds[i + 1].pts : ""))]));
     const csv = "﻿" + lines.map((l) => l.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(";")).join("\r\n");
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = (TG.t.name || "torneo").replace(/[^\w\- ]+/g, "") + " classifica.csv"; a.click();
   };

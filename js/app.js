@@ -4434,7 +4434,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") window.addEv
 let INSTALL_EVT = null;
 window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); INSTALL_EVT = e; const b = $("bInstall"); if (b) b.hidden = false; });
 async function installApp() {
-  if (INSTALL_EVT) { INSTALL_EVT.prompt(); await INSTALL_EVT.userChoice; INSTALL_EVT = null; $("bInstall").hidden = true; return; }
+  if (INSTALL_EVT) { INSTALL_EVT.prompt(); await INSTALL_EVT.userChoice; INSTALL_EVT = null; return; }
   toast(/iphone|ipad|ipod/i.test(navigator.userAgent) ? T("pwaIos") : T("pwaOther"));
 }
 
@@ -5636,7 +5636,11 @@ $("bXlsIn").onchange = async (e) => {
   } catch (err) { toast(T("xiBad", { e: err.message || err })); }
 };
 $("bInstall").onclick = installApp;
-if (/iphone|ipad|ipod/i.test(navigator.userAgent) && !navigator.standalone) $("bInstall").hidden = false;
+// «Installa l'app» sempre visibile quando il sito non è già aperto come app: se il browser non offre l'installazione
+// diretta (già installata, rifiutata in passato, Firefox, Safari…) il pulsante spiega come aggiungerla dal menu del browser
+const IS_APP = (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone;
+if (!IS_APP) $("bInstall").hidden = false;
+window.addEventListener("appinstalled", () => { $("bInstall").hidden = true; toast(T("pwaDone")); });
 $("oddsClose").onclick = () => $("oddsDlg").close();
 
 function openMail() {

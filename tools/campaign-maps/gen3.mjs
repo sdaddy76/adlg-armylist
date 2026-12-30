@@ -19,7 +19,7 @@ function build(name, { N, E, LAB, OPT }) {
   const adj = {}; E.forEach(([a, b]) => { (adj[a] = adj[a] || []).push(b); (adj[b] = adj[b] || []).push(a); });
   const seen = new Set([OPT.start]); let q = [OPT.start]; while (q.length) { const nx = []; q.forEach((x) => (adj[x] || []).forEach((y) => { if (!seen.has(y)) { seen.add(y); nx.push(y); } })); q = nx; }
   if (seen.size !== N.length) throw new Error(name + ": nodi isolati " + N.filter((n) => !seen.has(n[0])).map((n) => n[0]));
-  const W = OPT.W, PAD = 50;
+  const W = OPT.W, PAD = 72;
   const pts = { type: "Feature", geometry: { type: "MultiPoint", coordinates: [...N.map((n) => [n[2], n[3]]), ...E.filter((e) => e[3]).flatMap((e) => e[3])] } };
   const proj = geoConicConformal().parallels(OPT.parallels).rotate(OPT.rotate).fitWidth(W - 2 * PAD, pts);
   const bb = geoPath(proj).bounds(pts); const H = Math.round(bb[1][1] - bb[0][1] + 2 * PAD);
@@ -39,8 +39,8 @@ function build(name, { N, E, LAB, OPT }) {
   const ppd = Math.hypot(...[0, 1].map((i) => proj([OPT.rotate ? -OPT.rotate[0] : 0, 45])[i] - proj([OPT.rotate ? -OPT.rotate[0] : 0, 46])[i]));
   const ph = Math.max(7, Math.min(15, ppd * .11)), peaks = [];
   MOUNTAINS.forEach((l, mi) => { const half = (MWIDTH[mi] || .15) * ppd * (ppd > 90 ? .55 : 1); for (let i = 0; i < l.length - 1; i++) { const a = P(l[i]), b = P(l[i + 1]); const len = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!len) continue;
-      const nx = -(b[1] - a[1]) / len, ny = (b[0] - a[0]) / len; const rows = Math.max(1, Math.round((2 * half) / (ph * 1.1)));
-      for (let t = 0; t < len; t += ph * 1.15) for (let r = 0; r < rows; r++) { const off = rows === 1 ? 0 : -half + (2 * half * (r + .5)) / rows;
+      const nx = -(b[1] - a[1]) / len, ny = (b[0] - a[0]) / len; const rows = Math.max(1, Math.round((2 * half) / (ph * 2.1)));
+      for (let t = 0; t < len; t += ph * 2.2) for (let r = 0; r < rows; r++) { const off = rows === 1 ? 0 : -half + (2 * half * (r + .5)) / rows;
         const x = a[0] + ((b[0] - a[0]) * t) / len + nx * (off + (rnd() - .5) * ph * .6) + (rnd() - .5) * ph * .4, y = a[1] + ((b[1] - a[1]) * t) / len + ny * (off + (rnd() - .5) * ph * .6);
         if (!inside([x, y], 10)) continue; const ll = proj.invert([x, y]); if (!ll || !geoContains(land, ll)) continue;
         if (nodes.some((n) => Math.hypot(n[2] - x, n[3] - y) < 18)) continue;
@@ -57,10 +57,19 @@ function build(name, { N, E, LAB, OPT }) {
   const k = W / 1400;
   const dunes = scatter(DESERTS, 30 * k), trees = scatter(FORESTS, 24 * k), grass = scatter(STEPPES, 30 * k);
   const seas = [...SEAS, ...(OPT.seas || [])].map(([it, en, lon, lat, big]) => { const [x, y] = P([lon, lat]); return [it, en, Math.round(x), Math.round(y), big]; }).filter((s) => inside([s[2], s[3]], -20) && !geoContains(land, proj.invert([s[2], s[3]])));
+  const segD = (p, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1]; const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); };
+  const NP = Object.fromEntries(nodes.map((n) => [n[0], [n[2], n[3]]])); const seaE = edges.filter((e) => e[2]).flatMap((e) => { const pts = [NP[e[0]], ...(e[3] || []), NP[e[1]]]; return pts.slice(1).map((q, i) => [pts[i], q]); });
+  const isSea = (x, y) => { const ll = proj.invert([x, y]); return ll && !geoContains(land, ll); };
+  const ships = []; const sstep = 56 * k;
+  for (let y = 90; y < H - 70; y += sstep) for (let x = 80; x < W - 80; x += sstep) { if (ships.length >= 6) break;
+    if (nodes.some((n) => Math.hypot(n[2] - x, n[3] - y) < 80 * k) || seas.some((q) => Math.hypot(q[2] - x, q[3] - y) < 110 * k) || ships.some((q) => Math.hypot(q[0] - x, q[1] - y) < 300 * k)) continue;
+    if (seaE.some(([a, b]) => segD([x, y], a, b) < 26 * k)) continue;
+    if (![[0, 0], [38, 0], [-38, 0], [0, 30], [0, -30]].every(([dx, dy]) => isSea(x + dx * k, y + dy * k))) continue;
+    ships.push([Math.round(x), Math.round(y)]); }
   // stemma e tinta di ogni provincia secondo il periodo della campagna (regole in EMBLEMS)
   const embl = N.map((n) => EMBLEMS[name](n));
   console.log(name, N.length, "città", E.length, "collegamenti", W + "×" + H, "montagne", mountains.length, "fiumi", rivers.length, "dune", dunes.length, "alberi", trees.length, "erba", grass.length, "mari", seas.length);
-  return { w: W, h: H, land: d, nodes, edges, cells, embl, mountains, rivers, dunes, trees, grass, seas };
+  return { w: W, h: H, land: d, nodes, edges, cells, embl, ships, mountains, rivers, dunes, trees, grass, seas };
 }
 // [stemma, tinta] per provincia: stemmi e colori del periodo. n = [id, nome, lon, lat, ...]
 const inS = (id, list) => list.split(" ").includes(id);

@@ -290,37 +290,46 @@
   const MP_EMBL = ["eagle", "lion", "cross", "crescent", "fleur", "crown", "tower", "star"];
   const facEmbl = (f) => { if (S.mp) return MP_EMBL[Object.keys(S.factions).indexOf(f) % MP_EMBL.length]; return S.theme === "europe1066" && f === "E" ? "dragon" : FAC_EMBL[f] || "cross"; };
   const BG = {};
-  function mapBg(th) { const M = th.map; if (BG[M.w + "x" + M.h + M.nodes.length]) return BG[M.w + "x" + M.h + M.nodes.length];
+  function mapBg(th) { const M = th.map; const bk = M.w + "x" + M.h + M.nodes.length + S.theme + (T("cpLang") === "en" ? "e" : "i"); if (BG[bk]) return BG[bk];
     const W = M.w, H = M.h, en = T("cpLang") === "en";
     const use = (id, pts, cls) => (pts || []).map(([x, y]) => `<use href="#${id}" x="${x}" y="${y}"${cls ? ` class="${cls}"` : ""}/>`).join("");
     // montagne: picchi lungo la linea della catena, con il versante in ombra
     // montagne: picchi con il versante in ombra (posizioni calcolate dal generatore, in fasce lungo le catene)
-    const peaks = (M.mountains || []).map(([x, y, h]) => { const w = h * .85; return `<path class="cppk" d="M${x - w},${y + 3} L${x},${y - h} L${x + w},${y + 3}Z"/><path class="cppks" d="M${x},${y - h} L${x + w},${y + 3} L${x + w * .2},${y + 3}Z"/>`; }).join("");
-    const seas = (M.seas || []).map(([it, enN, x, y, big]) => `<text x="${x}" y="${y}" text-anchor="middle" class="cpseaname${big ? " big" : ""}">${esc(en ? enN : it)}</text>`).join("");
+    const peaks = (M.mountains || []).map(([x, y, h]) => { const w = h * .9; return `<path class="cppk" d="M${x - w},${y + 2} L${x},${y - h} L${x + w},${y + 2}"/><path class="cppks" d="M${x},${y - h} L${(x + w * .32).toFixed(1)},${y + 2} M${(x + w * .34).toFixed(1)},${(y - h * .6).toFixed(1)} L${(x + w * .66).toFixed(1)},${y + 2}"/>`; }).join("");
+    const K = Math.max(1, Math.max(W, H) / 1300);
+    const seas = (M.seas || []).filter(([, , x, y, big]) => big || M.nodes.every((n) => Math.abs(n[2] - x) > 95 * K || Math.abs(n[3] - y) > 26 * K)).map(([it, enN, x, y, big]) => `<text x="${x}" y="${y}" text-anchor="middle" class="cpseaname${big ? " big" : ""}">${esc(en ? enN : it)}</text>`).join("");
+    const ships = (M.ships || []).map(([x, y], i) => `<use href="#cpShip" transform="translate(${x} ${y}) scale(${(i % 2 ? -1.5 : 1.5) * K} ${1.5 * K})"/>`).join("");
+    // rosa dei venti nell'angolo più libero dalle città
+    const cr = 46 * K, corners = [[cr + 34 * K, cr + 60 * K], [W - cr - 34 * K, cr + 60 * K], [cr + 34 * K, H - cr - 34 * K], [W - cr - 34 * K, H - cr - 34 * K]];
+    const free = (c) => Math.min(...M.nodes.map((n) => Math.hypot(n[2] - c[0], n[3] - c[1])));
+    const cc = corners.sort((a, b) => free(b) - free(a))[0];
+    const rose = `<g class="cprose" transform="translate(${cc[0]} ${cc[1]}) scale(${K})"><circle r="40" class="ring"/><circle r="30" class="ring thin"/>${[0, 45, 90, 135, 180, 225, 270, 315].map((a) => `<path transform="rotate(${a})" d="M0,${a % 90 ? -30 : -44} L${a % 90 ? 4 : 6},-6 L0,0 Z" class="pt d"/><path transform="rotate(${a})" d="M0,${a % 90 ? -30 : -44} L${a % 90 ? -4 : -6},-6 L0,0 Z" class="pt l"/>`).join("")}<circle r="5" class="hub"/><text y="-48" text-anchor="middle" class="n">N</text></g>`;
+    // cornice e cartiglio con il titolo
+    const title = themeName(S.theme).toUpperCase(), bw = Math.min(W * .7, (title.length * 15 + 110) * K), bh = 34 * K, bx = (W - bw) / 2;
+    const frame = `<rect x="${5 * K}" y="${5 * K}" width="${W - 10 * K}" height="${H - 10 * K}" class="cpframe" style="stroke-width:${10 * K}"/><rect x="${14 * K}" y="${14 * K}" width="${W - 28 * K}" height="${H - 28 * K}" class="cpframe2"/>
+      <path class="cpbanner" d="M${bx},${6 * K} H${bx + bw} L${bx + bw - 14 * K},${6 * K + bh / 2} L${bx + bw},${6 * K + bh} H${bx} L${bx + 14 * K},${6 * K + bh / 2}Z"/><text x="${W / 2}" y="${6 * K + bh * .68}" text-anchor="middle" class="cptitle" style="font-size:${17 * K}px">${esc(title)}</text>`;
     const html = `<defs>
-        ${Object.entries(EMBL).map(([k, d]) => `<pattern id="cpE_${k}" width="34" height="34" patternUnits="userSpaceOnUse"><g class="cpembl">${[[9, 9], [26, 26]].map(([x, y]) => `<g transform="translate(${x} ${y})">${d}</g>`).join("")}</g></pattern>`).join("")}
-        <symbol id="cpTree" overflow="visible"><path d="M0,-7 L4.5,1 L-4.5,1Z M0,-3.5 L5.5,4 L-5.5,4Z" fill="#5f7a43" stroke="#3f5530" stroke-width=".6"/><path d="M0,4 V6.5" stroke="#5b4326" stroke-width="1.2"/></symbol>
-        <symbol id="cpDune" overflow="visible"><path d="M-7,2 Q-2,-4 3,1 Q5,-1 8,2" fill="none" stroke="#b98d4f" stroke-width="1.3"/><path d="M-2,-1 Q1,1 3,1" fill="none" stroke="#d9b679" stroke-width="1"/></symbol>
-        <symbol id="cpGrass" overflow="visible"><path d="M-3,2 L-4,-3 M0,2 L0,-4 M3,2 L4,-3" stroke="#8a9a55" stroke-width="1.1" fill="none"/></symbol>
-        <filter id="cpGrain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" seed="3"/><feColorMatrix values="0 0 0 0 .35  0 0 0 0 .25  0 0 0 0 .1  0 0 0 .55 -.18"/></filter>
-        <filter id="cpBlot" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".008" numOctaves="3" seed="9"/><feColorMatrix values="0 0 0 0 .45  0 0 0 0 .3  0 0 0 0 .1  0 0 0 .9 -.35"/></filter>
-        <radialGradient id="cpVig" cx="50%" cy="50%" r="72%"><stop offset="45%" stop-color="#b8741c" stop-opacity="0"/><stop offset="85%" stop-color="#b0641a" stop-opacity=".35"/><stop offset="100%" stop-color="#5a2f0c" stop-opacity=".75"/></radialGradient>
-        <linearGradient id="cpSeaG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a9bfb2"/><stop offset="1" stop-color="#8fae9f"/></linearGradient>
+        <symbol id="cpTree" overflow="visible"><path d="M0,-7 L4.5,1 L-4.5,1Z M0,-3.5 L5.5,4 L-5.5,4Z" fill="#cfd7a8" stroke="#5c6b3a" stroke-width=".8"/><path d="M0,4 V6.5" stroke="#5b4326" stroke-width="1"/></symbol>
+        <symbol id="cpDune" overflow="visible"><path d="M-7,2 Q-2,-4 3,1 Q5,-1 8,2" fill="none" stroke="#a8824a" stroke-width="1"/></symbol>
+        <symbol id="cpGrass" overflow="visible"><path d="M-3,2 L-4,-3 M0,2 L0,-4 M3,2 L4,-3" stroke="#8a9a55" stroke-width="1" fill="none"/></symbol>
+        <symbol id="cpShip" overflow="visible"><g fill="#efe2c2" stroke="#4a3320" stroke-width=".9" stroke-linejoin="round"><path d="M-12,3 Q-11,8 -6,8 H7 Q11,8 13,2 Z" fill="#8a5e36"/><path d="M0,3 V-13 M-6,3 V-8" fill="none"/><path d="M0,-12 Q8,-7 1,1 Z"/><path d="M-6,-8 Q-1,-4 -5,1 Z"/><path d="M0,-13 l4,-1.5 l-4,-1.5" fill="#a3262a"/></g><path d="M-15,10 q3,-2 6,0 t6,0 t6,0 t6,0" fill="none" stroke="#6f93a6" stroke-width=".9"/></symbol>
+        <filter id="cpBlot" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".006" numOctaves="3" seed="9"/><feColorMatrix values="0 0 0 0 .55  0 0 0 0 .38  0 0 0 0 .16  0 0 0 .8 -.32"/></filter>
+        <radialGradient id="cpVig" cx="50%" cy="50%" r="75%"><stop offset="70%" stop-color="#a8742c" stop-opacity="0"/><stop offset="100%" stop-color="#8a5a22" stop-opacity=".4"/></radialGradient>
         <clipPath id="cpLandClip"><path d="${M.land}"/></clipPath></defs>
-      <rect width="${W}" height="${H}" fill="url(#cpSeaG)"/>
-      <path class="cpripple r1" d="${M.land}"/><path class="cpripple r2" d="${M.land}"/><path class="cpripple r3" d="${M.land}"/>
+      <rect width="${W}" height="${H}" class="cpsea2"/>
+      <path class="cpripple r1" d="${M.land}"/><path class="cpripple r2" d="${M.land}"/>
       <path class="cpland2" d="${M.land}"/>`;
     const over = `<g clip-path="url(#cpLandClip)">${use("cpGrass", M.grass)}${use("cpTree", M.trees)}${use("cpDune", M.dunes)}</g>
       ${(M.rivers || []).map((d) => `<path class="cpriver" d="${d}"/>`).join("")}<g clip-path="url(#cpLandClip)">${peaks}</g>
-      <path class="cpcoast" d="${M.land}"/>${seas}`;
-    const top = `<rect width="${W}" height="${H}" filter="url(#cpGrain)" class="cpgrain"/><rect width="${W}" height="${H}" filter="url(#cpBlot)" class="cpblot"/><rect width="${W}" height="${H}" fill="url(#cpVig)" class="cpvig"/>`;
-    return (BG[M.w + "x" + M.h + M.nodes.length] = { html, over, top }); }
+      <path class="cpcoast" d="${M.land}"/>${ships}${seas}${rose}`;
+    const top = `<rect width="${W}" height="${H}" filter="url(#cpBlot)" class="cpblot"/><rect width="${W}" height="${H}" fill="url(#cpVig)" class="cpvig"/>${frame}`;
+    return (BG[M.w + "x" + M.h + M.nodes.length + S.theme + (en ? "e" : "i")] = { html, over, top }); }
   // mappa in stile pergamena: territori colorati del padrone di ogni città, strade, rotte, città e eserciti
   function citySvg(th, R, sA, reach) { const M = th.map, W = M.w, H = M.h; const bg = mapBg(th); const K = Math.max(1, Math.max(W, H) / 1300);
     const ids = M.nodes.map((n) => n[0]);
     // ogni provincia ha il colore e lo stemma del suo regno; quelle conquistate prendono colore e stemma del nuovo padrone
     const terr = (M.cells || []).map((pts, i) => { const f = owner(ids[i]); if (!pts) return ""; const [em, tint] = (M.embl || [])[i] || ["cross", "#c9b48a"];
-      return `<polygon class="cpcell${f ? " own" : ""}" points="${pts}" style="fill:${f ? facs(S)[f].color : tint}"/><polygon class="cpcellp${f ? " own" : ""}" points="${pts}" fill="url(#cpE_${f ? facEmbl(f) : em})"/>`; }).join("");
+      return `<polygon class="cpcell${f ? " own" : ""}" points="${pts}" style="fill:${f ? facs(S)[f].color : tint}"/>`; }).join("");
     const edges = th.edges.map(([a, b, sea, via]) => sea && via ? `<path class="cpedge sea" d="M${R[a].x},${R[a].y} ${via.map((p) => `L${p[0]},${p[1]}`).join(" ")} L${R[b].x},${R[b].y}"/>` : sea ? `<path class="cpedge sea" d="M${R[a].x},${R[a].y} Q${(R[a].x + R[b].x) / 2 + (R[b].y - R[a].y) * .12},${(R[a].y + R[b].y) / 2 - (R[b].x - R[a].x) * .12} ${R[b].x},${R[b].y}"/>`
       : `<line class="cpedge road" x1="${R[a].x}" y1="${R[a].y}" x2="${R[b].x}" y2="${R[b].y}"/>`).join("");
     const path = sA ? [sA.region, ...pathOf(sA)] : [];

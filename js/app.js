@@ -913,6 +913,25 @@ function setUpgradeAll(c0, slot, name, on) {
     const out = []; c.units.forEach((u) => { const tw = out.find((v) => v.slot === u.slot && v.item === u.item && v.upgrades.slice().sort().join() === u.upgrades.slice().sort().join());
       if (tw) tw.qty += u.qty; else out.push(u); }); c.units = out; });
 }
+// «Sostituisci tutti i …» (es. #130 fanteria regolare al posto dei guerrieri fanatici): scegliendo la voce
+// tutte le unità della truppa sostituita, in tutti i corpi della stessa lista, diventano la voce scelta.
+// Le migliorie che esistono anche nella nuova voce («Promuovi ad élite», tutti o nessuno) restano.
+function replaceAllOnAdd(c0, slot, item) {
+  const L = listOf(c0), x = A.slotById(L, slot); if (!x || !A.isReplAll(x.slot)) return false;
+  const tg = x.slot.replaces, lid = String(L.id); const okUps = (x.slot.upgrades || []).filter((p) => !p.appliesTo || p.appliesTo.includes(item)).map((p) => p.name);
+  let n = 0; const tgName = (() => { const y = A.slotById(L, tg); return y ? troopName(y.slot.items[0]) : tg; })();
+  army.corps.filter((c) => String(listOf(c).id) === lid).forEach((c) => {
+    c.units.forEach((u) => { if (u.slot !== tg) return; n += u.qty; u.slot = slot; u.item = item; u.upgrades = u.upgrades.filter((nm) => okUps.includes(nm)); });
+    const out = []; c.units.forEach((u, i) => { const tw = out.find((v) => v.slot === u.slot && v.item === u.item && v.upgrades.slice().sort().join() === u.upgrades.slice().sort().join());
+      if (tw) { tw.qty += u.qty; if (c.general.includedIn === i) c.general.includedIn = c.units.indexOf(tw); } else out.push(u); });
+    if (c.general.includedIn != null && c.units[c.general.includedIn]) c.general.includedIn = out.indexOf(out.find((v) => v === c.units[c.general.includedIn]) || out[0]);
+    c.units = out; });
+  if (!n) return false;
+  // migliorie «tutti o nessuno»: se una parte delle unità convertite le aveva, valgono per tutte
+  (x.slot.upgrades || []).filter((p) => p.mode === "all_or_none" && okUps.includes(p.name)).forEach((p) => {
+    if (army.corps.some((c) => String(listOf(c).id) === lid && c.units.some((u) => u.slot === slot && u.upgrades.includes(p.name)))) setUpgradeAll(c0, slot, p.name, true); });
+  toast(T("replacedAll", { n, a: tgName, b: troopName(x.slot.items[item]) })); return true;
+}
 // le migliorie «tutte o nessuna» già prese sulla voce passano anche alle unità nuove
 function inheritedUps(c0, slot, item) { const lid = String(listOf(c0).id); const x = A.slotById(listOf(c0), slot); if (!x) return [];
   return (x.slot.upgrades || []).filter((p) => p.mode === "all_or_none" && (!p.appliesTo || p.appliesTo.includes(item))
@@ -1028,6 +1047,7 @@ document.addEventListener("click", async (e) => {
     else if (army.corps[ci].ally) { const k = army.corps.findIndex((c) => !c.ally); ci = k; toast(T("troopsAddedTo", { n: k + 1 })); }
     const c = army.corps[ci];
     if (String(listOf(c).id) !== lid) { toast(T("wrongCorps", { l: listName(listOf(c)) })); return; }
+    if (replaceAllOnAdd(c, slot, +item)) { render(); return; }
     const why = checkAdd(c, slot, +item); if (why) { toast(T("cannotAdd", { r: why })); return; }
     const ups = inheritedUps(c, slot, +item); const key = ups.slice().sort().join();
     const ex = c.units.find((u) => u.slot === slot && u.item === +item && u.upgrades.slice().sort().join() === key);

@@ -46,6 +46,19 @@ with sync_playwright() as p:
   print('stagioni', seasons); print('battaglie', battles, 'turno', S['turn'], S['phase']); print('\n'.join(S['log']))
   if S['turn']<4 and S['phase']!='over': errs.append('i turni non avanzano')
   if not seasons or 'Primavera' not in seasons[0]: errs.append('la campagna non parte in primavera')
+  # rifornimenti: linea lungo le strade fino alla capitale senza territori nemici; perdite invernali in base alla distanza
+  sup = pg.evaluate("""()=>{const C=ADLG_CAMPAIGN;const S=C._state();const A0=S.armies.find(a=>a.side==='R')||S.armies[0];
+    const ar=JSON.parse(JSON.stringify(A0.army));const mk=(id,side,region)=>({id,side,region,army:JSON.parse(JSON.stringify(ar)),base:ar,points:200,list:53});
+    const T={v:1,theme:'punic',me:'R',bot:'C',turn:0,owner:{},armies:[mk('x1','R','cam'),mk('x2','R','cis'),mk('x3','R','sic'),mk('x4','R','hisU')],treasury:{R:0,C:0},log:[],budget:400,phase:'play',battles:[]};
+    C.THEMES.punic.regions.forEach(r=>T.owner[r[0]]=r[5]); C._setState(T);
+    const out={cam:C._supplied('x1'),cis:C._supplied('x2'),sic:C._supplied('x3'),hisU:C._supplied('x4'),lossCis:C._winterLoss('x2'),lossHis:C._winterLoss('x4')};
+    T.owner.etr='C'; out.cisCut=C._supplied('x2'); T.owner.etr='R'; T.owner.sar='R'; T.owner.sic='R';
+    return out}""")
+  coins = pg.evaluate("""()=>{const C=ADLG_CAMPAIGN;const S=C._state();S.owner={lat:'R',cam:'R',etr:'R',sic:'R',apu:'R'};return C._income('R')}""")
+  print('monete', coins)
+  if coins != 25+25+10+25+15: errs.append('monete: %s (attese 100: Roma 25, Capua ricca 25, Arretium 10, Siracusa ricca 25, Tarentum costiera 15)'%coins)
+  print('rifornimenti', sup)
+  if not (sup['cam'] and sup['cis'] and not sup['hisU'] and not sup['cisCut'] and sup['lossHis'] > sup['lossCis']): errs.append('regole dei rifornimenti: %s'%sup)
   pg.screenshot(path='/tmp/campagna.png')
   b.close()
 print('errs', errs)

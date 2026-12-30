@@ -23,11 +23,11 @@
         R: { name: "Roma", name_en: "Rome", color: "#a3262a", lists: [53], cap: "lat" },
         C: { name: "Cartagine", name_en: "Carthage", color: "#2b5a8a", lists: [55], cap: "afr" } },
       regions: [
-        ["hisU", "Hispania Ulterior", 130, 420, "hill", "C", 0, 0], ["hisC", "Hispania Citerior", 250, 320, "hill", "C", 1, 0], ["bal", "Baleari", 370, 420, "plain", "C", 0, 0],
-        ["narb", "Gallia Narbonense", 370, 210, "plain", null, 0, 1], ["cis", "Gallia Cisalpina", 560, 140, "plain", null, 0, 1], ["etr", "Etruria", 580, 250, "hill", "R", 0, 0],
-        ["lat", "Lazio", 640, 320, "plain", "R", 1, 0], ["cam", "Campania", 700, 390, "plain", "R", 1, 0], ["apu", "Apulia", 800, 350, "plain", "R", 0, 0],
-        ["bru", "Bruzio", 770, 460, "mountain", "R", 0, 0], ["sic", "Sicilia", 690, 550, "hill", "R", 1, 0], ["sar", "Sardegna e Corsica", 470, 330, "hill", "R", 0, 0],
-        ["afr", "Africa", 520, 600, "plain", "C", 1, 0], ["num", "Numidia", 330, 600, "steppe", null, 0, 0], ["mau", "Mauretania", 150, 560, "desert", null, 0, 0]],
+        ["hisU", "Hispania Ulterior", 130, 420, "hill", "C", 1, 0, "Gades", 1], ["hisC", "Hispania Citerior", 250, 320, "hill", "C", 1, 0, "Carthago Nova", 1], ["bal", "Baleari", 370, 420, "plain", "C", 0, 0],
+        ["narb", "Gallia Narbonense", 370, 210, "plain", null, 0, 1], ["cis", "Gallia Cisalpina", 560, 140, "plain", null, 0, 1], ["etr", "Etruria", 580, 250, "hill", "R", 1, 0, "Arretium"],
+        ["lat", "Lazio", 640, 320, "plain", "R", 1, 0, "Roma"], ["cam", "Campania", 700, 390, "plain", "R", 1, 0, "Capua", 1], ["apu", "Apulia", 800, 350, "plain", "R", 1, 0, "Tarentum"],
+        ["bru", "Bruzio", 770, 460, "mountain", "R", 0, 0], ["sic", "Sicilia", 690, 550, "hill", "R", 1, 0, "Siracusa", 1], ["sar", "Sardegna e Corsica", 470, 330, "hill", "R", 1, 0, "Karalis"],
+        ["afr", "Africa", 520, 600, "plain", "C", 1, 0, "Cartagine"], ["num", "Numidia", 330, 600, "steppe", null, 1, 0, "Cirta"], ["mau", "Mauretania", 150, 560, "desert", null, 0, 0]],
       edges: [["hisU", "hisC"], ["hisC", "narb"], ["narb", "cis"], ["cis", "etr"], ["etr", "lat"], ["lat", "cam"], ["cam", "apu"], ["cam", "bru"], ["apu", "bru"],
         ["afr", "num"], ["num", "mau"], ["hisC", "bal", 1], ["bal", "sar", 1], ["sar", "etr", 1], ["sar", "afr", 1], ["sic", "bru", 1], ["sic", "afr", 1], ["hisU", "mau", 1], ["lat", "sar", 1]] },
     hyw: {
@@ -35,18 +35,24 @@
         E: { name: "Inghilterra", name_en: "England", color: "#a3262a", lists: [236], cap: "eng" },
         F: { name: "Francia", name_en: "France", color: "#2b4f9a", lists: [237], cap: "idf" } },
       regions: [
-        ["eng", "Inghilterra", 150, 130, "plain", "E", 1, 0], ["cal", "Calais", 380, 140, "plain", "F", 1, 1], ["pic", "Piccardia", 480, 190, "plain", "F", 0, 1],
-        ["nor", "Normandia", 330, 250, "plain", "F", 1, 1], ["bre", "Bretagna", 150, 330, "forest", null, 0, 1], ["idf", "Île-de-France", 490, 290, "plain", "F", 1, 0],
-        ["cha", "Champagne", 640, 250, "plain", "F", 0, 1], ["bou", "Borgogna", 680, 400, "hill", null, 1, 0], ["anj", "Angiò e Maine", 310, 360, "forest", "F", 0, 1],
+        ["eng", "Inghilterra", 150, 130, "plain", "E", 1, 0, "Londra"], ["cal", "Calais", 380, 140, "plain", "F", 1, 1, "Calais"], ["pic", "Piccardia", 480, 190, "plain", "F", 0, 1],
+        ["nor", "Normandia", 330, 250, "plain", "F", 1, 1, "Rouen", 1], ["bre", "Bretagna", 150, 330, "forest", null, 1, 1, "Nantes"], ["idf", "Île-de-France", 490, 290, "plain", "F", 1, 0, "Parigi"],
+        ["cha", "Champagne", 640, 250, "plain", "F", 1, 1, "Troyes"], ["bou", "Borgogna", 680, 400, "hill", null, 1, 0, "Digione"], ["anj", "Angiò e Maine", 310, 360, "forest", "F", 0, 1],
         ["ber", "Berry", 470, 400, "plain", "F", 0, 1], ["poi", "Poitou", 300, 470, "plain", "F", 0, 1], ["auv", "Alvernia", 520, 500, "mountain", "F", 0, 0],
-        ["gui", "Guienna", 260, 580, "plain", "E", 1, 1], ["lan", "Linguadoca", 520, 600, "hill", "F", 1, 0]],
+        ["gui", "Guienna", 260, 580, "plain", "E", 1, 1, "Bordeaux", 1], ["lan", "Linguadoca", 520, 600, "hill", "F", 1, 0, "Tolosa"]],
       edges: [["cal", "pic"], ["pic", "nor"], ["pic", "idf"], ["pic", "cha"], ["nor", "idf"], ["nor", "bre"], ["nor", "anj"], ["bre", "anj"], ["idf", "cha"], ["idf", "ber"], ["idf", "anj"],
         ["cha", "bou"], ["ber", "bou"], ["ber", "auv"], ["ber", "anj"], ["ber", "poi"], ["anj", "poi"], ["poi", "gui"], ["poi", "auv"], ["gui", "lan"], ["auv", "lan"], ["auv", "bou"],
         ["eng", "cal", 1], ["eng", "nor", 1], ["eng", "bre", 1], ["eng", "gui", 1]] },
   };
   const themeName = (id) => T("cpTheme_" + id);
   const facName = (th, f) => { const x = THEMES[th].factions[f]; return T("cpLang") === "en" && x.name_en ? x.name_en : x.name; };
-  const REG = (S) => Object.fromEntries(THEMES[S.theme].regions.map(([id, name, x, y, terrain, owner, city, mud]) => [id, { id, name, x, y, terrain, owner, city: !!city, mud: !!mud }]));
+  const REG = (S) => Object.fromEntries(THEMES[S.theme].regions.map(([id, name, x, y, terrain, owner, city, mud, cityName, rich]) => [id, { id, name, x, y, terrain, owner, city: !!city, mud: !!mud, cityName: cityName || "", rich: !!rich }]));
+  // monete in primavera: regione senza città 5, città 10, città costiera 15, capitale e città ricche 25
+  const COINS = { land: 5, city: 10, coast: 15, cap: 25, rich: 25 };
+  const coastal = (S, r) => THEMES[S.theme].edges.some((e) => e[2] && (e[0] === r || e[1] === r));
+  const isCap = (S, r) => Object.values(THEMES[S.theme].factions).some((f) => f.cap === r);
+  const coinsOf = (S, R) => !R.city ? COINS.land : isCap(S, R.id) ? COINS.cap : R.rich ? COINS.rich : coastal(S, R.id) ? COINS.coast : COINS.city;
+  const cityKind = (S, R) => !R.city ? "" : isCap(S, R.id) ? "cap" : R.rich ? "rich" : coastal(S, R.id) ? "coast" : "city";
   const nbrs = (S, r, season) => THEMES[S.theme].edges.filter((e) => (e[0] === r || e[1] === r) && !(e[2] && season === "winter")).map((e) => (e[0] === r ? e[1] : e[0]));
   const isSea = (S, a, b) => THEMES[S.theme].edges.some((e) => e[2] && ((e[0] === a && e[1] === b) || (e[0] === b && e[1] === a)));
   const other = (S, f) => Object.keys(THEMES[S.theme].factions).find((x) => x !== f);
@@ -74,8 +80,20 @@
   let S = null, SEL = null, SETUP = { theme: "punic", side: null, budget: 400 };
   const owner = (r) => S.owner[r];
   const armiesIn = (r, f) => S.armies.filter((a) => a.region === r && (!f || a.side === f));
-  const income = (f) => Object.values(REG(S)).reduce((t, r) => t + (owner(r.id) === f ? (r.city ? 20 : 10) : 0), 0);
-  const supplied = (a) => owner(a.region) === a.side || nbrs(S, a.region, "summer").some((r) => owner(r) === a.side && REG(S)[r].city);
+  const income = (f) => Object.values(REG(S)).reduce((t, r) => t + (owner(r.id) === f ? coinsOf(S, r) : 0), 0);
+  // rifornito: si traccia una linea lungo le strade (non il mare) dall'esercito alla propria capitale senza passare per territori nemici
+  // le rotte per mare contano come strada solo tra due regioni proprie (porti tenuti dalla stessa fazione: es. Inghilterra–Calais)
+  const supplyNbrs = (r, f) => THEMES[S.theme].edges.filter((e) => (e[0] === r || e[1] === r) && (!e[2] || (owner(e[0]) === f && owner(e[1]) === f))).map((e) => (e[0] === r ? e[1] : e[0]));
+  const capOf = (f) => THEMES[S.theme].factions[f].cap;
+  function supplied(a) { const cap = capOf(a.side), foe = other(S, a.side); if (owner(cap) !== a.side) return false; if (a.region === cap) return true;
+    const seen = new Set([a.region]); let q = [a.region];
+    while (q.length) { const nx = []; for (const r of q) for (const n of supplyNbrs(r, a.side)) { if (seen.has(n) || owner(n) === foe) continue; if (n === cap) return true; seen.add(n); nx.push(n); } q = nx; }
+    return false; }
+  // distanza dalla capitale in spazi (anche per mare): più si è lontani, più unità si perdono d'inverno senza rifornimenti
+  function capDist(a) { const cap = capOf(a.side); if (a.region === cap) return 0; const seen = new Set([a.region]); let q = [a.region], d = 0;
+    while (q.length) { d++; const nx = []; for (const r of q) for (const n of nbrs(S, r, "summer")) { if (seen.has(n)) continue; if (n === cap) return d; seen.add(n); nx.push(n); } q = nx; }
+    return 6; }
+  const winterLoss = (a) => Math.min(5, Math.max(1, capDist(a)));
   const log = (m) => { S.log.unshift(`${T("cpSeason_" + season(S))} ${yTxt(yearOf(S))}: ${m}`); S.log = S.log.slice(0, 80); };
 
   function startCampaign() {
@@ -127,7 +145,7 @@
     // conquista: una regione con eserciti di una sola fazione passa a quella fazione
     for (const r of Object.keys(R)) { const fs = [...new Set(armiesIn(r).map((a) => a.side))]; if (fs.length === 1 && owner(r) !== fs[0]) { S.owner[r] = fs[0]; log(T("cpLogConq", { f: facName(S.theme, fs[0]), r: R[r].name })); } }
     if (season(S) === "winter") { // le armate non rifornite perdono unità a caso
-      S.armies.forEach((a) => { if (!supplied(a)) { const n = 1 + rnd(2); loseUnits(a.army, n); log(T("cpLogAttr", { a: armyName(a), n })); } });
+      S.armies.forEach((a) => { if (!supplied(a)) { const n = winterLoss(a); loseUnits(a.army, n); log(T("cpLogAttr", { a: armyName(a), n })); } });
       S.armies = S.armies.filter(alive); }
     S.turn++;
     if (season(S) === "spring") { [S.me, S.bot].forEach((f) => (S.treasury[f] += income(f))); botSpend(); log(T("cpLogIncome", { n: S.treasury[S.me] })); }
@@ -168,15 +186,16 @@
     const regs = Object.values(R).map((r) => { const f = owner(r.id), col = f ? th.factions[f].color : "#b9ad8f";
       const isCap = Object.values(th.factions).some((x) => x.cap === r.id);
       return `<g class="cpreg${reach.includes(r.id) ? " reach" : ""}" data-cpreg="${r.id}"><circle cx="${r.x}" cy="${r.y}" r="${r.city ? 30 : 24}" fill="${col}" fill-opacity=".28" stroke="${col}" stroke-width="${isCap ? 5 : 2.5}"/>
-        <text x="${r.x}" y="${r.y + (r.city ? 46 : 40)}" text-anchor="middle" class="cpname">${isCap ? "★ " : r.city ? "● " : ""}${esc(r.name)}</text>${r.mud ? `<text x="${r.x + 26}" y="${r.y - 20}" class="cpmud" title="${esc(T("cpMud"))}">≈</text>` : ""}
-        <title>${esc(r.name)} · ${esc(T("cpTerr_" + r.terrain))}${r.city ? " · " + esc(T("cpCity")) : ""}${r.mud ? " · " + esc(T("cpMud")) : ""}</title></g>`; }).join("");
+        <text x="${r.x}" y="${r.y + (r.city ? 46 : 40)}" text-anchor="middle" class="cpname">${isCap ? "★ " : r.rich ? "◆ " : r.city ? "● " : ""}${esc(r.name)}</text>
+        <g class="cpcoing"><circle cx="${r.x - (r.city ? 26 : 21)}" cy="${r.y - (r.city ? 24 : 19)}" r="11" fill="#f2c94c" stroke="#8a6a1c" stroke-width="1.5"/><text x="${r.x - (r.city ? 26 : 21)}" y="${r.y - (r.city ? 24 : 19) + 4.5}" text-anchor="middle" class="cpcoin">${coinsOf(S, r)}</text></g>${r.mud ? `<text x="${r.x + 26}" y="${r.y - 20}" class="cpmud" title="${esc(T("cpMud"))}">≈</text>` : ""}
+        <title>${esc(r.name)}${r.cityName ? " (" + esc(r.cityName) + ")" : ""} · ${esc(T("cpTerr_" + r.terrain))}${r.city ? " · " + esc(T("cpCity_" + cityKind(S, r))) : ""} · ${coinsOf(S, r)} ${esc(T("cpGold"))}${r.mud ? " · " + esc(T("cpMud")) : ""}</title></g>`; }).join("");
     const toks = S.armies.map((a) => { const R0 = R[a.region]; const same = armiesIn(a.region); const i = same.indexOf(a), n = same.length; const x = R0.x + (i - (n - 1) / 2) * 26, y = R0.y - 4;
       const col = th.factions[a.side].color, mine = a.side === S.me; const cav = moveRange(a.army) === 2;
       return `<g class="cptok${mine ? " mine" : ""}${SEL === a.id ? " sel" : ""}" ${mine ? `data-cparmy="${a.id}"` : ""}><rect x="${x - 12}" y="${y - 12}" width="24" height="24" rx="4" fill="${col}" stroke="#fff" stroke-width="2"/><text x="${x}" y="${y + 5}" text-anchor="middle" class="cptoktxt">${cav ? "🐎" : "⚔"}</text><title>${esc(armyName(a))} · ${nUnits(a.army)} ${esc(T("unitsWord"))}</title></g>`; }).join("");
     return `<svg class="cpmap" viewBox="0 0 900 680" role="img" aria-label="${esc(themeName(S.theme))}"><defs><marker id="cpArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1d1d1d"/></marker></defs>
       <rect width="900" height="680" fill="#dfe8ee"/>${edges}${regs}${orders}${toks}</svg>`; }
 
-  function seasonHelp() { return `<p class="mut small">${T("cpSeasonHelp_" + season(S))}</p>`; }
+  function seasonHelp() { return `<p class="mut small">${T("cpSeasonHelp_" + season(S))}</p><p class="mut small">${T("cpCoinsLegend", COINS)}</p>`; }
 
   function renderSetup(host) {
     const th = THEMES[SETUP.theme]; if (!SETUP.side || !th.factions[SETUP.side]) SETUP.side = Object.keys(th.factions)[0];
@@ -226,7 +245,7 @@
       ${seasonHelp()}
       ${S.phase === "over" ? `<p class="msg ${S.win === S.me ? "ok" : "err"}"><b>${S.win === S.me ? "🏆 " + T("cpYouWin") : "💀 " + T("cpYouLose")}</b></p>` : ""}
       <div class="cpgrid"><div class="cpmapw">${mapSvg()}</div><div class="cpside">
-        ${sel ? `<div class="cpsel"><b>${esc(armyName(sel))}</b><br><span class="small">${nUnits(sel.army)} ${T("unitsWord")} · ${T("cpMoves", { n: moveRange(sel.army) })} · ${supplied(sel) ? "✓ " + T("cpSupplied") : "⚠ " + T("cpUnsupplied")}</span>
+        ${sel ? `<div class="cpsel"><b>${esc(armyName(sel))}</b><br><span class="small">${nUnits(sel.army)} ${T("unitsWord")} · ${T("cpMoves", { n: moveRange(sel.army) })} · ${supplied(sel) ? "✓ " + T("cpSupplied") : "⚠ " + T("cpUnsuppliedN", { n: winterLoss(sel) })}</span>
           <p class="small mut">${T("cpPickDest")}</p>${sel.order ? `<button type="button" class="lnk" id="cpStay">${T("cpStay")}</button>` : ""}</div>` : `<p class="mut small">${T("cpPickArmy")}</p>`}
         ${buy ? `<h4>🛒 ${T("cpSpringBuy")}</h4><ul class="cparmies">${buy}</ul>` : ""}
         ${spring && S.treasury[S.me] >= 100 && owner(th.factions[S.me].cap) === S.me ? `<p><button type="button" id="cpNewArmy">➕ ${T("cpNewArmy", { p: 100 })}</button></p>` : ""}
@@ -257,5 +276,5 @@
     if (S.phase === "build") return renderBuild(box);
     renderPlay(box); if (S.phase === "over") renderSetup(box);
   }
-  window.ADLG_CAMPAIGN = { render, THEMES, _state: () => S, _endTurn: () => endTurn(), _reachable: (id) => reachable(S.armies.find((a) => a.id === id)) };
+  window.ADLG_CAMPAIGN = { render, THEMES, _income: (f) => income(f), _state: () => S, _setState: (x) => { S = x; }, _supplied: (id) => supplied(S.armies.find((a) => a.id === id)), _winterLoss: (id) => winterLoss(S.armies.find((a) => a.id === id)), _endTurn: () => endTurn(), _reachable: (id) => reachable(S.armies.find((a) => a.id === id)) };
 })();

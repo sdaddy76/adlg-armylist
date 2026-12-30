@@ -1214,3 +1214,4 @@ nav.sftabs a.on { background: var(--acc); color: #fff; border-color: var(--acc);
 .cporder{stroke:#1d1d1d;stroke-width:3;stroke-dasharray:6 4}
 .cphead{gap:12px;align-items:center}.cpseason{font-weight:700}.cp-winter{background:#dfe8f3}.cp-autumn{background:#f1dfc0}.cp-spring{background:#e2efd8}.cp-summer{background:#f6ecb8}
 .cparmies,.cpbat,.cplog{padding-left:18px}.cpsel{background:#fffbe9;border:1px solid #e3d59a;border-radius:6px;padding:8px;margin-bottom:8px}
+.cpcoin{font-size:12px;font-weight:700;fill:#3d2c06}.cpcoing{pointer-events:none}

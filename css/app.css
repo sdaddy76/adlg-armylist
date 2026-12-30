@@ -1235,3 +1235,4 @@ nav.sftabs a.on { background: var(--acc); color: #fff; border-color: var(--acc);
 .cpgeo .cptoktxt.sm{font-size:8px}.cpgeo .cptok.sel rect{stroke:#f0b400;stroke-width:3}
 .cpgrid.wide{grid-template-columns:1fr}.cpgrid.wide .cpside{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;align-items:start}
 .cpgrid.wide .cpmapw{overflow-x:auto}.cpgrid.wide .cpgeo{min-width:820px}
+.cptok.unk rect{stroke-dasharray:3 2}.cpfoe{border-left:4px solid #8d8270}

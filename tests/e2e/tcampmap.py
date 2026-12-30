@@ -43,4 +43,15 @@ with sync_playwright() as p:
     pg.evaluate("()=>document.querySelector('#cpEnd').click()"); pg.wait_for_timeout(2500)
   st=pg.evaluate("()=>{const S=ADLG_CAMPAIGN._state();return [S.turn,S.phase,S.armies.length,S.battles.length,S.log.slice(0,4)]}"); print('dopo 8 turni', st)
   if st[0]<8: errs.append('turni non avanzati')
+  # eserciti nemici nascosti; gli scout li mostrano a 2 città; chi combatte si conosce
+  v=pg.evaluate("""()=>{const C=ADLG_CAMPAIGN;const S=C._state();const foe=S.armies.find(a=>a.side===S.bot);const me=S.armies.find(a=>a.side===S.me);
+    const r0=C._known(foe.id,S.me); me.region='lilyb'; foe.region='carth'; me.scout=false; const r1=C._known(foe.id,S.me); me.scout=true; const r2=C._known(foe.id,S.me);
+    me.region='gades'; const r3=C._known(foe.id,S.me); foe.seenBy=[S.me]; const r4=C._known(foe.id,S.me); return [r0,r1,r2,r3,r4]}""")
+  print('nemico noto: all\'inizio, vicino senza scout, con scout a 1 città, lontano, dopo una battaglia', v)
+  if v!=[False,False,True,False,True]: errs.append('visibilità degli eserciti: %s'%v)
+  pg.evaluate("()=>{const S=ADLG_CAMPAIGN._state();S.armies.forEach(a=>{if(a.side===S.bot)a.seenBy=[]})}")
+  pg.evaluate("()=>document.querySelector('#cpEnd').click()"); pg.wait_for_timeout(2500)
+  unk=pg.evaluate("()=>[...document.querySelectorAll('.cptok.unk title')].map(t=>t.textContent)")
+  print('titoli degli eserciti sconosciuti', unk[:2])
+  if any('pt' in t for t in unk): errs.append('composizione visibile negli eserciti sconosciuti')
   print('errs', errs)

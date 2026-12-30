@@ -1345,7 +1345,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && se
 // sfide ricevute da un altro iscritto: avviso all'accesso nel sito e nell'app (in più arriva l'email)
 async function vmInvitesPaint() {
   const old = $("vmInvBar"); if (old) old.remove(); if (!session) return;
-  let L = []; try { const r = await sb.rpc("adlg_vmatch_my_invites"); L = (r && r.data) || []; } catch (e) { return; } if (!Array.isArray(L) || !L.length) return;
+  let L = []; try { const r = await sb.rpc("adlg_vmatch_my_invites"); L = (r && r.data) || []; } catch (e) { return; } const o2 = $("vmInvBar"); if (o2) o2.remove(); if (!Array.isArray(L) || !L.length) return;
   const x = L[0]; const bar = document.createElement("div"); bar.id = "vmInvBar"; bar.className = "updbar noprint"; bar.setAttribute("role", "status");
   bar.innerHTML = `<span>⚔ ${L.length > 1 ? T("vmInvBarN", { n: L.length }) : T("vmInvBar", { a: esc(x.name_a || "?"), p: x.points })}</span><a class="btn pri" href="${L.length > 1 ? "#sfida-mine" : "#sfida-i-" + x.token}">${T("vmInvOpen")}</a><button type="button" class="lnk" aria-label="✕">✕</button>`;
   bar.querySelector("button").onclick = () => bar.remove(); bar.querySelector("a").onclick = () => bar.remove(); document.body.appendChild(bar);
@@ -1363,7 +1363,7 @@ async function onSession() {
   $("who").innerHTML = (/federazione italiana wargame/i.test(whoName) ? `<img class="fiw" src="img/logo-fiw.png" alt="" width="26" height="26">` : "") + esc(whoName);
   // chi non ha ancora nome e cognome viene invitato a completarli
   if (session && profile && !profile.first_name && !profile.last_name && !sessionStorage.getItem("adlgAskedName")) { sessionStorage.setItem("adlgAskedName", "1"); setTimeout(openProfile, 800); }
-  eloAskPaint(); reviewNotesPaint(); vmInvitesPaint();
+  eloAskPaint(); reviewNotesPaint(); vmInvitesPaint(); supClosedPaint();
   $("bAuth").textContent = session ? T("logout") : T("login");
   $("bSignup").hidden = !!session;
   $("navAdmin").hidden = !(profile && profile.is_admin);
@@ -1527,7 +1527,27 @@ async function sendToChecker(slotPick) {
 // =====================================================================
 // LE MIE ARMYLIST
 // =====================================================================
+// all'accesso: avviso (una volta) per le segnalazioni chiuse dall'admin, con il link all'area personale
+async function supClosedPaint() {
+  const old = $("supBar"); if (old) old.remove(); if (!session) return;
+  let R = []; try { const r = await sb.from("adlg_support").select("id,status").eq("user_id", session.user.id).eq("status", "done").limit(50); R = (r && r.data) || []; } catch (e) { return; }
+  let seen = []; try { seen = JSON.parse(localStorage.getItem("adlg-sup-seen") || "[]"); } catch (e) {}
+  const nw = R.filter((r) => !seen.includes(r.id)); const o2 = $("supBar"); if (o2) o2.remove(); if (!nw.length) return;
+  const bar = document.createElement("div"); bar.id = "supBar"; bar.className = "updbar noprint"; bar.setAttribute("role", "status");
+  bar.innerHTML = `<span>🛟 ${T(nw.length > 1 ? "supClosedBarN" : "supClosedBar", { n: nw.length })}</span><a class="btn pri" href="#mine">${T("supSee")}</a><button type="button" class="lnk" aria-label="✕">✕</button>`;
+  const done = () => { try { localStorage.setItem("adlg-sup-seen", JSON.stringify([...seen, ...nw.map((r) => r.id)].slice(-200))); } catch (e) {} bar.remove(); };
+  bar.querySelector("a").onclick = done; bar.querySelector("button").onclick = done; document.body.appendChild(bar);
+}
+// le segnalazioni inviate dall'utente: stato (aperta / chiusa) e commento dell'admin
+async function renderMySupport() {
+  const W = $("mySupWrap"), B = $("mySup"); if (!W || !B) return; W.hidden = true; if (!session) return;
+  const { data } = await sb.from("adlg_support").select("id,created_at,kind,message,status,admin_note").eq("user_id", session.user.id).order("created_at", { ascending: false }).limit(50);
+  const R = data || []; if (!R.length) return; W.hidden = false; const K = { bug: "🐞", help: "🙋", idea: "💡" };
+  B.innerHTML = `<div class="suplist">${R.map((r) => `<div class="supitem ${r.status}"><div class="row"><b>${K[r.kind] || ""} ${esc(T("supK_" + r.kind))}</b><span class="mut small">${new Date(r.created_at).toLocaleString(LANG)}</span>${r.status === "open" ? `<span class="badge warn">${T("supOpen")}</span>` : `<span class="badge ok">✓ ${T("supClosedL")}</span>`}</div>
+    <p class="supmsg">${esc(r.message)}</p>${r.admin_note ? `<p class="supnote"><b>💬 ${T("supAdminReply")}:</b> ${esc(r.admin_note)}</p>` : r.status === "open" ? `<p class="mut small">${T("supWaiting")}</p>` : ""}</div>`).join("")}</div>`;
+}
 async function renderMine() {
+  renderMySupport();
   const B = $("mineBody");
   if (!session) { B.innerHTML = `<p>${T("saveLogin")}</p><button class="pri" id="mLogin">${T("login")}</button>`; $("mLogin").onclick = () => openAuth("login"); return; }
   B.textContent = T("loading");
@@ -2827,8 +2847,12 @@ async function renderAdminSupport(box) {
     <p class="supmsg">${esc(r.message)}</p>
     <div class="small"><b>${esc(r.name || T("supAnon"))}</b>${r.email ? ` · <a href="mailto:${esc(r.email)}">${esc(r.email)}</a>` : ""}${r.phone ? ` · 📱 <a href="https://wa.me/${esc(String(r.phone).replace(/\D/g, ""))}" target="_blank" rel="noopener">${esc(r.phone)}</a>` : ` · <span class="mut">${T("supNoPhone")}</span>`}</div>
     <div class="small mut">📍 ${esc(r.section || "-")} — <code>${esc(r.page || "")}</code><br>💻 ${esc([r.device, r.os, r.browser, r.screen].filter(Boolean).join(" · "))} · ${esc(r.lang || "")} · ${esc(r.app_version || "")}${r.context ? `<br>🔎 ${esc(r.context)}` : ""}${r.notified ? `<br>🔔 ${esc(r.notified)}` : ""}</div>
-    <div class="row"><button type="button" data-supst="${r.id}" data-to="${r.status === "open" ? "done" : "open"}">${r.status === "open" ? "✓ " + T("supMarkDone") : T("supReopen")}</button><button type="button" data-supdel="${r.id}">${T("del")}</button></div></div>`).join("")}</div>` : `<p class="mut">${T("supNone")}</p>`);
-  box.querySelectorAll("[data-supst]").forEach((b) => (b.onclick = async () => { const { error: e } = await sb.from("adlg_support").update({ status: b.dataset.to }).eq("id", b.dataset.supst); if (e) return toast(e.message); renderAdminSupport(box); }));
+    <label class="block small">${T("supAdminNoteL")}<textarea rows="2" maxlength="2000" data-supnote="${r.id}" placeholder="${esc(T("supAdminNotePh"))}">${esc(r.admin_note || "")}</textarea></label>
+    <div class="row"><button type="button" data-supsave="${r.id}">💾 ${T("supSaveNote")}</button><button type="button" class="${r.status === "open" ? "pri" : ""}" data-supst="${r.id}" data-to="${r.status === "open" ? "done" : "open"}">${r.status === "open" ? "✓ " + T("supMarkDone") : T("supReopen")}</button><button type="button" data-supdel="${r.id}">${T("del")}</button></div></div>`).join("")}</div>` : `<p class="mut">${T("supNone")}</p>`);
+  const noteOf = (id) => { const t = box.querySelector(`[data-supnote="${id}"]`); return t ? t.value.trim() || null : undefined; };
+  box.querySelectorAll("[data-supsave]").forEach((b) => (b.onclick = async () => { const { error: e } = await sb.from("adlg_support").update({ admin_note: noteOf(b.dataset.supsave) }).eq("id", b.dataset.supsave); if (e) return toast(e.message); toast(T("supNoteSaved")); }));
+  box.querySelectorAll("[data-supst]").forEach((b) => (b.onclick = async () => { const upd = { status: b.dataset.to }; const n = noteOf(b.dataset.supst); if (n !== undefined) upd.admin_note = n; // chiudendo si salva anche il commento
+    const { error: e } = await sb.from("adlg_support").update(upd).eq("id", b.dataset.supst); if (e) return toast(e.message); renderAdminSupport(box); }));
   box.querySelectorAll("[data-supdel]").forEach((b) => (b.onclick = async () => { if (!confirm(T("supDelQ"))) return; const { error: e } = await sb.from("adlg_support").delete().eq("id", b.dataset.supdel); if (e) return toast(e.message); renderAdminSupport(box); }));
 }
 async function renderAdminDropbox(box) {

@@ -1199,3 +1199,4 @@ nav.sftabs a.on { background: var(--acc); color: #fff; border-color: var(--acc);
 .vmopp{margin:8px 0}.vmres{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;min-height:1.6em}
 .sft.troadl{stroke:#b9a27c;stroke-linecap:butt;fill:none;opacity:.95}.prroadopt line{stroke:rgba(196,160,96,.6);stroke-dasharray:1.2 .6}
 .prghost{fill:rgba(255,255,255,.25);stroke:#6b1f1f;stroke-width:.5;stroke-dasharray:1 .6;pointer-events:none}
+.supnote{background:#eef5ea;border-left:3px solid #4a7a3a;padding:6px 8px;margin:6px 0}

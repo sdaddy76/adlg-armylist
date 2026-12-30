@@ -60,12 +60,18 @@ with sync_playwright() as p:
     if not ok: errs.append('la scelta del percorso non viene proposta')
     else:
       pg.wait_for_timeout(300)
-      if pg.locator('[data-pr="road"]').count()!=3: errs.append('pulsanti del percorso: %d'%pg.locator('[data-pr="road"]').count())
-      if pg.locator('#prBoard .prroadopt').count()!=3: errs.append('anteprime del percorso mancanti')
-      pg.click('[data-pr="road"][data-v="60"]'); pg.wait_for_timeout(300)
+      n_opt=pg.evaluate("()=>window.__SFIDA.prep.cur.road.opts.length")
+      if pg.locator('[data-pr="road"]').count()!=n_opt or n_opt<2: errs.append('pulsanti del percorso: %d / %d'%(pg.locator('[data-pr="road"]').count(),n_opt))
+      if pg.locator('#prBoard .prroadopt').count()!=n_opt: errs.append('anteprime del percorso mancanti')
+      pg.click('[data-pr="road"][data-v="1"]'); pg.wait_for_timeout(300)
       r=pg.evaluate("()=>window.__SFIDA.prep.terrain.find(t=>t.t==='road')")
-      if not r or not any(abs(g['y']+g['h']/2-60)<.01 and g['w']>g['h'] for g in r['segs']): errs.append('strada non piegata dove scelto: %s'%r)
+      if not r or (not r.get('path') and len(r['segs'])>2): errs.append('strada con più di una curva: %s'%r)
       if pg.evaluate("()=>!!(window.__SFIDA.prep.cur&&window.__SFIDA.prep.cur.road)"): errs.append('scelta della strada non chiusa')
+    # regola: per ogni coppia di settori c'è almeno un percorso, dritto o con una sola curva, lungo 10-30 UD
+    bad = pg.evaluate("""()=>{const T=window.__SFIDA_T,out=[];for(let a=1;a<=6;a++)for(let b=1;b<=6;b++){if(a===b)continue;const o=T.roadOptions(a,b);
+      if(!o.length) out.push(a+'-'+b); o.forEach(x=>{if((!x.path&&x.segs.length>2)||x.len<10||x.len>30) out.push(a+'-'+b+' '+x.kind+' '+x.len);});} return out}""")
+    print('coppie senza strada o fuori regola', bad)
+    if bad: errs.append('strade fuori regola: %s'%bad)
     # smontaggio: i cavalieri in marcia sul fianco possono smontare (entrano appiedati)
     res = pg.evaluate("""()=>{const ST=window.__SFIDA,P=ST.prep,T=window.__SFIDA_T;const ar=T.armyOf(ST.A);const us=T.sideInput(ar,{},{}).S.units;
       const kn=us.find(u=>u.p.cat==='Kn');if(!kn)return {err:'nessun cavaliere'};P.flank={A:{ci:kn.ci,side:'L'},B:null};P.dep={done:{A:[0,1,2,3],B:[0,1,2,3]},turn:null};

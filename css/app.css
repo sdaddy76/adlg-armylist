@@ -1197,3 +1197,4 @@ nav.sftabs a.on { background: var(--acc); color: #fff; border-color: var(--acc);
 
 .chipbtn{cursor:pointer;font:inherit;border:1px solid transparent}.chipbtn:hover,.chipbtn:focus-visible{border-color:var(--accent,#7a1515);text-decoration:underline}
 .vmopp{margin:8px 0}.vmres{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;min-height:1.6em}
+.sft.troadl{stroke:#b9a27c;stroke-linecap:butt;fill:none;opacity:.95}.prroadopt line{stroke:rgba(196,160,96,.6);stroke-dasharray:1.2 .6}

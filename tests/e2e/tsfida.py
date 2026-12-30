@@ -77,7 +77,7 @@ with sync_playwright() as p:
         elif s_=='terrPlace':
           c=pg.evaluate("()=>window.__SFIDA.prep.cur"); pg.locator('#prBoard').scroll_into_view_if_needed(); n0=pg.evaluate("()=>window.__SFIDA.prep.terrain.length")
           if c.get('road'):
-            pg.click('[data-pr="road"][data-v="20"]'); pg.wait_for_timeout(250); seen.add('road')
+            pg.click('[data-pr="road"][data-v="0"]'); pg.wait_for_timeout(250); seen.add('road')
             r=pg.evaluate("()=>window.__SFIDA.prep.terrain.filter(t=>t.t==='road').pop()")
             if not r or not any(abs(g['y']+g['h']/2-20)<.01 and g['w']>g['h'] for g in r['segs']): errs.append('strada non piegata dove scelto: %s'%r)
             continue

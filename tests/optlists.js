@@ -51,4 +51,6 @@ const si = (L, t) => L.sections.findIndex((s) => s.title === t);
   ok(lab(130, "cavalleria-cittadina", 0).label_en === "City cavalry", "130 City cavalry");
   ok(lab(130, "fanteria-regolare", 0).label_en === "Replace all fanatic warriors", "130 Replace all fanatic warriors");
   const x = A.slotById(LISTS[183], "brabancon-mercenari"); ok(x && x.slot.replaces === "mercenari-brabancon" && A.isReplAll(x.slot), "183 sostituisci tutti i Brabancon"); }
+ok((LISTS[87].notes_en || [])[1] === "Pavise ability represents armoured archers.", "87 note inglesi");
+ok(!LISTS[191].notes_en || LISTS[191].notes_en.length === LISTS[191].notes.length, "191 note inglesi solo se complete");
 console.log(fail ? fail + " errori" : "ok liste con opzioni"); process.exit(fail ? 1 : 0);

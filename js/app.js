@@ -814,7 +814,8 @@ function renderRef() {
   if ([...$("addTo").options].some((o) => o.value === prev)) $("addTo").value = prev;
   paintAddTo();
   const ML = LISTS[army.list];
-  $("refNotes").innerHTML = (ML.notes || []).map((n) => `<li>${esc(TD(n))}</li>`).join("") +
+  // in inglese le note dell'Army List inglese (stesse note, una per una), altrimenti quelle del libro italiano tradotte se possibile
+  $("refNotes").innerHTML = (LANG === "en" && ML.notes_en ? ML.notes_en : (ML.notes || []).map(TD)).map((n) => `<li>${esc(n)}</li>`).join("") +
     ((ML.allies || []).length ? `<li><b>${T("allies")}:</b> ${ML.allies.map((a) => LISTS[a.list] ? `<a href="#" data-gotoally="${a.list}" title="${esc(T("addAlly"))}">#${a.list} ${esc(listName(LISTS[a.list]))}</a>` : `${a.list ? "#" + a.list : ""} ${esc(TD(a.name))}`).join(" · ")}</li>` : "");
 }
 

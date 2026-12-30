@@ -82,6 +82,11 @@ with sync_playwright() as p:
     pg.mouse.move(x0, y0); pg.mouse.down(); pg.mouse.move(x0+5*sx, y0+2*sx, steps=4); pg.mouse.move(x0+40*sx, y0, steps=6); pg.mouse.up(); pg.wait_for_timeout(400)
     t = pg.evaluate("()=>window.__SFIDA.prep.terrain[0]"); print('trascinato', t)
     if not t or abs((t['x']+8)-58) < 1 or ((t['x']+8-58)**2+(t['y']+6-36)**2)**.5 > 16.5: errs.append('trascinamento del terreno non applicato o oltre 4 UD: %s'%t)
+    # imboscata su una collina: solo dietro la linea dell'orizzonte (metà lontana dal nemico)
+    hill = pg.evaluate("""()=>{const P=window.__SFIDA.prep,T=window.__SFIDA_T;P.def='B';P.att='A';P.amb={A:[],B:[]};P.terrain=[{t:'hill',x:40,y:56,w:24,h:16,by:'A'}];
+      return [T.ambProblem('A',50,66,[]),T.ambProblem('A',50,57,[])]}""")
+    print('collina', hill)
+    if hill[0] is not None or hill[1] is None: errs.append('imboscata sulla collina: %s'%hill)
     # smontaggio: i cavalieri in marcia sul fianco possono smontare (entrano appiedati)
     res = pg.evaluate("""()=>{const ST=window.__SFIDA,P=ST.prep,T=window.__SFIDA_T;const ar=T.armyOf(ST.A);const us=T.sideInput(ar,{},{}).S.units;
       const kn=us.find(u=>u.p.cat==='Kn');if(!kn)return {err:'nessun cavaliere'};P.flank={A:{ci:kn.ci,side:'L'},B:null};P.dep={done:{A:[0,1,2,3],B:[0,1,2,3]},turn:null};

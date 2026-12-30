@@ -518,8 +518,11 @@
   // il segnalino sta interamente in un terreno che permette l'imboscata, entro 5 UD dal proprio bordo (7 UD con sole truppe leggere);
   // il difensore anche fino a metà tavolo nei settori laterali. Contenuto segreto; i segnalini si vedono.
   const AMB_ALL = { wood: 1, plant: 1, gully: 1, village: 1 }, AMB_LI = { marsh: 1, field: 1, rough: 1, dunes: 1 };
-  const ambTerrOk = (t, us) => !!(AMB_ALL[t.t] && !us.some((u) => (u.p.cat === "El" && t.t !== "wood" && t.t !== "plant") || (t.t === "village" && u.p.cat === "WWg")))
+  // tabella dei terreni (p. 72): bosco tutti; piantagione, gola e villaggio tutti tranne elefanti; macchia, campi, palude e dune solo fanteria leggera
+  const ambTerrOk = (t, us) => !!(AMB_ALL[t.t] && !us.some((u) => u.p.cat === "El" && t.t !== "wood"))
     || !!(AMB_LI[t.t] && us.every((u) => u.p.cat === "LI"));
+  // collina: imboscata dietro la linea dell'orizzonte (collina ripida anche dietro la cresta), cioè nella metà della collina lontana dal nemico
+  const ambOnHillOk = (t, x, y) => (t.t === "hill" || t.t === "hillS") && y >= t.y + t.h / 2;
   const ambMax = (k) => { const ar = armyOf(ST[k]); return ar && ar.corps[0] && ar.corps[0].general && ar.corps[0].general.quality === "Stratega" ? 3 : 2; };
   const ownTerr = (k) => (ST.prep.terrain || []).map((t) => (k === "A" ? t : { ...t, x: TW - t.x - t.w, y: TH - t.y - t.h }));
   const ambKeysOf = (k) => ((ST.prep.ambKeys || {})[k] || []).flat();
@@ -532,7 +535,7 @@
     if (!(y >= (light ? 52 : 60) || lat) || x < 0 || x + BW > TW || y + BW > TH) return "prAmbZone";
     // la strada non conta: il segnalino può stare su una strada che attraversa un terreno adatto (errata 2024)
     const ts = ownTerr(k).filter((t) => t.t !== "road" && x >= t.x && y >= t.y && x + BW <= t.x + t.w && y + BW <= t.y + t.h);
-    if (!ts.some((t) => ambTerrOk(t, us)) && !ambHidden(k, x, y)) return "prAmbTerr";
+    if (!ts.some((t) => ambTerrOk(t, us) || ambOnHillOk(t, x, y)) && !ambHidden(k, x, y)) return "prAmbTerr";
     if ((P.amb[k] || []).some((m) => Math.abs(m.x - x) < BW && Math.abs(m.y - y) < BW)) return "prAmbOverlap";
     return null; }
   const BW = 4;
@@ -553,7 +556,7 @@
   function startAmbush() { const P = ST.prep; P.stage = "ambush"; P.amb = { A: [], B: [] }; P.ambKeys = P.ambKeys || { A: [], B: [] }; P.ambDone = { A: false, B: false }; P.ambTurn = P.def; P.ambPend = null; nextAmb(); }
   function nextAmb() { const P = ST.prep; if (P.ambDone[P.ambTurn]) P.ambTurn = otherOf(P.ambTurn); if (P.ambDone.A && P.ambDone.B) { P.ambTurn = null; startDeploy(); } }
   function addAmb(k, x, y, keys) { const P = ST.prep; const bad = ambProblem(k, x, y, keys); if (bad) return bad; if (P.amb[k].length >= ambMax(k)) return "prAmbMaxN";
-    P.amb[k].push({ x, y, behind: !ownTerr(k).some((t) => t.t !== "road" && x >= t.x && y >= t.y && x + BW <= t.x + t.w && y + BW <= t.y + t.h) }); P.ambKeys[k] = P.ambKeys[k] || []; P.ambKeys[k].push(keys.slice()); return null; }
+    P.amb[k].push({ x, y, behind: !ownTerr(k).some((t) => t.t !== "road" && t.t !== "hill" && t.t !== "hillS" && x >= t.x && y >= t.y && x + BW <= t.x + t.w && y + BW <= t.y + t.h) }); P.ambKeys[k] = P.ambKeys[k] || []; P.ambKeys[k].push(keys.slice()); return null; }
   function doneAmb(k) { const P = ST.prep; P.ambDone[k] = true; P.ambPend = null; plog(T("prAmbLog", { n: cap(sideName(k)), c: P.amb[k].length })); P.ambTurn = otherOf(k); nextAmb(); }
   // il bot: le sue truppe leggere in un terreno adatto vicino al proprio bordo, a volte con un'esca
   function botAmbush(k) { const P = ST.prep; const us = ambUnits(k); const byCorps = {}; us.filter((u) => u.p.cat === "LI").forEach((u) => { (byCorps[u.ci] = byCorps[u.ci] || []).push(u); });

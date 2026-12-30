@@ -294,7 +294,9 @@
     const markerGap = (u, m) => Math.max(Math.max(0, Math.abs(u.x - m.x) - BW), Math.max(0, u.y < m.y ? m.y - (u.y + u.d) : u.y - (m.y + BW)));
     const reveal = (m, how) => { if (m.rev) return; m.rev = true; m.units.forEach((u) => { u.hid = false; }); if (how !== "own" && m.units.length) makeReliable(m.side, hesG(m.units[0]), "ambush"); ev("ambush", { s: m.side, n: m.units.length, how }); };
     // un nemico arriva entro 1 UD da un segnalino: l'imboscata si scopre e chi l'ha scoperta si ferma
-    const revealNear = (u) => { let hit = false; AMB.forEach((m) => { if (!m.rev && m.side !== u.side && markerGap(u, m) <= BW + .05) { reveal(m, "near"); hit = true; } }); return hit; };
+    const revealNear = (u) => { let hit = false; AMB.forEach((m) => { if (m.rev) return;
+      if (m.side !== u.side && markerGap(u, m) <= BW + .05) { reveal(m, "near"); hit = true; }
+      else if (m.side === u.side && !m.units.includes(u) && markerGap(u, m) <= 0) reveal(m, "pass"); }); return hit; }; // un'unità amica che passa sul segnalino lo scopre (p. 39)
     // chi è entro 4 UD da un segnalino nemico non fa il secondo o il terzo movimento
     const nearMarker = (u) => AMB.some((m) => !m.rev && m.side !== u.side && markerGap(u, m) <= 4 * BW);
     // chi l'ha piazzata la scopre quando un nemico è entro 4 UD, per poter agire (pag. 78)

@@ -1384,6 +1384,8 @@ async function saveArmy(asNew, silent) {
   if (!session) { toast(T("saveLogin")); openAuth("login"); return; }
   if (!army.list) { toast(T("emptyTitle")); return; }
   const v = validate();
+  // una lista oltre i punti consentiti (es. 203/200) non si salva: non potrebbe essere usata né nei tornei né nella sfida
+  if (v.total > army.points) { if (!silent) toast(T("overNoSave", { t: v.total, p: army.points })); return null; }
   const sigAtSave = armySig();
   const row = { name: armyName || `#${army.list} ${LISTS[army.list].name}`, list_id: army.list, points: army.points, total: v.total, valid: v.valid, data: { army }, summary: summaryOf(), tournament_id: army.tournament || null };
   let r;
@@ -1453,7 +1455,9 @@ async function sendAsPlayer(pid, slotPick) {
     return pickMenu(ps.map((p) => ({ label: `${p.dropped ? "⛔ " : ""}${p.name}${p.user_id ? "" : " · " + T("sendAsNoAcc")}`, fn: () => sendAsPlayer(p.id) })));
   }
   if (t.dual_lists && !slotPick) return pickMenu([1, 2].map((k) => ({ label: `📋 ${T("dualSendAs", { l: T(k === 1 ? "dualA" : "dualB") })}`, fn: () => sendAsPlayer(pid, k) })));
-  const v = validate(); if (!v.valid && !confirm(T("sendAsInvalid"))) return;
+  const v = validate(); const tp = (tourOf() && tourOf().points) || army.points;
+  if (v.total > tp) { toast(T("overNoSend", { t: v.total, p: tp })); return; }
+  if (!v.valid && !confirm(T("sendAsInvalid"))) return;
   let units = null; try { units = A.cohesion(army, LISTS).breakPoint; } catch (e) {}
   const b = $("bSendAs"); b.disabled = true;
   try {
@@ -1481,6 +1485,7 @@ async function sendToChecker(slotPick) {
   const slot = t.dual_lists ? slotPick : 1;
   if (t.dual_lists) { const o = DUAL.sent[3 - slot]; if (o && o.review_status !== "rejected" && o.list_id !== army.list) { toast(T("dualSameArmy", { n: o.list_id })); return; } }
   const v = validate();
+  if (v.total > (t.points || army.points)) { toast(T("overNoSend", { t: v.total, p: t.points || army.points })); return; }
   if (!v.valid) {
     const first = A.tournamentCheck(army, LISTS, t, typeName).concat(A.validate(army, LISTS)).find((m) => m.level === "err");
     toast(T("sendNeedValid") + (first ? " → " + first.text : ""));

@@ -243,6 +243,8 @@
   function prepare() {
     sync();
     const arA = armyOf(ST.A), arB = armyOf(ST.B); if (!arA || !arB) return;
+    // niente sfida con una lista oltre i punti consentiti
+    for (const ar of [arA, arB]) { const tt = A.armyCost(ar, LISTS).total; if (tt > ar.points) { AP().toast(T("overNoSfida", { t: tt, p: ar.points })); return; } }
     const seed = 1 + Math.floor(Math.random() * 999999); const rnd = SIM().rng(seed * 7 + 3);
     const ini = rollInitiative(arA, arB, rnd);
     if (ST.B.src === "bot") { const pl = botPlan(arB, arA); ST.B.orders = pl.orders; ST.B.posture = pl.posture; }
@@ -1448,7 +1450,7 @@
       if (["src", "list", "mine", "botlist", "tour"].includes(el.dataset.sf)) { ST.prep = null; ST.res = null; }
       renderSfida();
     }));
-    const pp = host.querySelector("#sfPrep"); if (pp) pp.onclick = () => { prepare(); renderSfida().then(() => { const d = document.querySelector(".sfprep"); if (d) d.scrollIntoView({ behavior: "smooth" }); }); };
+    const pp = host.querySelector("#sfPrep"); if (pp) pp.onclick = () => { prepare(); if (!ST.prep) return; renderSfida().then(() => { const d = document.querySelector(".sfprep"); if (d) d.scrollIntoView({ behavior: "smooth" }); }); };
     const go = host.querySelector("#sfGo"); if (go) go.onclick = () => { fight(); renderSfida().then(() => { ST.play.on = true; ST.play.last = 0; paintBtns(); requestAnimationFrame(playLoop); const o = document.getElementById("sfOut"); if (o) o.scrollIntoView({ behavior: "smooth" }); }); };
     const rc = host.querySelector("#sfRecClear"); if (rc) rc.onclick = () => { try { localStorage.removeItem(REC_KEY); } catch (e) { /* niente memoria del browser */ } renderSfida(); };
     const r = ST.res; if (!r) return; const F = r.res.frames;

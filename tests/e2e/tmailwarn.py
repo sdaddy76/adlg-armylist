@@ -1,4 +1,4 @@
-# Giocatore iscritto: «Invia per email» avvisa che l'email non iscrive la lista e offre «Invia al list checker»
+# Lista oltre i punti: non si salva (toast) — e giocatore iscritto: «Invia per email» avvisa che l'email non iscrive la lista e offre «Invia al list checker»
 # (prima: admin può modificare un torneo creato da un altro, anche pubblicato e aperto
 # (pulsante «Modifica il torneo» nella pagina del torneo ed elenco «Tornei degli altri organizzatori»). Login e database simulati.
 import json, sys, time, base64, datetime
@@ -26,6 +26,16 @@ with sync_playwright() as p:
     pg.route('**/functions/v1/**', lambda r: r.fulfill(status=200, content_type='application/json', body='{}'))
     pg.add_init_script("localStorage.setItem('sb-zqhyoxayjeffffbxesww-auth-token', %s); localStorage.setItem('adlg-lang','it')" % json.dumps(json.dumps(sess)))
     pg.goto('http://localhost:8771/?test=1#builder'); pg.wait_for_selector('html[data-ready=user]', timeout=30000); pg.wait_for_timeout(1000)
+    pg.evaluate("()=>{ADLG_TEST.setArmy(155)}"); pg.evaluate("()=>{location.hash='#mine'}"); pg.wait_for_timeout(300); pg.evaluate("()=>{location.hash='#builder'}"); pg.wait_for_timeout(800)
+    # oltre i punti: il salvataggio è rifiutato
+    saves = []
+    pg.on('request', lambda r: saves.append(r.url) if '/rest/v1/armylists' in r.url and r.method in ('POST', 'PATCH') else None)
+    pg.evaluate("()=>{const a=ADLG_TEST.army(); a.corps[0].units.push({slot:a.corps[0].units[0].slot,item:a.corps[0].units[0].item,qty:40,upgrades:[]}); ADLG_TEST.useArmy(a)}")
+    pg.evaluate("()=>{location.hash='#mine'}"); pg.wait_for_timeout(300); pg.evaluate("()=>{location.hash='#builder'}"); pg.wait_for_timeout(800)
+    pg.evaluate("()=>document.getElementById('bSave').click()"); pg.wait_for_timeout(800)
+    tb = pg.inner_text('body')
+    print('salvataggi', saves, 'toast' if 'Lista non salvata' in tb else 'NO TOAST')
+    if saves or 'Lista non salvata' not in tb: errs.append('lista oltre i punti salvata o senza avviso')
     pg.evaluate("()=>{ADLG_TEST.setArmy(155)}"); pg.evaluate("()=>{location.hash='#mine'}"); pg.wait_for_timeout(300); pg.evaluate("()=>{location.hash='#builder'}"); pg.wait_for_timeout(800)
     pg.evaluate("()=>document.getElementById('bMail').click()"); pg.wait_for_selector('#mailWarn:not([hidden])', timeout=8000)
     w = pg.inner_text('#mailWarn'); print('avviso', w.replace('\n', ' | ')[:300])

@@ -462,14 +462,14 @@
     if (C.i >= 2) { C.who = null; startPlan(); return; } C.who = C.order[C.i]; }
   function skipCtrl() { const C = ST.prep.ctrl; C.left[C.who] = 0; nextCtrl(); }
   // tenta di controllare il terreno i: 1-2 resta; 3-4 si sposta fino a 4 UD; 5 fino a 6 UD o si ruota (l'intransitabile si può togliere);
-  // 6 come 5 e si può anche togliere (non l'obbligatorio; una sola rimozione così per giocatore)
+  // 6 come 5 e si può anche togliere (non l'obbligatorio, e solo se nessun altro pezzo è già stato tolto così)
   function tryCtrl(i) { const P = ST.prep, C = P.ctrl, k = C.who, t = P.terrain[i]; if (!t || C.pend || t.t === "village" || LINEAR.includes(t.t) || C.tried[k].includes(i)) return false;
     C.tried[k].push(i); C.left[k]--; if (C.strat && C.tried[k].length > C.base[k]) C.strat[k] = false; // il tentativo in più dello stratega
     return ctrlResolve(i, d6()); }
   function ctrlReroll() { const P = ST.prep, C = P.ctrl, k = C.who; if (!C.pend || !C.pend.fail || !C.strat[k]) return false;
     C.strat[k] = false; C.left[k] = Math.max(0, C.left[k] - 1); const i = C.pend.i; C.pend = null; plog(T("prCtrlReroll", { n: cap(sideName(k)) })); return ctrlResolve(i, d6()); }
   function ctrlResolve(i, r) { const P = ST.prep, C = P.ctrl, k = C.who, t = P.terrain[i]; const imp = t.t === "imp";
-    const pend = { i, r, move: imp ? 0 : r >= 5 ? 24 : r >= 3 ? 16 : 0, rot: !imp && r >= 5, rem: (imp && r >= 5) || (r === 6 && !t.mand && !C.removed[k]) };
+    const pend = { i, r, move: imp ? 0 : r >= 5 ? 24 : r >= 3 ? 16 : 0, rot: !imp && r >= 5, rem: (imp && r >= 5) || (r === 6 && !t.mand && !C.removed.A && !C.removed.B) };
     plog(T("prCtrlRoll", { n: cap(sideName(k)), l: pieceLetter(i), t: terName(t.t), r }) + " " + T(r <= 2 ? "prCtrl12" : r <= 4 ? "prCtrl34" : r === 5 ? "prCtrl5" : "prCtrl6"));
     if (!pend.move && !pend.rot && !pend.rem) { if (C.strat && C.strat[k]) { C.pend = { i, r, fail: true }; return true; } nextCtrlIfDone(); return true; }
     C.pend = pend; return true; }
@@ -773,7 +773,20 @@
     const sel = host.querySelector("#prCorps"); if (sel) sel.onchange = () => { P.dep.cur = +sel.value; autoPlaceCorps(k, P.dep.cur); renderSfida(); };
     const svg = host.querySelector("#prBoard"); if (!svg || !k || !isHuman(k)) return;
     const pt = (e) => { const m = svg.getScreenCTM().inverse(); return new DOMPoint(e.clientX, e.clientY).matrixTransform(m); };
-    svg.addEventListener("click", (e) => { const p = pt(e); if (P.stage === "terrPlace" || (P.stage === "terrCtrl" && P.ctrl.pend)) e.stopPropagation();
+    // controllo del terreno riuscito: il pezzo si trascina (entro 4 o 6 UD, cerchio tratteggiato) oppure si clicca il punto d'arrivo
+    let drag = null, dragDone = false;
+    svg.style.touchAction = P.stage === "terrCtrl" && P.ctrl.pend && P.ctrl.pend.move ? "none" : "";
+    svg.addEventListener("pointerdown", (e) => { const pd = P.stage === "terrCtrl" && P.ctrl.pend; if (!pd || !pd.move) return; const t = P.terrain[pd.i], p = pt(e);
+      if (p.x < t.x || p.x > t.x + t.w || p.y < t.y || p.y > t.y + t.h) return; e.preventDefault(); svg.setPointerCapture && svg.setPointerCapture(e.pointerId);
+      const g = document.createElementNS("http://www.w3.org/2000/svg", "rect"); g.setAttribute("class", "prghost"); g.setAttribute("width", t.w); g.setAttribute("height", t.h); g.setAttribute("x", t.x); g.setAttribute("y", t.y); svg.appendChild(g);
+      drag = { g, t, ox: p.x - t.x, oy: p.y - t.y, cx: t.x + t.w / 2, cy: t.y + t.h / 2, r: pd.move, to: null }; });
+    svg.addEventListener("pointermove", (e) => { if (!drag) return; const p = pt(e); let nx = p.x - drag.ox + drag.t.w / 2, ny = p.y - drag.oy + drag.t.h / 2;
+      const dx = nx - drag.cx, dy = ny - drag.cy, d = Math.hypot(dx, dy); if (d > drag.r) { nx = drag.cx + dx * drag.r / d; ny = drag.cy + dy * drag.r / d; }
+      drag.to = [nx, ny]; drag.g.setAttribute("x", nx - drag.t.w / 2); drag.g.setAttribute("y", ny - drag.t.h / 2); });
+    const endDrag = () => { if (!drag) return; const d = drag; drag = null; d.g.remove(); if (!d.to || Math.hypot(d.to[0] - d.cx, d.to[1] - d.cy) < .5) return;
+      dragDone = true; setTimeout(() => (dragDone = false), 50); if (!ctrlMove(d.to[0], d.to[1])) AP().toast(T("prNoMove")); go(); };
+    svg.addEventListener("pointerup", endDrag); svg.addEventListener("pointercancel", () => { if (drag) { drag.g.remove(); drag = null; } });
+    svg.addEventListener("click", (e) => { if (dragDone) { e.stopPropagation(); return; } const p = pt(e); if (P.stage === "terrPlace" || (P.stage === "terrCtrl" && P.ctrl.pend)) e.stopPropagation();
       if (P.stage === "terrPlace" && P.cur && (P.cur.road || P.cur.await)) return;
       if (P.stage === "terrPlace" && P.cur) { const s = snapPiece(p.x, p.y); if (s) { placePiece(s[0], s[1]); go(); } return; }
       if (P.stage === "ambush") { const x = Math.round(k === "A" ? p.x - 2 : TW - p.x - 2), y = Math.round(k === "A" ? p.y - 2 : TH - p.y - 2);

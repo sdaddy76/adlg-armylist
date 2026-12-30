@@ -72,6 +72,16 @@ with sync_playwright() as p:
       if(!o.length) out.push(a+'-'+b); o.forEach(x=>{if((!x.path&&x.segs.length>2)||x.len<10||x.len>30) out.push(a+'-'+b+' '+x.kind+' '+x.len);});} return out}""")
     print('coppie senza strada o fuori regola', bad)
     if bad: errs.append('strade fuori regola: %s'%bad)
+    # controllo del terreno: con il tiro riuscito il pezzo si trascina fino a 4 UD
+    st = pg.evaluate("""()=>{const P=window.__SFIDA.prep,T=window.__SFIDA_T;P.stage='terrCtrl';P.terrain=[{t:'wood',x:50,y:30,w:16,h:12,by:'A',mand:false}];
+      P.ctrl={order:['A','B'],i:0,left:{A:1,B:0},base:{A:1,B:0},strat:{A:false,B:false},tried:{A:[0],B:[]},removed:{A:false,B:false},who:'A',pend:{i:0,r:4,move:16,rot:false,rem:false}};T.render();return 1}""")
+    pg.wait_for_timeout(300)
+    pg.evaluate("()=>document.getElementById('prBoard').scrollIntoView({block:'center'})"); pg.wait_for_timeout(200)
+    xy = pg.evaluate("""()=>{const s=document.getElementById('prBoard');const m=s.getScreenCTM();const f=(x,y)=>{const p=new DOMPoint(x,y).matrixTransform(m);return [p.x,p.y]};return [f(58,36),f(59,36)]}""")
+    x0, y0 = xy[0]; sx = xy[1][0]-xy[0][0]
+    pg.mouse.move(x0, y0); pg.mouse.down(); pg.mouse.move(x0+5*sx, y0+2*sx, steps=4); pg.mouse.move(x0+40*sx, y0, steps=6); pg.mouse.up(); pg.wait_for_timeout(400)
+    t = pg.evaluate("()=>window.__SFIDA.prep.terrain[0]"); print('trascinato', t)
+    if not t or abs((t['x']+8)-58) < 1 or ((t['x']+8-58)**2+(t['y']+6-36)**2)**.5 > 16.5: errs.append('trascinamento del terreno non applicato o oltre 4 UD: %s'%t)
     # smontaggio: i cavalieri in marcia sul fianco possono smontare (entrano appiedati)
     res = pg.evaluate("""()=>{const ST=window.__SFIDA,P=ST.prep,T=window.__SFIDA_T;const ar=T.armyOf(ST.A);const us=T.sideInput(ar,{},{}).S.units;
       const kn=us.find(u=>u.p.cat==='Kn');if(!kn)return {err:'nessun cavaliere'};P.flank={A:{ci:kn.ci,side:'L'},B:null};P.dep={done:{A:[0,1,2,3],B:[0,1,2,3]},turn:null};

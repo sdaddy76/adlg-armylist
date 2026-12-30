@@ -1162,7 +1162,7 @@
   const go = (h) => { location.hash = "#sfida" + (h ? "-" + h : ""); };
   const tourById = (id) => (id ? (AP().TOURS || []).find((t) => String(t.id) === String(id)) || null : null);
   const fmtDate = (d) => { try { return new Date(d).toLocaleString(document.documentElement.lang || "it", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); } catch (e) { return d; } };
-  const tabsHtml = (v) => `<nav class="sftabs" aria-label="${esc(T("sfTitle"))}">${[["", "🤖 " + T("vmTabBot")], ["pvp", "👥 " + T("vmTabPvp")], ["mine", "📋 " + T("vmTabMine")], ["tour", "🏆 " + T("vmTabTour")]]
+  const tabsHtml = (v) => `<nav class="sftabs" aria-label="${esc(T("sfTitle"))}">${[["", "🤖 " + T("vmTabBot")], ["pvp", "👥 " + T("vmTabPvp")], ["mine", "📋 " + T("vmTabMine")], ["tour", "🏆 " + T("vmTabTour")], ["camp", "🗺 " + T("cpTab")]]
     .map(([h, l]) => `<a href="#sfida${h ? "-" + h : ""}" class="${v === h ? "on" : ""}">${l}</a>`).join("")}</nav>`;
   const needLogin = () => `<div class="card"><p>${T("vmLogin")}</p></div>`;
   // scelta della propria lista: quella del costruttore o una salvata
@@ -1442,6 +1442,7 @@
       if (view === "pvp") return renderCreate(host);
       if (view === "mine") return renderMyMatches(host);
       if (view === "tour") return renderTours(host);
+      if (view === "camp") { if (window.ADLG_CAMPAIGN) return window.ADLG_CAMPAIGN.render(host); host.insertAdjacentHTML("beforeend", `<p>${T("loading")}</p>`); return; }
       if (view === "i") return renderInvite(host, hv.slice(2));
       if (view === "m") return renderMatch(host, hv.slice(2));
     }
@@ -1532,4 +1533,10 @@
   // apertura diretta di #sfida: il router ha già girato prima che questo file fosse caricato; aspetta i dati delle liste
   if (/^#sfida/.test(location.hash)) { let n = 0; const go = () => { if (AP().LISTS && Object.keys(AP().LISTS).length) renderSfida(); else if (n++ < 100) setTimeout(go, 100); }; go(); }
   window.__sfidaTest = { fight, ST, sideInput, botArmy, botBuild, errsOf, sync };
+  // per la modalità campagna (stesso accesso riservato della sfida): eserciti del bot, piani e battaglia rapida
+  window.__SFIDA_API = { unlocked, botBuild, botPlan, errsOf,
+    quickBattle: (arA, arB, seed, region) => { const iA = sideInput(arA, {}, {}, false), iB = sideInput(arB, {}, {}, false); const pA = botPlan(arA, arB), pB = botPlan(arB, arA);
+      const res = BT().play({ S: iA.S, place: iA.place, genAt: genAtOf(arA, {}, {}, {}), camp: campCfg(arA, {}), orders: pA.orders, then: pA.orders.then, posture: pA.posture, amb: [] },
+        { S: iB.S, place: iB.place, genAt: genAtOf(arB, {}, {}, {}), camp: campCfg(arB, {}), orders: pB.orders, then: pB.orders.then, posture: pB.posture, amb: [] }, { seed, region, initA: Math.random() < .5 });
+      return { res, score: BT().score(res) }; } };
 })();

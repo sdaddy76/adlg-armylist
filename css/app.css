@@ -1201,3 +1201,16 @@ nav.sftabs a.on { background: var(--acc); color: #fff; border-color: var(--acc);
 .prghost{fill:rgba(255,255,255,.25);stroke:#6b1f1f;stroke-width:.5;stroke-dasharray:1 .6;pointer-events:none}
 .supnote{background:#eef5ea;border-left:3px solid #4a7a3a;padding:6px 8px;margin:6px 0}
 .tfreg{border:1px solid var(--line,#d8cfb8);border-radius:6px;padding:6px 10px;margin:8px 0}.tfreg legend{font-weight:600}
+/* modalità campagna */
+.cpgrid{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(240px,1fr);gap:14px;align-items:start}
+@media(max-width:860px){.cpgrid{grid-template-columns:1fr}}
+.cpmap{width:100%;height:auto;border-radius:8px;border:1px solid #c9bfa5;touch-action:manipulation}
+.cpedge{stroke:#8a7d5c;stroke-width:3}.cpedge.sea{stroke:#4a7fb2;stroke-dasharray:8 6}
+.cpname{font-size:15px;font-weight:600;fill:#2d2a22;paint-order:stroke;stroke:#f3efe3;stroke-width:4px}
+.cpmud{font-size:20px;fill:#6b5a2e}
+.cpreg{cursor:pointer}.cpreg.reach circle{stroke:#f0b400!important;stroke-width:6!important;fill-opacity:.5}
+.cptok{pointer-events:none}.cptok.mine{pointer-events:all;cursor:pointer}.cptok.sel rect{stroke:#f0b400;stroke-width:4}
+.cptoktxt{font-size:14px}
+.cporder{stroke:#1d1d1d;stroke-width:3;stroke-dasharray:6 4}
+.cphead{gap:12px;align-items:center}.cpseason{font-weight:700}.cp-winter{background:#dfe8f3}.cp-autumn{background:#f1dfc0}.cp-spring{background:#e2efd8}.cp-summer{background:#f6ecb8}
+.cparmies,.cpbat,.cplog{padding-left:18px}.cpsel{background:#fffbe9;border:1px solid #e3d59a;border-radius:6px;padding:8px;margin-bottom:8px}

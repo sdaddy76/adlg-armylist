@@ -2335,6 +2335,11 @@ async function tourForm(t, noDraft) {
       <label class="chk" title="${esc(T("tDualHelp"))}"><input type="checkbox" id="tfDual" ${t.dual_lists ? "checked" : ""}> 📋 ${T("tDual")}</label>
       ${sfidaOn() || t.virtual ? `<label class="chk" title="${esc(T("tVirtHelp"))}"><input type="checkbox" id="tfVirt" ${t.virtual ? "checked" : ""}> ⚔ ${T("tVirt")}</label>
       <label>${T("vmDays")}<select id="tfVDays">${[1, 2, 3, 5, 7].map((d) => `<option value="${d}"${(t.vdays || 2) === d ? " selected" : ""}>${T("vmDaysN", { n: d })}</option>`).join("")}</select></label>` : ""}
+      <fieldset class="tfreg"><legend>🔐 ${T("tRegAccess")}</legend>
+        <label class="chk" title="${esc(T("tRegInviteHelp"))}"><input type="checkbox" id="tfRegInv" ${t.reg_invite ? "checked" : ""}> ${T("tRegInvite")}</label>
+        <label>${T("tRegPass")} <input type="password" id="tfRegPass" maxlength="60" autocomplete="new-password" placeholder="${esc(t.reg_has_pass ? T("tRegPassKeep") : T("tRegPassNone"))}"></label>
+        ${t.reg_has_pass ? `<label class="chk"><input type="checkbox" id="tfRegPassDel"> ${T("tRegPassDel")}</label>` : ""}
+        <p class="mut small">${T("tRegAccessHelp")}</p></fieldset>
       <label>${T("tOrganizer")}<input type="text" id="tfOrg" maxlength="120" value="${esc(orgDefault)}"></label>
       <label>${T("tCheckerName")}<input type="text" id="tfChkName" maxlength="120" value="${esc(t.checker_name || "")}"></label>
       <div class="staffpick" id="spChecker"></div>
@@ -2481,11 +2486,16 @@ async function tourForm(t, noDraft) {
         team_size: +$("tfTeam").value >= 2 ? Math.min(8, +$("tfTeam").value) : null, reminder_days: +$("tfRemind").value }); }
     if ($("tfDual")) row.dual_lists = $("tfDual").checked;
     if ($("tfVirt")) { row.virtual = $("tfVirt").checked; row.vdays = +$("tfVDays").value; }
+    if ($("tfRegInv")) row.reg_invite = $("tfRegInv").checked;
+    const regPass = $("tfRegPass") ? $("tfRegPass").value.trim() : "", regPassDel = $("tfRegPassDel") && $("tfRegPassDel").checked;
+    if (regPass && regPass.length < 4) { toast(T("tRegPassShort")); $("tfRegPass").focus(); return; }
     if (!row.name) { toast(T("tName") + "?"); return; }
     if (!row.lists_deadline) { toast(T("tDeadlineNeeded")); $("tfDead").focus(); return; }
     if (row.end_date && row.event_date && row.end_date < row.event_date) { toast(T("tEnd") + "?"); return; }
     const q = t.id ? sb.from("tournaments").update(row).eq("id", t.id).select("id").single() : sb.from("tournaments").insert(row).select("id").single();
     const r = await q; if (r.error) { toast(T("error", { e: r.error.message })); return; }
+    // password per iscriversi: salvata dal server solo come hash (mai riletta dal sito)
+    if (regPass || regPassDel) { const pr = await sb.rpc("adlg_set_reg_password", { p_tournament: r.data.id, p_pass: regPassDel ? "" : regPass }); if (pr.error) { toast(T("error", { e: pr.error.message })); return; } }
     // Staff: si salva solo ciò che è cambiato; i nuovi nominati ricevono un avviso (o un invito a registrarsi).
     const notes = [];
     for (const role of ["checker", "referee"]) {
@@ -3994,7 +4004,7 @@ async function tourRegPaint(list) {
     if (!session) el.innerHTML = `<button data-treg="${t.id}">✍ ${T("regBtn")}</button> <span class="mut">${T("regLogin")}</span>`;
     else if (r && !r.dropped && r.withdraw_req) el.innerHTML = `<span class="msg warn regok">⏳ ${T("wdPending")}</span> <button class="lnk" data-tcancelwd="${t.id}">${T("wdCancel")}</button>`;
     else if (r && !r.dropped) el.innerHTML = `<span class="msg ok regok">✓ ${T("regDone")}${r.list_id && LISTS[r.list_id] ? ` · ${bannerOf(r.list_id, 20)} #${r.list_id} ${esc(listName(LISTS[r.list_id]))}` : ` · <span class="mut">${T("regNoList")}</span>`}</span> <button class="lnk" data-tunreg="${t.id}">${T("regWithdraw")}</button>`;
-    else el.innerHTML = `<button class="pri" data-treg="${t.id}">✍ ${T("regBtn")}</button>${deadlinePassed(t) ? "" : ` <span class="mut">${T("regHelp")}</span>`}`;
+    else el.innerHTML = `<button class="pri" data-treg="${t.id}">✍ ${T("regBtn")}</button>${t.reg_invite ? ` <span class="badge">✉ ${T("regInviteBadge")}</span>` : t.reg_has_pass ? ` <span class="badge">🔑 ${T("regPassBadge")}</span>` : ""}${deadlinePassed(t) ? "" : ` <span class="mut">${T("regHelp")}</span>`}`;
     if (r && !r.dropped && !r.withdraw_req) el.insertAdjacentHTML("beforeend", regExtras(t, r));
   });
 }
@@ -4050,8 +4060,12 @@ document.addEventListener("click", async (e) => {
   if (!session) return openAuth("login");
   if (b) {
     if (profile && !profile.last_name) { toast(T("regNeedName")); return openProfile(); }
-    b.disabled = true; const { error } = await sb.rpc("adlg_register_self", { p_tournament: b.dataset.treg });
-    if (error) { b.disabled = false; return toast(/adlg_tour_closed/.test(error.message) ? T("regClosed") : T("error", { e: error.message })); }
+    const tt = TOURS.find((x) => x.id === b.dataset.treg) || {}; const reg = MYREG && MYREG[tt.id];
+    let pass = null; if (tt.reg_has_pass && !reg) { pass = prompt(T("regPassAsk")); if (pass === null) return; }
+    b.disabled = true; const { data: regId, error } = await sb.rpc("adlg_register_self", { p_tournament: b.dataset.treg, ...(pass != null ? { p_pass: pass } : {}) });
+    if (!error && !regId) { b.disabled = false; return toast(T("regPassBad")); }
+    if (error) { b.disabled = false; const m = error.message;
+      return toast(/adlg_tour_closed/.test(m) ? T("regClosed") : /adlg_reg_invite/.test(m) ? T("regInviteOnly") : /adlg_reg_pass/.test(m) ? T("regPassBad") : /adlg_reg_tries/.test(m) ? T("regPassMany") : T("error", { e: m })); }
     toast(T("regDoneToast")); await loadMyReg(true); tourRegPaint(TOURS.filter((t) => t.id === b.dataset.treg));
   } else {
     if (!u.dataset.sure) { u.dataset.sure = 1; u.textContent = "✓? " + T("wdAsk"); return; }

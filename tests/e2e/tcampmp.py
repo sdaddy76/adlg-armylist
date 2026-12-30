@@ -88,12 +88,12 @@ with sync_playwright() as p:
     pg.goto('http://localhost:8771/?test=1#sfida-camp'); pg.wait_for_selector('#cnGo', timeout=15000)
     # creazione: chiusa con password, anno -216, eserciti fino a 200, alleati solo da liste libere
     pg.fill('#cnName', 'Guerra di prova'); pg.check('[name=cnOpen][value="0"]'); pg.wait_for_selector('#cnPass'); pg.fill('#cnPass', 'segreta')
-    pg.select_option('#cnYear', '-216'); pg.wait_for_timeout(300); pg.select_option('#cnAMax', '200'); pg.select_option('#cnAllies', 'free'); pg.select_option('#cnMax', '2')
+    pg.select_option('#cnYear', '-216'); pg.wait_for_timeout(300); pg.select_option('#cnAMax', '200'); pg.select_option('#cnAllies', 'free'); pg.select_option('#cnYears', '3'); pg.select_option('#cnMax', '2')
     nl = pg.evaluate("()=>document.querySelectorAll('[data-cnl]:checked').length"); print('liste del periodo proposte', nl)
     if nl < 2: errs.append('poche liste proposte: %s' % nl)
     pg.click('#cnGo'); pg.wait_for_selector('#cjGo', timeout=10000)
     c = DB['camp'][0]; print('regole', c['rules'], 'aperta', c['open'])
-    if c['rules'] != {"armyMax": 200, "allies": "free", "year": -216} or c['open']: errs.append('regole della campagna: %s' % c['rules'])
+    if c['rules'] != {"armyMax": 200, "allies": "free", "year": -216, "years": 3} or c['open']: errs.append('regole della campagna: %s' % c['rules'])
     if 53 not in c['lists'] or 55 not in c['lists']: errs.append('Romani e Cartaginesi fuori dalle liste del -216')
     # iscrizione: Romani, capitale Roma, un esercito generato da 200 (il 250 non deve esserci)
     opts = pg.evaluate("()=>[...document.querySelectorAll('#cjP option')].map(o=>+o.value)")
@@ -112,6 +112,10 @@ with sync_playwright() as p:
     pg.once('dialog', lambda d: d.accept()); pg.click('#cpStartGo'); pg.wait_for_selector('.cpmap', timeout=10000)
     st = c['state']; print('stato iniziale: anno', st.get('y0'), 'capitali', {f: x['cap'] for f, x in st['factions'].items()}, 'eserciti', len(st['armies']))
     if st.get('y0') != -216 or len(st['armies']) != 2 or st['owner']['roma'] != A or st['owner']['carth'] != B: errs.append('stato iniziale: %s' % {k: st[k] for k in ('y0', 'owner')})
+    if st.get('yEnd') != -214 or 'fino al 214' not in pg.inner_text('.cphead'): errs.append('durata: %s %s' % (st.get('yEnd'), pg.inner_text('.cphead')))
+    fin = pg.evaluate("""(st)=>{const C=ADLG_CAMPAIGN;const x=JSON.parse(JSON.stringify(st));x.turn=11;C._setS(Object.assign(x,{mp:true}));C._mpFinish([]);const S=C._S();return [S.phase,S.turn]}""", st)
+    print('dopo l\'inverno dell\'ultimo anno', fin)
+    if fin[0] != 'over': errs.append('la campagna non finisce dopo 3 anni: %s' % fin)
     if 'Primavera 216' not in pg.inner_text('.cphead'): errs.append('stagione/anno nell\'intestazione: %s' % pg.inner_text('.cphead'))
     # mare: da Roma (porto) alla Sardegna sì; per mare non si fa un secondo spazio
     aA = [a for a in st['armies'] if a['side'] == A][0]

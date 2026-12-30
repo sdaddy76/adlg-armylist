@@ -77,6 +77,10 @@
   const other = (S, f) => Object.keys(THEMES[S.theme].factions).find((x) => x !== f);
   const season = (S) => SEASONS[S.turn % 4];
   const yearOf = (S) => (S.y0 != null ? S.y0 : THEMES[S.theme].years[0]) + Math.floor(S.turn / 4);
+  const lastYear = (S) => (S.yEnd != null ? S.yEnd : THEMES[S.theme].years[1]);
+  const yrs = (n) => T(n === 1 ? "cpYears1" : "cpYearsN", { n });
+  const DURATIONS = [1, 2, 3, 4, 5, 6, 8, 10, 15, 20];
+  const endOf = (y0, n) => { let y = y0 + n - 1; if (y0 < 0 && y >= 0) y++; return y; }; // non c'è l'anno 0
   const yTxt = (y) => (y < 0 ? `${-y} ${T("cpBC")}` : `${y}`);
   const rnd = (n) => Math.floor(Math.random() * n);
 
@@ -119,7 +123,7 @@
 
   function startCampaign() {
     const th = THEMES[SETUP.theme]; const me = SETUP.side || Object.keys(th.factions)[0], bot = Object.keys(th.factions).find((x) => x !== me);
-    S = { v: 1, theme: SETUP.theme, me, bot, turn: 0, owner: {}, armies: [], treasury: { [me]: 0, [bot]: 0 }, log: [], budget: SETUP.budget, phase: "build", left: SETUP.budget, battles: [] };
+    S = { v: 1, theme: SETUP.theme, yEnd: SETUP.years ? endOf(th.years[0], SETUP.years) : null, me, bot, turn: 0, owner: {}, armies: [], treasury: { [me]: 0, [bot]: 0 }, log: [], budget: SETUP.budget, phase: "build", left: SETUP.budget, battles: [] };
     th.regions.forEach((r) => (S.owner[r[0]] = r[5]));
     // il computer divide i suoi punti in eserciti da 200 (o 100 per il resto) nella capitale e nelle città
     let left = S.budget; const cities = th.regions.filter((r) => r[5] === bot && r[6]).map((r) => r[0]); let k = 0;
@@ -206,7 +210,7 @@
     const dest = x.from && ok(x.from) ? x.from : nbrs(S, r, "summer").find((n) => owner(n) === x.side && ok(n));
     if (dest) x.region = dest; else { x.army.corps.forEach((c) => (c.units = [])); log(T("cpLogDestroyed", { a: armyName(x) })); } x.from = null; }
   function winner() { const th = THEMES[S.theme]; for (const f of Object.keys(th.factions)) { const foe = other(S, f); if (owner(th.factions[foe].cap) === f) return f; if (!S.armies.some((a) => a.side === foe) && S.turn > 0) return f; }
-    if (yearOf(S) > th.years[1]) { const n = (f) => Object.values(S.owner).filter((x) => x === f).length; return n(S.me) >= n(S.bot) ? S.me : S.bot; } return null; }
+    if (yearOf(S) > lastYear(S)) { const n = (f) => Object.values(S.owner).filter((x) => x === f).length; return n(S.me) >= n(S.bot) ? S.me : S.bot; } return null; }
   // primavera: si ricomprano le unità perse (al loro costo) negli eserciti riforniti; il computer fa lo stesso
   function lostUnits(a) { const out = []; a.base.corps.forEach((c, ci) => (c.units || []).forEach((u) => { const cur = (a.army.corps[ci].units || []).find((v) => v.slot === u.slot && v.item === u.item && v.upgrades.join() === u.upgrades.join());
       const miss = u.qty - (cur ? cur.qty : 0); for (let i = 0; i < miss; i++) out.push({ ci, u }); })); return out; }
@@ -279,12 +283,14 @@
     host.insertAdjacentHTML("beforeend", `<div class="card cpsetup"><h3>🗺 ${T("cpNew")}</h3><p class="mut">${T("cpIntro")}</p>
       <div class="row wrapr"><label>${T("cpThemeL")} <select id="cpTheme">${Object.keys(THEMES).map((k) => `<option value="${k}"${k === SETUP.theme ? " selected" : ""}>${esc(themeName(k))} (${yTxt(THEMES[k].years[0])} – ${yTxt(THEMES[k].years[1])})</option>`).join("")}</select></label>
         <label>${T("cpSideL")} <select id="cpSide">${Object.keys(th.factions).map((f) => `<option value="${f}"${f === SETUP.side ? " selected" : ""}>${esc(facName(SETUP.theme, f))} (#${th.factions[f].lists.join(", #")})</option>`).join("")}</select></label>
-        <label>${T("cpBudgetL")} <select id="cpBudget">${[200, 400, 600, 800].map((p) => `<option${p === SETUP.budget ? " selected" : ""}>${p}</option>`).join("")}</select></label></div>
+        <label>${T("cpBudgetL")} <select id="cpBudget">${[200, 400, 600, 800].map((p) => `<option${p === SETUP.budget ? " selected" : ""}>${p}</option>`).join("")}</select></label>
+        <label>${T("cpYearsL")} <select id="cpYears"><option value="">${T("cpYearsAll")}</option>${DURATIONS.map((n) => `<option value="${n}"${n === SETUP.years ? " selected" : ""}>${yrs(n)}</option>`).join("")}</select></label></div>
       <p class="mut small">${T("cpRulesShort")}</p>
       <p><button type="button" class="pri" id="cpStart">▶ ${T("cpStart")}</button></p></div>`);
     host.querySelector("#cpTheme").onchange = (e) => { SETUP.theme = e.target.value; SETUP.side = null; render(); };
     host.querySelector("#cpSide").onchange = (e) => { SETUP.side = e.target.value; };
     host.querySelector("#cpBudget").onchange = (e) => { SETUP.budget = +e.target.value; };
+    host.querySelector("#cpYears").onchange = (e) => { SETUP.years = e.target.value ? +e.target.value : null; };
     host.querySelector("#cpStart").onclick = () => { if (S && S.phase !== "over" && !confirm(T("cpReplaceQ"))) return; startCampaign(); render(); };
   }
 
@@ -321,7 +327,7 @@
     const buy = spring && canOrder() ? myArmies.filter((a) => supplied(a) && lostUnits(a).length).map((a) => { const L = lostUnits(a); return `<li>${esc(armyName(a))}: ${L.length} ${T("cpLost")}
         <button type="button" data-cpbuy="${a.id}">🛒 ${T("cpBuyOne", { p: unitCost(a, L[0].ci, L[0].u) })}</button></li>`; }).join("") : "";
     host.insertAdjacentHTML("beforeend", `<div class="card cpplay">
-      <div class="row wrapr cphead"><b>🗺 ${esc(themeName(S.theme))}</b><span class="badge cpseason cp-${sea}">${T("cpSeason_" + sea)} ${yTxt(yearOf(S))}</span>
+      <div class="row wrapr cphead"><b>🗺 ${esc(themeName(S.theme))}</b><span class="badge cpseason cp-${sea}">${T("cpSeason_" + sea)} ${yTxt(yearOf(S))}</span><span class="mut small">⏳ ${T("cpUntil", { y: yTxt(lastYear(S)) })}</span>
         <span>💰 ${S.treasury[S.me] || 0} ${T("cpGold")} (+${income(S.me)} ${T("cpPerYear")})</span><span>🏰 ${Object.values(S.owner).filter((x) => x === S.me).length} ${T(th.map ? "cpCities" : "cpRegions")}</span>
         ${S.mp ? mpLegend() : `<span class="mut">${esc(facName(S.theme, S.me))} vs ${esc(facName(S.theme, S.bot))} 🤖</span>`}</div>
       ${S.mp ? mpInfo() : ""}
@@ -374,7 +380,7 @@
   // o è scaduto il tempo (con controllo di versione). Le battaglie diventano partite della Sfida con 2 giorni di tempo: se non vengono
   // giocate, il sistema le gioca da solo e chi era in ritardo (non aveva completato la preparazione) subisce 2 perdite in più.
   const ARMY_SIZES = [100, 150, 200, 250, 300, 400];
-  const rulesTxt = (c) => { const r = c.rules || {}; return [r.year != null ? `${T("cpYearL")}: ${yTxt(r.year)}` : "", r.armyMax ? `${T("cpArmyMaxL")}: ${r.armyMax}` : "", `${T("cpAlliesL")}: ${T("cpAllies_" + (r.allies || "any"))}`].filter(Boolean).join(" · "); };
+  const rulesTxt = (c) => { const r = c.rules || {}; return [r.year != null ? `${T("cpYearL")}: ${yTxt(r.year)}` : "", `${T("cpYearsL")}: ${r.years ? yrs(r.years) + (r.year != null ? ` (${T("cpUntil", { y: yTxt(endOf(r.year, r.years)) })})` : "") : T("cpYearsAll")}`, r.armyMax ? `${T("cpArmyMaxL")}: ${r.armyMax}` : "", `${T("cpAlliesL")}: ${T("cpAllies_" + (r.allies || "any"))}`].filter(Boolean).join(" · "); };
   const COLORS = ["#a3262a", "#2b5a8a", "#2f7d3a", "#c07a12", "#6b3fa0", "#1f8a8a", "#8a5a2b", "#c2417a"];
   const sb = () => AP().sb, uid = () => (AP().session ? AP().session.user.id : null);
   const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -408,7 +414,8 @@
 
   // ---------- regole della partita a più giocatori ----------
   function mpInitial(c, ps) { const th = THEMES[c.theme];
-    const st = { v: 1, mp: true, theme: c.theme, y0: (c.rules && c.rules.year != null) ? c.rules.year : th.years[0], turn: 0, phase: "orders", owner: {}, armies: [], treasury: {}, factions: {}, log: [], pending: [], battles: [], stats: {} };
+    const y0 = (c.rules && c.rules.year != null) ? c.rules.year : th.years[0];
+    const st = { v: 1, mp: true, theme: c.theme, y0, yEnd: c.rules && c.rules.years ? endOf(y0, c.rules.years) : null, turn: 0, phase: "orders", owner: {}, armies: [], treasury: {}, factions: {}, log: [], pending: [], battles: [], stats: {} };
     th.regions.forEach((r) => (st.owner[r[0]] = null));
     ps.forEach((p, i) => { st.factions[p.user_id] = { name: p.name, list: p.list_id, cap: p.cap, color: COLORS[i % COLORS.length] }; st.owner[p.cap] = p.user_id; st.treasury[p.user_id] = 0;
       (p.armies || []).forEach((x, k) => st.armies.push({ id: `a${i}x${k}${rnd(1e6).toString(36)}`, side: p.user_id, region: p.cap, army: x.army, base: clone(x.army), points: x.points, list: p.list_id, scout: !!x.scout, order: null, from: null })); });
@@ -444,7 +451,7 @@
     const alive2 = Object.keys(S.factions).filter((f) => !S.factions[f].out);
     if (season(S) === "spring") { alive2.forEach((f) => (S.treasury[f] = (S.treasury[f] || 0) + income(f))); log(T("cpLogIncomeAll")); }
     let win = null; if (alive2.length <= 1) win = alive2[0] || "";
-    else if (yearOf(S) > THEMES[S.theme].years[1]) { const n = (f) => Object.values(S.owner).filter((x) => x === f).length; win = alive2.sort((x, y) => n(y) - n(x))[0]; }
+    else if (yearOf(S) > lastYear(S)) { const n = (f) => Object.values(S.owner).filter((x) => x === f).length; win = alive2.sort((x, y) => n(y) - n(x))[0]; }
     if (win !== null) { S.phase = "over"; S.win = win; if (win) log(T("cpLogWin", { f: fN(win) })); } else S.phase = "orders";
     return S; }
   // le partite della Sfida del turno: si chiude il turno quando tutte hanno un risultato o è passato il tempo (allora si giocano d'ufficio)
@@ -517,7 +524,7 @@
       ${others.length ? `<div class="card"><h3>👁 ${T("cpOthers")}</h3>${campTable(others, D)}</div>` : ""}
       <div class="card" id="cpNewBox"></div>`);
     renderCreate(box.querySelector("#cpNewBox")); }
-  function renderCreate(el) { if (!CPNEW) CPNEW = { name: "", theme: "punic", open: true, pass: "", budget: 400, max: 4, hours: 48, lists: null, q: "", armyMax: 200, allies: "any", year: null };
+  function renderCreate(el) { if (!CPNEW) CPNEW = { name: "", theme: "punic", open: true, pass: "", budget: 400, max: 4, hours: 48, lists: null, q: "", armyMax: 200, allies: "any", year: null, years: 5 };
     const C = CPNEW, th = THEMES[C.theme]; const y = th.years; if (C.year == null || C.year < y[0] || C.year > y[1]) C.year = y[0];
     // liste proposte: quelle che esistono nell'anno della campagna (gli eserciti devono essere validi in quella data)
     const period = Object.values(LISTS()).filter((L) => L && L.years && L.years[0] <= C.year && L.years[1] >= C.year).map((L) => L.id);
@@ -530,6 +537,7 @@
         <label>${T("cpBudgetL")} <select id="cnBudget">${[200, 300, 400, 600, 800].map((p) => `<option${p === C.budget ? " selected" : ""}>${p}</option>`).join("")}</select></label>
         <label>${T("cpMaxP")} <select id="cnMax">${[2, 3, 4, 5, 6, 7, 8].filter((n) => n <= cities(C.theme).length).map((n) => `<option${n === C.max ? " selected" : ""}>${n}</option>`).join("")}</select></label>
         <label>${T("cpYearL")} <select id="cnYear">${years.map((k) => `<option value="${k}"${k === C.year ? " selected" : ""}>${yTxt(k)}</option>`).join("")}</select></label>
+        <label>${T("cpYearsL")} <select id="cnYears"><option value="">${T("cpYearsAll")}</option>${DURATIONS.map((n) => `<option value="${n}"${n === C.years ? " selected" : ""}>${yrs(n)}</option>`).join("")}</select></label>
         <label>${T("cpArmyMaxL")} <select id="cnAMax">${ARMY_SIZES.map((p) => `<option${p === C.armyMax ? " selected" : ""}>${p}</option>`).join("")}</select></label>
         <label>${T("cpAlliesL")} <select id="cnAllies">${["any", "free", "none"].map((k) => `<option value="${k}"${k === C.allies ? " selected" : ""}>${T("cpAllies_" + k)}</option>`).join("")}</select></label>
         <label>${T("cpHours")} <select id="cnHours">${[12, 24, 48, 72, 168].map((h) => `<option value="${h}"${h === C.hours ? " selected" : ""}>${T("cpHoursN", { n: h })}</option>`).join("")}</select></label></div>
@@ -543,7 +551,7 @@
     const q = (s) => el.querySelector(s);
     q("#cnName").oninput = (e) => (C.name = e.target.value);
     q("#cnTheme").onchange = (e) => { C.theme = e.target.value; C.lists = null; C.max = Math.min(C.max, cities(C.theme).length); renderCreate(el); };
-    q("#cnYear").onchange = (e) => { C.year = +e.target.value; C.lists = null; renderCreate(el); }; q("#cnAMax").onchange = (e) => (C.armyMax = +e.target.value); q("#cnAllies").onchange = (e) => (C.allies = e.target.value);
+    q("#cnYear").onchange = (e) => { C.year = +e.target.value; C.lists = null; renderCreate(el); }; q("#cnAMax").onchange = (e) => (C.armyMax = +e.target.value); q("#cnYears").onchange = (e) => (C.years = e.target.value ? +e.target.value : null); q("#cnAllies").onchange = (e) => (C.allies = e.target.value);
     q("#cnBudget").onchange = (e) => (C.budget = +e.target.value); q("#cnMax").onchange = (e) => (C.max = +e.target.value); q("#cnHours").onchange = (e) => (C.hours = +e.target.value);
     el.querySelectorAll("[name=cnOpen]").forEach((r) => (r.onchange = () => { C.open = r.value === "1"; renderCreate(el); }));
     const pw = q("#cnPass"); if (pw) pw.oninput = (e) => (C.pass = e.target.value);
@@ -552,7 +560,7 @@
     el.querySelectorAll("[data-cnl]").forEach((cb) => (cb.onchange = () => { const id = +cb.dataset.cnl; C.lists = cb.checked ? [...new Set([...C.lists, id])] : C.lists.filter((x) => x !== id); el.querySelector("h4").textContent = T("cpListsL", { n: C.lists.length }); }));
     q("#cnGo").onclick = async () => { if (!C.name.trim()) return AP().toast(T("cpNeedName")); if (C.lists.length < Math.max(2, C.max)) return AP().toast(T("cpNeedLists", { n: Math.max(2, C.max) }));
       if (!C.open && !C.pass.trim()) return AP().toast(T("cpErr_cp_pass"));
-      const { data: id, error } = await sb().rpc("adlg_campaign_create", { p_name: C.name.trim(), p_theme: C.theme, p_open: C.open, p_pass: C.open ? null : C.pass.trim(), p_budget: C.budget, p_lists: C.lists, p_max: C.max, p_hours: C.hours, p_rules: { armyMax: C.armyMax, allies: C.allies, year: C.year } });
+      const { data: id, error } = await sb().rpc("adlg_campaign_create", { p_name: C.name.trim(), p_theme: C.theme, p_open: C.open, p_pass: C.open ? null : C.pass.trim(), p_budget: C.budget, p_lists: C.lists, p_max: C.max, p_hours: C.hours, p_rules: { armyMax: C.armyMax, allies: C.allies, year: C.year, years: C.years } });
       if (error) return AP().toast(cpErr(error)); CPNEW = null; JOIN = null; location.hash = "#sfida-camp-" + id; }; }
 
   // ---------- una campagna ----------

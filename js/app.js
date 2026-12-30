@@ -1337,6 +1337,14 @@ function wireAuth() {
   }
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden && session) sb.rpc("adlg_seen").then(() => {}); });
+// sfide ricevute da un altro iscritto: avviso all'accesso nel sito e nell'app (in più arriva l'email)
+async function vmInvitesPaint() {
+  const old = $("vmInvBar"); if (old) old.remove(); if (!session) return;
+  let L = []; try { const r = await sb.rpc("adlg_vmatch_my_invites"); L = (r && r.data) || []; } catch (e) { return; } if (!Array.isArray(L) || !L.length) return;
+  const x = L[0]; const bar = document.createElement("div"); bar.id = "vmInvBar"; bar.className = "updbar noprint"; bar.setAttribute("role", "status");
+  bar.innerHTML = `<span>⚔ ${L.length > 1 ? T("vmInvBarN", { n: L.length }) : T("vmInvBar", { a: esc(x.name_a || "?"), p: x.points })}</span><a class="btn pri" href="${L.length > 1 ? "#sfida-mine" : "#sfida-i-" + x.token}">${T("vmInvOpen")}</a><button type="button" class="lnk" aria-label="✕">✕</button>`;
+  bar.querySelector("button").onclick = () => bar.remove(); bar.querySelector("a").onclick = () => bar.remove(); document.body.appendChild(bar);
+}
 async function onSession() {
   profile = null;
   if (session) { const { data } = await sb.from("profiles").select("*").eq("id", session.user.id).maybeSingle(); profile = data;
@@ -1350,7 +1358,7 @@ async function onSession() {
   $("who").innerHTML = (/federazione italiana wargame/i.test(whoName) ? `<img class="fiw" src="img/logo-fiw.png" alt="" width="26" height="26">` : "") + esc(whoName);
   // chi non ha ancora nome e cognome viene invitato a completarli
   if (session && profile && !profile.first_name && !profile.last_name && !sessionStorage.getItem("adlgAskedName")) { sessionStorage.setItem("adlgAskedName", "1"); setTimeout(openProfile, 800); }
-  eloAskPaint(); reviewNotesPaint();
+  eloAskPaint(); reviewNotesPaint(); vmInvitesPaint();
   $("bAuth").textContent = session ? T("logout") : T("login");
   $("bSignup").hidden = !!session;
   $("navAdmin").hidden = !(profile && profile.is_admin);
@@ -1595,7 +1603,7 @@ document.addEventListener("click", async (e) => {
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-mpub]"); if (!b || !session) return; const on = b.dataset.on !== "1"; b.disabled = true;
   const { error } = await sb.from("armylists").update({ is_public: on, published_at: on ? new Date().toISOString() : null }).eq("id", b.dataset.mpub).eq("owner", session.user.id);
-  b.disabled = false; if (error) return toast(T("error", { e: error.message }));
+  b.disabled = false; if (error) return toast(/LIB_TOUR/.test(error.message) ? T("libPubTour") : T("error", { e: error.message }));
   toast(T(on ? "libPubDone" : "libUnpubDone")); if (location.hash.startsWith("#libreria")) renderLibrary(); else renderMine();
 });
 // ===== trova l'esercito: liste ammesse in un torneo che hanno le tipologie di truppa scelte =====
@@ -1675,12 +1683,19 @@ async function renderLibrary(arg) {
         ${r.note ? `<p class="libnote">${esc(r.note)}</p>` : ""}
         ${(r.results || []).length ? `<div class="libres"><span class="badge ${k.w > k.l ? "ok" : ""}">${T("libRecord", { w: k.w, d: k.d, l: k.l })}</span>${r.results.map((x) => `<span class="mut small">${esc(x.tournament)} (${x.w}-${x.d}-${x.l})</span>`).join(" · ")}</div>` : `<div class="mut small">${T("libNoRes")}</div>`}
         ${r.mine ? `<label class="small libnoteed">${T("libNoteLbl")}<input type="text" maxlength="300" value="${esc(r.note || "")}" data-libnote="${r.id}" placeholder="${esc(T("libNotePh"))}"></label>` : ""}
-        <div class="row"><button data-libview="${i}">👁 ${T("libView")}</button><button class="pri" data-libcopy="${i}">📋 ${T("libCopy")}</button>${r.mine ? `<button data-mpub="${r.id}" data-on="1">${T("libUnpub")}</button>` : ""}</div></article>`; }).join("")}</div>`
+        <div class="row"><button data-libview="${i}">👁 ${T("libView")}</button><button class="pri" data-libcopy="${i}">📋 ${T("libCopy")}</button>${r.mine ? `<button data-mpub="${r.id}" data-on="1">${T("libUnpub")}</button>` : profile && profile.is_admin ? `<button data-libadm="${r.id}" title="${esc(T("libAdmHelp"))}">🚫 ${T("libAdmUnpub")}</button>` : ""}</div></article>`; }).join("")}</div>`
       : `<p class="mut">${T("libEmpty")}</p>`}`;
   $("libSel").onchange = (e) => { location.hash = "#libreria" + (e.target.value ? "-" + e.target.value : ""); };
   $("libQ").oninput = (e) => { const q = e.target.value.trim().toLowerCase(); B.querySelectorAll("[data-libq]").forEach((c) => (c.hidden = !!q && !c.dataset.libq.includes(q))); };
 }
 let LIB = [];
+// admin: toglie dalla libreria la lista di chiunque (resta all'autore, solo non più pubblica)
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-libadm]"); if (!b || !(profile && profile.is_admin)) return;
+  if (!confirm(T("libAdmAsk"))) return; b.disabled = true;
+  const { error } = await sb.rpc("adlg_admin_unpublish", { p_id: b.dataset.libadm }); b.disabled = false;
+  if (error) return toast(T("error", { e: error.message })); toast(T("libUnpubDone")); renderLibrary(location.hash.replace(/^#libreria-?/, ""));
+});
 document.addEventListener("click", (e) => {
   const v = e.target.closest("[data-libview]"), c = e.target.closest("[data-libcopy]"); if (!v && !c) return;
   const r = LIB[+(v || c).dataset[v ? "libview" : "libcopy"]]; if (!r) return;

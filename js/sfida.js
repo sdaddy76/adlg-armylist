@@ -1147,12 +1147,26 @@
       <div class="row wrapr">${pickArmy(C)}</div>${armyLine(C.army, t)}
       <div class="row wrapr"><label>${T("sfRules")} <select data-vm="tour"><option value="">${T("sfRulesNone", { p: (C.army && C.army.points) || 200 })}</option>${(AP().TOURS || []).map((x) => `<option value="${x.id}"${String(C.tour) === String(x.id) ? " selected" : ""}>${esc(x.name)} · ${x.points || 200} pt</option>`).join("")}</select></label>
         <label>${T("vmDays")} <select data-vm="days">${[1, 2, 3, 5, 7].map((d) => `<option value="${d}"${C.days === d ? " selected" : ""}>${T("vmDaysN", { n: d })}</option>`).join("")}</select></label></div>
+      <div class="vmopp"><label>${T("vmOppSearch")} <input type="search" data-vmq value="${esc(C.q || "")}" placeholder="${esc(T("vmOppPh"))}" autocomplete="off"></label>
+        <div class="vmres">${C.opp ? `<span class="chip">✓ ${esc(C.opp.name)}${C.opp.club ? ` <small class="mut">${esc(C.opp.club)}</small>` : ""} <button type="button" class="lnk" data-vmoppx>✕</button></span>` : ""}</div>
+        <p class="mut small">${T("vmOppHelp")}</p></div>
       <label class="vmemail">${T("vmEmail")} <input type="email" data-vm="email" value="${esc(C.email || "")}" placeholder="nome@esempio.it"></label>
       <div class="row"><button type="button" class="pri" id="vmCreate"${ok ? "" : " disabled"}>📨 ${T("vmCreateBtn")}</button></div></div>`);
     wirePick(host, C, () => renderSfida());
+    // avversario tra gli iscritti al sito che possono giocare la sfida (solo nome e club, mai l'email)
+    const q = host.querySelector("[data-vmq]"), res = host.querySelector(".vmres"); let tmo = null;
+    const paintOpp = () => { res.innerHTML = C.opp ? `<span class="chip">✓ ${esc(C.opp.name)}${C.opp.club ? ` <small class="mut">${esc(C.opp.club)}</small>` : ""} <button type="button" class="lnk" data-vmoppx>✕</button></span>` : "";
+      const x = res.querySelector("[data-vmoppx]"); if (x) x.onclick = () => { C.opp = null; paintOpp(); }; };
+    paintOpp();
+    if (q) q.oninput = () => { C.q = q.value; clearTimeout(tmo); tmo = setTimeout(async () => {
+      if (C.q.trim().length < 2) { paintOpp(); return; }
+      const { data } = await sb.rpc("adlg_sfida_players", { p_q: C.q }); const L = data || [];
+      res.innerHTML = L.length ? L.map((u, i) => `<button type="button" class="chip chipbtn" data-vmopp="${i}">${esc(u.name)}${u.club ? ` <small class="mut">${esc(u.club)}</small>` : ""}</button>`).join(" ") : `<span class="mut small">${T("vmOppNone")}</span>`;
+      res.querySelectorAll("[data-vmopp]").forEach((b) => (b.onclick = () => { C.opp = L[+b.dataset.vmopp]; C.q = ""; q.value = ""; paintOpp(); }));
+    }, 250); };
     host.querySelector("#vmCreate").onclick = async () => {
       const b = host.querySelector("#vmCreate"); b.disabled = true;
-      const row = { player_a: session.user.id, created_by: session.user.id, name_a: myName(), army_a: C.army, points: C.army.points, rules_tour: C.tour || null, days: C.days, invite_email: C.email || null };
+      const row = { player_a: session.user.id, created_by: session.user.id, name_a: myName(), army_a: C.army, points: C.army.points, rules_tour: C.tour || null, days: C.days, invite_email: C.email || null, invite_user: (C.opp && C.opp.id) || null };
       const { data, error } = await sb.from("adlg_vmatch").insert(row).select("id").single();
       if (error) { b.disabled = false; return AP().toast(T("error", { e: error.message })); }
       ST.C = null; go("m-" + data.id);
@@ -1182,6 +1196,8 @@
   // ---------- le mie partite ----------
   async function renderMyMatches(host) {
     if (!session) { host.insertAdjacentHTML("beforeend", needLogin()); return; }
+    const { data: inv } = await sb.rpc("adlg_vmatch_my_invites");
+    if ((inv || []).length) host.insertAdjacentHTML("beforeend", `<div class="card vminv"><h3>⚔ ${T("vmInvRecv")}</h3>${inv.map((x) => `<p>${T("vmInvLine", { a: esc(x.name_a || "?"), p: x.points, l: esc(LISTS[x.list_a] ? `#${x.list_a} ${listName(LISTS[x.list_a])}` : "#" + x.list_a) })} <a class="btn pri" href="#sfida-i-${x.token}">${T("vmInvOpen")}</a></p>`).join("")}</div>`);
     const { data } = await sb.from("adlg_vmatch").select(MCOLS).or(`player_a.eq.${session.user.id},player_b.eq.${session.user.id}`).order("created_at", { ascending: false }).limit(100);
     const me = session.user.id;
     const rows = (data || []).map((m) => { const iA = m.player_a === me; const opp = iA ? m.name_b : m.name_a; const sc = m.result && m.result.score ? (iA ? m.result.score : [m.result.score[1], m.result.score[0]]) : null;

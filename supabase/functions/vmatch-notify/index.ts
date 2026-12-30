@@ -79,10 +79,13 @@ Deno.serve(async (req) => {
   const out: string[] = [];
   try {
     if (ev === "invite") {
-      if (!m.invite_email || m.status !== "invited") return json({ status: "niente da fare" });
+      if ((!m.invite_email && !m.invite_user) || m.status !== "invited") return json({ status: "niente da fare" });
       const { data: a } = await admin.from("profiles").select("lang").eq("id", m.player_a).maybeSingle();
       const lang = (["it", "en", "fr", "es", "de"].includes(a?.lang) ? a.lang : "it") as L;
-      out.push("invite:" + await send({ email: m.invite_email, lang }, { a: m.name_a || "?", p: String(m.points), l: `${SITE}/#sfida-i-${m.invite_token}` }));
+      const v = { a: m.name_a || "?", p: String(m.points), l: `${SITE}/#sfida-i-${m.invite_token}` };
+      // invito a un iscritto scelto dall'elenco: l'email va al suo indirizzo (mai mostrato a chi invita), nella sua lingua
+      if (m.invite_user) out.push("invite-user:" + await send(await who(m.invite_user), v));
+      if (m.invite_email) out.push("invite:" + await send({ email: m.invite_email, lang }, v));
     } else if (ev === "pick") {
       const attA = m.ini && m.ini.win === "A";
       out.push("pick:" + await send(await who(attA ? m.player_a : m.player_b), { o: (attA ? m.name_b : m.name_a) || "?", l: link }));

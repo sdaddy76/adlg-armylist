@@ -1196,3 +1196,4 @@ nav.sftabs a.on { background: var(--acc); color: #fff; border-color: var(--acc);
 .sflistq input{width:min(16em,60vw)}
 
 .chipbtn{cursor:pointer;font:inherit;border:1px solid transparent}.chipbtn:hover,.chipbtn:focus-visible{border-color:var(--accent,#7a1515);text-decoration:underline}
+.vmopp{margin:8px 0}.vmres{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;min-height:1.6em}

@@ -1085,7 +1085,8 @@
   // ---------- resoconto ----------
   function nameOf(r, id) { const u = r.res.units.find((x) => x.id === id); if (!u) return "?"; const ar = u.side === "A" ? r.arA : r.arB;
     const who = whoS(r, u.side); const ty = u.it ? troopName(u.it) : u.troop; // anche il tipo di truppa: la stessa voce può essere media o pesante (es. Auxilia Palatina)
-    const nm = u.label && u.label !== u.troop && u.label !== ty ? `${u.label} · ${ty}` : ty;
+    const lb = u.it && AP().LBL ? AP().LBL(u.it) : u.label; // etichetta nella lingua dell'utente (in inglese quella dell'Army List)
+    const nm = lb && u.label !== u.troop && lb !== ty ? `${lb} · ${ty}` : ty;
     return `<span class="sfn sf-${u.side}">${esc(nm)}</span> <small class="mut">(${who}, ${esc(corpsName(ar, u.corps))})</small>`; }
   function report(r) {
     const E = r.res.events; const F = r.res.frames; const out = [];

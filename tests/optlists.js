@@ -46,4 +46,9 @@ const si = (L, t) => L.sections.findIndex((s) => s.title === t);
   const T = { list: 55, points: 200, year: -202, options: [S55], tournament: null, layout: [0, 1, 2], corps: [{ ally: null, general: { quality: "Ordinario" }, units: [] }, { ally: null, general: { quality: "Ordinario" }, units: [] }, { ally: null, general: { quality: "Ordinario" }, units: [] }] };
   ok(/optYears/.test(e(T)), "55 opzione fuori periodo deve dare errore");
   T.year = -210; ok(!/optYears/.test(e(T)), "55 opzione nel periodo ok"); }
+// etichette inglesi dall'Army List inglese; #183 Brabancon: sostituzione totale come nel libro inglese
+{ const lab = (k, id, i) => { for (const S of LISTS[k].sections) for (const sl of S.slots) if (sl.id === id) return sl.items[i]; };
+  ok(lab(130, "cavalleria-cittadina", 0).label_en === "City cavalry", "130 City cavalry");
+  ok(lab(130, "fanteria-regolare", 0).label_en === "Replace all fanatic warriors", "130 Replace all fanatic warriors");
+  const x = A.slotById(LISTS[183], "brabancon-mercenari"); ok(x && x.slot.replaces === "mercenari-brabancon" && A.isReplAll(x.slot), "183 sostituisci tutti i Brabancon"); }
 console.log(fail ? fail + " errori" : "ok liste con opzioni"); process.exit(fail ? 1 : 0);

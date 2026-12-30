@@ -49,7 +49,9 @@ function troopName(it) {
   for (const [re, tr] of I.W.special) if (re.test(it.troop)) return tr[LANG] + (extra ? " " + extra : "");
   return it.troop;
 }
-function labelName(it) { return it.label || troopName(it); }
+// etichetta della voce nella lingua dell'utente: in inglese quella dell'Army List inglese (label_en), altrimenti tradotta se c'è
+function LBL(it) { if (!it || !it.label) return ""; return LANG === "en" && it.label_en ? it.label_en : TD(it.label); }
+function labelName(it) { return LBL(it) || troopName(it); }
 function upName(n) {
   if (LANG === "it") return n;
   let s = n, done = false;
@@ -360,7 +362,7 @@ function renderDeploy(cost, shrink = 1, pass = 0, ar = army, host = $("deploy"))
 const TERR = { hill: "#b39b62", wood: "#3d6b34", field: "#c8b45c", marsh: "#5f8a80", rough: "#8c7b5e", village: "#9a6848", river: "#4a7fb2", road: "#a2957a" };
 const TERR_SIZE = { hill: [16, 10], wood: [14, 10], field: [16, 12], marsh: [14, 9], rough: [14, 9], village: [8, 8], river: [40, 4], road: [40, 3] };
 // ponte verso le pagine in file separati (js/sfida.js): solo lettura dei dati e delle funzioni del costruttore
-window.ADLG_APP = {
+window.ADLG_APP = { LBL,
   get LISTS() { return LISTS; }, get army() { return army; }, get session() { return session; }, get profile() { return profile; }, get TOURS() { return TOURS; }, sb, A, G, T, esc,
   listName, troopName, corpsColor, freeKey: (...a) => freeKey(...a), freeBases: (ar) => freeBases(ar), freeDefaults: (...a) => freeDefaults(...a), toast: (m) => toast(m),
   unitTip: (el, x) => showTipAt(el, x), troopName: (it) => troopName(it), hideTip: () => hideUnitTip(), unitProf: (it, u) => unitProf(it, u),
@@ -548,7 +550,7 @@ function unitTipHtml(x) {
   const row = (k, v) => v === "" || v == null ? "" : `<tr><th>${k}</th><td>${v}</td></tr>`;
   const skills = p ? ["impact", "imp", "a2m", "polearm", "support", "pavise", "stakes", "expendable"].filter((k) => p[k]).map((k) => T("sk_" + k)).join(", ") : "";
   const cfF = p && S ? S.cf(p, S.profile("Medium swordsmen", "O", []), true) : null, cfM = p && S ? S.cf(p, S.profile("Medium cavalry", "O", []), true) : null;
-  const label = b.it.label && b.it.label !== b.it.troop ? b.it.label : "";
+  const label = b.it.label && b.it.label !== b.it.troop ? LBL(b.it) : "";
   return `<div class="uthead">${G.glyph(b.it, corpsColor(c, ci), 54, 0, "", CL, p ? { q: p.q, arm: p.armour } : null)}<div><b>${esc(troopName(b.it))}</b>${label ? `<div class="mut">${esc(label)}</div>` : ""}
     <div class="utbadges">${p ? `<span class="ub q${p.q}">${T("tipQ_" + p.q)}</span>` : ""}${p && p.armour ? `<span class="ub arm">${T("tipArm" + p.armour)}</span>` : p ? `<span class="ub">${T("tipArm0")}</span>` : ""}${gen ? `<span class="ub gen">★ ${T("tipGen")}</span>` : ""}</div></div></div>
     <table class="uttab">${row(T("tipCat"), p ? T("cat_" + p.cat) : "")}${row(T("tipCost"), cost != null ? cost + " pt" : "")}${row(T("tipUpg"), b.u && b.u.upgrades.length ? esc(b.u.upgrades.map(upName).join(", ")) : "")}
@@ -721,7 +723,7 @@ function unitRow(CL, ci, u, ui, neutral) {
   const x = A.slotById(CL, u.slot); if (!x) return "";
   const it = x.slot.items[u.item]; const ups = A.upgradesFor(x.slot, u.item);
   return `<div class="unit">
-    <div class="trp">${G.glyph(it, neutral ? "#8a7d5c" : corpsColor(army.corps[ci], ci), 30, 15, "", listOf(army.corps[ci]))}<div>${esc(troopName(it))}${it.general ? " *" : ""} ${it.label ? `<span class="lbl">${esc(it.label)}</span>` : ""}</div></div>
+    <div class="trp">${G.glyph(it, neutral ? "#8a7d5c" : corpsColor(army.corps[ci], ci), 30, 15, "", listOf(army.corps[ci]))}<div>${esc(troopName(it))}${it.general ? " *" : ""} ${it.label ? `<span class="lbl">${esc(LBL(it))}</span>` : ""}</div></div>
     <div class="qty"><button data-c="${ci}" data-u="${ui}" data-q="-1">−</button><b>${u.qty}</b><button data-c="${ci}" data-u="${ui}" data-q="1">+</button><span class="pts">${A.unitCost(CL, u, army.points) * u.qty}</span></div>
     ${ups.length ? `<div class="ups">${ups.map((p) => `<label><input type="checkbox" data-c="${ci}" data-u="${ui}" data-up="${esc(p.name)}" ${u.upgrades.includes(p.name) ? "checked" : ""}> ${esc(upName(p.name))} (${p.cost > 0 ? "+" : ""}${p.cost})</label>`).join("")}</div>` : ""}
   </div>`;
@@ -790,7 +792,7 @@ function renderRef() {
             const tgt = ally ? army.corps.find((c) => c.ally && c.ally.list === L.id) : army.corps.find((c) => !c.ally);
             const why = can && tgt ? checkAdd(tgt, sl.id, ii) : null;
             const full = n > 0 && !!why;
-            html += `<tr class="${cls}${full ? " full" : ""}"${full ? ` title="${esc(why)}"` : ""}><td class="trpc"><div class="trp">${G.glyph(it, ally ? G.ALLY : "#b9b2a0", 30, 15, "", L)}<div>${newBox ? `<div class="lbl">${esc(it.label)}${it.general ? " *" : ""}</div>` : ""}${esc(troopName(it))}${it.max != null ? ` <b>(max ${esc(it.max)})</b>` : ""}</div></div></td>
+            html += `<tr class="${cls}${full ? " full" : ""}"${full ? ` title="${esc(why)}"` : ""}><td class="trpc"><div class="trp">${G.glyph(it, ally ? G.ALLY : "#b9b2a0", 30, 15, "", L)}<div>${newBox ? `<div class="lbl">${esc(LBL(it))}${it.general ? " *" : ""}</div>` : ""}${esc(troopName(it))}${it.max != null ? ` <b>(max ${esc(it.max)})</b>` : ""}</div></div></td>
               <td>${A.baseCost(it, army.points)}${costCheck(it)}</td>${first ? unitsCell : ""}
               <td class="noprint tk">${n ? `<b>${n}</b>` : `<span class="mut">0</span>`}</td>
               <td class="noprint pm"><button class="add" data-rem="${L.id}|${esc(sl.id)}|${ii}|${ally ? 1 : 0}" title="${T("removeOne")}" aria-label="${esc(T("removeOne") + ": " + troopName(it))}" ${n ? "" : "disabled"}>−</button><button class="add" data-add="${L.id}|${esc(sl.id)}|${ii}|${ally ? 1 : 0}" title="${full ? esc(why) : T("addOne")}" ${can && !full ? "" : "disabled"}>+</button></td></tr>`;
@@ -833,7 +835,7 @@ function leftoverTips(rem) {
     L.sections.forEach((S) => S.slots.forEach((sl) => {
       sl.items.forEach((it, ii) => { const k = A.baseCost(it, army.points); if (k > rem || seen.has(sl.id + ii)) return;
         if (checkAdd(c, sl.id, ii)) return; seen.add(sl.id + ii);
-        out.push({ k, h: `<button class="tipadd" data-add="${L.id}|${esc(sl.id)}|${ii}|${ally ? 1 : 0}">+ ${esc(troopName(it))}${it.label ? ` <span class="mut">(${esc(it.label)})</span>` : ""} · ${k} pt</button>` }); });
+        out.push({ k, h: `<button class="tipadd" data-add="${L.id}|${esc(sl.id)}|${ii}|${ally ? 1 : 0}">+ ${esc(troopName(it))}${it.label ? ` <span class="mut">(${esc(LBL(it))})</span>` : ""} · ${k} pt</button>` }); });
       (sl.upgrades || []).forEach((p, pi) => { if (p.cost <= 0 || p.cost > rem) return;
         const u = army.corps.filter((x) => ally ? x.ally && x.ally.list === L.id : !x.ally).flatMap((x) => x.units.map((u) => ({ x, u })))
           .find(({ x, u }) => u.slot === sl.id && (!p.appliesTo || p.appliesTo.includes(u.item)) && !(u.upgrades || []).includes(p.name) && !checkAdd(x, u.slot, u.item, p.name));
@@ -918,6 +920,8 @@ function setUpgradeAll(c0, slot, name, on) {
 // Le migliorie che esistono anche nella nuova voce («Promuovi ad élite», tutti o nessuno) restano.
 function replaceAllOnAdd(c0, slot, item) {
   const L = listOf(c0), x = A.slotById(L, slot); if (!x || !A.isReplAll(x.slot)) return false;
+  const opts = c0.ally ? c0.ally.options || [] : army.options || []; if (x.section && x.section.optional && !opts.includes(x.si)) return false; // opzione non scelta: ci pensa il controllo normale
+  const it0 = x.slot.items[item]; if (it0 && ((it0.yearFrom != null && army.year != null && army.year !== "" && +army.year < it0.yearFrom) || (it0.yearTo != null && army.year != null && army.year !== "" && +army.year > it0.yearTo))) return false;
   const tg = x.slot.replaces, lid = String(L.id); const okUps = (x.slot.upgrades || []).filter((p) => !p.appliesTo || p.appliesTo.includes(item)).map((p) => p.name);
   let n = 0; const tgName = (() => { const y = A.slotById(L, tg); return y ? troopName(y.slot.items[0]) : tg; })();
   army.corps.filter((c) => String(listOf(c).id) === lid).forEach((c) => {
@@ -1614,7 +1618,7 @@ function typeRange(L, ty) {
   let mn = 0, mx = 0, where = [];
   L.sections.forEach((S) => { if (S.allyTable) return; S.slots.forEach((sl) => { if (!sl.items.some((it) => (it.type || "").trim() === ty)) return;
     mn += S.optional || sl.replaces ? 0 : (sl.min || 0); mx += sl.max == null ? 0 : +sl.max || 0;
-    where.push((sl.items.find((it) => (it.type || "").trim() === ty) || {}).label + (S.title ? ` (${S.title})` : "")); }); });
+    where.push(LBL(sl.items.find((it) => (it.type || "").trim() === ty) || {}) + (S.title ? ` (${S.title})` : "")); }); });
   return { mn, mx, where };
 }
 const listHasType = (L, ty) => L && L.sections.some((S) => !S.allyTable && S.slots.some((sl) => sl.items.some((it) => (it.type || "").trim() === ty)));
@@ -1972,7 +1976,7 @@ async function renderArmyStats(O, id) {
     if (s.title) h += `<tr class="sec"><td colspan="${session ? 7 : 3}"><b>${esc(TD(s.title))}</b></td></tr>`;
     s.slots.forEach((sl) => sl.items.forEach((it, ii) => {
       const u = use[sl.id + "|" + ii]; const p = u ? +u.pct_lists : 0;
-      h += `<tr><td>${it.label ? `<span class="lbl">${esc(it.label)}</span> – ` : ""}${esc(troopName(it))}</td><td class="n">${it.cost}</td><td class="n">${ii === 0 ? (sl.min === "all" ? T("all") : sl.min + "-" + sl.max) : ""}</td>` +
+      h += `<tr><td>${it.label ? `<span class="lbl">${esc(LBL(it))}</span> – ` : ""}${esc(troopName(it))}</td><td class="n">${it.cost}</td><td class="n">${ii === 0 ? (sl.min === "all" ? T("all") : sl.min + "-" + sl.max) : ""}</td>` +
         (session ? `<td class="n">${n ? p + "%" : "–"}</td><td class="barcell">${n ? bar(p) : ""}</td><td class="n">${u ? u.avg_qty : ""}</td><td class="n">${u ? u.pct_units + "%" : ""}</td>` : "") + `</tr>`;
     }));
   });
@@ -2007,7 +2011,7 @@ async function renderTypeStats(O, key) {
   rows.forEach((r) => {
     const first = last !== r.L.id; last = r.L.id; const u = use[r.L.id];
     h += `<tr class="${first ? "" : "cont"}"><td class="n">${r.L.id}</td><td data-v="${esc(listName(r.L))}"><a href="#stats-${r.L.id}">${esc(listName(r.L))}</a> <a href="#" data-goto="${r.L.id}" class="mut" title="${T("openInBuilder")}">→</a></td>
-      <td class="mut">${esc(TD(r.s.title) || T("baseSection"))}</td><td>${esc(r.it.label || "")}</td><td>${q[r.it.quality] || ""}${r.it.max != null ? ` (max ${esc(r.it.max)})` : ""}</td>
+      <td class="mut">${esc(TD(r.s.title) || T("baseSection"))}</td><td>${esc(LBL(r.it))}</td><td>${q[r.it.quality] || ""}${r.it.max != null ? ` (max ${esc(r.it.max)})` : ""}</td>
       <td class="n">${r.it.cost}</td><td class="n">${r.sl.min === "all" ? T("all") : r.sl.min + "-" + r.sl.max}</td>
       ${session ? `<td class="n">${u ? u.pct_lists + "%" : "0%"}</td><td class="barcell">${u ? bar(u.pct_lists) : ""}</td>` : ""}</tr>`;
   });
@@ -3287,7 +3291,7 @@ function socialLinks(it) {
 function shareMenu(anchor, items) {
   document.querySelectorAll(".shmenu, .shbg").forEach((x) => x.remove());
   const m = document.createElement("div"); m.className = "shmenu card";
-  m.innerHTML = items.map((it, i) => `<div class="shitem"><b>${esc(it.label)}</b><small class="mut">${esc(it.url.replace(/^https?:\/\//, ""))}</small>
+  m.innerHTML = items.map((it, i) => `<div class="shitem"><b>${esc(LBL(it))}</b><small class="mut">${esc(it.url.replace(/^https?:\/\//, ""))}</small>
     <div class="row">${navigator.share ? `<button data-shnat="${i}">📤 ${T("shSend")}</button>` : ""}<button data-shcopy="${i}">📋 ${T("shCopy")}</button>
     <a class="btnlink wa" target="_blank" rel="noopener" href="${esc("https://wa.me/?text=" + encodeURIComponent(it.text + "\n" + it.url))}">WhatsApp</a>
     <a class="btnlink" href="${esc("mailto:?subject=" + encodeURIComponent(it.text) + "&body=" + encodeURIComponent(it.url))}">✉️ Email</a></div>
@@ -4267,7 +4271,7 @@ function printTableSheet() {
       const skills = p ? ["impact", "imp", "a2m", "polearm", "support", "pavise", "stakes", "expendable"].filter((q) => p[q]).map((q) => T("sk_" + q)).join(", ") : "";
       const cfF = p && S ? S.cf(p, S.profile("Medium swordsmen", "O", []), true) : "", cfM = p && S ? S.cf(p, S.profile("Medium cavalry", "O", []), true) : "";
       return `<tr><td class="n"><b>${u.qty}</b></td><td>${G.glyph(it, corpsColor(c, ci), 44, 0, "", CL, p ? { q: p.q, arm: p.armour } : null)}</td>
-        <td><b>${esc(troopName(it))}</b>${it.label ? `<br><span class="m">${esc(it.label)}</span>` : ""}${u.upgrades.length ? `<br><span class="m">${esc(u.upgrades.map(upName).join(", "))}</span>` : ""}${c.general.included && c.general.includedIn === ui ? ` <b>★ ${T("tipGen")}</b>` : ""}</td>
+        <td><b>${esc(troopName(it))}</b>${it.label ? `<br><span class="m">${esc(LBL(it))}</span>` : ""}${u.upgrades.length ? `<br><span class="m">${esc(u.upgrades.map(upName).join(", "))}</span>` : ""}${c.general.included && c.general.includedIn === ui ? ` <b>★ ${T("tipGen")}</b>` : ""}</td>
         <td>${p ? T("tipQ_" + p.q) + (p.armour ? " · " + T("tipArm" + p.armour) : "") : ""}</td><td class="n">${p ? p.coh : ""}</td><td>${p && p.shoot ? T("sh_" + p.shoot) : ""}</td>
         <td class="n">${p ? `+${cfF} / +${cfM}` : ""}</td><td>${esc(skills)}</td><td>${boxes(u.qty)}</td></tr>`; }).join("");
     return `<section class="pc"><h3><span class="sw" style="background:${corpsColor(c, ci)}"></span>${ci === 0 ? T("corpsCiC") : T("corps", { n: ci + 1 })}${c.ally ? " – " + esc(listName(CL)) : ""}

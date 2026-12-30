@@ -44,12 +44,19 @@
         ["cha", "bou"], ["ber", "bou"], ["ber", "auv"], ["ber", "anj"], ["ber", "poi"], ["anj", "poi"], ["poi", "gui"], ["poi", "auv"], ["gui", "lan"], ["auv", "lan"], ["auv", "bou"],
         ["eng", "cal", 1], ["eng", "nor", 1], ["eng", "bre", 1], ["eng", "gui", 1]] },
   };
+  // mappe con la costa vera e le città (js/campaign-maps.js): ogni luogo è una città su cui si muovono gli eserciti
+  const MAPS = window.ADLG_CPMAPS || {};
+  if (MAPS.roman) THEMES.roman = { years: [-264, -146], map: MAPS.roman, factions: {
+      R: { name: "Roma", name_en: "Rome", color: "#a3262a", lists: [53], cap: "roma" },
+      C: { name: "Cartagine", name_en: "Carthage", color: "#2b5a8a", lists: [55], cap: "carth" } },
+    regions: MAPS.roman.nodes, edges: MAPS.roman.edges };
   const themeName = (id) => T("cpTheme_" + id);
   const facName = (th, f) => { const x = THEMES[th].factions[f]; return T("cpLang") === "en" && x.name_en ? x.name_en : x.name; };
   // fazioni della partita: quelle del tema contro il computer, i giocatori iscritti nella campagna a più giocatori
   const facs = (S) => (S.mp ? S.factions : THEMES[S.theme].factions);
   const fN = (f) => (S && S.mp ? (S.factions[f] || {}).name || "?" : facName(S.theme, f));
-  const REG = (S) => Object.fromEntries(THEMES[S.theme].regions.map(([id, name, x, y, terrain, owner, city, mud, cityName, rich]) => [id, { id, name, x, y, terrain, owner, city: !!city, mud: !!mud, cityName: cityName || "", rich: !!rich }]));
+  const REG = (S) => Object.fromEntries(THEMES[S.theme].regions.map(([id, name, x, y, terrain, owner, city, mud, cityName, rich, port, lab]) => [id, { id, name, x, y, terrain, owner, city: !!city, mud: !!mud, cityName: cityName || "", rich: !!rich, port: !!port, lab: lab || "s" }]));
+  const LABPOS = { s: [0, 1, "middle"], n: [0, -1, "middle"], e: [1, 0, "start"], w: [-1, 0, "end"], ne: [1, -1, "start"], nw: [-1, -1, "end"], se: [1, 1, "start"], sw: [-1, 1, "end"] };
   // monete in primavera: regione senza città 5, città 10, città costiera 15, capitale e città ricche 25
   const COINS = { land: 5, city: 10, coast: 15, cap: 25, rich: 25 };
   const coastal = (S, r) => THEMES[S.theme].edges.some((e) => e[2] && (e[0] === r || e[1] === r));
@@ -80,7 +87,7 @@
   // ---------- stato ----------
   const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { return null; } };
   const save = (S) => { if (S && S.mp) return; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { AP().toast(T("cpNoSave")); } };
-  let S = null, SEL = null, SETUP = { theme: "punic", side: null, budget: 400 };
+  let S = null, SEL = null, PICK = null, SETUP = { theme: "punic", side: null, budget: 400 };
   const owner = (r) => S.owner[r];
   const armiesIn = (r, f) => S.armies.filter((a) => a.region === r && (!f || a.side === f));
   const income = (f) => Object.values(REG(S)).reduce((t, r) => t + (owner(r.id) === f ? coinsOf(S, r) : 0), 0);
@@ -125,6 +132,18 @@
       front = nx; }
     out.delete(a.region); return [...out]; }
 
+  // un passo da r a n per l'esercito a con mv passi rimasti: null se non si può, altrimenti i passi che restano dopo
+  function stepLeft(a, r, n, mv) { const sea = season(S), R = REG(S); if (mv <= 0 || !nbrs(S, r, sea).includes(n)) return null;
+    if (sea === "winter" && owner(n) !== a.side) return null;
+    if (isSea(S, r, n)) { if (r !== a.region) return null; return 0; } // per mare: un solo spazio da porto a porto
+    let left = mv - 1; if (sea === "autumn" && R[n].mud) left = 0; if (armiesIn(n).some((b) => b.side !== a.side)) left = 0; return left; }
+  // percorso (elenco di città) valido? restituisce i passi che restano, o -1
+  function pathLeft(a, path) { let r = a.region, mv = moveRange(a.army); for (const n of path || []) { const l = stepLeft(a, r, n, mv); if (l == null) return -1; mv = l; r = n; } return mv; }
+  const pathOf = (a) => (Array.isArray(a.path) && a.path.length ? a.path : a.order ? [a.order] : []);
+  const pathOk = (a, p) => p.length > 0 && pathLeft(a, p) >= 0;
+  // le città in cui si può fare il passo successivo
+  function nextSteps(a) { const p = pathOf(a); const mv = pathLeft(a, p); if (mv <= 0) return []; const end = p.length ? p[p.length - 1] : a.region;
+    return nbrs(S, end, season(S)).filter((n) => n !== a.region && !p.includes(n) && stepLeft(a, end, n, mv) != null); }
   function botOrders() { const R = REG(S), f = S.bot, foe = S.me, sea = season(S);
     S.armies.filter((a) => a.side === f).forEach((a) => { const reach = reachable(a); a.order = null; if (!reach.length) return;
       const str = cost(a.army); const foeIn = (r) => armiesIn(r, foe).reduce((t, b) => t + cost(b.army), 0);
@@ -137,7 +156,8 @@
   // ---------- fine del turno: movimenti, battaglie, conquiste, logoramento invernale, stagione successiva ----------
   function endTurn() {
     botOrders();
-    S.armies.forEach((a) => { if (a.order && reachable(a).includes(a.order)) { a.from = a.region; a.region = a.order; } else a.from = null; a.order = null; });
+    S.armies.forEach((a) => { const p = pathOf(a); const ok = a.path ? pathOk(a, p) : a.order && reachable(a).includes(a.order);
+      if (ok) { a.from = a.region; a.region = p[p.length - 1]; } else a.from = null; a.order = null; a.path = null; });
     S.battles = [];
     const R = REG(S);
     for (const r of Object.keys(R)) {
@@ -190,9 +210,10 @@
   const armyName = (a) => `${fN(a.side)} · #${a.list} ${AP().listName(LISTS()[a.list])} (${cost(a.army)} pt)`;
 
   // ---------- interfaccia ----------
-  function mapSvg() { const th = THEMES[S.theme], R = REG(S); const reach = SEL ? reachable(S.armies.find((a) => a.id === SEL)) : [];
+  function mapSvg() { const th = THEMES[S.theme], R = REG(S); const sA = SEL ? S.armies.find((a) => a.id === SEL) : null; const reach = sA ? nextSteps(sA) : [];
+    if (th.map) return citySvg(th, R, sA, reach);
     const edges = th.edges.map(([a, b, sea]) => `<line class="cpedge${sea ? " sea" : ""}" x1="${R[a].x}" y1="${R[a].y}" x2="${R[b].x}" y2="${R[b].y}"/>`).join("");
-    const orders = S.armies.filter((a) => a.order).map((a) => `<line class="cporder" x1="${R[a.region].x}" y1="${R[a.region].y}" x2="${R[a.order].x}" y2="${R[a.order].y}" marker-end="url(#cpArrow)"/>`).join("");
+    const orders = pathLines(R);
     const regs = Object.values(R).map((r) => { const f = owner(r.id), col = f ? facs(S)[f].color : "#b9ad8f";
       const isCap = Object.values(facs(S)).some((x) => x.cap === r.id);
       return `<g class="cpreg${reach.includes(r.id) ? " reach" : ""}" data-cpreg="${r.id}"><circle cx="${r.x}" cy="${r.y}" r="${r.city ? 30 : 24}" fill="${col}" fill-opacity=".28" stroke="${col}" stroke-width="${isCap ? 5 : 2.5}"/>
@@ -204,6 +225,29 @@
       return `<g class="cptok${mine ? " mine" : ""}${SEL === a.id ? " sel" : ""}" ${mine ? `data-cparmy="${a.id}"` : ""}><rect x="${x - 12}" y="${y - 12}" width="24" height="24" rx="4" fill="${col}" stroke="#fff" stroke-width="2"/><text x="${x}" y="${y + 5}" text-anchor="middle" class="cptoktxt">${cav ? "🐎" : "⚔"}</text><title>${esc(armyName(a))} · ${nUnits(a.army)} ${esc(T("unitsWord"))}</title></g>`; }).join("");
     return `<svg class="cpmap" viewBox="0 0 900 680" role="img" aria-label="${esc(themeName(S.theme))}"><defs><marker id="cpArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1d1d1d"/></marker></defs>
       <rect width="900" height="680" fill="#dfe8ee"/>${edges}${regs}${orders}${toks}</svg>`; }
+
+  // percorsi ordinati: una freccia per ogni passo
+  const pathLines = (R) => S.armies.filter((a) => pathOf(a).length).map((a) => { const pts = [a.region, ...pathOf(a)].map((r) => `${R[r].x},${R[r].y}`).join(" ");
+    return `<polyline class="cporder${a.id === SEL ? " sel" : ""}" points="${pts}" marker-end="url(#cpArrow)"/>`; }).join("");
+  // mappa con la costa vera: le città sono i luoghi su cui si muovono gli eserciti
+  function citySvg(th, R, sA, reach) { const M = th.map, W = M.w, H = M.h;
+    const edges = th.edges.map(([a, b, sea]) => sea ? `<path class="cpedge sea" d="M${R[a].x},${R[a].y} Q${(R[a].x + R[b].x) / 2 + (R[b].y - R[a].y) * .12},${(R[a].y + R[b].y) / 2 - (R[b].x - R[a].x) * .12} ${R[b].x},${R[b].y}"/>`
+      : `<line class="cpedge road" x1="${R[a].x}" y1="${R[a].y}" x2="${R[b].x}" y2="${R[b].y}"/>`).join("");
+    const path = sA ? [sA.region, ...pathOf(sA)] : [];
+    const regs = Object.values(R).map((r) => { const f = owner(r.id), col = f ? facs(S)[f].color : "#8d8270"; const cap = isCap(S, r.id);
+      const rad = cap ? 9 : r.rich ? 8 : 6.5; const here = PICK === r.id || (sA && sA.region === r.id);
+      return `<g class="cpreg cpcity${reach.includes(r.id) ? " reach" : ""}${path.includes(r.id) ? " onpath" : ""}${here ? " here" : ""}" data-cpreg="${r.id}">
+        <circle class="cphit" cx="${r.x}" cy="${r.y}" r="16"/>
+        ${cap ? `<rect x="${r.x - rad}" y="${r.y - rad}" width="${rad * 2}" height="${rad * 2}" rx="2" fill="${col}" stroke="#fff" stroke-width="2"/>` : `<circle cx="${r.x}" cy="${r.y}" r="${rad}" fill="${col}" stroke="${r.port ? "#1d4f7a" : "#fff"}" stroke-width="${r.port ? 2.4 : 1.8}"/>`}
+        ${(() => { const [dx, dy, an] = LABPOS[r.lab] || LABPOS.s; const lx = r.x + dx * (rad + 4), ly = r.y + (dy > 0 ? rad + 11 : dy < 0 ? -rad - 5 : 4);
+          const up = dy < 0 || r.lab === "e" || r.lab === "w"; return `<text x="${lx}" y="${ly}" text-anchor="${an}" class="cpname small">${cap ? "★ " : r.rich ? "◆ " : ""}${esc(r.name)}</text>
+        <text x="${r.x + (r.lab === "e" || r.lab === "ne" ? -rad - 2 : rad + 2)}" y="${up ? r.y + rad + 9 : r.y - rad + 1}" text-anchor="${r.lab === "e" || r.lab === "ne" ? "end" : "start"}" class="cpcoin small">${coinsOf(S, r)}</text>`; })()}${r.mud ? `<text x="${r.x - rad - 9}" y="${r.y - rad + 2}" class="cpmud">≈</text>` : ""}
+        <title>${esc(r.name)} · ${esc(T("cpTerr_" + r.terrain))}${r.port ? " · ⚓ " + esc(T("cpPort")) : ""} · ${esc(T("cpCity_" + (cityKind(S, r) || "city")))} · ${coinsOf(S, r)} ${esc(T("cpGold"))}${r.mud ? " · " + esc(T("cpMud")) : ""}</title></g>`; }).join("");
+    const toks = S.armies.map((a) => { const R0 = R[a.region]; const same = armiesIn(a.region); const i = same.indexOf(a), n = same.length; const x = R0.x + (i - (n - 1) / 2) * 15, y = R0.y - 17;
+      const col = facs(S)[a.side].color, mine = a.side === S.me && !a.fresh; const cav = moveRange(a.army) === 2;
+      return `<g class="cptok${mine ? " mine" : ""}${SEL === a.id ? " sel" : ""}" ${mine ? `data-cparmy="${a.id}"` : ""}><rect x="${x - 7}" y="${y - 7}" width="14" height="14" rx="3" fill="${col}" stroke="#fff" stroke-width="1.5"/><text x="${x}" y="${y + 4}" text-anchor="middle" class="cptoktxt sm">${cav ? "🐎" : "⚔"}</text><title>${esc(armyName(a))} · ${nUnits(a.army)} ${esc(T("unitsWord"))}</title></g>`; }).join("");
+    return `<svg class="cpmap cpgeo" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(themeName(S.theme))}"><defs><marker id="cpArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1d1d1d"/></marker></defs>
+      <rect width="${W}" height="${H}" class="cpsea"/><path class="cpland" d="${M.land}"/>${edges}${pathLines(R)}${regs}${toks}</svg>`; }
 
   function seasonHelp() { return `<p class="mut small">${T("cpSeasonHelp_" + season(S))}</p><p class="mut small">${T("cpCoinsLegend", COINS)}</p>`; }
 
@@ -255,21 +299,33 @@
       ${S.mp ? mpInfo() : ""}
       ${seasonHelp()}
       ${S.phase === "over" ? `<p class="msg ${S.win === S.me ? "ok" : "err"}"><b>${S.win === S.me ? "🏆 " + T("cpYouWin") : "💀 " + T("cpYouLose")}</b></p>` : ""}
-      <div class="cpgrid"><div class="cpmapw">${mapSvg()}</div><div class="cpside">
+      <div class="cpgrid${th.map ? " wide" : ""}"><div class="cpmapw">${mapSvg()}</div><div class="cpside">
         ${sel ? `<div class="cpsel"><b>${esc(armyName(sel))}</b><br><span class="small">${nUnits(sel.army)} ${T("unitsWord")} · ${T("cpMoves", { n: moveRange(sel.army) })} · ${supplied(sel) ? "✓ " + T("cpSupplied") : "⚠ " + T("cpUnsuppliedN", { n: winterLoss(sel) })}</span>
-          <p class="small mut">${T("cpPickDest")}</p>${sel.order ? `<button type="button" class="lnk" id="cpStay">${T("cpStay")}</button>` : ""}</div>` : `<p class="mut small">${T("cpPickArmy")}</p>`}
+          <p class="small">${pathOf(sel).length ? `🧭 ${esc([sel.region, ...pathOf(sel)].map((r) => R[r].name).join(" → "))}` : ""}</p>
+          <p class="small mut">${T(nextSteps(sel).length ? (pathOf(sel).length ? "cpPickMore" : "cpPickDest") : "cpNoMore")}</p>${pathOf(sel).length ? `<button type="button" class="lnk" id="cpStay">${T("cpStay")}</button>` : ""} <button type="button" class="lnk" id="cpDesel">${T("cpDesel")}</button></div>`
+          : PICK && armiesIn(PICK, S.me).length ? `<div class="cpsel"><b>${esc(R[PICK].name)}</b><p class="small">${T("cpPickWhich")}</p><ul class="cparmies">${armiesIn(PICK, S.me).filter((a) => !a.fresh).map((a) => `<li><button type="button" data-cppick="${a.id}">⚔ ${esc(armyName(a))}</button> <small class="mut">${nUnits(a.army)} ${T("unitsWord")}${pathOf(a).length ? " · → " + esc(R[pathOf(a)[pathOf(a).length - 1]].name) : ""}</small></li>`).join("")}</ul></div>`
+          : `<p class="mut small">${T("cpPickArmy")}</p>`}
         ${buy ? `<h4>🛒 ${T("cpSpringBuy")}</h4><ul class="cparmies">${buy}</ul>` : ""}
         ${spring && canOrder() && S.treasury[S.me] >= 100 && owner(capOf(S.me)) === S.me ? `<p><button type="button" id="cpNewArmy">➕ ${T("cpNewArmy", { p: 100 })}</button></p>` : ""}
         ${S.battles.length ? `<h4>⚔ ${T("cpBattles")}</h4><ul class="cpbat">${S.battles.map((b) => `<li><b>${esc(b.r)}</b>: ${esc(b.a)} – ${esc(b.b)} <b>${b.sa}–${b.sb}</b><br><span class="small">${esc(b.out)}</span></li>`).join("")}</ul>` : ""}
         ${S.mp ? mpSideButtons() : S.phase === "over" ? "" : `<p><button type="button" class="pri" id="cpEnd">⏭ ${T("cpEndTurn")}</button></p>`}
         <details><summary>${T("cpLog")}</summary><ul class="cplog small">${S.log.map((l) => `<li>${esc(l)}</li>`).join("")}</ul></details>
         ${S.mp ? `<p><a href="#sfida-camp">← ${T("cpBackList")}</a></p>` : `<p><button type="button" class="lnk" id="cpQuit">${T("cpQuit")}</button></p>`}</div></div></div>`);
-    host.querySelectorAll("[data-cparmy]").forEach((g) => (g.onclick = (e) => { e.stopPropagation(); SEL = SEL === g.dataset.cparmy ? null : g.dataset.cparmy; render(); }));
-    host.querySelectorAll("[data-cpreg]").forEach((g) => (g.onclick = () => { if (!sel || S.phase === "over" || !canOrder()) return; const r = g.dataset.cpreg;
-      if (r === sel.region) { sel.order = null; save(S); render(); return; }
-      if (!reachable(sel).includes(r)) return AP().toast(T(sea === "winter" && owner(r) !== S.me ? "cpNoWinter" : "cpTooFar"));
-      sel.order = r; SEL = null; save(S); render(); }));
-    const st = host.querySelector("#cpStay"); if (st) st.onclick = () => { sel.order = null; save(S); render(); };
+    host.querySelectorAll("[data-cparmy]").forEach((g) => (g.onclick = (e) => { e.stopPropagation(); PICK = null; SEL = SEL === g.dataset.cparmy ? null : g.dataset.cparmy; render(); }));
+    // clic su una città: senza esercito scelto si scelgono i propri eserciti che sono lì; con l'esercito scelto si aggiunge un passo
+    // verso una città adiacente (finché ha passi), si torna indietro cliccando una città già nel percorso o la città di partenza
+    const setPath = (a, p) => { a.path = p.length ? p : null; a.order = p.length ? p[p.length - 1] : null; };
+    host.querySelectorAll("[data-cpreg]").forEach((g) => (g.onclick = () => { if (S.phase === "over" || !canOrder()) return; const r = g.dataset.cpreg;
+      if (!sel) { const mine = armiesIn(r, S.me).filter((a) => !a.fresh); if (!mine.length) { PICK = null; render(); return; }
+        if (mine.length === 1) { SEL = mine[0].id; PICK = null; } else { PICK = r; SEL = null; } render(); return; }
+      const p = pathOf(sel).slice();
+      if (r === sel.region) { if (!p.length) { const mine = armiesIn(r, S.me).filter((a) => !a.fresh); if (mine.length > 1) { PICK = r; SEL = null; render(); return; } } setPath(sel, []); save(S); render(); return; }
+      const k = p.indexOf(r); if (k >= 0) { setPath(sel, p.slice(0, k + 1)); save(S); render(); return; }
+      if (!nextSteps(sel).includes(r)) return AP().toast(T(sea === "winter" && owner(r) !== S.me ? "cpNoWinter" : pathLeft(sel, p) <= 0 ? "cpNoMore" : "cpTooFar"));
+      p.push(r); setPath(sel, p); if (!nextSteps(sel).length) SEL = null; save(S); render(); }));
+    host.querySelectorAll("[data-cppick]").forEach((b) => (b.onclick = () => { SEL = b.dataset.cppick; PICK = null; render(); }));
+    const st = host.querySelector("#cpStay"); if (st) st.onclick = () => { setPath(sel, []); save(S); render(); };
+    const dsl = host.querySelector("#cpDesel"); if (dsl) dsl.onclick = () => { SEL = null; PICK = null; render(); };
     host.querySelectorAll("[data-cpbuy]").forEach((b) => (b.onclick = () => { const a = S.armies.find((x) => x.id === b.dataset.cpbuy); if (!buyBack(a, 0)) return AP().toast(T("cpNoGold")); if (S.mp) MPO.buy.push(a.id); save(S); render(); }));
     const na = host.querySelector("#cpNewArmy"); if (na) na.onclick = () => { const x = newArmyFor(S.me, S.mp ? S.factions[S.me].list : th.factions[S.me].lists[0], 100, capOf(S.me)); if (S.mp) { x.fresh = true; MPO.newArmy++; }
       S.armies.push(x); S.treasury[S.me] -= 100; save(S); render(); };
@@ -312,7 +368,7 @@
     return `<p><button type="button" class="pri" id="cpSend">📨 ${T(sent ? "cpOrdersResend" : "cpOrdersSend")}</button></p>${sent ? `<p class="small ok">✅ ${T("cpOrdersSentNote")}</p>` : ""}`; }
   function mpBind(host) { const b = host.querySelector("#cpSend"); if (!b) return;
     b.onclick = async () => { b.disabled = true; const o = { moves: {}, buy: MPO.buy.slice(), newArmy: MPO.newArmy };
-      S.armies.filter((a) => a.side === S.me && a.order && !a.fresh).forEach((a) => (o.moves[a.id] = a.order));
+      S.armies.filter((a) => a.side === S.me && pathOf(a).length && !a.fresh).forEach((a) => (o.moves[a.id] = pathOf(a)));
       const { error } = await sb().rpc("adlg_campaign_orders_set", { p_id: MP.c.id, p_turn: S.turn, p_orders: o });
       if (error) { b.disabled = false; return AP().toast(cpErr(error)); } AP().toast(T("cpOrdersSent")); MPFRESH = true; render(); }; }
 
@@ -328,7 +384,8 @@
     if (season(S) === "spring") alive.forEach((f) => { const o = orders[f] || {};
       (o.buy || []).forEach((id) => { const a = S.armies.find((x) => x.id === id && x.side === f); if (a && supplied(a)) buyBack(a, 0); });
       for (let i = 0; i < Math.min(3, +o.newArmy || 0); i++) if (S.treasury[f] >= 100 && owner(capOf(f)) === f) { S.armies.push(newArmyFor(f, S.factions[f].list, 100, capOf(f))); S.treasury[f] -= 100; } });
-    const dest = S.armies.map((a) => { const d = ((orders[a.side] || {}).moves || {})[a.id]; return d && reachable(a).includes(d) ? d : null; });
+    const dest = S.armies.map((a) => { const d = ((orders[a.side] || {}).moves || {})[a.id]; if (!d) return null;
+      if (Array.isArray(d)) return pathOk(a, d) ? d[d.length - 1] : null; return reachable(a).includes(d) ? d : null; });
     S.armies.forEach((a, i) => { if (dest[i]) { a.from = a.region; a.region = dest[i]; } else a.from = null; a.order = null; });
     S.battles = []; S.pending = [];
     for (const r of Object.keys(R)) { const by = {}; armiesIn(r).forEach((a) => (by[a.side] = by[a.side] || []).push(a)); const fs = Object.keys(by); if (fs.length < 2) continue;
@@ -475,7 +532,7 @@
     const { data: who } = await sb().rpc("adlg_campaign_orders_who", { p_id: id });
     MP = { c, ps: ps || [], who: who || [] }; S = clone(c.state); S.mp = true; S.me = me; MPO = { buy: [], newArmy: 0 }; SEL = SEL && S.armies.some((a) => a.id === SEL && a.side === me) ? SEL : null;
     if (S.phase === "orders" && S.factions[me]) { const { data: mo } = await sb().from("adlg_campaign_orders").select("orders").eq("campaign_id", id).eq("user_id", me).eq("turn", S.turn).maybeSingle();
-      const o = mo && mo.orders; if (o) { Object.entries(o.moves || {}).forEach(([aid, r]) => { const a = S.armies.find((x) => x.id === aid && x.side === me); if (a) a.order = r; });
+      const o = mo && mo.orders; if (o) { Object.entries(o.moves || {}).forEach(([aid, r]) => { const a = S.armies.find((x) => x.id === aid && x.side === me); if (a) { a.path = Array.isArray(r) ? r : [r]; a.order = a.path[a.path.length - 1]; } });
         (o.buy || []).forEach((aid) => { const a = S.armies.find((x) => x.id === aid); if (a && buyBack(a, 0)) MPO.buy.push(aid); });
         for (let i = 0; i < (o.newArmy || 0); i++) if (S.treasury[me] >= 100) { const x = newArmyFor(me, S.factions[me].list, 100, capOf(me)); x.fresh = true; S.armies.push(x); S.treasury[me] -= 100; MPO.newArmy++; } } }
     drawCamp(box); }

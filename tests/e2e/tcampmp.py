@@ -126,7 +126,7 @@ with sync_playwright() as p:
     pg.evaluate("()=>document.querySelector('[data-cpreg=\"sar\"]').dispatchEvent(new MouseEvent('click',{bubbles:true}))"); pg.wait_for_timeout(300)
     pg.click('#cpSend'); pg.wait_for_timeout(1500)
     oa = [o for o in DB['orders'] if o['user_id'] == A]; print('ordini inviati', oa and oa[0]['orders'])
-    if not oa or oa[0]['orders']['moves'].get(aA['id']) != 'sar': errs.append('ordini non inviati')
+    if not oa or oa[0]['orders']['moves'].get(aA['id']) != ['sar']: errs.append('ordini non inviati')
     if '✅ Anna A' not in pg.inner_text('.cpplay'): errs.append('chi ha dato gli ordini non si vede')
     # il secondo giocatore resta fermo: con tutti gli ordini il turno si risolve e nasce la partita della Sfida
     DB['orders'].append({"campaign_id": c['id'], "user_id": B, "turn": 0, "orders": {"moves": {}}})

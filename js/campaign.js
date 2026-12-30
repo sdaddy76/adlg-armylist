@@ -321,7 +321,7 @@
       <path class="cpland2" d="${M.land}"/>`;
     const over = `<g clip-path="url(#cpLandClip)">${use("cpGrass", M.grass)}${use("cpTree", M.trees)}${use("cpDune", M.dunes)}</g>
       ${(M.rivers || []).map((d) => `<path class="cpriver" d="${d}"/>`).join("")}<g clip-path="url(#cpLandClip)">${peaks}</g>
-      <path class="cpcoast" d="${M.land}"/>${ships}${seas}${rose}`;
+      <path class="cpcoast" d="${M.land}"/>${(M.waves || []).map(([x, y]) => `<path class="cpwave" d="M${x - 9},${y} q3,-3 6,0 t6,0 t6,0"/>`).join("")}${ships}${seas}${rose}`;
     const top = `<rect width="${W}" height="${H}" filter="url(#cpBlot)" class="cpblot"/><rect width="${W}" height="${H}" fill="url(#cpVig)" class="cpvig"/>${frame}`;
     return (BG[M.w + "x" + M.h + M.nodes.length + S.theme + (en ? "e" : "i")] = { html, over, top }); }
   // mappa in stile pergamena: territori colorati del padrone di ogni città, strade, rotte, città e eserciti
@@ -329,14 +329,15 @@
     const ids = M.nodes.map((n) => n[0]);
     // ogni provincia ha il colore e lo stemma del suo regno; quelle conquistate prendono colore e stemma del nuovo padrone
     const terr = (M.cells || []).map((pts, i) => { const f = owner(ids[i]); if (!pts) return ""; const [em, tint] = (M.embl || [])[i] || ["cross", "#c9b48a"];
-      return `<polygon class="cpcell${f ? " own" : ""}" points="${pts}" style="fill:${f ? facs(S)[f].color : tint}"/>`; }).join("");
-    const edges = th.edges.map(([a, b, sea, via]) => sea && via ? `<path class="cpedge sea" d="M${R[a].x},${R[a].y} ${via.map((p) => `L${p[0]},${p[1]}`).join(" ")} L${R[b].x},${R[b].y}"/>` : sea ? `<path class="cpedge sea" d="M${R[a].x},${R[a].y} Q${(R[a].x + R[b].x) / 2 + (R[b].y - R[a].y) * .12},${(R[a].y + R[b].y) / 2 - (R[b].x - R[a].x) * .12} ${R[b].x},${R[b].y}"/>`
-      : `<line class="cpedge road" x1="${R[a].x}" y1="${R[a].y}" x2="${R[b].x}" y2="${R[b].y}"/>`).join("");
+      return `<path class="cpcell${f ? " own" : ""}" d="${pts}" style="fill:${f ? facs(S)[f].color : tint}"/>`; }).join("");
+    const edges = th.edges.map(([a, b, sea, via], i) => sea && via ? `<path class="cpedge sea" d="M${R[a].x},${R[a].y} ${via.map((p) => `L${p[0]},${p[1]}`).join(" ")} L${R[b].x},${R[b].y}"/>` : sea ? `<path class="cpedge sea" d="M${R[a].x},${R[a].y} Q${(R[a].x + R[b].x) / 2 + (R[b].y - R[a].y) * .12},${(R[a].y + R[b].y) / 2 - (R[b].x - R[a].x) * .12} ${R[b].x},${R[b].y}"/>`
+      : M.roads && M.roads[i] ? `<path class="cproad a" d="${M.roads[i]}"/><path class="cproad b" d="${M.roads[i]}"/>` : `<line class="cpedge road" x1="${R[a].x}" y1="${R[a].y}" x2="${R[b].x}" y2="${R[b].y}"/>`).join("");
     const path = sA ? [sA.region, ...pathOf(sA)] : [];
     const regs = Object.values(R).map((r) => { const f = owner(r.id), col = f ? facs(S)[f].color : "#8d8270"; const cap = isCap(S, r.id);
       const rad = (cap ? 9 : r.rich ? 7.5 : 6) * K; const here = PICK === r.id || (sA && sA.region === r.id);
       const mark = cap ? `<g transform="translate(${r.x} ${r.y}) scale(${K})"><path d="M-9,7 V-3 H-6 V-7 H-3 V-3 H-1.5 V-7 H1.5 V-3 H3 V-7 H6 V-3 H9 V7 Z" fill="${col}" stroke="#2a1d0c" stroke-width="1.2"/><path d="M-2,7 V2 A2,2 0 0 1 2,2 V7Z" fill="#2a1d0c"/></g>`
-        : `<circle cx="${r.x}" cy="${r.y}" r="${rad}" fill="${col}" stroke="${r.port ? "#1f4f74" : "#2a1d0c"}" stroke-width="${r.port ? 2.2 : 1.4}"/>${r.rich ? `<circle cx="${r.x}" cy="${r.y}" r="${2.4 * K}" fill="#f2d675"/>` : ""}`;
+        : `<g transform="translate(${r.x} ${r.y}) scale(${K * (r.rich ? 1.15 : 1)})" class="cptown">${r.port ? `<path d="M-11,6 q2.7,-2 5.5,0 t5.5,0 t5.5,0 t5.5,0" class="w"/>` : ""}
+            <path d="M-8,5 V0 H-1 V5Z M1,5 V-2 H8 V5Z" class="wall"/><path d="M-9,0 L-4.5,-4.5 L0,0Z M0,-2 L4.5,-6.5 L9,-2Z" fill="${col}" class="roof"/>${r.rich ? `<path d="M-2,5 V-8 H2 V5Z" class="wall"/><path d="M-3,-8 L0,-12 L3,-8Z" fill="${col}" class="roof"/>` : ""}</g>`;
       return `<g class="cpreg cpcity${reach.includes(r.id) ? " reach" : ""}${path.includes(r.id) ? " onpath" : ""}${here ? " here" : ""}" data-cpreg="${r.id}">
         <circle class="cphit" cx="${r.x}" cy="${r.y}" r="${16 * K}"/>${mark}
         ${(() => { const [dx, dy, an] = LABPOS[r.lab] || LABPOS.s; const lx = r.x + dx * (rad + 4), ly = r.y + (dy > 0 ? rad + 12 : dy < 0 ? -rad - 5 : 4);

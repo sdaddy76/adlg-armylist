@@ -1277,3 +1277,9 @@ nav.sftabs a.on { background: var(--acc); color: #fff; border-color: var(--acc);
 .cpframe{fill:none;stroke:#8a5a2b;pointer-events:none}.cpframe2{fill:none;stroke:#5a3a16;stroke-width:1.5;pointer-events:none}
 .cpbanner{fill:#ecd9a8;stroke:#5a3a16;stroke-width:1.6}.cptitle{font-family:"Palatino Linotype","Book Antiqua",Palatino,Georgia,serif;font-weight:700;letter-spacing:2px;fill:#2a1d0c;pointer-events:none}
 .cprose{pointer-events:none}.cprose .ring{fill:#f4e8c8;fill-opacity:.7;stroke:#5a3a16;stroke-width:1.6}.cprose .ring.thin{fill:none;stroke-width:.8}.cprose .pt.d{fill:#6b4322}.cprose .pt.l{fill:#e9d4a2;stroke:#6b4322;stroke-width:.5}.cprose .hub{fill:#d9a441;stroke:#5a3a16}.cprose .n{font-family:Georgia,serif;font-weight:700;font-size:12px;fill:#3a2a12}
+/* piantina scenografica: confini morbidi, strade vere, casette, onde */
+.cpparch .cpcell{stroke:#8a6f48;stroke-width:1.1;stroke-opacity:.55;stroke-linejoin:round;fill-opacity:.32}.cpparch .cpcell.own{fill-opacity:.52;stroke:#4a3418;stroke-opacity:.9;stroke-width:1.6}
+.cproad{fill:none;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}.cproad.a{stroke:#6b4a25;stroke-width:calc(3.6px * var(--cpk,1))}.cproad.b{stroke:#f0d9a0;stroke-width:calc(1.8px * var(--cpk,1))}
+.cpwave{fill:none;stroke:#7fa3b3;stroke-width:1.1;stroke-linecap:round;opacity:.75}
+.cptown .wall{fill:#f8eed2;stroke:#2a1d0c;stroke-width:1;stroke-linejoin:round}.cptown .roof{stroke:#2a1d0c;stroke-width:1;stroke-linejoin:round}.cptown .w{fill:none;stroke:#1f4f74;stroke-width:1.6;stroke-linecap:round}
+.cpgeo .cpcity.reach .cptown .wall{fill:#ffe27a}.cpgeo .cpcity.reach .cphit{fill:rgba(240,180,0,.35);stroke:#f0b400;stroke-width:2}

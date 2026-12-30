@@ -33,7 +33,25 @@ function build(name, { N, E, LAB, OPT }) {
   const RMAX = 105 * W / 1400, fill = [];
   for (let y = 0; y <= H; y += RMAX / 2.2) for (let x = 0; x <= W; x += RMAX / 2.2) if (nodes.every((n) => Math.hypot(n[2] - x, n[3] - y) > RMAX * 1.15)) fill.push([x, y]);
   const vor = Delaunay.from([...nodes.map((n) => [n[2], n[3]]), ...fill]).voronoi([0, 0, W, H]);
-  const cells = nodes.map((_, i) => (vor.cellPolygon(i) || []).map((p) => p.map(Math.round).join(",")).join(" "));
+  // linea ondulata tra due punti (uguale nei due versi): somma di onde che si annulla agli estremi
+  const hash = (str) => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; };
+  const wavy = (a, b, amp, step) => { const flip = a[0] > b[0] || (a[0] === b[0] && a[1] > b[1]); const [p, q] = flip ? [b, a] : [a, b]; const key = p.join(",") + "|" + q.join(",");
+    const dx = q[0] - p[0], dy = q[1] - p[1], len = Math.hypot(dx, dy); if (len < step * 1.5) return [a, b];
+    const nx = -dy / len, ny = dx / len, A = Math.min(amp, len * .13), f1 = 1 + Math.floor(hash(key) * 2 + len / 90), f2 = f1 * 2 + 1, ph1 = hash(key + "a") * 6.283, ph2 = hash(key + "b") * 6.283;
+    const n = Math.max(2, Math.round(len / step)), pts = [];
+    for (let i = 0; i <= n; i++) { const t = i / n, o = A * Math.sin(Math.PI * t) * (Math.sin(6.283 * f1 * t * .5 + ph1) + .45 * Math.sin(6.283 * f2 * t * .5 + ph2));
+      pts.push([Math.round(p[0] + dx * t + nx * o), Math.round(p[1] + dy * t + ny * o)]); }
+    pts[0] = p; pts[n] = q; return flip ? pts.reverse() : pts; };
+  const onFrame = (a, b) => (a[0] === b[0] && (a[0] <= 0 || a[0] >= W)) || (a[1] === b[1] && (a[1] <= 0 || a[1] >= H));
+  // confini delle province: celle di Voronoi con i lati ondulati (niente linee squadrate)
+  const cells = nodes.map((_, i) => { const poly = (vor.cellPolygon(i) || []).map((p) => p.map(Math.round)); if (poly.length < 3) return "";
+    const out = []; for (let j = 0; j < poly.length - 1; j++) { const a = poly[j], b = poly[j + 1]; const seg = onFrame(a, b) ? [a, b] : wavy(a, b, 11 * W / 1400, 9); out.push(...seg.slice(0, -1)); }
+    return "M" + out.map((p) => p.join(",")).join("L") + "Z"; });
+  // strade: curve morbide tra le città
+  const NPc = Object.fromEntries(nodes.map((n) => [n[0], [n[2], n[3]]]));
+  const roads = E.map((e) => { if (e[2]) return 0; const pts = wavy(NPc[e[0]], NPc[e[1]], 9 * W / 1400, 10); let d = "M" + pts[0].join(",");
+    for (let i = 1; i < pts.length - 1; i++) d += "Q" + pts[i].join(",") + " " + Math.round((pts[i][0] + pts[i + 1][0]) / 2) + "," + Math.round((pts[i][1] + pts[i + 1][1]) / 2);
+    return d + "L" + pts[pts.length - 1].join(","); });
   // montagne e fiumi: linee proiettate dentro la carta
   // montagne: picchi sparsi in una fascia intorno alla linea della catena, larga quanto la catena (in gradi)
   const ppd = Math.hypot(...[0, 1].map((i) => proj([OPT.rotate ? -OPT.rotate[0] : 0, 45])[i] - proj([OPT.rotate ? -OPT.rotate[0] : 0, 46])[i]));
@@ -66,10 +84,14 @@ function build(name, { N, E, LAB, OPT }) {
     if (seaE.some(([a, b]) => segD([x, y], a, b) < 26 * k)) continue;
     if (![[0, 0], [38, 0], [-38, 0], [0, 30], [0, -30]].every(([dx, dy]) => isSea(x + dx * k, y + dy * k))) continue;
     ships.push([Math.round(x), Math.round(y)]); }
+  // ondine sparse sul mare
+  const waves = []; const wstep = 84 * k;
+  for (let y = wstep / 2; y < H; y += wstep) for (let x = wstep / 2; x < W; x += wstep) { const px = Math.round(x + (rnd() - .5) * wstep * .7), py = Math.round(y + (rnd() - .5) * wstep * .7);
+    if (!isSea(px, py) || nodes.some((n) => Math.hypot(n[2] - px, n[3] - py) < 34 * k) || ships.some((q) => Math.hypot(q[0] - px, q[1] - py) < 50 * k) || seas.some((q) => Math.abs(q[2] - px) < 120 * k && Math.abs(q[3] - py) < 22 * k)) continue; waves.push([px, py]); }
   // stemma e tinta di ogni provincia secondo il periodo della campagna (regole in EMBLEMS)
   const embl = N.map((n) => EMBLEMS[name](n));
   console.log(name, N.length, "città", E.length, "collegamenti", W + "×" + H, "montagne", mountains.length, "fiumi", rivers.length, "dune", dunes.length, "alberi", trees.length, "erba", grass.length, "mari", seas.length);
-  return { w: W, h: H, land: d, nodes, edges, cells, embl, ships, mountains, rivers, dunes, trees, grass, seas };
+  return { w: W, h: H, land: d, nodes, edges, cells, roads, waves, embl, ships, mountains, rivers, dunes, trees, grass, seas };
 }
 // [stemma, tinta] per provincia: stemmi e colori del periodo. n = [id, nome, lon, lat, ...]
 const inS = (id, list) => list.split(" ").includes(id);

@@ -1225,7 +1225,7 @@ nav.sftabs a.on { background: var(--acc); color: #fff; border-color: var(--acc);
 .vmst.cp-signup{background:#e8f0e0}.vmst.cp-play{background:#fdf0c8}.vmst.cp-over{background:#e4e4e4}.vmst.cp-cancelled{background:#f6dcdc}
 /* mappa con la costa vera e le città */
 .cpgeo .cpsea{fill:#cfe0ea}.cpgeo .cpland{fill:#efe6cf;stroke:#a89874;stroke-width:.8}
-.cpgeo .cpedge.road{stroke:#8a6d43;stroke-width:1.6;stroke-dasharray:none;opacity:.75}.cpgeo .cpedge.sea{fill:none;stroke:#3d76a3;stroke-width:1.3;stroke-dasharray:5 4;opacity:.8}
+.cpgeo .cpedge.road{stroke:#8a6d43;stroke-width:1.6;stroke-dasharray:none;opacity:.75}.cpgeo .cpedge.sea{fill:none;stroke:#3d76a3;stroke-width:1.3;stroke-dasharray:5 4;opacity:.8;stroke-linejoin:round}
 .cpgeo .cpname.small{font-size:10.5px;font-weight:600;fill:#2d2619;paint-order:stroke;stroke:#f7f1e1;stroke-width:3px;pointer-events:none}
 .cpgeo .cpcoin.small{font-size:9px;font-weight:700;fill:#8a6a1c;paint-order:stroke;stroke:#fff;stroke-width:2.5px;pointer-events:none}
 .cpgeo .cphit{fill:transparent;cursor:pointer}.cpgeo .cpcity{cursor:pointer}
@@ -1236,3 +1236,4 @@ nav.sftabs a.on { background: var(--acc); color: #fff; border-color: var(--acc);
 .cpgrid.wide{grid-template-columns:1fr}.cpgrid.wide .cpside{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;align-items:start}
 .cpgrid.wide .cpmapw{overflow-x:auto}.cpgrid.wide .cpgeo{min-width:820px}
 .cptok.unk rect{stroke-dasharray:3 2}.cpfoe{border-left:4px solid #8d8270}
+.cpgrid.wide .cpgeo.tall{min-width:0;max-height:88vh;width:auto;max-width:100%;display:block;margin:0 auto}

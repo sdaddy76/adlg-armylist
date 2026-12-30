@@ -98,7 +98,7 @@ with sync_playwright() as p:
     # iscrizione: Romani, capitale Roma, un esercito generato da 200 (il 250 non deve esserci)
     opts = pg.evaluate("()=>[...document.querySelectorAll('#cjP option')].map(o=>+o.value)")
     if max(opts) > 200: errs.append('taglie oltre il massimo: %s' % opts)
-    pg.select_option('#cjL', '53'); pg.wait_for_timeout(300); pg.select_option('#cjC', 'lat'); pg.select_option('#cjP', '200'); pg.click('#cjAdd'); pg.wait_for_timeout(600)
+    pg.select_option('#cjL', '53'); pg.wait_for_timeout(300); pg.select_option('#cjC', 'roma'); pg.select_option('#cjP', '200'); pg.click('#cjAdd'); pg.wait_for_timeout(600)
     pg.click('#cjGo'); pg.wait_for_timeout(1500)
     pa = [x for x in DB['pl'] if x['user_id'] == A]
     if not pa: errs.append('iscrizione non salvata')
@@ -107,26 +107,26 @@ with sync_playwright() as p:
         if ar.get('year') != -216 or e: errs.append('esercito non valido nell\'anno: %s' % e)
     # secondo giocatore (Cartagine, in Sardegna per provare una battaglia) e avvio da parte del creatore
     arB = pg.evaluate("()=>{const a=window.__SFIDA_API.botBuild(ADLG_APP.LISTS[55],200,Math.random);a.year=-216;return a}")
-    DB['pl'].append({"campaign_id": c['id'], "user_id": B, "name": "Bruno B", "list_id": 55, "cap": "afr", "armies": [{"points": 200, "army": arB}], "joined_at": "2026-12-30T10:02:00Z"})
+    DB['pl'].append({"campaign_id": c['id'], "user_id": B, "name": "Bruno B", "list_id": 55, "cap": "carth", "armies": [{"points": 200, "army": arB}], "joined_at": "2026-12-30T10:02:00Z"})
     pg.goto('http://localhost:8771/?test=1#sfida-camp-solo'); pg.wait_for_timeout(300); pg.goto('http://localhost:8771/?test=1#sfida-camp-' + c['id']); pg.wait_for_selector('#cpStartGo', timeout=10000)
     pg.once('dialog', lambda d: d.accept()); pg.click('#cpStartGo'); pg.wait_for_selector('.cpmap', timeout=10000)
     st = c['state']; print('stato iniziale: anno', st.get('y0'), 'capitali', {f: x['cap'] for f, x in st['factions'].items()}, 'eserciti', len(st['armies']))
-    if st.get('y0') != -216 or len(st['armies']) != 2 or st['owner']['lat'] != A or st['owner']['afr'] != B: errs.append('stato iniziale: %s' % {k: st[k] for k in ('y0', 'owner')})
+    if st.get('y0') != -216 or len(st['armies']) != 2 or st['owner']['roma'] != A or st['owner']['carth'] != B: errs.append('stato iniziale: %s' % {k: st[k] for k in ('y0', 'owner')})
     if 'Primavera 216' not in pg.inner_text('.cphead'): errs.append('stagione/anno nell\'intestazione: %s' % pg.inner_text('.cphead'))
     # mare: da Roma (porto) alla Sardegna sì; per mare non si fa un secondo spazio
     aA = [a for a in st['armies'] if a['side'] == A][0]
     for a in st['armies']:
-        if a['side'] == B: a['region'] = 'sar'
-    st['owner']['sar'] = B
+        if a['side'] == B: a['region'] = 'caral'
+    st['owner']['caral'] = B
     pg.goto('http://localhost:8771/?test=1#sfida-camp-solo'); pg.wait_for_timeout(300); pg.goto('http://localhost:8771/?test=1#sfida-camp-' + c['id']); pg.wait_for_selector('.cpmap', timeout=10000)
     pg.evaluate("(id)=>document.querySelector('[data-cparmy=\"'+id+'\"]').dispatchEvent(new MouseEvent('click',{bubbles:true}))", aA['id']); pg.wait_for_timeout(300)
     reach = pg.evaluate("()=>[...document.querySelectorAll('.cpreg.reach')].map(g=>g.dataset.cpreg)"); print('raggiungibili da Roma', reach)
-    if 'sar' not in reach: errs.append('Roma→Sardegna per mare non raggiungibile')
-    if 'afr' in reach: errs.append('dopo il mare un secondo spazio (Africa)')
-    pg.evaluate("()=>document.querySelector('[data-cpreg=\"sar\"]').dispatchEvent(new MouseEvent('click',{bubbles:true}))"); pg.wait_for_timeout(300)
+    if 'caral' not in reach: errs.append('Roma→Sardegna per mare non raggiungibile')
+    if 'carth' in reach: errs.append('dopo il mare un secondo spazio (Africa)')
+    pg.evaluate("()=>document.querySelector('[data-cpreg=\"caral\"]').dispatchEvent(new MouseEvent('click',{bubbles:true}))"); pg.wait_for_timeout(300)
     pg.click('#cpSend'); pg.wait_for_timeout(1500)
     oa = [o for o in DB['orders'] if o['user_id'] == A]; print('ordini inviati', oa and oa[0]['orders'])
-    if not oa or oa[0]['orders']['moves'].get(aA['id']) != ['sar']: errs.append('ordini non inviati')
+    if not oa or oa[0]['orders']['moves'].get(aA['id']) != ['caral']: errs.append('ordini non inviati')
     if '✅ Anna A' not in pg.inner_text('.cpplay'): errs.append('chi ha dato gli ordini non si vede')
     # il secondo giocatore resta fermo: con tutti gli ordini il turno si risolve e nasce la partita della Sfida
     DB['orders'].append({"campaign_id": c['id'], "user_id": B, "turn": 0, "orders": {"moves": {}}})
@@ -143,8 +143,8 @@ with sync_playwright() as p:
         pg.goto('http://localhost:8771/?test=1#sfida-camp-solo'); pg.wait_for_timeout(300); pg.goto('http://localhost:8771/?test=1#sfida-camp-' + c['id']); pg.wait_for_selector('.cpmap', timeout=10000); pg.wait_for_timeout(800)
         st = c['state']; aB = [a for a in st['armies'] if a['side'] == B]
         nB = sum(u['qty'] for cc in aB[0]['army']['corps'] for u in cc.get('units', [])) if aB else 0
-        print('dopo la battaglia: fase', st['phase'], 'turno', st['turn'], 'Sardegna', st['owner']['sar'] == A, 'B in', aB and aB[0]['region'], 'unità B', unitsB, '→', nB, 'stats', st.get('stats', {}).get(A))
-        if st['phase'] != 'orders' or st['turn'] != 1 or st['owner']['sar'] != A or not aB or aB[0]['region'] != 'afr' or unitsB - nB != 5: errs.append('esito della battaglia non applicato')
+        print('dopo la battaglia: fase', st['phase'], 'turno', st['turn'], 'Sardegna', st['owner']['caral'] == A, 'B in', aB and aB[0]['region'], 'unità B', unitsB, '→', nB, 'stats', st.get('stats', {}).get(A))
+        if st['phase'] != 'orders' or st['turn'] != 1 or st['owner']['caral'] != A or not aB or aB[0]['region'] != 'carth' or unitsB - nB != 5: errs.append('esito della battaglia non applicato')
     # partita non giocata: il sistema la gioca e il ritardatario perde 2 unità in più
     r = pg.evaluate("""()=>{const C=ADLG_CAMPAIGN;const S0=C._S();const st=JSON.parse(JSON.stringify(S0));const a=st.armies.find(x=>x.side==='%s'),b=st.armies.find(x=>x.side==='%s');b.region=a.region;
       const n=(x)=>x.army.corps.reduce((t,c)=>t+(c.units||[]).reduce((y,u)=>y+u.qty,0),0); const nb=n(b); C._setS(st);

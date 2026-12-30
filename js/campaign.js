@@ -50,6 +50,15 @@
       R: { name: "Roma", name_en: "Rome", color: "#a3262a", lists: [53], cap: "roma" },
       C: { name: "Cartagine", name_en: "Carthage", color: "#2b5a8a", lists: [55], cap: "carth" } },
     regions: MAPS.roman.nodes, edges: MAPS.roman.edges };
+  // le altre due campagne con la costa vera e le città al posto delle regioni schematiche
+  if (MAPS.punic) THEMES.punic = { years: [-218, -202], map: MAPS.punic, factions: {
+      R: { name: "Roma", name_en: "Rome", color: "#a3262a", lists: [53], cap: "roma" },
+      C: { name: "Cartagine", name_en: "Carthage", color: "#2b5a8a", lists: [55], cap: "carth" } },
+    regions: MAPS.punic.nodes, edges: MAPS.punic.edges };
+  if (MAPS.hyw) THEMES.hyw = { years: [1337, 1360], map: MAPS.hyw, factions: {
+      E: { name: "Inghilterra", name_en: "England", color: "#a3262a", lists: [236], cap: "london" },
+      F: { name: "Francia", name_en: "France", color: "#2b4f9a", lists: [237], cap: "paris" } },
+    regions: MAPS.hyw.nodes, edges: MAPS.hyw.edges };
   const themeName = (id) => T("cpTheme_" + id);
   const facName = (th, f) => { const x = THEMES[th].factions[f]; return T("cpLang") === "en" && x.name_en ? x.name_en : x.name; };
   // fazioni della partita: quelle del tema contro il computer, i giocatori iscritti nella campagna a più giocatori
@@ -85,7 +94,8 @@
     return { id: "a" + Date.now().toString(36) + rnd(1e6).toString(36), side: f, region, army: ar, base: JSON.parse(JSON.stringify(ar)), points, list, order: null, from: null }; }
 
   // ---------- stato ----------
-  const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { return null; } };
+  const load = () => { try { const x = JSON.parse(localStorage.getItem(KEY) || "null"); if (!x || !THEMES[x.theme]) return null;
+      const ids = new Set(THEMES[x.theme].regions.map((r) => r[0])); return Object.keys(x.owner || {}).every((r) => ids.has(r)) ? x : null; } catch (e) { return null; } };
   const save = (S) => { if (S && S.mp) return; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { AP().toast(T("cpNoSave")); } };
   let S = null, SEL = null, PICK = null, FOE = null, SETUP = { theme: "punic", side: null, budget: 400 };
   const owner = (r) => S.owner[r];
@@ -244,7 +254,7 @@
     return `<polyline class="cporder${a.id === SEL ? " sel" : ""}" points="${pts}" marker-end="url(#cpArrow)"/>`; }).join("");
   // mappa con la costa vera: le città sono i luoghi su cui si muovono gli eserciti
   function citySvg(th, R, sA, reach) { const M = th.map, W = M.w, H = M.h;
-    const edges = th.edges.map(([a, b, sea]) => sea ? `<path class="cpedge sea" d="M${R[a].x},${R[a].y} Q${(R[a].x + R[b].x) / 2 + (R[b].y - R[a].y) * .12},${(R[a].y + R[b].y) / 2 - (R[b].x - R[a].x) * .12} ${R[b].x},${R[b].y}"/>`
+    const edges = th.edges.map(([a, b, sea, via]) => sea && via ? `<path class="cpedge sea" d="M${R[a].x},${R[a].y} ${via.map((p) => `L${p[0]},${p[1]}`).join(" ")} L${R[b].x},${R[b].y}"/>` : sea ? `<path class="cpedge sea" d="M${R[a].x},${R[a].y} Q${(R[a].x + R[b].x) / 2 + (R[b].y - R[a].y) * .12},${(R[a].y + R[b].y) / 2 - (R[b].x - R[a].x) * .12} ${R[b].x},${R[b].y}"/>`
       : `<line class="cpedge road" x1="${R[a].x}" y1="${R[a].y}" x2="${R[b].x}" y2="${R[b].y}"/>`).join("");
     const path = sA ? [sA.region, ...pathOf(sA)] : [];
     const regs = Object.values(R).map((r) => { const f = owner(r.id), col = f ? facs(S)[f].color : "#8d8270"; const cap = isCap(S, r.id);
@@ -259,7 +269,7 @@
     const toks = S.armies.map((a) => { const R0 = R[a.region]; const same = armiesIn(a.region); const i = same.indexOf(a), n = same.length; const x = R0.x + (i - (n - 1) / 2) * 15, y = R0.y - 17;
       const col = facs(S)[a.side].color, mine = a.side === S.me && !a.fresh; const kn = known(a, S.me); const cav = moveRange(a.army) === 2;
       return `<g class="cptok${mine ? " mine" : ""}${SEL === a.id ? " sel" : ""}${kn ? "" : " unk"}" ${mine ? `data-cparmy="${a.id}"` : `data-cpfoe="${a.id}"`}><rect x="${x - 7}" y="${y - 7}" width="14" height="14" rx="3" fill="${col}" stroke="#fff" stroke-width="1.5"/><text x="${x}" y="${y + 4}" text-anchor="middle" class="cptoktxt sm">${!kn ? "?" : cav ? "🐎" : "⚔"}</text>${a.scout ? `<text x="${x + 9}" y="${y - 5}" class="cptoktxt sm">🔭</text>` : ""}<title>${esc(armyFor(a))}</title></g>`; }).join("");
-    return `<svg class="cpmap cpgeo" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(themeName(S.theme))}"><defs><marker id="cpArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1d1d1d"/></marker></defs>
+    return `<svg class="cpmap cpgeo${H > W ? " tall" : ""}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(themeName(S.theme))}"><defs><marker id="cpArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1d1d1d"/></marker></defs>
       <rect width="${W}" height="${H}" class="cpsea"/><path class="cpland" d="${M.land}"/>${edges}${pathLines(R)}${regs}${toks}</svg>`; }
 
   function seasonHelp() { return `<p class="mut small">${T("cpSeasonHelp_" + season(S))}</p><p class="mut small">${T("cpCoinsLegend", COINS)}</p>`; }
@@ -312,7 +322,7 @@
         <button type="button" data-cpbuy="${a.id}">🛒 ${T("cpBuyOne", { p: unitCost(a, L[0].ci, L[0].u) })}</button></li>`; }).join("") : "";
     host.insertAdjacentHTML("beforeend", `<div class="card cpplay">
       <div class="row wrapr cphead"><b>🗺 ${esc(themeName(S.theme))}</b><span class="badge cpseason cp-${sea}">${T("cpSeason_" + sea)} ${yTxt(yearOf(S))}</span>
-        <span>💰 ${S.treasury[S.me] || 0} ${T("cpGold")} (+${income(S.me)} ${T("cpPerYear")})</span><span>🏰 ${Object.values(S.owner).filter((x) => x === S.me).length} ${T("cpRegions")}</span>
+        <span>💰 ${S.treasury[S.me] || 0} ${T("cpGold")} (+${income(S.me)} ${T("cpPerYear")})</span><span>🏰 ${Object.values(S.owner).filter((x) => x === S.me).length} ${T(th.map ? "cpCities" : "cpRegions")}</span>
         ${S.mp ? mpLegend() : `<span class="mut">${esc(facName(S.theme, S.me))} vs ${esc(facName(S.theme, S.bot))} 🤖</span>`}</div>
       ${S.mp ? mpInfo() : ""}
       ${seasonHelp()}

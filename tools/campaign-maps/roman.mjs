@@ -1,0 +1,43 @@
+// Espansione di Roma nel Mediterraneo (264–146 a.C.)
+export const N = [
+  ["roma", "Roma", 12.48, 41.9, "plain", "R", 1, 0, "Roma", 0, 1], ["capua", "Capua", 14.25, 41.08, "plain", "R", 1, 0, "Capua", 1, 0], ["neap", "Neapolis", 14.25, 40.84, "hill", "R", 1, 0, "Neapolis", 0, 1],
+  ["benev", "Beneventum", 14.78, 41.13, "mountain", "R", 1, 0, "Beneventum", 0, 0], ["arret", "Arretium", 11.88, 43.46, "hill", "R", 1, 0, "Arretium", 0, 0], ["pisae", "Pisae", 10.4, 43.72, "plain", "R", 1, 0, "Pisae", 0, 1],
+  ["arim", "Ariminum", 12.57, 44.06, "plain", "R", 1, 0, "Ariminum", 0, 1], ["ancon", "Ancona", 13.5, 43.6, "hill", "R", 1, 0, "Ancona", 0, 1], ["taren", "Tarentum", 17.24, 40.47, "plain", "R", 1, 0, "Tarentum", 1, 1],
+  ["brund", "Brundisium", 17.94, 40.63, "plain", "R", 1, 0, "Brundisium", 0, 1], ["rheg", "Rhegium", 15.65, 38.11, "mountain", "R", 1, 0, "Rhegium", 0, 1],
+  ["genua", "Genua", 8.93, 44.41, "mountain", null, 1, 0, "Genua", 0, 1], ["plac", "Placentia", 9.69, 45.05, "plain", null, 1, 1, "Placentia", 0, 0], ["medio", "Mediolanum", 9.19, 45.46, "plain", null, 1, 1, "Mediolanum", 0, 0],
+  ["aquil", "Aquileia", 13.37, 45.77, "plain", null, 1, 1, "Aquileia", 0, 1],
+  ["syrac", "Syracusae", 15.29, 37.07, "hill", null, 1, 0, "Syracusae", 1, 1], ["mess", "Messana", 15.55, 38.19, "hill", null, 1, 0, "Messana", 0, 1], ["panor", "Panormus", 13.36, 38.12, "hill", "C", 1, 0, "Panormus", 0, 1],
+  ["lilyb", "Lilybaeum", 12.44, 37.8, "plain", "C", 1, 0, "Lilybaeum", 0, 1], ["agrig", "Agrigentum", 13.58, 37.31, "hill", "C", 1, 0, "Agrigentum", 0, 1],
+  ["caral", "Carales", 9.11, 39.22, "hill", "C", 1, 0, "Carales", 0, 1], ["aler", "Aleria", 9.51, 42.1, "mountain", "C", 1, 0, "Aleria", 0, 1],
+  ["massa", "Massalia", 5.37, 43.3, "hill", null, 1, 0, "Massalia", 1, 1], ["narbo", "Narbo", 3.0, 43.18, "plain", null, 1, 1, "Narbo", 0, 1],
+  ["empor", "Emporiae", 3.12, 42.13, "hill", null, 1, 0, "Emporiae", 0, 1], ["tarra", "Tarraco", 1.25, 41.12, "hill", null, 1, 0, "Tarraco", 0, 1], ["sagun", "Saguntum", -0.27, 39.68, "plain", null, 1, 0, "Saguntum", 0, 1],
+  ["cnova", "Carthago Nova", -0.98, 37.6, "hill", "C", 1, 0, "Carthago Nova", 1, 1], ["gades", "Gades", -6.29, 36.53, "plain", "C", 1, 0, "Gades", 1, 1], ["cordu", "Corduba", -4.78, 37.88, "plain", null, 1, 0, "Corduba", 0, 0],
+  ["numan", "Numantia", -2.44, 41.81, "mountain", null, 1, 0, "Numantia", 0, 0], ["tolet", "Toletum", -4.02, 39.86, "hill", null, 1, 0, "Toletum", 0, 0],
+  ["carth", "Carthago", 10.32, 36.85, "plain", "C", 1, 0, "Carthago", 1, 1], ["utica", "Utica", 10.06, 37.06, "plain", "C", 1, 0, "Utica", 0, 1], ["hadru", "Hadrumetum", 10.64, 35.83, "plain", "C", 1, 0, "Hadrumetum", 0, 1],
+  ["zama", "Zama", 9.2, 36.08, "steppe", null, 1, 0, "Zama", 0, 0], ["cirta", "Cirta", 6.61, 36.37, "hill", null, 1, 0, "Cirta", 0, 0], ["hippo", "Hippo Regius", 7.77, 36.9, "hill", "C", 1, 0, "Hippo Regius", 0, 1],
+  ["iol", "Iol", 2.19, 36.6, "hill", null, 1, 0, "Iol", 0, 1], ["tingis", "Tingis", -5.8, 35.77, "hill", null, 1, 0, "Tingis", 0, 1], ["leptis", "Leptis Magna", 14.29, 32.64, "desert", null, 1, 0, "Leptis Magna", 0, 1],
+  ["cyren", "Cyrene", 21.86, 32.82, "desert", null, 1, 0, "Cyrene", 0, 1], ["alexa", "Alexandria", 29.92, 31.2, "desert", null, 1, 0, "Alexandria", 1, 1],
+  ["dyrr", "Dyrrhachium", 19.45, 41.32, "hill", null, 1, 0, "Dyrrhachium", 0, 1], ["apoll", "Apollonia", 19.47, 40.72, "hill", null, 1, 0, "Apollonia", 0, 0], ["pella", "Pella", 22.52, 40.76, "plain", null, 1, 0, "Pella", 0, 0],
+  ["thess", "Thessalonica", 22.94, 40.64, "plain", null, 1, 0, "Thessalonica", 0, 1], ["demet", "Demetrias", 22.95, 39.36, "hill", null, 1, 0, "Demetrias", 0, 1], ["athen", "Athenae", 23.73, 37.98, "hill", null, 1, 0, "Athenae", 1, 1],
+  ["corin", "Corinthus", 22.93, 37.91, "hill", null, 1, 0, "Corinthus", 1, 1], ["sparta", "Sparta", 22.43, 37.07, "mountain", null, 1, 0, "Sparta", 0, 0],
+  ["byzan", "Byzantium", 28.98, 41.01, "hill", null, 1, 0, "Byzantium", 0, 1], ["perga", "Pergamum", 27.18, 39.12, "hill", null, 1, 0, "Pergamum", 1, 0], ["ephes", "Ephesus", 27.34, 37.94, "hill", null, 1, 0, "Ephesus", 0, 1],
+  ["rhod", "Rhodus", 28.22, 36.43, "hill", null, 1, 0, "Rhodus", 1, 1], ["ancyr", "Ancyra", 32.85, 39.93, "steppe", null, 1, 0, "Ancyra", 0, 0], ["tarsus", "Tarsus", 34.9, 36.92, "plain", null, 1, 0, "Tarsus", 0, 1],
+  ["antio", "Antiochia", 36.16, 36.2, "plain", null, 1, 0, "Antiochia", 1, 0], ["salam", "Salamis", 33.9, 35.18, "plain", null, 1, 0, "Salamis", 0, 1], ["tyrus", "Tyrus", 35.2, 33.27, "plain", null, 1, 0, "Tyrus", 0, 1],
+];
+export const E = [
+  ["genua", "pisae"], ["genua", "plac"], ["plac", "medio"], ["plac", "arim"], ["medio", "aquil"], ["arim", "aquil"], ["arim", "arret"], ["arim", "ancon"], ["pisae", "arret"], ["pisae", "roma"], ["arret", "roma"],
+  ["ancon", "roma"], ["roma", "capua"], ["capua", "neap"], ["capua", "benev"], ["benev", "taren"], ["benev", "brund"], ["taren", "brund"], ["neap", "rheg"], ["taren", "rheg"],
+  ["genua", "massa"], ["medio", "massa"], ["massa", "narbo"], ["narbo", "empor"], ["empor", "tarra"], ["tarra", "sagun"], ["tarra", "numan"], ["sagun", "cnova"], ["sagun", "tolet"], ["cnova", "cordu"], ["cordu", "gades"],
+  ["cordu", "tolet"], ["tolet", "numan"],
+  ["tingis", "iol"], ["iol", "cirta"], ["cirta", "hippo"], ["cirta", "zama"], ["hippo", "utica"], ["utica", "carth"], ["zama", "carth"], ["zama", "hadru"], ["carth", "hadru"], ["hadru", "leptis"], ["leptis", "cyren"], ["cyren", "alexa"],
+  ["mess", "syrac"], ["mess", "panor"], ["panor", "lilyb"], ["lilyb", "agrig"], ["agrig", "syrac"],
+  ["dyrr", "apoll"], ["apoll", "pella"], ["pella", "thess"], ["thess", "byzan"], ["pella", "demet"], ["demet", "athen"], ["athen", "corin"], ["corin", "sparta"], ["apoll", "demet"],
+  ["byzan", "perga"], ["perga", "ephes"], ["perga", "ancyr"], ["ancyr", "tarsus"], ["tarsus", "antio"], ["antio", "tyrus"], ["tyrus", "alexa"],
+  ["roma", "aler", 1], ["pisae", "aler", 1], ["aler", "caral", 1], ["caral", "carth", 1], ["caral", "roma", 1], ["neap", "panor", 1], ["lilyb", "carth", 1], ["rheg", "mess", 1], ["brund", "dyrr", 1],
+  ["massa", "aler", 1], ["cnova", "iol", 1], ["gades", "tingis", 1], ["syrac", "leptis", 1], ["syrac", "corin", 1], ["athen", "ephes", 1], ["ephes", "rhod", 1], ["rhod", "alexa", 1], ["rhod", "salam", 1],
+  ["salam", "tarsus", 1], ["salam", "tyrus", 1], ["thess", "ephes", 1], ["corin", "cyren", 1], ["tarra", "caral", 1],
+];
+export const LAB = { capua: "n", benev: "ne", neap: "sw", utica: "nw", carth: "e", hadru: "se", panor: "n", lilyb: "w", agrig: "s", mess: "ne", rheg: "e", syrac: "se",
+  pella: "n", thess: "se", demet: "w", athen: "e", corin: "w", sparta: "s", pisae: "w", arret: "s", arim: "n", ancon: "e", plac: "e", medio: "n", genua: "w",
+  dyrr: "n", apoll: "e", brund: "ne", taren: "s", narbo: "w", byzan: "n", perga: "w", ephes: "e", zama: "s", cirta: "w", hippo: "n", aquil: "n", roma: "w", aler: "e", caral: "w" };
+export const OPT = { W: 1400, parallels: [33, 45], rotate: [-13, 0], start: 'roma' };

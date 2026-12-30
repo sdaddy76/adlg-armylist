@@ -54,4 +54,8 @@ with sync_playwright() as p:
   unk=pg.evaluate("()=>[...document.querySelectorAll('.cptok.unk title')].map(t=>t.textContent)")
   print('titoli degli eserciti sconosciuti', unk[:2])
   if any('pt' in t for t in unk): errs.append('composizione visibile negli eserciti sconosciuti')
+  # stile pergamena: province colorate con lo stemma, montagne, mare con i nomi
+  g=pg.evaluate("()=>({cells:document.querySelectorAll('.cpparch .cpcell').length,pat:document.querySelectorAll('.cpparch pattern').length,pk:document.querySelectorAll('.cpparch .cppk').length,seas:document.querySelectorAll('.cpseaname').length})")
+  print('grafica', g)
+  if g['cells']<50 or g['pat']<10 or g['pk']<100 or g['seas']<5: errs.append('grafica della mappa incompleta: %s'%g)
   print('errs', errs)

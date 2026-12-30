@@ -1,0 +1,93 @@
+// Genera le mappe delle campagne in stile pergamena: costa da Natural Earth (world-atlas 50m, dominio pubblico),
+// città con coordinate reali, strade e rotte per mare, territori (Voronoi delle città), montagne, fiumi, deserti, foreste, steppe, nomi dei mari.
+// Uscita: js/campaign-maps.js
+import fs from "fs";
+import { feature } from "topojson-client";
+import { geoConicConformal, geoPath, geoContains } from "d3-geo";
+import { Delaunay } from "d3-delaunay";
+import { MOUNTAINS, MWIDTH, RIVERS, DESERTS, FORESTS, STEPPES, SEAS } from "./deco.mjs";
+const topo = JSON.parse(fs.readFileSync("node_modules/world-atlas/land-50m.json", "utf8"));
+const land = feature(topo, topo.objects.land);
+const r1 = (v) => Math.round(v * 10) / 10;
+function inPoly(p, poly) { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j];
+  if ((yi > p[1]) !== (yj > p[1]) && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) c = !c; } return c; }
+let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+function build(name, { N, E, LAB, OPT }) {
+  const ids = new Set(N.map((n) => n[0])); if (ids.size !== N.length) throw new Error(name + ": id doppi");
+  for (const e of E) for (const k of [e[0], e[1]]) if (!ids.has(k)) throw new Error(name + ": nodo sconosciuto " + k);
+  for (const e of E) if (e[2] && !(N.find((n) => n[0] === e[0])[10] && N.find((n) => n[0] === e[1])[10])) throw new Error(name + ": rotta per mare non tra porti " + e);
+  const adj = {}; E.forEach(([a, b]) => { (adj[a] = adj[a] || []).push(b); (adj[b] = adj[b] || []).push(a); });
+  const seen = new Set([OPT.start]); let q = [OPT.start]; while (q.length) { const nx = []; q.forEach((x) => (adj[x] || []).forEach((y) => { if (!seen.has(y)) { seen.add(y); nx.push(y); } })); q = nx; }
+  if (seen.size !== N.length) throw new Error(name + ": nodi isolati " + N.filter((n) => !seen.has(n[0])).map((n) => n[0]));
+  const W = OPT.W, PAD = 50;
+  const pts = { type: "Feature", geometry: { type: "MultiPoint", coordinates: [...N.map((n) => [n[2], n[3]]), ...E.filter((e) => e[3]).flatMap((e) => e[3])] } };
+  const proj = geoConicConformal().parallels(OPT.parallels).rotate(OPT.rotate).fitWidth(W - 2 * PAD, pts);
+  const bb = geoPath(proj).bounds(pts); const H = Math.round(bb[1][1] - bb[0][1] + 2 * PAD);
+  proj.translate([proj.translate()[0] - bb[0][0] + PAD, proj.translate()[1] - bb[0][1] + PAD]).clipExtent([[0, 0], [W, H]]);
+  const P = (p) => proj(p).map(r1); const inside = ([x, y], m = 0) => x >= -m && y >= -m && x <= W + m && y <= H + m;
+  const d = geoPath(proj).digits(1)(land);
+  const nodes = N.map((n) => { const [x, y] = proj([n[2], n[3]]); return [n[0], n[1], Math.round(x), Math.round(y), n[4], n[5], n[6], n[7], n[8], n[9], n[10], LAB[n[0]] || "s"]; });
+  const edges = E.map((e) => (e[3] ? [e[0], e[1], e[2], e[3].map((p) => proj(p).map(Math.round))] : e));
+  // territori: celle di Voronoi delle città (colorate con il padrone, ritagliate sulla terra nel sito)
+  // punti di riempimento lontani dalle città: le province non si allargano oltre ~110 px dalla loro città
+  const RMAX = 105 * W / 1400, fill = [];
+  for (let y = 0; y <= H; y += RMAX / 2.2) for (let x = 0; x <= W; x += RMAX / 2.2) if (nodes.every((n) => Math.hypot(n[2] - x, n[3] - y) > RMAX * 1.15)) fill.push([x, y]);
+  const vor = Delaunay.from([...nodes.map((n) => [n[2], n[3]]), ...fill]).voronoi([0, 0, W, H]);
+  const cells = nodes.map((_, i) => (vor.cellPolygon(i) || []).map((p) => p.map(Math.round).join(",")).join(" "));
+  // montagne e fiumi: linee proiettate dentro la carta
+  // montagne: picchi sparsi in una fascia intorno alla linea della catena, larga quanto la catena (in gradi)
+  const ppd = Math.hypot(...[0, 1].map((i) => proj([OPT.rotate ? -OPT.rotate[0] : 0, 45])[i] - proj([OPT.rotate ? -OPT.rotate[0] : 0, 46])[i]));
+  const ph = Math.max(7, Math.min(15, ppd * .11)), peaks = [];
+  MOUNTAINS.forEach((l, mi) => { const half = (MWIDTH[mi] || .15) * ppd * (ppd > 90 ? .55 : 1); for (let i = 0; i < l.length - 1; i++) { const a = P(l[i]), b = P(l[i + 1]); const len = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!len) continue;
+      const nx = -(b[1] - a[1]) / len, ny = (b[0] - a[0]) / len; const rows = Math.max(1, Math.round((2 * half) / (ph * 1.1)));
+      for (let t = 0; t < len; t += ph * 1.15) for (let r = 0; r < rows; r++) { const off = rows === 1 ? 0 : -half + (2 * half * (r + .5)) / rows;
+        const x = a[0] + ((b[0] - a[0]) * t) / len + nx * (off + (rnd() - .5) * ph * .6) + (rnd() - .5) * ph * .4, y = a[1] + ((b[1] - a[1]) * t) / len + ny * (off + (rnd() - .5) * ph * .6);
+        if (!inside([x, y], 10)) continue; const ll = proj.invert([x, y]); if (!ll || !geoContains(land, ll)) continue;
+        if (nodes.some((n) => Math.hypot(n[2] - x, n[3] - y) < 18)) continue;
+        peaks.push([Math.round(x), Math.round(y), Math.round(ph * (.75 + rnd() * .5))]); } } });
+  peaks.sort((p, q) => p[1] - q[1]); // quelli più a sud davanti
+  const mountains = peaks;
+  const rivers = RIVERS.map((l) => l.map(P)).filter((l) => l.some((p) => inside(p, 0))).map((l) => "M" + l.map((p) => p.join(",")).join(" L"));
+  // dune, alberi, ciuffi d'erba sparsi nelle loro zone, solo sulla terra
+  const scatter = (polys, step) => { const out = []; for (let y = step / 2; y < H; y += step) for (let x = step / 2; x < W; x += step) {
+      const px = x + (rnd() - .5) * step * .8, py = y + (rnd() - .5) * step * .8; const ll = proj.invert([px, py]); if (!ll) continue;
+      if (!polys.some((p) => inPoly(ll, p)) || !geoContains(land, ll)) continue;
+      if (nodes.some((n) => Math.hypot(n[2] - px, n[3] - py) < 26)) continue; // le città restano leggibili
+      out.push([Math.round(px), Math.round(py)]); } return out; };
+  const k = W / 1400;
+  const dunes = scatter(DESERTS, 30 * k), trees = scatter(FORESTS, 24 * k), grass = scatter(STEPPES, 30 * k);
+  const seas = [...SEAS, ...(OPT.seas || [])].map(([it, en, lon, lat, big]) => { const [x, y] = P([lon, lat]); return [it, en, Math.round(x), Math.round(y), big]; }).filter((s) => inside([s[2], s[3]], -20) && !geoContains(land, proj.invert([s[2], s[3]])));
+  // stemma e tinta di ogni provincia secondo il periodo della campagna (regole in EMBLEMS)
+  const embl = N.map((n) => EMBLEMS[name](n));
+  console.log(name, N.length, "città", E.length, "collegamenti", W + "×" + H, "montagne", mountains.length, "fiumi", rivers.length, "dune", dunes.length, "alberi", trees.length, "erba", grass.length, "mari", seas.length);
+  return { w: W, h: H, land: d, nodes, edges, cells, embl, mountains, rivers, dunes, trees, grass, seas };
+}
+// [stemma, tinta] per provincia: stemmi e colori del periodo. n = [id, nome, lon, lat, ...]
+const inS = (id, list) => list.split(" ").includes(id);
+const ancient = (n) => { const [id, , lon, lat] = n;
+  if (lat < 37.7 && lon > -7 && lon < 12 && !inS(id, "syrac agrig lilyb gades cordu cnova castu")) return ["tanit", "#c9a15a"]; // Africa punica e numida
+  if (lon < 3.6 && lat < 43.6) return ["sun", "#c9b06a"]; // Iberia
+  if (lon < 9.5 && lat > 43) return ["torc", "#a9b46c"]; // Galli e Liguri
+  if (lon > 19 || inS(id, "syrac taren neap croton rheg mess")) return ["star", "#b9a6c9"]; // mondo ellenistico (stella di Vergina)
+  if (lat > 44.6) return ["torc", "#a9b46c"]; // Gallia Cisalpina
+  return ["laurel", "#d5a57a"]; };
+const EMBLEMS = {
+  roman: ancient, punic: ancient,
+  hyw: (n) => { const [id] = n; if (inS(id, "london dover southa york bristol oxford bordea bayonne agen abbev")) return ["lion", "#c98a6a"]; if (inS(id, "brest rennes nantes vannes")) return ["ermine", "#d9d2bd"];
+    if (inS(id, "bruges ghent")) return ["lion", "#d6b24e"]; if (inS(id, "dijon avign montpe")) return ["cross", "#b9a6c9"]; return ["fleur", "#8fa3c9"]; },
+  comuni: (n) => { const [id, , , lat] = n; if (inS(id, "pavia como lodi cremona novara pisa trento brenner")) return ["eagle", "#d6b24e"]; if (inS(id, "roma viterbo spoleto perugia ancona ravenna rimini bologna ferrara")) return ["keys", "#d9c9a0"];
+    if (lat < 41.5) return ["lion", "#c98a6a"]; if (inS(id, "venezia")) return ["lion", "#c9a15a"]; return ["cross", "#b6c2a0"]; },
+  europe1066: (n) => { const [id] = n;
+    if (inS(id, "tulayt algarb ishbil qurtub balans saraq sicilia aleppo damasc tripoli jerusal misr alexan damiet cyrena tripol qayraw mahdia bgayet algiers tahert morocco tamesna sijilm")) return ["crescent", "#d2a650"];
+    if (inS(id, "thessal dyrrach hellas pelopon thrace constan nicaea anatol kappad chaldia antioch cyprus crete bulgar crimea apulia")) return ["eagle", "#c9925a"];
+    if (inS(id, "novgor polotsk smolen kiev volhyn cherni")) return ["cross2", "#b9b27a"]; if (inS(id, "patzin wallach")) return ["horse", "#c9b06a"];
+    if (inS(id, "wessex mercia jorvik northu")) return ["dragon", "#c98a6a"]; if (inS(id, "normand")) return ["lion", "#c9705a"]; if (inS(id, "cymru alba mide munster breizh")) return ["knot", "#a9b46c"];
+    if (inS(id, "flandre francia champ blois poitou gascon tolosa bourg provence auverg")) return ["fleur", "#9aa9c9"];
+    if (inS(id, "lorr frisia saxony franco swabia bavaria bohemia lombard tuscany")) return ["eagle", "#cdb35a"]; if (inS(id, "jutland danmark skane viken gota svea")) return ["crown", "#9fb0b8"];
+    if (inS(id, "pomer prussia lithua")) return ["sun", "#a9a08a"]; if (inS(id, "polonia silesia")) return ["eagle", "#d99a8a"]; if (inS(id, "hungary croatia serbia")) return ["cross2", "#b6c27a"];
+    if (inS(id, "armenia georgia")) return ["cross", "#b08a7a"]; if (inS(id, "papal benev salerno venezia sardin corsica")) return ["keys", "#d9c9a0"]; return ["cross", "#c9b48a"]; },
+};
+const out = {};
+for (const k of ["roman", "punic", "hyw", "europe1066", "comuni"]) out[k] = build(k, await import("./" + k + ".mjs"));
+fs.writeFileSync(process.argv[2], "// Mappe delle campagne in stile pergamena (costa Natural Earth, dominio pubblico): generato da tools/campaign-maps/gen3.mjs\nwindow.ADLG_CPMAPS = " + JSON.stringify(out) + ";\n");
+console.log("KB", (fs.statSync(process.argv[2]).size / 1024).toFixed(0));

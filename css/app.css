@@ -1215,3 +1215,11 @@ nav.sftabs a.on { background: var(--acc); color: #fff; border-color: var(--acc);
 .cphead{gap:12px;align-items:center}.cpseason{font-weight:700}.cp-winter{background:#dfe8f3}.cp-autumn{background:#f1dfc0}.cp-spring{background:#e2efd8}.cp-summer{background:#f6ecb8}
 .cparmies,.cpbat,.cplog{padding-left:18px}.cpsel{background:#fffbe9;border:1px solid #e3d59a;border-radius:6px;padding:8px;margin-bottom:8px}
 .cpcoin{font-size:12px;font-weight:700;fill:#3d2c06}.cpcoing{pointer-events:none}
+/* campagne a più giocatori */
+.cpstats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:8px 0}
+.cpstat{justify-self:stretch;align-items:flex-start;text-align:left;min-width:0;border:1px solid #d9cfb8;border-radius:8px;padding:8px 10px;background:#fffdf7;display:flex;flex-direction:column}
+.cpstat b{font-size:1.35rem;line-height:1.2}.cpstat span{font-size:.82rem;color:#6b6252}
+.cplists{columns:3 260px;column-gap:18px;max-height:320px;overflow:auto;border:1px solid #e4dccb;border-radius:6px;padding:6px 8px}
+.cpli{display:block;break-inside:avoid;padding:2px 0;font-size:.9rem}
+.cplegend{display:inline-flex;flex-wrap:wrap;gap:10px}.cpfac{display:inline-flex;align-items:center;gap:4px}.cpfac i{width:12px;height:12px;border-radius:3px;display:inline-block}.cpfac.out{opacity:.5;text-decoration:line-through}
+.vmst.cp-signup{background:#e8f0e0}.vmst.cp-play{background:#fdf0c8}.vmst.cp-over{background:#e4e4e4}.vmst.cp-cancelled{background:#f6dcdc}

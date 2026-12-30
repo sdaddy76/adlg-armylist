@@ -25,7 +25,7 @@ with sync_playwright() as p:
   pg.goto('http://localhost:8771/?test=1#sfida-camp'); pg.wait_for_timeout(1500)
   if pg.locator('#cpStart').count(): errs.append('campagna visibile senza password')
   pg.fill('#sfPass','giusta'); pg.click('#sfPassF button'); pg.wait_for_timeout(1500)
-  pg.goto('http://localhost:8771/?test=1#sfida-camp'); pg.wait_for_selector('#cpStart', timeout=15000)
+  pg.goto('http://localhost:8771/?test=1#sfida-camp-solo'); pg.wait_for_selector('#cpStart', timeout=15000)
   pg.select_option('#cpBudget','400'); pg.click('#cpStart'); pg.wait_for_selector('#cpBAdd', timeout=10000)
   pg.click('#cpBAdd'); pg.wait_for_timeout(500); pg.click('#cpBAdd'); pg.wait_for_timeout(500)
   st=pg.evaluate("()=>{const S=ADLG_CAMPAIGN._state();return [S.left,S.armies.filter(a=>a.side===S.me).length,S.armies.filter(a=>a.side===S.bot).length]}"); print('dopo la costruzione',st)

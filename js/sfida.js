@@ -1438,11 +1438,11 @@
     const hv = sfHash(); const view = hv.startsWith("m-") ? "m" : hv.startsWith("i-") ? "i" : hv;
     if (session && mine === null) { const { data } = await sb.from("armylists").select("id,name,list_id").eq("owner", session.user.id).order("updated_at", { ascending: false }).limit(200); mine = data || []; }
     if (view && view !== "bot") {
-      host.innerHTML = `<h2>⚔ ${T("sfTitle")}</h2>${tabsHtml(view === "m" || view === "i" ? "" : view)}`;
+      host.innerHTML = `<h2>⚔ ${T("sfTitle")}</h2>${tabsHtml(view === "m" || view === "i" ? "" : view.startsWith("camp") ? "camp" : view)}`;
       if (view === "pvp") return renderCreate(host);
       if (view === "mine") return renderMyMatches(host);
       if (view === "tour") return renderTours(host);
-      if (view === "camp") { if (window.ADLG_CAMPAIGN) return window.ADLG_CAMPAIGN.render(host); host.insertAdjacentHTML("beforeend", `<p>${T("loading")}</p>`); return; }
+      if (view === "camp" || view.startsWith("camp-")) { if (window.ADLG_CAMPAIGN) return window.ADLG_CAMPAIGN.render(host); host.insertAdjacentHTML("beforeend", `<p>${T("loading")}</p>`); return; }
       if (view === "i") return renderInvite(host, hv.slice(2));
       if (view === "m") return renderMatch(host, hv.slice(2));
     }

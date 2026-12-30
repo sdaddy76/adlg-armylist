@@ -1548,6 +1548,7 @@ async function renderMySupport() {
 }
 async function renderMine() {
   renderMySupport();
+  if (window.ADLG_CAMPAIGN && window.ADLG_CAMPAIGN.mineBox) window.ADLG_CAMPAIGN.mineBox($("myCpWrap"), $("myCp")).catch((e) => console.error(e));
   const B = $("mineBody");
   if (!session) { B.innerHTML = `<p>${T("saveLogin")}</p><button class="pri" id="mLogin">${T("login")}</button>`; $("mLogin").onclick = () => openAuth("login"); return; }
   B.textContent = T("loading");

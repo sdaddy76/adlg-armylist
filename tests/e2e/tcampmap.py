@@ -58,10 +58,30 @@ with sync_playwright() as p:
   g=pg.evaluate("()=>({img:document.querySelectorAll('.cpimg image').length,roads:document.querySelectorAll('.cpimg .cproad.a').length,routes:document.querySelectorAll('.cpimg .cpedge.sea').length,towns:document.querySelectorAll('.cpimg .cpcity').length})")
   print('grafica', g)
   if g['img']!=1 or g['roads']<60 or g['routes']<20 or g['towns']!=60: errs.append('mappa illustrata incompleta: %s'%g)
+  terr=pg.evaluate("()=>[document.querySelectorAll('.cpimg .cpcell').length,document.querySelectorAll('.cpimg .cpcell.own').length]"); print('territori', terr)
+  if terr[0]!=60 or terr[1]<5: errs.append('territori colorati mancanti: %s'%terr)
+  # nomi a richiesta con il pulsante, schermo intero che si chiude con Esc
+  pg.click('#cpZn'); pg.wait_for_timeout(200); nm=pg.locator('.cpnm').count(); pg.click('#cpZn'); pg.wait_for_timeout(200)
+  if nm<20 or pg.locator('.cpnm').count(): errs.append('nomi a richiesta: %d'%nm)
+  pg.click('#cpZf'); pg.wait_for_timeout(300); f1=pg.locator('.cpplay.full').count(); pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
+  if f1!=1 or pg.locator('.cpplay.full').count(): errs.append('schermo intero')
+  # trascinando la mappa ci si sposta senza scegliere una città; la rotella con Ctrl ingrandisce
+  pg.click('#cpZc'); pg.wait_for_timeout(300); pg.evaluate("()=>document.querySelector('#cpMapW').scrollIntoView({block:'center'})"); q=pg.locator('#cpMapW').bounding_box(); x0,y0=q['x']+q['width']/2,q['y']+q['height']/2
+  s0=pg.evaluate("()=>document.querySelector('#cpMapW').scrollLeft"); i0=pg.locator('#cpInfo').count(); pg.mouse.move(x0,y0); pg.mouse.down(); pg.mouse.move(x0-60,y0-20,steps=4); pg.mouse.move(x0-120,y0-30,steps=4); pg.mouse.up(); pg.wait_for_timeout(200)
+  s1=pg.evaluate("()=>document.querySelector('#cpMapW').scrollLeft")
+  if abs(s1-s0-120)>3 or pg.locator('#cpInfo').count()!=i0: errs.append('trascinamento %s %s'%(s0,s1))
   # nomi solo nella scheda, che si apre dentro la mappa accanto alla città e si chiude
   if pg.locator('.cpgeo .cpname').count(): errs.append('nomi delle città ancora sulla mappa')
   for W in (1300, 390):
     pg.set_viewport_size({'width':W,'height':900}); pg.wait_for_timeout(300)
+    # vista: all'inizio si parte vicino ai propri eserciti, con i segnalini abbastanza grandi; il pulsante mostra tutta la mappa nel riquadro
+    pg.click('#cpZa'); pg.wait_for_timeout(200)
+    w=pg.evaluate("()=>{const a=document.querySelector('.cpgeo').getBoundingClientRect(),b=document.querySelector('#cpMapW').getBoundingClientRect();return a.left>=b.left-1&&a.right<=b.right+1&&a.top>=b.top-1&&a.bottom<=b.bottom+1&&document.querySelector('#cpMini').hidden}")
+    if not w: errs.append('mappa intera fuori dal riquadro a %d'%W)
+    pg.click('#cpZc'); pg.wait_for_timeout(200)
+    d=pg.evaluate("()=>{const r=document.querySelector('.cpcity .disc').getBoundingClientRect(),b=document.querySelector('#cpMapW').getBoundingClientRect(),t=[...document.querySelectorAll('.cptok.mine')].map(x=>x.getBoundingClientRect());return [r.width,t.length===0||t.some(q=>q.left>=b.left&&q.right<=b.right&&q.top>=b.top&&q.bottom<=b.bottom),!document.querySelector('#cpMini').hidden]}")
+    if d[0]<19 or not d[1] or not d[2]: errs.append('vista di gioco a %d: %s'%(W,d))
+    pg.click('#cpZa'); pg.wait_for_timeout(200)
     for c,n in (('gades','Gades'),('alexa','Alexandria'),('medio','Mediolanum')):
       click(c); t=pg.inner_text('#cpInfo'); o=pg.evaluate("()=>{const a=document.querySelector('#cpInfo').getBoundingClientRect(),b=document.querySelector('.cpmapbox').getBoundingClientRect(),c=document.querySelector('.cpcity.info .disc').getBoundingClientRect();return [a.left>=b.left-1&&a.right<=b.right+1, a.bottom<=c.top||a.top>=c.bottom, getComputedStyle(document.querySelector('#cpInfo')).visibility]}")
       if n not in t or not any(ch.isdigit() for ch in t) or o!=[True,True,'visible']: errs.append('scheda %s a %d: %s %s'%(c,W,t[:60],o))

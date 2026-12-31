@@ -3,7 +3,9 @@
 #   python3 imgmap.py   (servono Pillow, numpy, scipy; i collegamenti vengono da roman.mjs via node)
 import json, re, math, heapq, subprocess, sys, os
 import numpy as np
-from PIL import Image
+import cv2
+from PIL import Image, ImageFilter
+from skimage import measure
 from scipy import ndimage as ni
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, "..", "..")
 
@@ -38,7 +40,7 @@ POS_EU = {
 POS_PUNIC = {k: (v[0], v[1] - 205, v[2]) for k, v in dict(POS_ROMAN, cannae=(707, 425, "n"), perus=(617, 366, "e"), croton=(709, 477, "e"), cremo=(574, 306, "n"), tauri=(520, 309, "w"), arel=(473, 338, "n"),
   ilerd=(364, 382, "n"), castu=(287, 447, "s"), siga=(296, 541, "s"), leptm=(560, 607, "s")).items()}
 MAPS = [
- dict(name="punic", mjs="punic.mjs", png="punic-src.png", jpg="img/campaign/punic.jpg", pos=POS_PUNIC, dark=430, grow=5, frame=(66, 60, 70, 75), scale=2, wall=890,
+ dict(name="punic", mjs="punic.mjs", png="punic-src.png", jpg="img/campaign/punic.jpg", pos=POS_PUNIC, dark=430, grow=5, frame=(66, 60, 70, 75), scale=2, wall=890, noterr=(225, 0, 760, 89),
       seeds=[(800, 395), (600, 255), (680, 165), (120, 95), (700, 355), (450, 235)], seabox=[],
       extra={"k": 1.2, "title": [972, 104, 38], "texts": [["218 – 202 a.C.", "218 – 202 BC", 444, 1000, 44]],
              "seas": [["Mare Mediterraneo", "Mediterranean Sea", 1500, 800, 1], ["Mar Tirreno", "Tyrrhenian Sea", 1236, 520, 0]]}),
@@ -52,12 +54,15 @@ MAPS = [
       extra={"title": [728, 46, 24], "texts": [["1066", "1066", 1318, 722, 34]],
              "seas": [["Oceano Atlantico", "Atlantic Ocean", 170, 300, 0], ["Mare Mediterraneo", "Mediterranean Sea", 690, 690, 1], ["Mar Nero", "Black Sea", 935, 428, 0], ["Mare del Nord", "North Sea", 455, 130, 0]]}),
 ]
-def route(mask, A, B, coast_pen):
+def big(m, n):
+    # solo i mari veri: gli specchi d'acqua isolati (estuari, insenature chiuse) non portano da nessuna parte
+    l, k = ni.label(m); sz = ni.sum(m, l, range(1, k + 1)); return np.isin(l, [i + 1 for i in range(k) if sz[i] >= n])
+def route(mask, A, B, coast_pen, snapr=12):
     inner = ni.binary_erosion(mask, iterations=2)
     def snap(p):
         c0, r0 = int(p[0] // G), int(p[1] // G); best = None; bd = 1e9
-        for dr in range(-12, 13):
-            for dc in range(-12, 13):
+        for dr in range(-snapr, snapr + 1):
+            for dc in range(-snapr, snapr + 1):
                 r, c = r0 + dr, c0 + dc
                 if 0 <= r < GH and 0 <= c < GW and mask[r, c]:
                     d = dc * dc + dr * dr - (.5 if inner[r, c] else 0)
@@ -105,11 +110,39 @@ def route(mask, A, B, coast_pen):
     for q in range(1, len(dense) - 1): d += "Q%d,%d %d,%d" % (dense[q][0], dense[q][1], round((dense[q][0] + dense[q + 1][0]) / 2), round((dense[q][1] + dense[q + 1][1]) / 2))
     return d + "L%d,%d" % dense[-1]
 
+def cells(land, P, reach):
+    # territorio di ogni città: i punti di terraferma più vicini via terra (Dijkstra da tutte le città insieme), entro una distanza massima
+    ids = list(P); lab = np.full((GH, GW), -1); dist = np.full((GH, GW), 1e9); heap = []; rr, cc = np.nonzero(land)
+    for i, k in enumerate(ids):
+        x, y = P[k][0] / G, P[k][1] / G; j = np.argmin((cc + .5 - x) ** 2 + (rr + .5 - y) ** 2); r, c = rr[j], cc[j]
+        if math.hypot(c - x, r - y) * G < 40: heapq.heappush(heap, (math.hypot(c - x, r - y), int(r), int(c), i))
+    while heap:
+        d, r, c, i = heapq.heappop(heap)
+        if d >= dist[r, c]: continue
+        dist[r, c] = d; lab[r, c] = i
+        for dr in (-1, 0, 1):
+            for dc in (-1, 0, 1):
+                if not dr and not dc: continue
+                r2, c2 = r + dr, c + dc
+                if 0 <= r2 < GH and 0 <= c2 < GW and land[r2, c2]:
+                    nd = d + (1.414 if dr and dc else 1)
+                    if nd < dist[r2, c2] and nd * G < reach: heapq.heappush(heap, (nd, r2, c2, i))
+    # contorni morbidi e combacianti: si sfuma ogni territorio e si tiene il più forte
+    up = 2; stack = [ni.gaussian_filter(np.kron(lab == i, np.ones((up, up))).astype(np.float32), 1.8) for i in [-1] + list(range(len(ids)))]
+    win = np.argmax(np.stack(stack), 0) - 1; out = []
+    for i in range(len(ids)):
+        d = ""
+        for c in measure.find_contours(np.pad((win == i).astype(float), 1), .5):
+            if len(c) < 14: continue
+            q = measure.approximate_polygon(c, .7); d += "M" + "L".join("%d,%d" % (round((x - .5) * G / up), round((y - .5) * G / up)) for y, x in q[:-1]) + "Z"
+        out.append(d or 0)
+    return out
+
 OUT = "// Mappe di campagna su sfondo illustrato: generato da tools/campaign-maps/imgmap.py\nwindow.ADLG_CPMAPS = window.ADLG_CPMAPS || {};\n"
 for M in MAPS:
     src = json.loads(subprocess.check_output(["node", "-e", "import('%s/%s').then(m=>console.log(JSON.stringify({N:m.N,E:m.E})))" % (HERE, M["mjs"])]))
     im = Image.open(os.path.join(HERE, "img", M["png"])).convert("RGB"); W, H = im.size; POS = M["pos"]
-    Z = M.get("scale", 1); (im.resize((W * Z, H * Z), Image.LANCZOS) if Z > 1 else im).save(os.path.join(ROOT, M["jpg"]), quality=80 if Z > 1 else 86, optimize=True, progressive=True)
+    Z = M.get("scale", 1)
     s = np.asarray(im).astype(int).sum(2); dark = ni.binary_dilation(s < M["dark"], iterations=1)
     if M.get("wall"): dark[:, M["wall"]:M["wall"] + 4] = True  # sul bordo del ritaglio la costa è tagliata: si chiude
     lab, _ = ni.label(~dark)
@@ -122,6 +155,12 @@ for M in MAPS:
     seaG = sea[:GH * G, :GW * G].reshape(GH, G, GW, G).mean((1, 3)) > .5
     ft, fb, fl, fr = M["frame"]; frame = np.zeros((GH, GW), bool); frame[:ft // G] = True; frame[-(fb // G):] = True; frame[:, :fl // G] = True; frame[:, -(fr // G):] = True
     landG = ~seaG & ~frame; seaG = seaG & ~frame
+    # immagine: al doppio della misura (resta nitida ingrandendo); dentro la cornice la terra è più chiara e meno colorata,
+    # così i colori dei territori si leggono bene
+    a = np.asarray(im.resize((W * 2, H * 2), Image.LANCZOS).filter(ImageFilter.UnsharpMask(1.6, 70, 2))).astype(np.float32)
+    m = np.kron(landG, np.ones((G * 2, G * 2), np.float32)); m = np.pad(m, ((0, H * 2 - m.shape[0]), (0, W * 2 - m.shape[1]))); m = ni.gaussian_filter(m, 7)[..., None]
+    grey = a.mean(2, keepdims=True) * np.array([1.06, 1.0, .86], np.float32); soft = (a * .62 + grey * .38) * .76 + np.array([246, 234, 204], np.float32) * .24
+    Image.fromarray(np.clip(a * (1 - m) + soft * m, 0, 255).astype(np.uint8)).save(os.path.join(ROOT, M["jpg"]), quality=76, optimize=True, progressive=True)
     nodes = []; bad = []
     for n in src["N"]:
         x, y, lab_ = POS[n[0]]; nodes.append([n[0], n[1], x, y, n[4], n[5], n[6], n[7], n[8], n[9], n[10], lab_])
@@ -132,10 +171,27 @@ for M in MAPS:
         if not d: bad.append("%s–%s" % (e[0], e[1]))
         roads.append(0 if seaE else (d or 0)); routes.append((d or 0) if seaE else 0)
     print(M["name"], "collegamenti", len(src["E"]), "strade senza percorso via terra:", bad)
+    tg = landG.copy()
+    if M.get("noterr"): x1, y1, x2, y2 = M["noterr"]; tg[y1 // G:y2 // G, x1 // G:x2 // G] = False  # non si colora sopra il cartiglio
+    terr = cells(tg, P, M.get("reach", 75))
     if Z > 1:  # percorsi calcolati sull'originale, poi portati alla misura ingrandita
         up = lambda d: re.sub(r"\d+", lambda m: str(int(m.group()) * Z), d) if d else d
-        roads, routes = [up(d) for d in roads], [up(d) for d in routes]; W *= Z; H *= Z
+        roads, routes = [up(d) for d in roads], [up(d) for d in routes]; terr = [up(d) for d in terr]; W *= Z; H *= Z
         for n in nodes: n[2] *= Z; n[3] *= Z
-    out = {"img": M["jpg"], "w": W, "h": H, "nodes": nodes, "edges": [e[:3] for e in src["E"]], "roads": roads, "routes": routes}; out.update(M["extra"])
+    out = {"img": M["jpg"], "w": W, "h": H, "nodes": nodes, "edges": [e[:3] for e in src["E"]], "roads": roads, "routes": routes, "cells": terr}; out.update(M["extra"])
     OUT += "window.ADLG_CPMAPS.%s = %s;\n" % (M["name"], json.dumps(out, ensure_ascii=False, separators=(",", ":")))
+# mappe disegnate (gen3.mjs): strade e rotte rifatte sulla forma della terra, così le strade non passano mai sul mare e le rotte mai sulla terra
+for name in ("hyw", "comuni"):
+    D = json.loads(subprocess.check_output(["node", "-e", "global.window={};require('%s/js/campaign-maps.js');const m=window.ADLG_CPMAPS.%s;console.log(JSON.stringify({w:m.w,h:m.h,land:m.land,nodes:m.nodes,edges:m.edges}))" % (os.path.abspath(ROOT), name)]))
+    W, H = int(D["w"]), int(D["h"]); mask = np.zeros((H, W), np.uint8)
+    polys = [np.array([[float(v) for v in q.split(",")] for q in re.split("[LM]", sub) if q], np.float32).round().astype(np.int32) for sub in D["land"].split("Z") if sub.strip()]
+    for q in polys: cv2.fillPoly(mask, [q], 1)
+    G = 3; GW, GH = W // G, H // G; mg = mask[:GH * G, :GW * G].reshape(GH, G, GW, G).mean((1, 3)); fr = np.zeros((GH, GW), bool); fr[:6] = fr[-6:] = True; fr[:, :6] = fr[:, -6:] = True
+    landG = (mg > .5) & ~fr; seaG = big((mg < .5) & ~fr, 900); P = {n[0]: (n[2], n[3]) for n in D["nodes"]}; roads = []; routes = []; bad = []
+    for e in D["edges"]:
+        seaE = len(e) > 2 and e[2]; d = route(seaG if seaE else landG, P[e[0]], P[e[1]], 3, 34 if seaE else 12)
+        if not d: bad.append("%s–%s" % (e[0], e[1]))
+        roads.append(0 if seaE else (d or 0)); routes.append((d or 0) if seaE else 0)
+    print(name, "senza percorso:", bad)
+    OUT += "Object.assign(window.ADLG_CPMAPS.%s, %s);\n" % (name, json.dumps({"roads": roads, "routes": routes, "rivers": []}, separators=(",", ":")))
 open(os.path.join(ROOT, "js", "campaign-maps-img.js"), "w").write(OUT)

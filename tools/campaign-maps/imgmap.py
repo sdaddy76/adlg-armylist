@@ -6,10 +6,8 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage as ni
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, "..", "..")
-src = json.loads(subprocess.check_output(["node", "-e", "import('%s/roman.mjs').then(m=>console.log(JSON.stringify({N:m.N,E:m.E})))" % HERE]))
-im = Image.open(os.path.join(HERE, "img", "roman-src.png")).convert("RGB"); W, H = im.size
-# posizione di ogni città sull'immagine (x, y) e lato dell'etichetta
-POS = {
+
+POS_ROMAN = {
  "roma": (617, 388, "w"), "capua": (664, 405, "n"), "neap": (651, 426, "sw"), "benev": (684, 412, "ne"), "arret": (601, 351, "w"), "pisae": (580, 338, "w"), "arim": (621, 332, "ne"), "ancon": (641, 360, "e"),
  "taren": (716, 457, "sw"), "brund": (741, 450, "s"), "rheg": (697, 498, "e"), "genua": (541, 330, "w"), "plac": (556, 313, "e"), "medio": (540, 298, "n"), "aquil": (626, 305, "n"),
  "syrac": (671, 534, "se"), "mess": (676, 511, "ne"), "panor": (640, 509, "n"), "lilyb": (619, 518, "w"), "agrig": (645, 535, "s"), "caral": (543, 471, "w"), "aler": (557, 381, "e"),
@@ -18,16 +16,35 @@ POS = {
  "iol": (401, 519, "s"), "tingis": (221, 506, "s"), "leptis": (651, 641, "s"), "cyren": (831, 656, "s"), "alexa": (1031, 663, "s"), "dyrr": (768, 398, "e"), "apoll": (775, 425, "e"), "pella": (831, 417, "n"),
  "thess": (850, 427, "e"), "demet": (826, 465, "w"), "athen": (853, 506, "e"), "corin": (831, 497, "w"), "sparta": (831, 530, "s"), "byzan": (956, 407, "n"), "perga": (936, 460, "e"), "ephes": (941, 495, "e"),
  "rhod": (962, 541, "s"), "ancyr": (1041, 431, "n"), "tarsus": (1096, 505, "n"), "antio": (1141, 516, "e"), "salam": (1081, 556, "s"), "tyrus": (1141, 571, "e") }
-# mare: zone chiuse dalla linea di costa, a partire da punti sicuramente in mare
-s = np.asarray(im).astype(int).sum(2); dark = ni.binary_dilation(s < 430, iterations=1); lab, _ = ni.label(~dark)
-sea = np.zeros(s.shape, bool)
-for x, y in [(800, 600), (600, 460), (1000, 580), (680, 370), (120, 300), (280, 230), (1070, 330), (700, 560), (930, 585), (1100, 560)]:
-    if lab[y, x]: sea |= lab == lab[y, x]
-sea = ni.binary_dilation(sea, iterations=5)
-G = 4; GW, GH = W // G, H // G
-seaG = sea[:GH * G, :GW * G].reshape(GH, G, GW, G).mean((1, 3)) > .5
-frame = np.zeros((GH, GW), bool); frame[:80 // G] = True; frame[-(70 // G):] = True; frame[:, :70 // G] = True; frame[:, -(70 // G):] = True
-landG = ~seaG & ~frame; seaG = seaG & ~frame
+
+POS_EU = {
+ "wessex": (385, 215, "e"), "mercia": (368, 178, "e"), "jorvik": (384, 148, "e"), "northu": (372, 118, "e"), "cymru": (328, 190, "w"), "alba": (358, 72, "e"), "mide": (300, 125, "w"), "munster": (262, 150, "s"),
+ "normand": (358, 270, "n"), "flandre": (430, 258, "n"), "francia": (396, 288, "e"), "champ": (428, 314, "e"), "breizh": (306, 272, "w"), "blois": (364, 312, "w"), "poitou": (336, 346, "w"), "gascon": (318, 386, "w"),
+ "tolosa": (350, 420, "s"), "bourg": (442, 346, "e"), "provence": (445, 420, "s"), "auverg": (386, 366, "e"), "lorr": (460, 294, "e"),
+ "leon": (176, 416, "n"), "castil": (230, 418, "n"), "navarra": (284, 412, "n"), "barcel": (336, 468, "e"), "saraq": (284, 452, "s"), "tulayt": (226, 476, "w"), "algarb": (146, 490, "w"), "ishbil": (190, 540, "s"),
+ "qurtub": (236, 524, "e"), "balans": (300, 510, "e"),
+ "frisia": (460, 216, "n"), "saxony": (536, 226, "n"), "franco": (492, 266, "s"), "swabia": (506, 316, "s"), "bavaria": (560, 302, "e"), "bohemia": (590, 262, "n"),
+ "lombard": (490, 432, "w"), "venezia": (540, 420, "n"), "tuscany": (506, 456, "w"), "papal": (536, 492, "w"), "benev": (572, 514, "ne"), "salerno": (576, 536, "sw"), "apulia": (612, 522, "e"), "sicilia": (552, 596, "s"),
+ "sardin": (478, 550, "w"), "corsica": (482, 484, "w"),
+ "jutland": (522, 160, "w"), "danmark": (552, 174, "s"), "skane": (592, 166, "e"), "viken": (520, 86, "w"), "gota": (588, 134, "e"), "svea": (612, 96, "e"),
+ "pomer": (626, 206, "s"), "polonia": (690, 226, "n"), "silesia": (660, 266, "s"), "prussia": (726, 168, "n"), "lithua": (790, 150, "n"), "novgor": (842, 96, "e"), "polotsk": (900, 150, "n"), "smolen": (980, 122, "n"),
+ "kiev": (900, 290, "e"), "volhyn": (800, 250, "n"), "cherni": (930, 220, "n"), "patzin": (1002, 282, "e"), "crimea": (895, 382, "n"),
+ "hungary": (650, 342, "n"), "croatia": (616, 440, "e"), "serbia": (690, 462, "n"), "bulgar": (762, 466, "n"), "wallach": (780, 424, "n"), "thessal": (716, 512, "w"), "dyrrach": (668, 482, "w"), "hellas": (734, 556, "w"),
+ "pelopon": (722, 606, "w"), "thrace": (770, 496, "n"), "constan": (802, 514, "e"), "nicaea": (838, 540, "e"), "anatol": (872, 562, "s"), "kappad": (942, 540, "n"), "chaldia": (1004, 478, "n"), "armenia": (1086, 486, "e"),
+ "georgia": (1092, 430, "n"), "antioch": (996, 596, "e"), "aleppo": (1046, 602, "e"), "damasc": (1046, 656, "e"), "tripoli": (996, 642, "e"), "jerusal": (1002, 700, "e"), "cyprus": (938, 642, "s"), "crete": (772, 662, "s"),
+ "misr": (906, 758, "w"), "alexan": (862, 752, "w"), "damiet": (946, 748, "e"), "cyrena": (730, 736, "s"), "tripol": (526, 706, "s"), "qayraw": (456, 636, "w"), "mahdia": (478, 656, "s"), "bgayet": (400, 606, "s"),
+ "algiers": (340, 606, "s"), "tahert": (300, 636, "s"), "morocco": (216, 626, "s"), "tamesna": (150, 600, "w"), "sijilm": (232, 690, "s") }
+MAPS = [
+ dict(name="roman", mjs="roman.mjs", png="roman-src.png", jpg="img/campaign/roman.jpg", pos=POS_ROMAN, dark=430, grow=5, frame=(80, 70, 70, 70),
+      seeds=[(800, 600), (600, 460), (1000, 580), (680, 370), (120, 300), (280, 230), (1070, 330), (700, 560), (930, 585), (1100, 560)], seabox=[],
+      extra={"title": [737, 52, 26], "texts": [["264 – 146 a.C.", "264 – 146 BC", 222, 705, 22], ["S·P·Q·R", "S·P·Q·R", 1273, 610, 26]],
+             "seas": [["Mare Mediterraneo", "Mediterranean Sea", 800, 612, 1], ["Mar Nero", "Black Sea", 1075, 332, 0], ["Oceano Atlantico", "Atlantic Ocean", 150, 262, 0]]}),
+ dict(name="europe1066", mjs="europe1066.mjs", png="europe1066-src.png", jpg="img/campaign/europe1066.jpg", pos=POS_EU, dark=470, grow=4, frame=(72, 50, 50, 50),
+      seeds=[(150, 250), (520, 545), (650, 660), (880, 690), (600, 480), (930, 430), (945, 362), (650, 165), (440, 150), (250, 330), (430, 470), (760, 690), (300, 560), (430, 205), (350, 243), (340, 247), (362, 240), (372, 244), (480, 60), (490, 120)],
+      seabox=[(744, 526, 830, 656)],
+      extra={"title": [728, 46, 24], "texts": [["1066", "1066", 1318, 722, 34]],
+             "seas": [["Oceano Atlantico", "Atlantic Ocean", 170, 300, 0], ["Mare Mediterraneo", "Mediterranean Sea", 690, 690, 1], ["Mar Nero", "Black Sea", 935, 428, 0], ["Mare del Nord", "North Sea", 455, 130, 0]]}),
+]
 def route(mask, A, B, coast_pen):
     inner = ni.binary_erosion(mask, iterations=2)
     def snap(p):
@@ -80,17 +97,32 @@ def route(mask, A, B, coast_pen):
     d = "M%d,%d" % dense[0]
     for q in range(1, len(dense) - 1): d += "Q%d,%d %d,%d" % (dense[q][0], dense[q][1], round((dense[q][0] + dense[q + 1][0]) / 2), round((dense[q][1] + dense[q + 1][1]) / 2))
     return d + "L%d,%d" % dense[-1]
-nodes = []; bad = []
-for n in src["N"]:
-    x, y, lab_ = POS[n[0]]; nodes.append([n[0], n[1], x, y, n[4], n[5], n[6], n[7], n[8], n[9], n[10], lab_])
-P = {n[0]: (n[2], n[3]) for n in nodes}; roads = []; routes = []
-for e in src["E"]:
-    seaE = len(e) > 2 and e[2]; d = route(seaG if seaE else landG, P[e[0]], P[e[1]], 2.5 if seaE else 4)
-    if not d and seaE: d = "M%d,%d L%d,%d" % (P[e[0]] + P[e[1]]); print("rotta diretta:", e[0], e[1]); 
-    if not d: bad.append("%s–%s (%s)" % (e[0], e[1], "mare" if seaE else "terra"))
-    roads.append(0 if seaE else (d or 0)); routes.append((d or 0) if seaE else 0)
-print("collegamenti", len(src["E"]), "senza percorso:", bad)
-out = {"img": "img/campaign/roman.jpg", "w": W, "h": H, "nodes": nodes, "edges": [e[:3] for e in src["E"]], "roads": roads, "routes": routes,
-       "title": [737, 52, 26], "texts": [["264 – 146 a.C.", "264 – 146 BC", 222, 705, 22], ["S·P·Q·R", "S·P·Q·R", 1273, 610, 26]],
-       "seas": [["Mare Mediterraneo", "Mediterranean Sea", 800, 612, 1], ["Mar Nero", "Black Sea", 1075, 332, 0], ["Oceano Atlantico", "Atlantic Ocean", 150, 262, 0]]}
-open(os.path.join(ROOT, "js", "campaign-maps-img.js"), "w").write("// Mappe di campagna su sfondo illustrato: generato da tools/campaign-maps/imgmap.py\nwindow.ADLG_CPMAPS = window.ADLG_CPMAPS || {};\nwindow.ADLG_CPMAPS.roman = " + json.dumps(out, ensure_ascii=False, separators=(",", ":")) + ";\n")
+
+OUT = "// Mappe di campagna su sfondo illustrato: generato da tools/campaign-maps/imgmap.py\nwindow.ADLG_CPMAPS = window.ADLG_CPMAPS || {};\n"
+for M in MAPS:
+    src = json.loads(subprocess.check_output(["node", "-e", "import('%s/%s').then(m=>console.log(JSON.stringify({N:m.N,E:m.E})))" % (HERE, M["mjs"])]))
+    im = Image.open(os.path.join(HERE, "img", M["png"])).convert("RGB"); W, H = im.size; POS = M["pos"]
+    im.save(os.path.join(ROOT, M["jpg"]), quality=86, optimize=True, progressive=True)
+    s = np.asarray(im).astype(int).sum(2); dark = ni.binary_dilation(s < M["dark"], iterations=1); lab, _ = ni.label(~dark)
+    sea = np.zeros(s.shape, bool)
+    for x, y in M["seeds"]:
+        if lab[y, x]: sea |= lab == lab[y, x]
+    sea = ni.binary_dilation(sea, iterations=M["grow"])
+    for x1, y1, x2, y2 in M["seabox"]: sea[y1:y2, x1:x2] = True
+    G = 4; GW, GH = W // G, H // G
+    seaG = sea[:GH * G, :GW * G].reshape(GH, G, GW, G).mean((1, 3)) > .5
+    ft, fb, fl, fr = M["frame"]; frame = np.zeros((GH, GW), bool); frame[:ft // G] = True; frame[-(fb // G):] = True; frame[:, :fl // G] = True; frame[:, -(fr // G):] = True
+    landG = ~seaG & ~frame; seaG = seaG & ~frame
+    nodes = []; bad = []
+    for n in src["N"]:
+        x, y, lab_ = POS[n[0]]; nodes.append([n[0], n[1], x, y, n[4], n[5], n[6], n[7], n[8], n[9], n[10], lab_])
+    P = {n[0]: (n[2], n[3]) for n in nodes}; roads = []; routes = []
+    for e in src["E"]:
+        seaE = len(e) > 2 and e[2]; d = route(seaG if seaE else landG, P[e[0]], P[e[1]], 2.5 if seaE else 4)
+        if not d and seaE: d = "M%d,%d L%d,%d" % (P[e[0]] + P[e[1]]); print("  rotta diretta:", e[0], e[1])
+        if not d: bad.append("%s–%s" % (e[0], e[1]))
+        roads.append(0 if seaE else (d or 0)); routes.append((d or 0) if seaE else 0)
+    print(M["name"], "collegamenti", len(src["E"]), "strade senza percorso via terra:", bad)
+    out = {"img": M["jpg"], "w": W, "h": H, "nodes": nodes, "edges": [e[:3] for e in src["E"]], "roads": roads, "routes": routes}; out.update(M["extra"])
+    OUT += "window.ADLG_CPMAPS.%s = %s;\n" % (M["name"], json.dumps(out, ensure_ascii=False, separators=(",", ":")))
+open(os.path.join(ROOT, "js", "campaign-maps-img.js"), "w").write(OUT)

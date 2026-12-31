@@ -1298,3 +1298,11 @@ nav.sftabs a.on { background: var(--acc); color: #fff; border-color: var(--acc);
 .cpgrid.wide .cpgeo,.cpgrid.wide .cpgeo.tall{display:block;height:auto;max-height:none;margin:0}
 .cpzoom{position:absolute;right:8px;top:8px;z-index:2;display:flex;align-items:center;gap:6px;background:rgba(255,250,235,.92);border:1px solid #8a6a3a;border-radius:8px;padding:3px 6px}
 .cpzoom button{min-width:34px;min-height:34px;font-size:1.2rem;font-weight:700;line-height:1}.cpzoom span{font-size:.8rem;min-width:3em;text-align:center}
+/* scheda della città sopra la mappa (il nome si legge solo qui) */
+.cpgeo .cpstar{font-size:calc(12px * var(--cpk,1));fill:#8a1f1f;stroke:#fff6dc;stroke-width:3px;paint-order:stroke;pointer-events:none}
+.cpmapbox .cpinfo{position:absolute;z-index:3;width:max-content;max-width:min(250px,80%);padding:8px 34px 8px 11px;background:#fffaf0;border:1px solid #8a6a3a;border-left:4px solid #c9a227;border-radius:8px;box-shadow:0 3px 12px rgba(60,40,10,.35);font-size:.92rem}
+.cpmapbox .cpinfo p{margin:.15rem 0}.cpmapbox .cpinfo .x{position:absolute;right:2px;top:2px;min-width:30px;min-height:30px;padding:0;border:0;background:none;font-size:1rem;color:#5a3a16}
+/* mentre si muove un esercito: solo nome e rendita, e i clic passano alle città sotto */
+.cpmapbox .cpinfo.mv{pointer-events:none;opacity:.93;padding:5px 30px 5px 9px}.cpmapbox .cpinfo.mv .small{display:none}.cpmapbox .cpinfo.mv .x{pointer-events:auto}
+.cpmapbox .cpinfo.mv .lb{display:none}.cpmapbox .cpinfo.mv .cpinc{display:inline;margin-left:6px;font-size:1em}
+@media(max-width:600px){.cpmapbox .cpinfo{font-size:.82rem;padding:5px 30px 5px 8px}.cpmapbox .cpinfo .cpinc{font-size:1em}}

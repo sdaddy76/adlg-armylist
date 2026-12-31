@@ -58,4 +58,14 @@ with sync_playwright() as p:
   g=pg.evaluate("()=>({img:document.querySelectorAll('.cpimg image').length,roads:document.querySelectorAll('.cpimg .cproad.a').length,routes:document.querySelectorAll('.cpimg .cpedge.sea').length,towns:document.querySelectorAll('.cpimg .cpcity').length})")
   print('grafica', g)
   if g['img']!=1 or g['roads']<60 or g['routes']<20 or g['towns']!=60: errs.append('mappa illustrata incompleta: %s'%g)
+  # nomi solo nella scheda, che si apre dentro la mappa accanto alla città e si chiude
+  if pg.locator('.cpgeo .cpname').count(): errs.append('nomi delle città ancora sulla mappa')
+  for W in (1300, 390):
+    pg.set_viewport_size({'width':W,'height':900}); pg.wait_for_timeout(300)
+    for c,n in (('gades','Gades'),('alexa','Alexandria'),('medio','Mediolanum')):
+      click(c); t=pg.inner_text('#cpInfo'); o=pg.evaluate("()=>{const a=document.querySelector('#cpInfo').getBoundingClientRect(),b=document.querySelector('.cpmapbox').getBoundingClientRect(),c=document.querySelector('.cpcity.info .disc').getBoundingClientRect();return [a.left>=b.left-1&&a.right<=b.right+1, a.bottom<=c.top||a.top>=c.bottom, getComputedStyle(document.querySelector('#cpInfo')).visibility]}")
+      if n not in t or not any(ch.isdigit() for ch in t) or o!=[True,True,'visible']: errs.append('scheda %s a %d: %s %s'%(c,W,t[:60],o))
+    pg.screenshot(path='/tmp/pop_%d.png'%W)
+  pg.evaluate("()=>document.querySelector('#cpInfoX').click()"); pg.wait_for_timeout(200)
+  if pg.locator('#cpInfo').count(): errs.append('la scheda non si chiude')
   print('errs', errs)

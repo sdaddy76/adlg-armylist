@@ -292,6 +292,10 @@
   const BG = {};
   function mapBg(th) { const M = th.map; const bk = M.w + "x" + M.h + M.nodes.length + S.theme + (T("cpLang") === "en" ? "e" : "i"); if (BG[bk]) return BG[bk];
     const W = M.w, H = M.h, en = T("cpLang") === "en";
+    if (M.img) { const tt = M.title ? `<text x="${M.title[0]}" y="${M.title[1]}" text-anchor="middle" class="cptitle img" style="font-size:${M.title[2]}px">${esc(themeName(S.theme).toUpperCase())}</text>` : "";
+      const tx = (M.texts || []).map(([it, e2, x, y, sz]) => `<text x="${x}" y="${y}" text-anchor="middle" class="cptitle img" style="font-size:${sz}px">${esc(en ? e2 : it)}</text>`).join("");
+      const ss = (M.seas || []).map(([it, e2, x, y, big]) => `<text x="${x}" y="${y}" text-anchor="middle" class="cpseaname${big ? " big" : ""}">${esc(en ? e2 : it)}</text>`).join("");
+      return (BG[bk] = { html: `<image href="${M.img}" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="none"/>`, over: tt + tx + ss, top: "" }); }
     const use = (id, pts, cls) => (pts || []).map(([x, y]) => `<use href="#${id}" x="${x}" y="${y}"${cls ? ` class="${cls}"` : ""}/>`).join("");
     // montagne: picchi lungo la linea della catena, con il versante in ombra
     // montagne: picchi con il versante in ombra (posizioni calcolate dal generatore, in fasce lungo le catene)
@@ -325,12 +329,12 @@
     const top = `<rect width="${W}" height="${H}" filter="url(#cpBlot)" class="cpblot"/><rect width="${W}" height="${H}" fill="url(#cpVig)" class="cpvig"/>${frame}`;
     return (BG[M.w + "x" + M.h + M.nodes.length + S.theme + (en ? "e" : "i")] = { html, over, top }); }
   // mappa in stile pergamena: territori colorati del padrone di ogni città, strade, rotte, città e eserciti
-  function citySvg(th, R, sA, reach) { const M = th.map, W = M.w, H = M.h; const bg = mapBg(th); const K = Math.max(1, Math.max(W, H) / 1300);
+  function citySvg(th, R, sA, reach) { const M = th.map, W = M.w, H = M.h; const bg = mapBg(th); const K = M.img ? .82 : Math.max(1, Math.max(W, H) / 1300);
     const ids = M.nodes.map((n) => n[0]);
     // ogni provincia ha il colore e lo stemma del suo regno; quelle conquistate prendono colore e stemma del nuovo padrone
     const terr = (M.cells || []).map((pts, i) => { const f = owner(ids[i]); if (!pts) return ""; const [em, tint] = (M.embl || [])[i] || ["cross", "#c9b48a"];
       return `<path class="cpcell${f ? " own" : ""}" d="${pts}" style="fill:${f ? facs(S)[f].color : tint}"/>`; }).join("");
-    const edges = th.edges.map(([a, b, sea, via], i) => sea && via ? `<path class="cpedge sea" d="M${R[a].x},${R[a].y} ${via.map((p) => `L${p[0]},${p[1]}`).join(" ")} L${R[b].x},${R[b].y}"/>` : sea ? `<path class="cpedge sea" d="M${R[a].x},${R[a].y} Q${(R[a].x + R[b].x) / 2 + (R[b].y - R[a].y) * .12},${(R[a].y + R[b].y) / 2 - (R[b].x - R[a].x) * .12} ${R[b].x},${R[b].y}"/>`
+    const edges = th.edges.map(([a, b, sea, via], i) => sea && M.routes && M.routes[i] ? `<path class="cpedge sea" d="${M.routes[i]}"/>` : sea && via ? `<path class="cpedge sea" d="M${R[a].x},${R[a].y} ${via.map((p) => `L${p[0]},${p[1]}`).join(" ")} L${R[b].x},${R[b].y}"/>` : sea ? `<path class="cpedge sea" d="M${R[a].x},${R[a].y} Q${(R[a].x + R[b].x) / 2 + (R[b].y - R[a].y) * .12},${(R[a].y + R[b].y) / 2 - (R[b].x - R[a].x) * .12} ${R[b].x},${R[b].y}"/>`
       : M.roads && M.roads[i] ? `<path class="cproad a" d="${M.roads[i]}"/><path class="cproad b" d="${M.roads[i]}"/>` : `<line class="cpedge road" x1="${R[a].x}" y1="${R[a].y}" x2="${R[b].x}" y2="${R[b].y}"/>`).join("");
     const path = sA ? [sA.region, ...pathOf(sA)] : [];
     const regs = Object.values(R).map((r) => { const f = owner(r.id), col = f ? facs(S)[f].color : "#8d8270"; const cap = isCap(S, r.id);
@@ -339,7 +343,7 @@
         : `<g transform="translate(${r.x} ${r.y}) scale(${K * (r.rich ? 1.15 : 1)})" class="cptown">${r.port ? `<path d="M-11,6 q2.7,-2 5.5,0 t5.5,0 t5.5,0 t5.5,0" class="w"/>` : ""}
             <path d="M-8,5 V0 H-1 V5Z M1,5 V-2 H8 V5Z" class="wall"/><path d="M-9,0 L-4.5,-4.5 L0,0Z M0,-2 L4.5,-6.5 L9,-2Z" fill="${col}" class="roof"/>${r.rich ? `<path d="M-2,5 V-8 H2 V5Z" class="wall"/><path d="M-3,-8 L0,-12 L3,-8Z" fill="${col}" class="roof"/>` : ""}</g>`;
       return `<g class="cpreg cpcity${reach.includes(r.id) ? " reach" : ""}${path.includes(r.id) ? " onpath" : ""}${here ? " here" : ""}" data-cpreg="${r.id}">
-        <circle class="cphit" cx="${r.x}" cy="${r.y}" r="${16 * K}"/>${mark}
+        <circle class="cphit" cx="${r.x}" cy="${r.y}" r="${16 * K}"/>${M.img && f ? `<circle class="cpown" cx="${r.x}" cy="${r.y}" r="${15 * K}" fill="${col}"/>` : ""}${mark}
         ${(() => { const [dx, dy, an] = LABPOS[r.lab] || LABPOS.s; const lx = r.x + dx * (rad + 4), ly = r.y + (dy > 0 ? rad + 12 : dy < 0 ? -rad - 5 : 4);
           const up = dy < 0 || r.lab === "e" || r.lab === "w"; return `<text x="${lx}" y="${ly}" text-anchor="${an}" class="cpname small">${esc(r.name)}</text>
         <text x="${r.x + (r.lab === "e" || r.lab === "ne" ? -rad - 2 : rad + 2)}" y="${up ? r.y + rad + 9 * K : r.y - rad + 1}" text-anchor="${r.lab === "e" || r.lab === "ne" ? "end" : "start"}" class="cpcoin small">${coinsOf(S, r)}</text>`; })()}${r.mud ? `<text x="${r.x - rad - 9}" y="${r.y - rad + 2}" class="cpmud">≈</text>` : ""}
@@ -347,8 +351,8 @@
     const toks = S.armies.map((a) => { const R0 = R[a.region]; const same = armiesIn(a.region); const i = same.indexOf(a), n = same.length; const x = R0.x + (i - (n - 1) / 2) * 15 * K, y = R0.y - 18 * K;
       const col = facs(S)[a.side].color, mine = a.side === S.me && !a.fresh; const kn = known(a, S.me); const cav = kn && moveRange(a.army) === 2;
       return `<g class="cptok${mine ? " mine" : ""}${SEL === a.id ? " sel" : ""}${kn ? "" : " unk"}" ${mine ? `data-cparmy="${a.id}"` : `data-cpfoe="${a.id}"`}><path transform="translate(${x} ${y}) scale(${K})" d="M-7,-8 H7 V4 L0,9 L-7,4Z" fill="${col}" stroke="#f6ecd0" stroke-width="1.6"/><text x="${x}" y="${y + 3 * K}" text-anchor="middle" class="cptoktxt sm">${!kn ? "?" : cav ? "🐎" : "⚔"}</text>${a.scout ? `<text x="${x + 9}" y="${y - 5}" class="cptoktxt sm">🔭</text>` : ""}<title>${esc(armyFor(a))}</title></g>`; }).join("");
-    return `<svg class="cpmap cpgeo cpparch${H > W ? " tall" : ""}" viewBox="0 0 ${W} ${H}" style="--cpk:${K.toFixed(2)}${W > 1500 ? `;min-width:${Math.round(W * .8)}px` : ""}" role="img" aria-label="${esc(themeName(S.theme))}">${bg.html}
-      <g clip-path="url(#cpLandClip)">${terr}</g>${bg.over}${edges}${pathLines(R)}${bg.top}${regs}${toks}
+    return `<svg class="cpmap cpgeo cpparch${M.img ? " cpimg" : ""}${H > W ? " tall" : ""}" viewBox="0 0 ${W} ${H}" style="--cpk:${K.toFixed(2)}${M.img ? `;min-width:${W}px` : W > 1500 ? `;min-width:${Math.round(W * .8)}px` : ""}" role="img" aria-label="${esc(themeName(S.theme))}">${bg.html}
+      ${M.img ? "" : `<g clip-path="url(#cpLandClip)">${terr}</g>`}${bg.over}${edges}${pathLines(R)}${bg.top}${regs}${toks}
       <defs><marker id="cpArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1d1d1d"/></marker></defs></svg>`; }
 
   function seasonHelp() { return `<p class="mut small">${T("cpSeasonHelp_" + season(S))}</p><p class="mut small">${T("cpCoinsLegend", COINS)}</p>`; }

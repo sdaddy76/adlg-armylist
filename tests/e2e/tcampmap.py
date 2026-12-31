@@ -55,7 +55,7 @@ with sync_playwright() as p:
   print('titoli degli eserciti sconosciuti', unk[:2])
   if any('pt' in t for t in unk): errs.append('composizione visibile negli eserciti sconosciuti')
   # stile pergamena: province colorate con lo stemma, montagne, mare con i nomi
-  g=pg.evaluate("()=>({cells:document.querySelectorAll('.cpparch .cpcell').length,pat:document.querySelectorAll('.cpparch .cprose, .cpparch .cptitle, .cpparch use[href$=cpShip]').length,pk:document.querySelectorAll('.cpparch .cppk').length,seas:document.querySelectorAll('.cpseaname').length})")
+  g=pg.evaluate("()=>({img:document.querySelectorAll('.cpimg image').length,roads:document.querySelectorAll('.cpimg .cproad.a').length,routes:document.querySelectorAll('.cpimg .cpedge.sea').length,towns:document.querySelectorAll('.cpimg .cpcity').length})")
   print('grafica', g)
-  if g['cells']<50 or g['pat']<3 or g['pk']<100 or g['seas']<3: errs.append('grafica della mappa incompleta: %s'%g)
+  if g['img']!=1 or g['roads']<60 or g['routes']<20 or g['towns']!=60: errs.append('mappa illustrata incompleta: %s'%g)
   print('errs', errs)

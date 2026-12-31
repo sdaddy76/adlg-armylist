@@ -1283,3 +1283,10 @@ nav.sftabs a.on { background: var(--acc); color: #fff; border-color: var(--acc);
 .cpwave{fill:none;stroke:#7fa3b3;stroke-width:1.1;stroke-linecap:round;opacity:.75}
 .cptown .wall{fill:#f8eed2;stroke:#2a1d0c;stroke-width:1;stroke-linejoin:round}.cptown .roof{stroke:#2a1d0c;stroke-width:1;stroke-linejoin:round}.cptown .w{fill:none;stroke:#1f4f74;stroke-width:1.6;stroke-linecap:round}
 .cpgeo .cpcity.reach .cptown .wall{fill:#ffe27a}.cpgeo .cpcity.reach .cphit{fill:rgba(240,180,0,.35);stroke:#f0b400;stroke-width:2}
+/* mappa su sfondo illustrato */
+.cpimg{background:#e9d7ad}.cpimg .cpown{opacity:.45;stroke:#fff;stroke-width:1.5;pointer-events:none}
+.cpimg .cptitle.img{font-family:"Palatino Linotype","Book Antiqua",Palatino,Georgia,serif;font-weight:700;letter-spacing:2px;fill:#3a2710}
+.cpimg .cproad.a{stroke:#5a3a18;stroke-width:4px}.cpimg .cproad.b{stroke:#f3dca4;stroke-width:2px}
+.cpimg .cpedge.sea{fill:none;stroke:#1f4f7a;stroke-width:1.8;stroke-dasharray:2 5;stroke-linecap:round;opacity:.85}
+.cpimg .cpname.small{font-size:12px;stroke-width:3.2px}.cpimg .cpcoin.small{font-size:8.5px}.cpimg .cptoktxt.sm{font-size:8px}
+.cpimg .cpseaname{fill:#3a4a55;font-style:italic}

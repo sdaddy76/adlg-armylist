@@ -111,7 +111,7 @@
   const load = () => { try { const x = JSON.parse(localStorage.getItem(KEY) || "null"); if (!x || !THEMES[x.theme]) return null;
       const ids = new Set(THEMES[x.theme].regions.map((r) => r[0])); return Object.keys(x.owner || {}).every((r) => ids.has(r)) ? x : null; } catch (e) { return null; } };
   const save = (S) => { if (S && S.mp) return; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { AP().toast(T("cpNoSave")); } };
-  let S = null, SEL = null, PICK = null, FOE = null, SETUP = { theme: "punic", side: null, budget: 400 };
+  let S = null, SEL = null, PICK = null, FOE = null, INFO = null, ZOOM = 1, SCROLL = null, SETUP = { theme: "punic", side: null, budget: 400 };
   const owner = (r) => S.owner[r];
   const armiesIn = (r, f) => S.armies.filter((a) => a.region === r && (!f || a.side === f));
   const income = (f) => Object.values(REG(S)).reduce((t, r) => t + (owner(r.id) === f ? coinsOf(S, r) : 0), 0);
@@ -339,19 +339,17 @@
     const path = sA ? [sA.region, ...pathOf(sA)] : [];
     const regs = Object.values(R).map((r) => { const f = owner(r.id), col = f ? facs(S)[f].color : "#8d8270"; const cap = isCap(S, r.id);
       const rad = (cap ? 9 : r.rich ? 7.5 : 6) * K; const here = PICK === r.id || (sA && sA.region === r.id);
-      const mark = cap ? `<g transform="translate(${r.x} ${r.y}) scale(${K})"><path d="M-9,7 V-3 H-6 V-7 H-3 V-3 H-1.5 V-7 H1.5 V-3 H3 V-7 H6 V-3 H9 V7 Z" fill="${col}" stroke="#2a1d0c" stroke-width="1.2"/><path d="M-2,7 V2 A2,2 0 0 1 2,2 V7Z" fill="#2a1d0c"/></g>`
-        : `<g transform="translate(${r.x} ${r.y}) scale(${K * (r.rich ? 1.15 : 1)})" class="cptown">${r.port ? `<path d="M-11,6 q2.7,-2 5.5,0 t5.5,0 t5.5,0 t5.5,0" class="w"/>` : ""}
-            <path d="M-8,5 V0 H-1 V5Z M1,5 V-2 H8 V5Z" class="wall"/><path d="M-9,0 L-4.5,-4.5 L0,0Z M0,-2 L4.5,-6.5 L9,-2Z" fill="${col}" class="roof"/>${r.rich ? `<path d="M-2,5 V-8 H2 V5Z" class="wall"/><path d="M-3,-8 L0,-12 L3,-8Z" fill="${col}" class="roof"/>` : ""}</g>`;
-      return `<g class="cpreg cpcity${reach.includes(r.id) ? " reach" : ""}${path.includes(r.id) ? " onpath" : ""}${here ? " here" : ""}" data-cpreg="${r.id}">
+      const mark = `<g transform="translate(${r.x} ${r.y}) scale(${K * 1.1})" class="cptown"><circle r="8" fill="${col}" class="disc"/><path d="M-4.5,4.5 V-1.5 H-3 V-4 H-1.2 V-1.5 H1.2 V-4 H3 V-1.5 H4.5 V4.5 H1.3 V1.5 H-1.3 V4.5Z" class="glyph"/></g>`;
+      return `<g class="cpreg cpcity${INFO === r.id ? " info" : ""}${reach.includes(r.id) ? " reach" : ""}${path.includes(r.id) ? " onpath" : ""}${here ? " here" : ""}" data-cpreg="${r.id}">
         <circle class="cphit" cx="${r.x}" cy="${r.y}" r="${16 * K}"/>${M.img && f ? `<circle class="cpown" cx="${r.x}" cy="${r.y}" r="${15 * K}" fill="${col}"/>` : ""}${mark}
         ${(() => { const [dx, dy, an] = LABPOS[r.lab] || LABPOS.s; const lx = r.x + dx * (rad + 4), ly = r.y + (dy > 0 ? rad + 12 : dy < 0 ? -rad - 5 : 4);
-          const up = dy < 0 || r.lab === "e" || r.lab === "w"; return `<text x="${lx}" y="${ly}" text-anchor="${an}" class="cpname small">${esc(r.name)}</text>
-        <text x="${r.x + (r.lab === "e" || r.lab === "ne" ? -rad - 2 : rad + 2)}" y="${up ? r.y + rad + 9 * K : r.y - rad + 1}" text-anchor="${r.lab === "e" || r.lab === "ne" ? "end" : "start"}" class="cpcoin small">${coinsOf(S, r)}</text>`; })()}${r.mud ? `<text x="${r.x - rad - 9}" y="${r.y - rad + 2}" class="cpmud">≈</text>` : ""}
+          const up = dy < 0 || r.lab === "e" || r.lab === "w"; return `<text x="${lx}" y="${ly}" text-anchor="${an}" class="cpname small">${cap ? "★ " : ""}${esc(r.name)}</text>
+        `; })()}${r.mud ? `<text x="${r.x - rad - 9}" y="${r.y - rad + 2}" class="cpmud">≈</text>` : ""}
         <title>${esc(r.name)}${r.cityName && r.cityName !== r.name ? " (" + esc(r.cityName) + ")" : ""} · ${esc(T("cpTerr_" + r.terrain))}${r.port ? " · ⚓ " + esc(T("cpPort")) : ""} · ${esc(T("cpCity_" + (cityKind(S, r) || "city")))} · ${coinsOf(S, r)} ${esc(T("cpGold"))}${r.mud ? " · " + esc(T("cpMud")) : ""}</title></g>`; }).join("");
     const toks = S.armies.map((a) => { const R0 = R[a.region]; const same = armiesIn(a.region); const i = same.indexOf(a), n = same.length; const x = R0.x + (i - (n - 1) / 2) * 15 * K, y = R0.y - 18 * K;
       const col = facs(S)[a.side].color, mine = a.side === S.me && !a.fresh; const kn = known(a, S.me); const cav = kn && moveRange(a.army) === 2;
       return `<g class="cptok${mine ? " mine" : ""}${SEL === a.id ? " sel" : ""}${kn ? "" : " unk"}" ${mine ? `data-cparmy="${a.id}"` : `data-cpfoe="${a.id}"`}><path transform="translate(${x} ${y}) scale(${K})" d="M-7,-8 H7 V4 L0,9 L-7,4Z" fill="${col}" stroke="#f6ecd0" stroke-width="1.6"/><text x="${x}" y="${y + 3 * K}" text-anchor="middle" class="cptoktxt sm">${!kn ? "?" : cav ? "🐎" : "⚔"}</text>${a.scout ? `<text x="${x + 9}" y="${y - 5}" class="cptoktxt sm">🔭</text>` : ""}<title>${esc(armyFor(a))}</title></g>`; }).join("");
-    return `<svg class="cpmap cpgeo cpparch${M.img ? " cpimg" : ""}${H > W ? " tall" : ""}" viewBox="0 0 ${W} ${H}" style="--cpk:${K.toFixed(2)}${M.img ? `;min-width:${W}px` : W > 1500 ? `;min-width:${Math.round(W * .8)}px` : ""}" role="img" aria-label="${esc(themeName(S.theme))}">${bg.html}
+    return `<svg class="cpmap cpgeo cpparch${M.img ? " cpimg" : ""}${H > W ? " tall" : ""}" viewBox="0 0 ${W} ${H}" style="--cpk:${K.toFixed(2)};width:${Math.round(ZOOM * 100)}%;min-width:0;max-width:none" role="img" aria-label="${esc(themeName(S.theme))}">${bg.html}
       ${M.img ? "" : `<g clip-path="url(#cpLandClip)">${terr}</g>`}${bg.over}${edges}${pathLines(R)}${bg.top}${regs}${toks}
       <defs><marker id="cpArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1d1d1d"/></marker></defs></svg>`; }
 
@@ -412,12 +410,16 @@
       ${S.mp ? mpInfo() : ""}
       ${seasonHelp()}
       ${S.phase === "over" ? `<p class="msg ${S.win === S.me ? "ok" : "err"}"><b>${S.win === S.me ? "🏆 " + T("cpYouWin") : "💀 " + T("cpYouLose")}</b></p>` : ""}
-      <div class="cpgrid${th.map ? " wide" : ""}"><div class="cpmapw">${mapSvg()}</div><div class="cpside">
+      <div class="cpgrid${th.map ? " wide" : ""}"><div class="cpmapbox">${th.map ? `<div class="cpzoom"><button type="button" id="cpZm" aria-label="−">−</button><span>${Math.round(ZOOM * 100)}%</span><button type="button" id="cpZp" aria-label="+">+</button></div>` : ""}<div class="cpmapw" id="cpMapW">${mapSvg()}</div></div><div class="cpside">
         ${sel ? `<div class="cpsel"><b>${esc(armyName(sel))}</b><br><span class="small">${nUnits(sel.army)} ${T("unitsWord")} · ${T("cpMoves", { n: moveRange(sel.army) })} · ${supplied(sel) ? "✓ " + T("cpSupplied") : "⚠ " + T("cpUnsuppliedN", { n: winterLoss(sel) })}</span>
           <p class="small">${pathOf(sel).length ? `🧭 ${esc([sel.region, ...pathOf(sel)].map((r) => R[r].name).join(" → "))}` : ""}</p>
           <p class="small mut">${T(nextSteps(sel).length ? (pathOf(sel).length ? "cpPickMore" : "cpPickDest") : "cpNoMore")}</p>${pathOf(sel).length ? `<button type="button" class="lnk" id="cpStay">${T("cpStay")}</button>` : ""} <button type="button" class="lnk" id="cpDesel">${T("cpDesel")}</button></div>`
           : PICK && armiesIn(PICK, S.me).length ? `<div class="cpsel"><b>${esc(R[PICK].name)}</b><p class="small">${T("cpPickWhich")}</p><ul class="cparmies">${armiesIn(PICK, S.me).filter((a) => !a.fresh).map((a) => `<li><button type="button" data-cppick="${a.id}">⚔ ${esc(armyName(a))}</button> <small class="mut">${nUnits(a.army)} ${T("unitsWord")}${pathOf(a).length ? " · → " + esc(R[pathOf(a)[pathOf(a).length - 1]].name) : ""}</small></li>`).join("")}</ul></div>`
           : `<p class="mut small">${T("cpPickArmy")}</p>`}
+        ${INFO && R[INFO] ? (() => { const c = R[INFO], f = owner(INFO), kind = cityKind(S, c) || "city"; return `<div class="cpsel cpinfo"><b>${isCap(S, INFO) ? "★ " : ""}${esc(c.name)}</b>${c.cityName && c.cityName !== c.name ? ` <span class="mut">(${esc(c.cityName)})</span>` : ""}
+          <p class="cpinc">💰 ${T("cpIncomeL")}: <b>${coinsOf(S, c)}</b> ${T("cpGold")}</p>
+          <p class="small">${esc(T("cpCity_" + kind))}${c.port ? " · ⚓ " + esc(T("cpPort")) : ""} · ${esc(T("cpTerr_" + c.terrain))}${c.mud ? " · ≈ " + esc(T("cpMud")) : ""}</p>
+          <p class="small">${T("cpOwnerL")}: ${f ? `<i class="cpdot" style="background:${facs(S)[f].color}"></i> ${esc(fN(f))}` : esc(T("cpNeutral"))}</p></div>`; })() : ""}
         ${foe ? `<div class="cpsel cpfoe"><b>${esc(R[foe.region].name)}: ${esc(fN(foe.side))}</b>${known(foe, S.me) ? `<p class="small">${esc(armyName(foe))} · ${nUnits(foe.army)} ${T("unitsWord")}</p><p class="small">${esc(compo(foe))}</p>` : `<p class="small">❔ ${T("cpArmyUnknownHelp", { n: SCOUT_RANGE })}</p>`} <button type="button" class="lnk" id="cpFoeX">${T("cpDesel")}</button></div>` : ""}
         ${buy ? `<h4>🛒 ${T("cpSpringBuy")}</h4><ul class="cparmies">${buy}</ul>` : ""}
         ${scoutBuy ? `<details><summary>🔭 ${T("cpScoutTitle")}</summary><p class="mut small">${T("cpScoutHelp")}</p><ul class="cparmies">${scoutBuy}</ul></details>` : ""}
@@ -430,7 +432,10 @@
     // clic su una città: senza esercito scelto si scelgono i propri eserciti che sono lì; con l'esercito scelto si aggiunge un passo
     // verso una città adiacente (finché ha passi), si torna indietro cliccando una città già nel percorso o la città di partenza
     const setPath = (a, p) => { a.path = p.length ? p : null; a.order = p.length ? p[p.length - 1] : null; };
-    host.querySelectorAll("[data-cpreg]").forEach((g) => (g.onclick = () => { if (S.phase === "over" || !canOrder()) return; const r = g.dataset.cpreg;
+    const keep = () => { const w = host.querySelector("#cpMapW"); if (w) SCROLL = [w.scrollLeft, w.scrollTop]; };
+    const mw = host.querySelector("#cpMapW"); if (mw && SCROLL) { mw.scrollLeft = SCROLL[0]; mw.scrollTop = SCROLL[1]; } if (mw) mw.onscroll = keep;
+    const zb = (id, f) => { const b = host.querySelector(id); if (b) b.onclick = () => { ZOOM = Math.max(1, Math.min(4, +(ZOOM * f).toFixed(2))); render(); }; }; zb("#cpZp", 1.5); zb("#cpZm", 1 / 1.5);
+    host.querySelectorAll("[data-cpreg]").forEach((g) => (g.onclick = () => { const r = g.dataset.cpreg; INFO = r; keep(); if (S.phase === "over" || !canOrder()) { render(); return; }
       if (!sel) { const mine = armiesIn(r, S.me).filter((a) => !a.fresh); if (!mine.length) { PICK = null; render(); return; }
         if (mine.length === 1) { SEL = mine[0].id; PICK = null; } else { PICK = r; SEL = null; } render(); return; }
       const p = pathOf(sel).slice();

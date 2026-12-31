@@ -1290,3 +1290,11 @@ nav.sftabs a.on { background: var(--acc); color: #fff; border-color: var(--acc);
 .cpimg .cpedge.sea{fill:none;stroke:#1f4f7a;stroke-width:1.8;stroke-dasharray:2 5;stroke-linecap:round;opacity:.85}
 .cpimg .cpname.small{font-size:12px;stroke-width:3.2px}.cpimg .cpcoin.small{font-size:8.5px}.cpimg .cptoktxt.sm{font-size:8px}
 .cpimg .cpseaname{fill:#3a4a55;font-style:italic}
+/* simbolo unico per le città, scheda della città, zoom della mappa */
+.cptown .disc{stroke:#2a1d0c;stroke-width:1.4}.cptown .glyph{fill:#fff7e0;stroke:#2a1d0c;stroke-width:.6;stroke-linejoin:round}
+.cpgeo .cpcity.reach .cptown .disc{stroke:#f0b400;stroke-width:3}.cpgeo .cpcity.info .cptown .disc{stroke:#fff;stroke-width:2.6}
+.cpinfo{border-left:4px solid #c9a227}.cpinfo .cpinc{font-size:1.05rem;margin:.3rem 0}.cpdot{display:inline-block;width:11px;height:11px;border-radius:50%;vertical-align:-1px;border:1px solid #2a1d0c}
+.cpmapbox{position:relative;min-width:0}.cpgrid.wide .cpmapw{overflow:auto;max-height:86vh;-webkit-overflow-scrolling:touch}
+.cpgrid.wide .cpgeo,.cpgrid.wide .cpgeo.tall{display:block;height:auto;max-height:none;margin:0}
+.cpzoom{position:absolute;right:8px;top:8px;z-index:2;display:flex;align-items:center;gap:6px;background:rgba(255,250,235,.92);border:1px solid #8a6a3a;border-radius:8px;padding:3px 6px}
+.cpzoom button{min-width:34px;min-height:34px;font-size:1.2rem;font-weight:700;line-height:1}.cpzoom span{font-size:.8rem;min-width:3em;text-align:center}

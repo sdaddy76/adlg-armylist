@@ -87,6 +87,44 @@
     });
   }
 
+  // ---------- righe in più nei corpi ----------
+  // il foglio ufficiale ha 7 righe di truppe per corpo (6 per il terzo): se un corpo ne ha di più si inseriscono righe vere,
+  // come farebbe Excel, prima dell'ultima riga del riquadro: somme, elenchi a tendina, celle unite e area di stampa si allargano
+  function insertRows(doc, wbXml, sheetIdx, sheetName, at, n) {
+    const mv = (r) => (r >= at ? r + n : r);
+    const ref = (x) => x.replace(/(\$?[A-Z]{1,3}\$?)(\d+)/g, (m, c, r) => c + mv(+r));
+    // riferimenti dentro una formula di questo foglio: non si toccano i testi e i riferimenti ad altri fogli
+    const inF = (f) => f.split(/("[^"]*")/).map((part, i) => i % 2 ? part
+      : part.replace(/((?:'[^']+'|[A-Za-z_][\w.]*)!)?(\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?)(?![\w(])/g, (m, sh, x) => sh ? m : ref(x))).join("");
+    const sd = doc.getElementsByTagNameNS(NS, "sheetData")[0];
+    // formule condivise: prima diventano formule normali
+    const shared = {}; const fs = [...sd.getElementsByTagNameNS(NS, "f")];
+    fs.forEach((f) => { if (f.getAttribute("t") === "shared" && f.textContent) shared[f.getAttribute("si")] = { f: f.textContent, at: f.parentNode.getAttribute("r") }; });
+    fs.forEach((f) => { if (f.getAttribute("t") !== "shared") return; const m = shared[f.getAttribute("si")], r = f.parentNode.getAttribute("r");
+      if (m && !f.textContent) f.textContent = shiftFormula(m.f, rowNum(r) - rowNum(m.at), colNum(r) - colNum(m.at)); ["t", "si", "ref"].forEach((k) => f.removeAttribute(k)); });
+    fs.forEach((f) => { f.textContent = inF(f.textContent); });
+    const rows = [...sd.getElementsByTagNameNS(NS, "row")];
+    rows.forEach((row) => { const r = +row.getAttribute("r"); if (r < at) return; row.setAttribute("r", r + n); [...row.getElementsByTagNameNS(NS, "c")].forEach((c) => c.setAttribute("r", ref(c.getAttribute("r")))); });
+    const src = rows.find((x) => +x.getAttribute("r") === at - 1), next = rows.find((x) => +x.getAttribute("r") >= at + n) || null;
+    for (let k = 0; k < n; k++) { const row = src.cloneNode(true); row.setAttribute("r", at + k);
+      [...row.getElementsByTagNameNS(NS, "c")].forEach((c) => c.setAttribute("r", c.getAttribute("r").replace(/\d+/, at + k)));
+      [...row.getElementsByTagNameNS(NS, "f")].forEach((f) => { f.textContent = shiftFormula(f.textContent, k + 1, 0); }); sd.insertBefore(row, next); }
+    // celle unite: si spostano e si ripetono nelle righe nuove
+    const mc = doc.getElementsByTagNameNS(NS, "mergeCells")[0];
+    if (mc) { const list = [...mc.getElementsByTagNameNS(NS, "mergeCell")];
+      list.forEach((m) => { const o = m.getAttribute("ref"); const [a, b] = o.split(":"); m.setAttribute("ref", ref(o));
+        if (rowNum(a) === at - 1 && rowNum(b || a) === at - 1) for (let k = 0; k < n; k++) { const x = m.cloneNode(true); x.setAttribute("ref", o.replace(/\d+/g, at + k)); mc.appendChild(x); } });
+      mc.setAttribute("count", mc.getElementsByTagNameNS(NS, "mergeCell").length); }
+    // elenchi a tendina, formattazione condizionale, zone modificabili: gli intervalli del riquadro si allungano; le celle singole si ripetono
+    const sq = (v) => v.split(/\s+/).flatMap((x) => { const [a, b] = x.split(":"); const out = [ref(x)]; if (rowNum(a) <= at - 1 && rowNum(b || a) === at - 1) out.push(a.replace(/\d+/, at) + ":" + (b || a).replace(/\d+/, at + n - 1)); return out; }).join(" ");
+    ["dataValidation", "conditionalFormatting", "protectedRange", "ignoredError"].forEach((t) => [...doc.getElementsByTagNameNS(NS, t)].forEach((e) => e.setAttribute("sqref", sq(e.getAttribute("sqref")))));
+    ["formula1", "formula2", "formula"].forEach((t) => [...doc.getElementsByTagNameNS(NS, t)].forEach((e) => { e.textContent = inF(e.textContent); }));
+    ["dimension", "autoFilter"].forEach((t) => [...doc.getElementsByTagNameNS(NS, t)].forEach((e) => e.setAttribute("ref", ref(e.getAttribute("ref")))));
+    [...doc.getElementsByTagNameNS(NS, "brk")].forEach((e) => { if (e.parentNode.localName === "rowBreaks") e.setAttribute("id", mv(+e.getAttribute("id"))); });
+    // nomi definiti nel file (elenchi e area di stampa) che puntano a questo foglio
+    [...wbXml.getElementsByTagNameNS(NS, "definedName")].forEach((e) => { if (e.textContent.startsWith("'" + sheetName + "'!")) e.textContent = "'" + sheetName + "'!" + ref(e.textContent.slice(sheetName.length + 3)); });
+  }
+
   // ---------- calcolo delle formule del foglio ----------
   // le formule restano nel file, ma accanto si scrive anche il risultato: così punti e totali si vedono pure nelle anteprime
   // (mail, telefono, visualizzatori) che non ricalcolano. Funzioni usate dal modello: IF, SUM, VLOOKUP, ROUNDDOWN.
@@ -216,6 +254,23 @@
     const doc = new DOMParser().parseFromString(await zip.file(path).async("string"), "application/xml");
     const warn = [];
 
+    // corpi: il primo è quello del generale in capo; gli alleati vanno nei riquadri con la voce "Ally"
+    const blocks = lay.blocks.map((b, i) => ({ ...b, rows: b.rows.slice(), i, used: false }));
+    const place = [];
+    army.corps.forEach((c, ci) => {
+      let b = ci === 0 ? blocks[0] : null;
+      if (!b && c.ally) b = blocks.slice().reverse().find((x) => !x.used && x.ally && x.i > 0);
+      if (!b) b = blocks.find((x) => !x.used && x.i > 0 && !x.ally) || blocks.find((x) => !x.used && x.i > 0);
+      if (!b) { warn.push(ctx.T("xlTooManyCorps")); return; }
+      b.used = true; place.push({ c, b, ...buildRows(ctx, c) });
+    });
+    // nessuna unità va persa: se un corpo ha più righe del riquadro, si aggiungono al foglio
+    let playerCell = lay.player;
+    place.slice().sort((x, y) => x.b.i - y.b.i).forEach(({ b, rows }) => { const n = rows.length - (b.rows[1] - b.rows[0] + 1); if (n <= 0) return;
+      const at = b.rows[1]; insertRows(doc, wbXml, idx, lay.sheet, at, n); b.rows[1] += n;
+      const down = (r) => r && r.replace(/\d+$/, (x) => (+x >= at ? +x + n : +x)); playerCell = down(playerCell);
+      blocks.forEach((o) => { if (o.i <= b.i) return; ["gen", "type", "cmd", "ally"].forEach((k) => { o[k] = down(o[k]); }); o.rows = o.rows.map((r) => r + n); }); });
+
     // intestazione: lista, data/opzioni, terreni, giocatore
     setCell(doc, "C3", L.id);
     const opts = (army.options || []).map((si) => L.sections[si] && L.sections[si].title).filter(Boolean);
@@ -226,7 +281,7 @@
     if (!yr) warn.push(ctx.T("xlNoYear"));
     const regions = [...new Set((L.terrain || []).map((t) => REGION[t.split(/[\s(]/)[0].toLowerCase()]).filter(Boolean))];
     ["C6", "E6", "C7", "E7"].forEach((ref, i) => setCell(doc, ref, regions[i] || "----------"));
-    if (ctx.player) setCell(doc, lay.player, ctx.player);
+    if (ctx.player) setCell(doc, playerCell, ctx.player);
 
     // campo e difese
     let camp = "Standard", fort = 0, obst = 0;
@@ -236,31 +291,18 @@
       else if (/^(fortificaz|fortificationi)/i.test(tr)) fort += u.qty || 1; else if (/^ostacol/i.test(tr)) obst += u.qty || 1; }); });
     setCell(doc, "F6", camp); setCell(doc, "I6", fort); setCell(doc, "I7", obst);
 
-    // corpi: il primo è quello del generale in capo; gli alleati vanno nei riquadri con la voce "Ally"
-    const blocks = lay.blocks.map((b, i) => ({ ...b, i, used: false }));
-    const place = [];
-    army.corps.forEach((c, ci) => {
-      let b = ci === 0 ? blocks[0] : null;
-      if (!b && c.ally) b = blocks.slice().reverse().find((x) => !x.used && x.ally && x.i > 0);
-      if (!b) b = blocks.find((x) => !x.used && x.i > 0 && !x.ally) || blocks.find((x) => !x.used && x.i > 0);
-      if (!b) { warn.push(ctx.T("xlTooManyCorps")); return; }
-      b.used = true; place.push({ c, b });
-    });
     blocks.forEach((b) => { // svuota i riquadri
       setCell(doc, b.gen, "---------"); setCell(doc, b.type, "----------"); if (b.ally) setCell(doc, b.ally, ""); setCell(doc, b.cmd, "");
       for (let r = b.rows[0]; r <= b.rows[1]; r++) { setCell(doc, "A" + r, ""); setCell(doc, "B" + r, ""); setCell(doc, "E" + r, "-----------------"); setCell(doc, "G" + r, "----------"); }
     });
-    place.forEach(({ c, b }) => {
+    place.forEach(({ c, b, rows, notes }) => {
       setCell(doc, b.gen, GEN[c.general.quality] || "Ordinary");
       // il corpo del generale in capo è sempre il primo: lo si segna nella casella «Commander name»
       if (c === army.corps[0]) setCell(doc, b.cmd, "C-in-C");
       setCell(doc, b.type, generalType(c));
       if (c.ally) { const AL = LISTS[c.ally.list]; const nm = `#${AL.id} ${ctx.listName(AL)}`; if (b.ally) setCell(doc, b.ally, nm); else warn.push(ctx.T("xlAllyName", { a: nm })); }
-      const { rows, notes } = buildRows(ctx, c);
       notes.forEach((n) => { if (!warn.includes(n)) warn.push(n); });
-      const cap = b.rows[1] - b.rows[0] + 1;
-      if (rows.length > cap) warn.push(ctx.T("xlTooManyRows", { n: rows.length, m: cap }));
-      rows.slice(0, cap).forEach((g, k) => {
+      rows.forEach((g, k) => {
         const r = b.rows[0] + k;
         setCell(doc, "A" + r, g.qty); setCell(doc, "B" + r, g.desc.join(" / ")); setCell(doc, "E" + r, g.type); setCell(doc, "G" + r, g.quality === "Ordinary" ? "----------" : g.quality);
       });
@@ -275,7 +317,7 @@
         const pth = "xl/" + rr.getAttribute("Target").replace(/^\/?xl\//, "");
         sheetsData[nm] = readSheet(pth === path ? doc : new DOMParser().parseFromString(await zip.file(pth).async("string"), "application/xml"), sst); }
       const calc = writeCached(doc, sheetsData, lay.sheet);
-      const tot = calc.cellVal(lay.sheet, "J" + rowNum(lay.player));
+      const tot = calc.cellVal(lay.sheet, "J" + rowNum(playerCell));
       if (typeof tot === "number" && Math.round(tot) !== Math.round(A.armyCost ? (typeof A.armyCost(army, LISTS) === "number" ? A.armyCost(army, LISTS) : A.armyCost(army, LISTS).total) : tot)) warn.push(ctx.T("xlTotalDiff", { x: tot }));
     } catch (e) { console.warn("calcolo formule", e); }
     zip.file(path, new XMLSerializer().serializeToString(doc));

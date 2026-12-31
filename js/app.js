@@ -2636,7 +2636,7 @@ function offlineBox(t, players, subs) {
       ${miss.map((p) => `<tr data-offrow="${p.id}"><td>${listLight("missing")} ${esc(p.name)}${p.user_id ? "" : ` <span class="mut small">(${T("offNoAcc")})</span>`}</td><td>${esc(p.club || "")}</td>
         <td><input type="number" min="1" max="999" class="offl-l" style="width:5.5em" placeholder="n°" value="${p.list_id || ""}" aria-label="${esc(T("offList"))}"> <span class="offl-n mut small">${p.list_id ? ln(p.list_id) : ""}</span></td>
         <td><input type="number" min="1" max="99" class="offl-u" style="width:4.5em" value="${p.units || ""}" aria-label="${esc(T("offUnits"))}"></td>
-        <td><label class="btnlink offxbtn" title="${esc(T("offXlsHelp"))}">📄 ${T("offXls")}<input type="file" accept=".xlsx,.xlsm,.xls" data-offxls="${p.id}" hidden></label>
+        <td><label class="btnlink offxbtn" title="${esc(T("offXlsHelp"))}">📄 ${T("offXls")}<input type="file" accept=".xlsx,.xlsm,.xls,.ods" data-offxls="${p.id}" hidden></label>
           <button data-offsave="${p.id}">📥 ${T("offSave")}</button><div class="offl-x small"></div></td></tr>`).join("")}</tbody></table>` : ""}
     ${off.length ? `<h4>${T("offDoneT")}</h4><table class="st"><tbody>${off.map((p) => `<tr><td>${listLight("offline")} ${esc(p.name)}</td><td>${p.list_id ? ln(p.list_id) : "?"}</td><td class="n">${p.units || "?"} ${T("offUnitsShort")}</td>
         <td class="mut small">${new Date(p.list_offline_at).toLocaleString("it-IT", DTNUM)}${p.list_offline_by ? " · " + esc(p.list_offline_by) : ""}</td><td>${OFFX_SAVED[p.id] ? `<button data-offview="${p.id}">👁 ${T("offView")}</button> ` : ""}<button data-offundo="${p.id}">↩️ ${T("offUndo")}</button></td></tr>`).join("")}</tbody></table>` : ""}
@@ -2758,7 +2758,7 @@ async function renderAdmin() {
     <div class="row"><button class="pri" id="adNewTour">${T("newTour")}</button></div>
     <div id="adTourForm"></div>
     <h3>${T("xiTitle")}</h3><p class="mut">${T("xiHelp")}</p>
-    <div class="row"><label class="pri"><span>📄 ${T("xiFiles")}:</span> <input type="file" id="xiFiles" accept=".xlsx,.xlsm,.xls" multiple></label>
+    <div class="row"><label class="pri"><span>📄 ${T("xiFiles")}:</span> <input type="file" id="xiFiles" accept=".xlsx,.xlsm,.xls,.ods" multiple></label>
       <label class="pri"><span>📁 ${T("xiFolder")}:</span> <input type="file" id="xiDir" webkitdirectory directory multiple></label></div>
     <div id="xiPrev"></div>
     <h3>${T("namesTitle")}</h3><p class="mut">${T("namesHelp")}</p>

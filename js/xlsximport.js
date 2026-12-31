@@ -11,7 +11,16 @@
     "impétueux": "impetuous", "impétueuse": "impetuous", artillerie: "artillery", "légère_": "light", pavois: "pavise", soutien: "support", "arme": "", "d'hast": "polearm",
     "à": "", deux: "", mains: "2hw", "2m": "2hw", "a2m": "2hw", armure: "armour", "javelinmen": "javelin", warband: "warband", "bande": "warband", guerriere: "warband", "guerrière": "warband",
     "élite": "", tirailleurs: "light infantry", "chameaux": "camelry", chameliers: "camelry", "milice": "levy", "levée": "levy", plastron: "", piquets: "stakes" };
-  const words = (s) => String(s || "").toLowerCase().split(/\s+/).map((w) => (w in FR ? FR[w] : w)).join(" ")
+  // nomi dei tipi di truppa del foglio francese V4 («Fantassin moyen impétueux», «Chameau moyen»…) tradotti a frasi, prima del dizionario
+  const FRP = [["chariot de guerre", "war wagon"], ["à faux", "scythed"], ["char à faux", "scythed chariot"], ["arme à feu", "firearm"], ["arme d'hast", "polearm"], ["avec lames", "with blades"], ["à pied", "on foot"], ["archer arc long", "longbowmen"], ["arc long", "longbow"],
+    ["infanterie légère", "light infantry"], ["arquebusier", "handgunner"], ["javelinier", "javelinmen"], ["arbalétrier", "crossbowmen"], ["arbalète", "crossbow"], ["archer", "bowmen"], ["arc", "bow"], ["fronde", "sling"], ["javelot", "javelin"], ["incendiaire", "incendiary"],
+    ["fantassin", "swordsmen"], ["fant.", "swordsmen"], ["lancier", "spearmen"], ["phalange", "pikemen"], ["levée", "levy"], ["sacrifiable", "expendable"], ["chevalier", "knight"], ["cataphracte", "cataphract"], ["chameau", "camelry"], ["éléphant", "elephant"], ["eléphant", "elephant"],
+    ["cavalerie", "cavalry"], ["char", "chariot"], ["artillerie", "artillery"], ["intégrée", "integrated"], ["impétueuse", "impetuous"], ["impétueux", "impetuous"], ["armure", "armour"], ["pavois", "pavise"], ["pieux", "stakes"], ["a2m", "2hw"],
+    ["légère", "light"], ["léger", "light"], ["moyenne", "medium"], ["moyen", "medium"], ["lourde", "heavy"], ["lourd", "heavy"]].sort((a, b) => b[0].length - a[0].length);
+  const FRW = new RegExp("(^|[^\\p{L}])(" + FRP.map((x) => x[0].replace(/[.]/g, "\\.")).join("|") + ")(?![\\p{L}])", "gu"); const FRM = Object.fromEntries(FRP);
+  const isFr = (s) => /[éèêà]|de guerre|fantassin|lancier|chameau|lourd|moyen|cavalerie|arme d|artillerie|chevalier|cataphracte|phalange|arquebusier|javelinier|^archer( |$)|^char /i.test(s);
+  const fr2en = (s) => (isFr(s) ? s.replace(/’/g, "'").toLowerCase().replace(FRW, (m, a, b) => a + FRM[b]) : s);
+  const words = (s) => fr2en(String(s || "").trim()).toLowerCase().split(/\s+/).map((w) => (w in FR ? FR[w] : w)).join(" ")
     .replace(/swords\./g, "swordsmen").replace(/spear\./g, "spearmen").replace(/xbowmen/g, "crossbowmen")
     .replace(/missile support/g, "support").replace(/pavois/g, "pavise").replace(/armor\b/g, "armour")
     .replace(/[+/(),]/g, " ").replace(/\belephants\b/g, "elephant").replace(/\bjavelins\b/g, "javelin").replace(/\bbows\b/g, "bow").split(/\s+/).filter(Boolean).sort().join(" ");
@@ -136,7 +145,7 @@
       const id = num(cellOf(ws, "C3")) || 0; if (!id && !String(cellOf(ws, "D3") || "").trim()) return;
       const m = n.match(/(\d{3})\s*p/i); const points = m ? +m[1] : null;
       const data = readSheet(ws); const units = data.blocks.reduce((s, b) => s + b.rows.reduce((t, x) => t + x.qty, 0), 0);
-      if (!best || units > best.units) best = { name: n, ws, id, points, data, units, date: cellOf(ws, "G3"), listName: cellOf(ws, "D3") };
+      if (!best || units > best.units) best = { name: n, ws, id, points, data, units, date: cellOf(ws, "G3") ?? cellOf(ws, "E3") ?? cellOf(ws, "F3"), listName: cellOf(ws, "D3") };
     });
     return best;
   }
@@ -181,7 +190,7 @@
   function parseYear(txt, years) {
     const t = String(txt || "").replace(/\u2013|\u2212/g, "-");
     if (typeof txt === "number" && Number.isFinite(txt)) return Math.round(txt);
-    let m = t.match(/(\d{1,4})\s*(?:bc|bce|b\.c\.?|av\.?\s*j\.?\s*-?\s*c|a\.?\s*c\.?(?![a-z])|a\.?\s*de\s*c|v\.?\s*chr)/i); if (m) return -(+m[1]);
+    let m = t.match(/(\d{1,4})\s*(?:bc|bce|b\.c\.?|av\.?\s*j\.?\s*-?\s*c|a\.?\s*c\.?(?![a-z])|a\.?\s*de\s*c|v\.?\s*chr)/i); if (m) return years && !(-m[1] >= years[0] && -m[1] <= years[1]) && +m[1] >= years[0] && +m[1] <= years[1] ? +m[1] : -(+m[1]); // «637AC» in una lista del VII secolo d.C.
     m = t.match(/(?:ad|a\.d\.|ap\.?\s*j\.?\s*-?\s*c|d\.?\s*c\.?(?![a-z])|n\.?\s*chr)\s*(\d{1,4})/i) || t.match(/(\d{1,4})\s*(?:ad|a\.d\.|ce|ap\.?\s*j\.?\s*-?\s*c|d\.?\s*c\.?(?![a-z])|n\.?\s*chr)/i); if (m) return +m[1];
     m = t.match(/(^|[^\d])-\s*(\d{1,4})\b/); if (m) return -(+m[2]);
     m = t.match(/\b(\d{2,4})\b/); if (!m) return null;
@@ -200,6 +209,8 @@
     const army = A.newArmy(L.id, points, LISTS); army.tournament = null;
     const enabled = new Set(); const mainC = candidates(L, A);
     const used = sh.data.blocks.filter((b, i) => i === 0 || b.rows.length);
+    // lo Stratega è per forza il generale in capo: se nel foglio è in un altro corpo, quel corpo diventa il primo (come sul sito)
+    const si = used.findIndex((b) => b.quality === "Stratega"); if (si > 0 && !used[si].allyTxt && used[0].quality !== "Stratega") used.unshift(used.splice(si, 1)[0]);
     if (used.length > army.corps.length) notes.push({ k: "xiTooMany", p: { n: used.length, m: army.corps.length } });
     let skipped = 0, imported = 0;
     used.slice(0, army.corps.length).forEach((b, bi) => {

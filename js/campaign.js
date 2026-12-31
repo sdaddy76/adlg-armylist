@@ -329,7 +329,7 @@
     const top = `<rect width="${W}" height="${H}" filter="url(#cpBlot)" class="cpblot"/><rect width="${W}" height="${H}" fill="url(#cpVig)" class="cpvig"/>${frame}`;
     return (BG[M.w + "x" + M.h + M.nodes.length + S.theme + (en ? "e" : "i")] = { html, over, top }); }
   // mappa in stile pergamena: territori colorati del padrone di ogni città, strade, rotte, città e eserciti
-  function citySvg(th, R, sA, reach) { const M = th.map, W = M.w, H = M.h; const bg = mapBg(th); const K = M.img ? .82 : Math.max(1, Math.max(W, H) / 1300);
+  function citySvg(th, R, sA, reach) { const M = th.map, W = M.w, H = M.h; const bg = mapBg(th); const K = M.img ? M.k || .82 : Math.max(1, Math.max(W, H) / 1300);
     const ids = M.nodes.map((n) => n[0]);
     // ogni provincia ha il colore e lo stemma del suo regno; quelle conquistate prendono colore e stemma del nuovo padrone
     const terr = (M.cells || []).map((pts, i) => { const f = owner(ids[i]); if (!pts) return ""; const [em, tint] = (M.embl || [])[i] || ["cross", "#c9b48a"];

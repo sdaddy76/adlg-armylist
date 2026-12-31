@@ -1,7 +1,7 @@
 # Mappa di campagna su uno sfondo illustrato: città messe a mano sull'immagine, strade calcolate solo sulla terraferma
 # e rotte solo sul mare (percorso più breve su una griglia ricavata dall'immagine). Uscita: js/campaign-maps-img.js
 #   python3 imgmap.py   (servono Pillow, numpy, scipy; i collegamenti vengono da roman.mjs via node)
-import json, math, heapq, subprocess, sys, os
+import json, re, math, heapq, subprocess, sys, os
 import numpy as np
 from PIL import Image
 from scipy import ndimage as ni
@@ -34,7 +34,14 @@ POS_EU = {
  "georgia": (1092, 430, "n"), "antioch": (996, 596, "e"), "aleppo": (1046, 602, "e"), "damasc": (1046, 656, "e"), "tripoli": (996, 642, "e"), "jerusal": (1002, 700, "e"), "cyprus": (938, 642, "s"), "crete": (772, 662, "s"),
  "misr": (906, 758, "w"), "alexan": (862, 752, "w"), "damiet": (946, 748, "e"), "cyrena": (730, 736, "s"), "tripol": (526, 706, "s"), "qayraw": (456, 636, "w"), "mahdia": (478, 656, "s"), "bgayet": (400, 606, "s"),
  "algiers": (340, 606, "s"), "tahert": (300, 636, "s"), "morocco": (216, 626, "s"), "tamesna": (150, 600, "w"), "sijilm": (232, 690, "s") }
+# guerra punica: stesse città della mappa romana, più quelle di quella campagna; coordinate sul ritaglio (y - 205)
+POS_PUNIC = {k: (v[0], v[1] - 205, v[2]) for k, v in dict(POS_ROMAN, cannae=(707, 425, "n"), perus=(617, 366, "e"), croton=(709, 477, "e"), cremo=(574, 306, "n"), tauri=(520, 309, "w"), arel=(473, 338, "n"),
+  ilerd=(364, 382, "n"), castu=(287, 447, "s"), siga=(296, 541, "s"), leptm=(560, 607, "s")).items()}
 MAPS = [
+ dict(name="punic", mjs="punic.mjs", png="punic-src.png", jpg="img/campaign/punic.jpg", pos=POS_PUNIC, dark=430, grow=5, frame=(66, 60, 70, 75), scale=2, wall=890,
+      seeds=[(800, 395), (600, 255), (680, 165), (120, 95), (700, 355), (450, 235)], seabox=[],
+      extra={"k": 1.2, "title": [972, 104, 38], "texts": [["218 – 202 a.C.", "218 – 202 BC", 444, 1000, 44]],
+             "seas": [["Mare Mediterraneo", "Mediterranean Sea", 1500, 800, 1], ["Mar Tirreno", "Tyrrhenian Sea", 1236, 520, 0]]}),
  dict(name="roman", mjs="roman.mjs", png="roman-src.png", jpg="img/campaign/roman.jpg", pos=POS_ROMAN, dark=430, grow=5, frame=(80, 70, 70, 70),
       seeds=[(800, 600), (600, 460), (1000, 580), (680, 370), (120, 300), (280, 230), (1070, 330), (700, 560), (930, 585), (1100, 560)], seabox=[],
       extra={"title": [737, 52, 26], "texts": [["264 – 146 a.C.", "264 – 146 BC", 222, 705, 22], ["S·P·Q·R", "S·P·Q·R", 1273, 610, 26]],
@@ -102,8 +109,10 @@ OUT = "// Mappe di campagna su sfondo illustrato: generato da tools/campaign-map
 for M in MAPS:
     src = json.loads(subprocess.check_output(["node", "-e", "import('%s/%s').then(m=>console.log(JSON.stringify({N:m.N,E:m.E})))" % (HERE, M["mjs"])]))
     im = Image.open(os.path.join(HERE, "img", M["png"])).convert("RGB"); W, H = im.size; POS = M["pos"]
-    im.save(os.path.join(ROOT, M["jpg"]), quality=86, optimize=True, progressive=True)
-    s = np.asarray(im).astype(int).sum(2); dark = ni.binary_dilation(s < M["dark"], iterations=1); lab, _ = ni.label(~dark)
+    Z = M.get("scale", 1); (im.resize((W * Z, H * Z), Image.LANCZOS) if Z > 1 else im).save(os.path.join(ROOT, M["jpg"]), quality=80 if Z > 1 else 86, optimize=True, progressive=True)
+    s = np.asarray(im).astype(int).sum(2); dark = ni.binary_dilation(s < M["dark"], iterations=1)
+    if M.get("wall"): dark[:, M["wall"]:M["wall"] + 4] = True  # sul bordo del ritaglio la costa è tagliata: si chiude
+    lab, _ = ni.label(~dark)
     sea = np.zeros(s.shape, bool)
     for x, y in M["seeds"]:
         if lab[y, x]: sea |= lab == lab[y, x]
@@ -123,6 +132,10 @@ for M in MAPS:
         if not d: bad.append("%s–%s" % (e[0], e[1]))
         roads.append(0 if seaE else (d or 0)); routes.append((d or 0) if seaE else 0)
     print(M["name"], "collegamenti", len(src["E"]), "strade senza percorso via terra:", bad)
+    if Z > 1:  # percorsi calcolati sull'originale, poi portati alla misura ingrandita
+        up = lambda d: re.sub(r"\d+", lambda m: str(int(m.group()) * Z), d) if d else d
+        roads, routes = [up(d) for d in roads], [up(d) for d in routes]; W *= Z; H *= Z
+        for n in nodes: n[2] *= Z; n[3] *= Z
     out = {"img": M["jpg"], "w": W, "h": H, "nodes": nodes, "edges": [e[:3] for e in src["E"]], "roads": roads, "routes": routes}; out.update(M["extra"])
     OUT += "window.ADLG_CPMAPS.%s = %s;\n" % (M["name"], json.dumps(out, ensure_ascii=False, separators=(",", ":")))
 open(os.path.join(ROOT, "js", "campaign-maps-img.js"), "w").write(OUT)

@@ -1306,3 +1306,4 @@ nav.sftabs a.on { background: var(--acc); color: #fff; border-color: var(--acc);
 .cpmapbox .cpinfo.mv{pointer-events:none;opacity:.93;padding:5px 30px 5px 9px}.cpmapbox .cpinfo.mv .small{display:none}.cpmapbox .cpinfo.mv .x{pointer-events:auto}
 .cpmapbox .cpinfo.mv .lb{display:none}.cpmapbox .cpinfo.mv .cpinc{display:inline;margin-left:6px;font-size:1em}
 @media(max-width:600px){.cpmapbox .cpinfo{font-size:.82rem;padding:5px 30px 5px 8px}.cpmapbox .cpinfo .cpinc{font-size:1em}}
+.cpimg .cproad.a{stroke-width:calc(4.9px * var(--cpk,.82))}.cpimg .cproad.b{stroke-width:calc(2.45px * var(--cpk,.82))}.cpimg .cpedge.sea{stroke-width:calc(2.2px * var(--cpk,.82));stroke-dasharray:calc(2.4px * var(--cpk,.82)) calc(6px * var(--cpk,.82))}

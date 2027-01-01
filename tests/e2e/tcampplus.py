@@ -41,6 +41,10 @@ exec(head+r'''
     pg.evaluate("()=>document.querySelector('.cpmapbox').scrollIntoView({block:'center'})"); pg.screenshot(path='/tmp/cpfight.png')
     u0=pg.evaluate("()=>ADLG_CAMPAIGN._state().armies.length")
     pg.click('#cpFPlay'); pg.wait_for_selector('.sfcamp', timeout=10000); pg.wait_for_timeout(800); pg.screenshot(path='/tmp/cpsfida.png')
+    # terreno: la regione è quella della città (Capua, pianura) e il passo «regione» non c'è; si arriva subito alla scelta dei pezzi
+    if pg.locator('[data-pr="role"]').count(): pg.click('[data-pr="role"][data-v="def"]'); pg.wait_for_timeout(300)
+    f=pg.evaluate("()=>{const P=window.__SFIDA.prep;return {s:P.stage,r:P.region,m:P.mand,fix:P.fix,steps:document.querySelectorAll('.prsteps li').length,txt:(document.querySelector('.prfix')||{}).innerText||''}}"); print(f); pg.screenshot(path='/tmp/cpterr.png')
+    if f['s'] not in ('terrPick','terrPlace') or f['r']!='Pianura' or f['m']!='field' or f['steps']!=9 or 'Capua' not in f['txt']: errs.append('terreno della campagna: %s'%f)
     # prova diretta del calcolo: preparazione già pronta con la regione della campagna
     st=pg.evaluate("()=>{const t=window.__sfidaTest,ST=t.ST;const c=ST.camp;ST.prep.region=c.region;ST.prep.terrain=[];ST.prep.stage='strategy';t.fight();return {reg:c.region,done:c.done,score:ST.res&&ST.res.score,ph:ADLG_CAMPAIGN._state().phase,bat:ADLG_CAMPAIGN._state().battles}}"); print(st)
     if not st['done'] or st['ph']=='fight' or not st['bat'] or [st['bat'][0]['sa'],st['bat'][0]['sb']]!=st['score']: errs.append('il risultato non torna nella campagna: %s'%st)

@@ -10,8 +10,10 @@
     run("i18n.js"); run("engine.js"); const I = w.I18N, A = w.ADLG; if (A.setI18n) A.setI18n(I.M.it);
     const LISTS = A.registerAllyTables(lists);
     w.ADLG_APP = { LISTS, T: (k, p) => I.fmt(I.S.it[k] != null ? I.S.it[k] : k, p), esc: (x) => String(x), listName: (L) => (L ? L.name : ""), troopName: (it) => it.troop, upName: (n) => n, toast: noop, TOURS: [], sb, session: { user: { id: "server" } } };
-    ["sim.js", "battle.js", "glyphs.js", "sfida.js", "campaign-maps.js", "campaign-maps-img.js", "campaign-plus.js", "campaign.js"].forEach(run);
+    ["sim.js", "battle.js", "glyphs.js", "freedeploy.js"].forEach(run);
+    Object.assign(w.ADLG_APP, { corpsColor: () => "#777" }, w.ADLG_FREEDEP({ lists: () => LISTS, troopName: (it) => it.troop })); // senza queste le battaglie del server finivano sempre 5-5
+    ["sfida.js", "campaign-maps.js", "campaign-maps-img.js", "campaign-plus.js", "campaign.js"].forEach(run);
     return w.ADLG_CAMPAIGN._srv;
   };
-  root.ADLG_CPBOOT.FILES = ["i18n.js", "engine.js", "sim.js", "battle.js", "glyphs.js", "sfida.js", "campaign-maps.js", "campaign-maps-img.js", "campaign-plus.js", "campaign.js"];
+  root.ADLG_CPBOOT.FILES = ["i18n.js", "engine.js", "sim.js", "battle.js", "glyphs.js", "freedeploy.js", "sfida.js", "campaign-maps.js", "campaign-maps-img.js", "campaign-plus.js", "campaign.js"];
 })(typeof globalThis !== "undefined" ? globalThis : window);

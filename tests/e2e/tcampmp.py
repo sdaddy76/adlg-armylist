@@ -143,6 +143,15 @@ with sync_playwright() as p:
     else:
         m = DB['vm'][0]
         if m['player_a'] != A or m['player_b'] != B: errs.append('attaccante sbagliato')
+        # campo di battaglia: la regione della città; dal vivo il sistema prepara il tavolo, uguale a ogni apertura
+        pd = st['pending'][0]
+        if not pd.get('reg') or pd.get('place') != 'Carales': errs.append('regione della battaglia: %s' % {k: pd.get(k) for k in ('reg', 'place')})
+        if 'Campo di battaglia' not in pg.inner_text('.cpside'): errs.append('campo di battaglia non mostrato')
+        shot = lambda: pg.evaluate("()=>{const d=document.querySelector('[data-cpfield]');d.open=true;return new Promise(r=>setTimeout(()=>r({svg:(d.querySelector('svg')||{}).outerHTML||'',t:d.innerText}),400))}")
+        pg.evaluate("()=>{ADLG_CAMPAIGN._S().live=true;ADLG_CAMPAIGN.render()}"); pg.wait_for_selector('[data-cpfield]'); f1 = shot(); pg.locator('[data-cpfield]').scroll_into_view_if_needed(); pg.screenshot(path='/tmp/cpfield.png')
+        pg.evaluate("()=>ADLG_CAMPAIGN.render()"); pg.wait_for_selector('[data-cpfield]'); f2 = shot(); print('tavolo dal vivo', f1['t'][:200].replace('\n', ' '))
+        if len(f1['svg']) < 500 or f1['svg'] != f2['svg']: errs.append('tavolo dal vivo mancante o diverso')
+        pg.evaluate("()=>{delete ADLG_CAMPAIGN._S().live}")
         if not pg.locator('a[href="#sfida-m-%s"]' % m['id']).count(): errs.append('link alla partita mancante')
         # partita giocata: vince Roma 14-4 (perde 5 unità chi perde, che si ritira in Africa); B era in ritardo ma la partita è giocata, niente penalità
         m['status'] = 'played'; m['result'] = {"score": [14, 4], "result": "W"}

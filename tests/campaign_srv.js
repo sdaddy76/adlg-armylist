@@ -5,7 +5,7 @@ const lists = JSON.parse(fs.readFileSync(path.join(root, "data/lists.json"), "ut
 const calls = []; let orders = {}; const sb = { rpc: async (n, a) => { calls.push(n); if (n === "adlg_campaign_orders_all") return { data: orders }; if (n === "adlg_campaign_commit") { saved = a; return { error: null }; } return { data: [] }; }, from: () => { throw new Error("tabella"); } };
 let saved = null;
 (async () => {
-  const t0 = Date.now(); const X = ADLG_CPBOOT(code, lists, sb); const boot = Date.now() - t0;
+  const t0 = Date.now(); code["campaign.js"] += "\n;globalThis.__SFA = window.__SFIDA_API;"; const X = ADLG_CPBOOT(code, lists, sb); const boot = Date.now() - t0;
   const Sim = () => { const w = {}; return w; }; void Sim;
   // eserciti di prova: le due liste della guerra punica, generate dal motore stesso attraverso lo stato iniziale
   const api = X; const ar = api.build; const c = { id: "c", theme: "roman", status: "play", ver: 1, rules: { plus: true, events: false, armyMax: 200, diplo: true }, deadline: "2000-01-01" };
@@ -20,5 +20,12 @@ let saved = null;
   assert(api.redact(c.state, "x").armies.every((a) => a.hid));
   // risoluzione del turno: l'esercito di Roma va a Capua, il salvataggio passa dal server
   orders = { u1: { moves: { [c.state.armies[0].id]: ["capua"] }, acts: [] }, u2: {}, u3: {} }; const ok = await api.resolve(c); assert(ok && saved && saved.p_state.turn === 1 && saved.p_state.owner.capua === "u1", "turno risolto"); assert(saved.p_state.armies.every((a) => a.army));
+  // battaglie d'ufficio sul server: combattute davvero (non sempre 5-5), sul terreno da regolamento della regione della città
+  const SF = globalThis.__SFA; const A1 = ar(53, 200), B1 = ar(55, 200); const sc = [1, 2, 3, 4, 5, 6, 7, 8].map((i) => SF.quickBattle(A1, B1, i * 977, "Montagna")); assert(new Set(sc.map((x) => x.score.join("-"))).size > 2, "punteggi tutti uguali");
+  const MAND = { Pianura: "field", Foresta: "wood", Montagna: "hillS", Deserto: "dunes", Steppa: "hill" };
+  for (const r of Object.keys(MAND)) for (let i = 1; i <= 20; i++) { const f = SF.ruleTerrain(A1, B1, r, i * 31); assert(f && f.region === r && f.att !== f.def, "terreno " + r); const n = {}; f.terrain.forEach((t) => (n[t.t] = (n[t.t] || 0) + 1)); const mx = SF.regTable(r).max; assert(n[MAND[r]] >= 1, "obbligatorio " + r); Object.keys(n).forEach((k) => assert(n[k] <= (mx[k] || 0), `${r}: troppi ${k}`)); assert((n.river || 0) + (n.coast || 0) <= 1); }
+  assert.strictEqual(JSON.stringify(SF.ruleTerrain(A1, B1, "Steppa", 77)), JSON.stringify(SF.ruleTerrain(A1, B1, "Steppa", 77)), "stesso seme, stesso tavolo");
+  // due eserciti che si incontrano a Capua: la partita porta con sé la regione della città
+  const c2 = JSON.parse(JSON.stringify(c)); c2.state.armies.find((a) => a.side === "u2").region = "capua"; c2.state.owner.capua = "u2"; orders = { u1: { moves: { [c2.state.armies[0].id]: ["capua"] }, acts: [] }, u2: {}, u3: {} }; await api.resolve(c2); const pd = saved.p_state.pending[0]; assert(pd && pd.r === "capua" && pd.reg === "Pianura" && pd.place === "Capua", "regione della battaglia");
   console.log("campagna sul server: ok (avvio " + boot + " ms)"); process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

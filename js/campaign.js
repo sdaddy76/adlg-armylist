@@ -441,12 +441,13 @@
           <p class="small">${T("cpOwnerL")}: ${f ? `<i class="cpdot" style="background:${facs(S)[f].color}"></i> ${esc(fN(f))}` : esc(T("cpNeutral"))}</p>${P.cardHtml(id)}${arm.slice(0, 4).map((a) => `<p class="small">⚔ ${esc(fN(a.side))}: ${known(a, S.me) ? `${nUnits(a.army)} ${T("unitsWord")}, ${cost(a.army)} pt` : scouted(a, S.me) ? "" : esc(T("cpArmyUnknown"))}</p>${scouted(a, S.me) ? scoutBars(a) : ""}`).join("")}`; }
   // riquadro sopra la mappa: come si gioca (all'inizio) oppure che cosa è successo nel turno appena chiuso e che cosa si può fare adesso
   // battaglia da risolvere: chi combatte, i vantaggi, la previsione; si gioca nella Sfida o la risolve il computer
+  const fieldTxt = (r) => { const g = regionOf(r); return T("cpField", { r: `<b>${esc(T("reg_" + g))}</b>`, t: esc(SF().mandOf(g)) }); };
   function fightBox() { const f = !S.mp && S.phase === "fight" && S.fight; if (!f) return ""; const a = S.armies.find((x) => x.id === f.a), b = S.armies.find((x) => x.id === f.b); if (!a || !b) return "";
     const av = (x, y) => { const L = P.advs(x, y, f.r); return L.length ? L.map((q) => `${esc(P.tx(q.k))} ${q.v > 0 ? "+" : ""}${q.v}`).join(", ") : "—"; };
     return `<div class="cpnews" role="dialog" aria-label="${esc(T("cpFightTitle"))}"><h4>⚔ ${T("cpFightTitle")}: ${esc(REG(S)[f.r].name)}</h4>
       <div class="cpvs"><div><i style="background:${facs(S)[a.side].color}"></i><b>${esc(fN(a.side))}</b><br>${nUnits(a.army)} ${T("unitsWord")} · ${cost(a.army)} pt<br><small>${av(a, b)}</small></div><span>vs</span>
         <div><i style="background:${facs(S)[b.side].color}"></i><b>${esc(fN(b.side))}</b><br>${known(b, S.me) ? `${nUnits(b.army)} ${T("unitsWord")} · ${cost(b.army)} pt` : esc(T("cpArmyUnknown"))}<br><small>${av(b, a)}</small></div></div>
-      <p class="cpfcr">🎲 ${esc(P.fcText(a, b, f.r))}</p>
+      <p class="small">📍 ${fieldTxt(f.r)}</p><p class="cpfcr">🎲 ${esc(P.fcText(a, b, f.r))}</p>
       <button type="button" class="pri" id="cpFPlay">⚔ ${T("cpFightPlay")}</button><button type="button" id="cpFAuto">⚡ ${T("cpFightAuto")}</button><button type="button" class="lnk" id="cpFAll">${T("cpFightAll")}</button></div>`; }
   function newsBox() { const n = S.news; if (!n || S.mp) return "";
     return `<div class="cpnews" role="dialog" aria-label="${esc(T(n.intro ? "cpHowTitle" : "cpNewsTitle"))}"><h4>${n.intro ? "📜 " + T("cpHowTitle") : "📯 " + T("cpNewsTitle") + ": " + esc(n.t)}</h4>
@@ -719,6 +720,10 @@
     if (S.phase === "orders") return `<p class="small">⏳ ${T("cpOrdersDeadline", { d: fmtD(c.deadline) })} · ${T("cpOrdersWho")}: ${Object.entries(S.factions).filter(([, x]) => !x.out).map(([f, x]) => `${who.includes(f) ? "✅" : "⌛"} ${esc(x.name)}`).join(" · ")}</p>`;
     if (S.phase === "battles") return `<p class="small">⚔ ${T("cpBattlesWait", { d: fmtD(c.deadline) })}</p>`;
     return ""; }
+  // tavolo dal vivo: il sistema tira i dadi e prepara il terreno come da regolamento; i due giocatori vedono lo stesso tavolo
+  const fieldOf = (p) => { const a = S.armies.find((y) => y.id === p.a.id), b = S.armies.find((y) => y.id === p.b.id); if (!a || !b || !a.army || !b.army) return null;
+    const seed = 1 + [...`${MP.c.id}|${S.turn}|${p.r}`].reduce((t, c) => (t * 31 + c.charCodeAt(0)) % 999983, 7); return SF().ruleTerrain(a.army, b.army, regionOf(p.r), seed, { A: esc(fN(p.a.f)), B: esc(fN(p.b.f)) }, REG(S)[p.r].name); };
+  const fieldBtn = (p) => { const a = S.armies.find((y) => y.id === p.a.id), b = S.armies.find((y) => y.id === p.b.id); return a && b && a.army && b.army ? `<details class="cpfield" data-cpfield="${p.r}"><summary>🎲 ${T("cpFieldBtn")}</summary><div></div></details>` : ""; };
   function mpSideButtons() { if (S.phase === "over") return "";
     const meF = S.factions[S.me]; if (!meF) return `<p class="mut small">${T("cpSpectator")}</p>`;
     if (meF.out) return `<p class="msg err">✝ ${T("cpYouOut")}</p>`;
@@ -728,11 +733,13 @@
         return `${x ? `<p class="small">📝 ${x.sa}–${x.sb} ${x.ok_a && x.ok_b ? "✅" : "· " + T("cpLiveWait", { n: esc(fN(x.ok_a ? p.b.f : p.a.f)) })}</p>` : ""}${mine && a && b ? `<details><summary class="small">${T("cpLiveArmies")}</summary>${[a, b].map((y) => `<p class="small"><b>${esc(fN(y.side))}</b>: ${esc(armyName(y))}<br>${esc(compo(y))}</p>`).join("")}</details>` : ""}
           ${(mine || boss) && !(x && x.ok_a && x.ok_b) ? `<div class="row wrapr cplive" data-cplive="${p.r}"><label>${esc(fN(p.a.f))} <select data-k="a">${opt(x ? x.sa : 5)}</select></label><label>${esc(fN(p.b.f))} <select data-k="b">${opt(x ? x.sb : 5)}</select></label><button type="button" class="pri">${T(x && !ok ? "cpLiveConfirm" : "cpLiveSend")}</button></div>` : ""}`; };
       return `<h4>⚔ ${T("cpPendTitle")}</h4><ul class="cpbat">${pend.map((p) => { const mine = p.a.f === S.me || p.b.f === S.me;
-        return `<li><b>${esc(R[p.r].name)}</b>: ${esc(fN(p.a.f))} – ${esc(fN(p.b.f))}${p.match && mine ? ` <a class="btn pri" href="#sfida-m-${p.match}">⚔ ${T("cpPlayBattle")}</a>` : ""}${S.live ? live(p) : ""}</li>`; }).join("")}</ul>
+        return `<li><b>${esc(R[p.r].name)}</b>: ${esc(fN(p.a.f))} – ${esc(fN(p.b.f))}${p.match && mine ? ` <a class="btn pri" href="#sfida-m-${p.match}">⚔ ${T("cpPlayBattle")}</a>` : ""}<br><small>📍 ${fieldTxt(p.r)}</small>${S.live ? live(p) + fieldBtn(p) : ""}</li>`; }).join("")}</ul>
         <p class="mut small">${T(S.live ? "cpLiveHelp" : "cpPendHelp")}</p>`; }
     const sent = (MP.who || []).includes(S.me);
     return `<p><button type="button" class="pri" id="cpSend">📨 ${T(sent ? "cpOrdersResend" : "cpOrdersSend")}</button></p>${sent ? `<p class="small ok">✅ ${T("cpOrdersSentNote")}</p>` : ""}`; }
   function mpBind(host) {
+    host.querySelectorAll("[data-cpfield]").forEach((d) => (d.ontoggle = () => { const box = d.querySelector("div"); if (!d.open || box.innerHTML) return; const p = (S.pending || []).find((q) => q.r === d.dataset.cpfield), f = p && fieldOf(p); if (!f) { box.textContent = T("cpFieldNo"); return; }
+      box.innerHTML = `<p class="small">${T("cpFieldWho", { a: `<b>${esc(fN(p[f.att.toLowerCase()].f))}</b>`, d: `<b>${esc(fN(p[f.def.toLowerCase()].f))}</b>`, s: `<b>${esc(fN(p.a.f))}</b>` })}</p>${SF().fieldSvg(f)}<details><summary class="small">${T("prLog")} (${f.log.length})</summary><ol class="small">${f.log.map((l) => `<li>${l}</li>`).join("")}</ol></details>`; }));
     host.querySelectorAll("[data-cplive]").forEach((el) => (el.querySelector("button").onclick = async () => { const v = (k) => +el.querySelector(`[data-k="${k}"]`).value; const { error } = await sb().rpc("adlg_campaign_live_set", { p_id: MP.c.id, p_region: el.dataset.cplive, p_sa: v("a"), p_sb: v("b") }); if (error) return AP().toast(cpErr(error)); AP().toast(T("cpLiveSaved")); MPFRESH = true; render(); }));
     const b = host.querySelector("#cpSend"); if (!b) return;
     b.onclick = async () => { b.disabled = true; const o = { moves: {}, buy: MPO.buy.slice(), newArmy: MPO.newArmy, scout: MPO.scout.slice(), acts: MPO.acts.slice() };
@@ -764,7 +771,7 @@
     S.battles = []; S.pending = [];
     for (const r of Object.keys(R)) { const L = armiesIn(r).sort((x, y) => cost(y.army) - cost(x.army)); let a = L.find((x) => L.some((y) => enemy(x.side, y.side))); if (!a) continue; let b = L.find((y) => enemy(a.side, y.side));
       if (!a.from && b.from) [a, b] = [b, a]; // il giocatore A della partita è chi è arrivato
-      S.pending.push({ r, a: { f: a.side, id: a.id, army: a.army }, b: { f: b.side, id: b.id, army: b.army } });
+      S.pending.push({ r, reg: regionOf(r), place: REG(S)[r].name, a: { f: a.side, id: a.id, army: a.army }, b: { f: b.side, id: b.id, army: b.army } });
       log(T("cpLogPend", { r: R[r].name, a: fN(a.side), b: fN(b.side) })); }
     if (S.pending.length) S.phase = "battles"; else mpFinish([]);
     return S; }

@@ -388,28 +388,8 @@ function wireDeployMode(host) {
   const cb = host.querySelector("#dmSelClr"); if (cb) cb.onclick = () => { LSEL.clear(); FSEL.clear(); host.querySelectorAll(".msel").forEach((x) => x.classList.remove("msel")); selInfo(host); };
   selInfo(host);
 }
-const freeKey = (ci, u, k) => `${ci}|${u.slot}|${u.item}|${[...(u.upgrades || [])].sort().join("+")}#${k}`;
-function freeBases(ar) {
-  const out = [];
-  ar.corps.forEach((c, ci) => { const CL = LISTS[c.ally ? c.ally.list : ar.list];
-    (c.units || []).forEach((u, ui) => { const x = A.slotById(CL, u.slot); const it = x && x.slot.items[u.item]; if (!it) return;
-      const f = G.family(it); const pr = unitProf(it, u); const name = troopName(it);
-      for (let k = 0; k < u.qty; k++) out.push({ ci, ui, u, it, f, CL, pr, name, key: freeKey(ci, u, k), w: 4, d: Math.max(1, G.depthOf(f, it) / 10) }); }); });
-  return out;
-}
-// posizioni di partenza: come la vista in linea, comando per comando lungo il proprio bordo
-function freeDefaults(ar, bases, W, H) {
-  const { order } = deployOrder(ar); const seg = W / order.length; const pos = {};
-  order.forEach((ci, i) => { const mine = bases.filter((b) => b.ci === ci); const light = mine.filter((b) => b.f === "li" || b.f === "lh" || b.f === "lcamel"); const main = mine.filter((b) => !light.includes(b));
-    const row = (arr, y) => { const w = arr.length * 4; let x = Math.max(1, i * seg + (seg - w) / 2);
-      arr.forEach((b) => { pos[b.key] = { x: Math.min(W - 4, x), y }; x += 4; }); };
-    // schieramento: il fronte delle truppe sulla linea a 5 UD (20 cm) dal proprio bordo, le truppe leggere sulla linea a 7 UD (28 cm);
-    // le file successive (se il comando non sta in una riga) si dispongono dietro
-    const perRow = Math.max(1, Math.floor((seg - 2) / 4));
-    for (let r = 0; r * perRow < main.length; r++) row(main.slice(r * perRow, (r + 1) * perRow), H - 20 + r * 4.5);
-    for (let r = 0; r * perRow < light.length; r++) row(light.slice(r * perRow, (r + 1) * perRow), H - 28 + r * 4.5); });
-  return pos;
-}
+// basette e posizioni di partenza: in js/freedeploy.js, usato anche dal server per le battaglie delle campagne
+const { freeKey, freeBases, freeDefaults } = window.ADLG_FREEDEP({ lists: () => LISTS, unitProf: (...a) => unitProf(...a), troopName: (it) => troopName(it), order: (ar) => deployOrder(ar) });
 const FREE_MATS = ["desert", "grass"]; // il primo è il predefinito; // img/mats/<nome>.jpg, -loss.jpg, -turn.jpg
 function renderFreeDeploy(cost, ar, host) {
   const edit = host.id === "deploy" && ar === army && !LOCKED;

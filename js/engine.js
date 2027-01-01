@@ -7,6 +7,7 @@
     100: { Stratega: 6, Brillante: 4, Competente: 2, Ordinario: 0, malus: 2, camp: 3 },
     200: { Stratega: 10, Brillante: 6, Competente: 3, Ordinario: 0, malus: 3, camp: 6 },
     300: { Stratega: 16, Brillante: 10, Competente: 5, Ordinario: 0, malus: 5, camp: 9 },
+    400: { Stratega: 10, Brillante: 6, Competente: 3, Ordinario: 0, malus: 3, camp: 6 }, // solo per la campagna (due eserciti da 200 uniti): costi del formato 200
   };
   const GEN_VALUE = { Ordinario: 0, Competente: 1, Brillante: 2, Stratega: 3 }; // reg. pag. 24: Ordinario 0, Competente +1, Brillante +2, Stratega +3
   // valore che il generale consuma dal valore di comando dell'esercito: lo Stratega conta solo 2, come un Brillante (reg. pag. 25),
@@ -132,7 +133,7 @@
   // costo base di una voce; il campo fortificato dipende dal punteggio (reg. pag. 81: 3/6/9), quello sacro vale 2
   function baseCost(it, points) {
     const tr = (it && it.troop) || "";
-    if (points && /^(campo fortificato|accampamento fortificato)/i.test(tr)) return Math.round(3 * points / 100);
+    if (points && /^(campo fortificato|accampamento fortificato)/i.test(tr)) return points === 400 ? 6 : Math.round(3 * points / 100);
     if (/^campo sacro/i.test(tr)) return 2;
     return Number(it && it.cost) || 0;
   }

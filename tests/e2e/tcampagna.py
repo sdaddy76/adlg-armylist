@@ -31,6 +31,7 @@ with sync_playwright() as p:
   st=pg.evaluate("()=>{const S=ADLG_CAMPAIGN._state();return [S.left,S.armies.filter(a=>a.side===S.me).length,S.armies.filter(a=>a.side===S.bot).length]}"); print('dopo la costruzione',st)
   if st[0]!=0 or st[1]!=2 or st[2]<1: errs.append('costruzione eserciti: %s'%st)
   pg.click('#cpBGo'); pg.wait_for_selector('.cpmap', timeout=10000)
+  pg.evaluate("()=>{ADLG_CAMPAIGN._state().auto=true}")
   # muove il primo esercito verso una regione raggiungibile, poi gioca 8 turni (2 anni)
   battles=0; seasons=[]
   for turn in range(8):

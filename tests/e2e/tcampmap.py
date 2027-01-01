@@ -28,6 +28,7 @@ with sync_playwright() as p:
   pg.goto('http://localhost:8771/?test=1#sfida-camp-solo'); pg.wait_for_selector('#cpStart', timeout=15000)
   pg.select_option('#cpTheme','roman'); pg.wait_for_timeout(300); pg.select_option('#cpBudget','400'); pg.click('#cpStart'); pg.wait_for_selector('#cpBAdd', timeout=10000)
   pg.click('#cpBAdd'); pg.wait_for_timeout(500); pg.click('#cpBAdd'); pg.wait_for_timeout(500); pg.click('#cpBGo'); pg.wait_for_selector('.cpgeo', timeout=10000)
+  pg.evaluate("()=>{Object.assign(ADLG_CAMPAIGN._state(),{auto:true,plus:false})}")
   # clic sulla città di Roma: due eserciti, si sceglie il primo; poi due passi se cavalleria, uno altrimenti
   def click(r): pg.evaluate("(r)=>document.querySelector('[data-cpreg=\"'+r+'\"]').dispatchEvent(new MouseEvent('click',{bubbles:true}))", r); pg.wait_for_timeout(250)
   where=pg.evaluate("()=>{const S=ADLG_CAMPAIGN._state();return S.armies.filter(a=>a.side===S.me).map(a=>a.region)}"); print('eserciti miei in', where)
@@ -40,9 +41,9 @@ with sync_playwright() as p:
     st=pg.evaluate("()=>{const S=ADLG_CAMPAIGN._state();return S.armies.filter(a=>a.side===S.me).map(a=>[a.region,a.path])}"); print('percorsi', st)
   pg.screenshot(path='/tmp/cpmap.png', full_page=True)
   for t in range(8):
-    pg.evaluate("()=>document.querySelector('#cpEnd').click()"); pg.wait_for_timeout(2500)
+    pg.evaluate("()=>{const e=document.querySelector('#cpEnd');if(e)e.click()}"); pg.wait_for_timeout(2500)
   st=pg.evaluate("()=>{const S=ADLG_CAMPAIGN._state();return [S.turn,S.phase,S.armies.length,S.battles.length,S.log.slice(0,4)]}"); print('dopo 8 turni', st)
-  if st[0]<8: errs.append('turni non avanzati')
+  if st[0]<8 and st[1]!='over': errs.append('turni non avanzati')
   # eserciti nemici nascosti; gli scout li mostrano a 2 città; chi combatte si conosce
   v=pg.evaluate("""()=>{const C=ADLG_CAMPAIGN;const S=C._state();const foe=S.armies.find(a=>a.side===S.bot);const me=S.armies.find(a=>a.side===S.me);
     const k=()=>[C._known(foe.id,S.me),C._scouted(foe.id,S.me)];

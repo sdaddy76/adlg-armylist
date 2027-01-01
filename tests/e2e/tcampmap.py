@@ -45,10 +45,17 @@ with sync_playwright() as p:
   if st[0]<8: errs.append('turni non avanzati')
   # eserciti nemici nascosti; gli scout li mostrano a 2 città; chi combatte si conosce
   v=pg.evaluate("""()=>{const C=ADLG_CAMPAIGN;const S=C._state();const foe=S.armies.find(a=>a.side===S.bot);const me=S.armies.find(a=>a.side===S.me);
-    const r0=C._known(foe.id,S.me); me.region='lilyb'; foe.region='carth'; me.scout=false; const r1=C._known(foe.id,S.me); me.scout=true; const r2=C._known(foe.id,S.me);
-    me.region='gades'; const r3=C._known(foe.id,S.me); foe.seenBy=[S.me]; const r4=C._known(foe.id,S.me); return [r0,r1,r2,r3,r4]}""")
-  print('nemico noto: all\'inizio, vicino senza scout, con scout a 1 città, lontano, dopo una battaglia', v)
-  if v!=[False,False,True,False,True]: errs.append('visibilità degli eserciti: %s'%v)
+    const k=()=>[C._known(foe.id,S.me),C._scouted(foe.id,S.me)];
+    const r0=k(); me.region='lilyb'; foe.region='carth'; me.scout=false; const r1=k(); me.scout=true; const r2=k(); const rep=C._report(foe.id);
+    me.region='gades'; const r3=k(); foe.seenBy=[S.me]; const r4=k(); foe.seenBy=[]; me.region='lilyb'; C._setState(S); C.render&&0; return {v:[r0,r1,r2,r3,r4],rep,foe:foe.id}}""")
+  print('[composizione nota, stima degli scout]: inizio, vicino senza scout, con scout, lontano, dopo una battaglia', v['v']); print('rapporto', v['rep'])
+  if v['v']!=[[False,False],[False,False],[False,True],[False,False],[True,False]]: errs.append('visibilità degli eserciti: %s'%v['v'])
+  if not v['rep'] or any(x['p']%10 for x in v['rep']) or not 70<=sum(x['p'] for x in v['rep'])<=130: errs.append('rapporto degli scout: %s'%v['rep'])
+  # la scheda della città mostra le percentuali, mai punti, numero di unità o lista
+  pg.evaluate("()=>{const x=document.querySelector('#cpNewsX');if(x)x.click()}"); pg.click('#cpZm'); pg.wait_for_timeout(200)
+  pg.evaluate("()=>document.querySelector('[data-cpreg=carth]').dispatchEvent(new PointerEvent('pointerenter',{pointerType:'mouse'}))"); pg.wait_for_timeout(200)
+  tx=pg.locator('#cpHov').inner_text(); print('scheda', tx.replace('\n',' | ')); pg.evaluate("()=>document.querySelector('.cpmapbox').scrollIntoView({block:'center'})"); pg.screenshot(path='/tmp/scout.png')
+  if '%' not in tx or ' pt' in tx or 'unità' in tx or '#' in tx: errs.append('scheda con gli scout')
   pg.evaluate("()=>{const S=ADLG_CAMPAIGN._state();S.armies.forEach(a=>{if(a.side===S.bot)a.seenBy=[]})}")
   pg.evaluate("()=>document.querySelector('#cpEnd').click()"); pg.wait_for_timeout(2500)
   unk=pg.evaluate("()=>[...document.querySelectorAll('.cptok.unk title')].map(t=>t.textContent)")

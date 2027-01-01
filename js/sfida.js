@@ -1413,20 +1413,23 @@
 
   // area di prova: aperta all'amministratore o a chi ha inserito la password. La password la controlla il server
   // (adlg_sfida_unlock) e senza accesso il database rifiuta creazione, accettazione e schieramento.
-  const ACC = { uid: null, ok: false, busy: null };
+  const ACC = { uid: null, ok: false, guest: false, busy: null };
   const unlocked = () => { const p = AP().profile; if (p && p.is_admin) return true; return !!(session && ACC.uid === session.user.id && ACC.ok); };
-  async function loadAcc() { sync(); if (!session) { ACC.uid = null; ACC.ok = false; return; } if (ACC.uid === session.user.id) return; if (ACC.busy) return ACC.busy;
-    ACC.busy = (async () => { const uid = session.user.id; const { data } = await sb.from("adlg_sfida_access").select("user_id").eq("user_id", uid).maybeSingle(); ACC.uid = uid; ACC.ok = !!data; ACC.busy = null; })(); return ACC.busy; }
+  // ospite: invitato a una campagna (o già dentro), senza accesso al resto: vede solo le sue campagne e le battaglie che ne nascono
+  const guest = () => !unlocked() && !!(session && ACC.uid === session.user.id && ACC.guest);
+  const guestView = (v) => guest() && (v === "camp" || /^(camp|m)-[0-9a-f]{8}-/.test(v));
+  async function loadAcc(again) { sync(); if (!session) { ACC.uid = null; ACC.ok = ACC.guest = false; return; } if (ACC.uid === session.user.id && !(again && !unlocked() && !ACC.guest)) return; if (ACC.busy) return ACC.busy;
+    ACC.busy = (async () => { const uid = session.user.id; const { data } = await sb.from("adlg_sfida_access").select("user_id").eq("user_id", uid).maybeSingle(); const g = data ? null : (await sb.rpc("adlg_campaign_guest_any")).data; ACC.uid = uid; ACC.ok = !!data; ACC.guest = g === true; ACC.busy = null; })(); return ACC.busy; }
   // nessuna voce nel menu: alla Sfida si arriva solo dal link diretto (#sfida) e con la password
   function paintNav() { sync(); if (session && ACC.uid !== session.user.id) loadAcc(); }
-  window.ADLG_SFIDA_ON = () => unlocked();
+  window.ADLG_SFIDA_ON = () => unlocked(); window.ADLG_CAMP_ON = () => unlocked() || guest();
   // una visualizzazione alla volta: due chiamate ravvicinate (accesso e indirizzo) non si mescolano
   let RQ = Promise.resolve();
   function renderSfida() { RQ = RQ.then(renderNow, renderNow).catch((e) => console.error(e)); return RQ; }
   async function renderNow() {
     sync(); const host = document.getElementById("sfidaBody"); if (!host) return; paintNav();
-    await loadAcc();
-    if (!unlocked()) {
+    await loadAcc(true);
+    if (!unlocked() && !guestView(sfHash())) {
       // senza accesso non si vede nulla della funzione: solo «area riservata» e il campo password
       host.innerHTML = `<div class="card sflock"><h2>🔒 ${T("sfRestricted")}</h2>${session ? `
         <form id="sfPassF" class="row wrapr"><label>${T("sfPass")} <input type="password" id="sfPass" autocomplete="off"></label><button class="pri" type="submit">${T("sfUnlock")}</button></form><p id="sfPassErr" class="err" hidden></p>` : `<p>${T("sfRestrictedLogin")}</p>`}</div>`;
@@ -1441,7 +1444,7 @@
     if (session && mine === null) { const { data } = await sb.from("armylists").select("id,name,list_id").eq("owner", session.user.id).order("updated_at", { ascending: false }).limit(200); mine = data || []; }
     if (ST.camp && (view === "m" || view === "i" || view === "pvp")) campEnd(); // si apre un'altra partita: la battaglia della campagna resta in attesa
     if (view && view !== "bot") {
-      host.innerHTML = `<h2>⚔ ${T("sfTitle")}</h2>${tabsHtml(view === "m" || view === "i" ? "" : view.startsWith("camp") ? "camp" : view)}`;
+      host.innerHTML = guest() ? (view === "m" ? `<p><a href="#sfida-camp">← ${T("cpBackList")}</a></p>` : "") : `<h2>⚔ ${T("sfTitle")}</h2>${tabsHtml(view === "m" || view === "i" ? "" : view.startsWith("camp") ? "camp" : view)}`;
       if (view === "pvp") return renderCreate(host);
       if (view === "mine") return renderMyMatches(host);
       if (view === "tour") return renderTours(host);
@@ -1552,7 +1555,7 @@
       return P.stage === "plan" ? { terrain: P.terrain, att: P.att, def: P.def, ini, log: P.log, region: P.region } : null;
     } catch (e) { console.error(e); return null; } finally { Math.random = rand; ST.A = keep.A; ST.B = keep.B; ST.prep = keep.prep; ST.camp = keep.camp; } }
   const fieldSvg = (f) => `<svg class="sfboard prboard" viewBox="-1 -1 ${TW + 2} ${TH + 2}" role="img" aria-label="${esc(T("prBoard"))}">${matSvg(f.region)}<line class="prmid" x1="0" y1="40" x2="120" y2="40"/>${terrSvg(f.terrain)}</svg>`;
-  window.__SFIDA_API = { unlocked, campBattle, botBuild, botPlan, errsOf, ruleTerrain, fieldSvg, regTable: (r) => BT().REGION_TABLE[r] || BT().REGION_TABLE.Pianura, mandOf: (r) => terName((BT().REGION_TABLE[r] || BT().REGION_TABLE.Pianura).mand),
+  window.__SFIDA_API = { unlocked, guest: () => guest(), campBattle, botBuild, botPlan, errsOf, ruleTerrain, fieldSvg, regTable: (r) => BT().REGION_TABLE[r] || BT().REGION_TABLE.Pianura, mandOf: (r) => terName((BT().REGION_TABLE[r] || BT().REGION_TABLE.Pianura).mand),
     quickBattle: (arA, arB, seed, region) => { if (!Object.keys(LISTS || {}).length) sync(); const iA = sideInput(arA, {}, {}, false), iB = sideInput(arB, {}, {}, false); const pA = botPlan(arA, arB), pB = botPlan(arB, arA); const F = ruleTerrain(arA, arB, region, seed);
       const res = BT().play({ S: iA.S, place: iA.place, genAt: genAtOf(arA, {}, {}, {}), camp: campCfg(arA, {}), orders: pA.orders, then: pA.orders.then, posture: pA.posture, amb: [] },
         { S: iB.S, place: iB.place, genAt: genAtOf(arB, {}, {}, {}), camp: campCfg(arB, {}), orders: pB.orders, then: pB.orders.then, posture: pB.posture, amb: [] }, { seed, region, ...(F ? { terrain: F.terrain } : {}), initA: F ? F.att === "A" : Math.random() < .5 });

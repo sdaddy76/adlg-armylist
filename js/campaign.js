@@ -901,13 +901,16 @@
 
   // riquadro nell'area personale (solo per chi ha accesso alla Sfida)
   async function mineBox(W, B) { if (!W || !B) return; W.hidden = true; if (!uid()) return;
-    const { data: ok } = await sb().rpc("adlg_sfida_ok"); if (!ok) return;
+    const { data: ok } = await sb().rpc("adlg_sfida_ok"); if (!ok && (await sb().rpc("adlg_campaign_guest_any")).data !== true) return;
     const D = await mpData(); const st = mpStats(D); const mine = D.cs.filter((c) => D.ps.some((p) => p.campaign_id === c.id && p.user_id === D.me));
     const inv = D.cs.filter((c) => D.inv.includes(c.id) && c.status === "signup" && !mine.includes(c));
     W.hidden = false; B.innerHTML = statsHtml(st) + (inv.length ? `<h3>✉ ${T("cpInvites")}</h3><ul>${inv.map((c) => `<li><a href="#sfida-camp-${c.id}">${esc(c.name)}</a> · ${esc(themeName(c.theme))}</li>`).join("")}</ul>` : "")
-      + `<h3>🗺 ${T("cpMineList")}</h3>${campTable(mine, D)}<p><a class="btn" href="#sfida-camp">🗺 ${T("cpGoCamps")}</a> <a class="btn" href="#sfida-mine">📋 ${T("vmTabMine")}</a></p>`; }
+      + `<h3>🗺 ${T("cpMineList")}</h3>${campTable(mine, D)}<p><a class="btn" href="#sfida-camp">🗺 ${T("cpGoCamps")}</a>${ok ? ` <a class="btn" href="#sfida-mine">📋 ${T("vmTabMine")}</a>` : ""}</p>`; }
 
   // ---------- elenco delle campagne, creazione ----------
+  // chi è stato invitato senza avere accesso alla Sfida: gli inviti e le campagne a cui partecipa, nient'altro
+  async function renderGuest(box) { const D = await mpData(); const mine = D.cs.filter((c) => D.ps.some((p) => p.campaign_id === c.id && p.user_id === D.me)); const inv = D.cs.filter((c) => D.inv.includes(c.id) && c.status === "signup" && !mine.includes(c));
+    box.insertAdjacentHTML("beforeend", `${inv.length ? `<div class="card vminv"><h3>✉ ${T("cpInvites")}</h3>${campTable(inv, D)}</div>` : ""}<div class="card"><h3>🗺 ${T("cpMineList")}</h3>${campTable(mine, D)}</div>`); }
   async function renderHub(box) {
     if (!uid()) { box.insertAdjacentHTML("beforeend", `<div class="card"><p>${T("saveLogin")}</p></div>`); return; }
     const D = await mpData(); const me = D.me; const st = mpStats(D);
@@ -1027,16 +1030,15 @@
       <p><a href="#sfida-camp">← ${T("cpBackList")}</a></p></div>`);
     box.querySelectorAll("[data-cpteam]").forEach((i) => (i.onchange = async () => { if (i.value === "") return; const { error } = await sb().rpc("adlg_campaign_team_set", { p_id: c.id, p_user: i.dataset.cpteam, p_team: +i.value }); if (error) return AP().toast(cpErr(error)); AP().toast(T("cpTeamSaved")); render(); }));
     if (c.status !== "signup") return;
+    if (invited && !meP && !isCreator) { box.insertAdjacentHTML("beforeend", `<div class="card vminv"><p>✉ ${T("cpInvYou")} <button type="button" class="lnk" id="cpInvNo">${T("cpInvNo")}</button></p></div>`);
+      box.querySelector("#cpInvNo").onclick = async () => { if (!confirm(T("cpInvNoQ"))) return; const { error } = await sb().rpc("adlg_campaign_uninvite", { p_id: c.id }); if (error) return AP().toast(cpErr(error)); location.hash = "#home"; }; }
     if (isCreator) { const link = location.origin + location.pathname + "#sfida-camp-" + c.id;
       box.insertAdjacentHTML("beforeend", `<div class="card"><h3>👑 ${T("cpCreatorBox")}</h3><p class="row wrapr"><input type="text" readonly value="${esc(link)}" class="vmlink" id="cpLink"><button type="button" id="cpCopy">📋 ${T("vmCopy")}</button></p>
         ${c.open ? "" : `<p class="mut small">${T("cpClosedShare")}</p>`}
-        <p class="row wrapr"><input type="search" id="cpInvQ" placeholder="${esc(T("cpInvSearch"))}"><span id="cpInvRes"></span></p>
+        <div id="cpInvBox"></div>
         <p><button type="button" class="pri" id="cpStartGo"${ps.length >= 2 ? "" : " disabled"}>▶ ${T("cpStartMp", { n: ps.length })}</button> <button type="button" class="lnk" id="cpCancel">✕ ${T("cpCancel")}</button></p></div>`);
       box.querySelector("#cpCopy").onclick = () => { const i = box.querySelector("#cpLink"); i.select(); try { navigator.clipboard.writeText(i.value); } catch (e) { document.execCommand("copy"); } AP().toast(T("vmCopied")); };
-      let tq = null; box.querySelector("#cpInvQ").oninput = (e) => { clearTimeout(tq); const v = e.target.value.trim(); const res = box.querySelector("#cpInvRes"); if (v.length < 2) { res.innerHTML = ""; return; }
-        tq = setTimeout(async () => { const { data } = await sb().rpc("adlg_sfida_players", { p_q: v }); const L = (data || []).filter((u) => u.id !== me && !ps.some((p) => p.user_id === u.id));
-          res.innerHTML = L.length ? L.map((u, i) => `<button type="button" class="chip chipbtn" data-cpinv="${i}">✉ ${esc(u.name)}${u.club ? ` <small class="mut">${esc(u.club)}</small>` : ""}</button>`).join(" ") : `<span class="mut small">${T("vmOppNone")}</span>`;
-          res.querySelectorAll("[data-cpinv]").forEach((b) => (b.onclick = async () => { const u = L[+b.dataset.cpinv]; const { error } = await sb().rpc("adlg_campaign_invite_user", { p_id: c.id, p_user: u.id }); if (error) return AP().toast(cpErr(error)); AP().toast(T("cpInvited", { n: u.name })); b.disabled = true; })); }, 300); };
+      inviteBox(box.querySelector("#cpInvBox"), c).catch((e) => console.error(e));
       box.querySelector("#cpStartGo").onclick = async () => { if ((c.rules || {}).teams && ps.every((p) => p.team != null && p.team === ps[0].team)) return AP().toast(T("cpErr_cp_oneteam")); if (!confirm(T("cpStartQ"))) return; if (SRV()) { const r = await srv({ id: c.id, action: "start" }); if (r.error) return AP().toast(cpErr(r.error)); S = null; render(); return; } const { data: fresh } = await sb().from("adlg_campaign_player").select("*").eq("campaign_id", c.id).order("joined_at");
         const st = mpInitial(c, fresh || []); const out = clone(st); const { error } = await sb().rpc("adlg_campaign_start", { p_id: c.id, p_state: out }); if (error) return AP().toast(cpErr(error)); S = null; render(); };
       box.querySelector("#cpCancel").onclick = () => cancelCamp(c.id); }
@@ -1046,6 +1048,23 @@
     const allyUsed = c.preview ? c.allyUsed || [] : [...new Set(ps.filter((p) => p.user_id !== me).flatMap((p) => p.allies || (p.armies || []).flatMap((a) => (a.army.corps || []).filter((k) => k.ally).map((k) => k.ally.list))))];
     // con «alleati solo da liste libere» non si può scegliere una lista che un altro usa già come alleato
     renderJoin(box, c, meP, (c.rules || {}).allies === "free" ? [...new Set([...takenL, ...allyUsed])] : takenL, takenC, needPass, takenL); }
+
+  // inviti: elenco dei giocatori con la ricerca, se ne spuntano quanti se ne vuole; sotto, chi è già stato invitato
+  async function inviteBox(el, c) { const { data, error } = await sb().rpc("adlg_campaign_invitable", { p_id: c.id }); if (error) { el.innerHTML = `<p class="err">${esc(cpErr(error))}</p>`; return; }
+    const L = data || [], sel = new Set(); let q = ""; const byId = (id) => L.find((u) => u.id === id); const lbl = (u) => `${esc(u.name)}${u.club ? ` <small class="mut">${esc(u.club)}</small>` : ""}`;
+    const plain = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    el.innerHTML = `<h4>✉ ${T("cpInvTitle")}</h4><p class="mut small">${T("cpInvHelp")}</p><p><input type="search" id="cpInvQ" placeholder="${esc(T("cpInvSearch"))}" aria-label="${esc(T("cpInvSearch"))}"></p><div class="cplists" id="cpInvRes"></div>
+      <p><button type="button" class="pri" id="cpInvGo" disabled></button></p><div id="cpInvDone"></div>`;
+    const go = el.querySelector("#cpInvGo"); const btn = () => { go.disabled = !sel.size; go.textContent = "✉ " + T("cpInvGo", { n: sel.size }); };
+    const list = () => { const w = plain(q).split(/\s+/).filter(Boolean); const R = L.filter((u) => !u.invited && !u.joined && w.every((x) => plain(u.name + " " + (u.club || "")).includes(x)));
+      el.querySelector("#cpInvRes").innerHTML = R.map((u) => `<label class="cpli"><input type="checkbox" data-cpinv="${esc(u.id)}"${sel.has(u.id) ? " checked" : ""}> ${lbl(u)}</label>`).join("") || `<p class="mut">${T("vmOppNone")}</p>`;
+      el.querySelectorAll("[data-cpinv]").forEach((b) => (b.onchange = () => { b.checked ? sel.add(b.dataset.cpinv) : sel.delete(b.dataset.cpinv); btn(); })); };
+    const done = () => { const I = L.filter((u) => u.invited); el.querySelector("#cpInvDone").innerHTML = I.length ? `<h4>${T("cpInvList", { n: I.length })}</h4><ul class="small">${I.map((u) => `<li>${lbl(u)} · ${u.joined ? `✅ ${T("cpInvJoined")}` : `⏳ ${T("cpInvWait")} <button type="button" class="lnk" data-cpuninv="${esc(u.id)}">✕ ${T("cpInvRemove")}</button>`}</li>`).join("")}</ul>` : "";
+      el.querySelectorAll("[data-cpuninv]").forEach((b) => (b.onclick = async () => { b.disabled = true; const { error: e } = await sb().rpc("adlg_campaign_uninvite", { p_id: c.id, p_user: b.dataset.cpuninv }); if (e) { b.disabled = false; return AP().toast(cpErr(e)); } byId(b.dataset.cpuninv).invited = false; list(); done(); })); };
+    el.querySelector("#cpInvQ").oninput = (e) => { q = e.target.value; list(); };
+    go.onclick = async () => { go.disabled = true; const names = []; let err = null; for (const id of [...sel]) { const { error: e } = await sb().rpc("adlg_campaign_invite_user", { p_id: c.id, p_user: id }); if (e) { err = e; break; } const u = byId(id); u.invited = true; sel.delete(id); names.push(u.name); }
+      btn(); list(); done(); AP().toast(err ? cpErr(err) : T("cpInvited", { n: names.length > 3 ? T("cpInvNPl", { n: names.length }) : names.join(", ") })); };
+    btn(); list(); done(); }
 
   function renderJoin(box, c, meP, takenL, takenC, needPass, otherL) { const th = THEMES[c.theme]; const RU = c.rules || {}; const yr = RU.year != null ? RU.year : null;
     const lists = (c.lists || []).filter((id) => LISTS()[id]); const freeL = lists.filter((id) => !takenL.includes(id)); const freeC = cities(c.theme).filter((r) => !takenC.includes(r[0]));
@@ -1096,13 +1115,14 @@
   function srvForecast(st, me, x, y) { S = clone(st); S.mp = true; S.me = me; const a = S.armies.find((q) => q.id === x && q.side === me), b = S.armies.find((q) => q.id === y); if (!a || !b || !(known(b, me) || scouted(b, me))) return null; a.from = a.region; return P.fcText(a, b, b.region); }
   let HOST = null;
   async function render(host) { const fresh = !!host; if (host) HOST = host; host = HOST; if (!host) return;
-    const api = SF(); if (!api || !api.unlocked()) { host.insertAdjacentHTML("beforeend", `<div class="card"><p>🔒 ${T("sfRestricted")}</p></div>`); return; }
+    const api = SF(); if (!api || !(api.unlocked() || (api.guest && api.guest()))) { host.insertAdjacentHTML("beforeend", `<div class="card"><p>🔒 ${T("sfRestricted")}</p></div>`); return; }
     // il contenuto della scheda va ridisegnato senza toccare l'intestazione della Sfida
     let box = host.querySelector("#cpBox"); if (!box) { host.insertAdjacentHTML("beforeend", `<div id="cpBox"></div>`); box = host.querySelector("#cpBox"); } box.innerHTML = "";
     if (AP().session && !window.__CP_MINE) { const { data } = await AP().sb.from("armylists").select("id,name,list_id,points,total").eq("owner", AP().session.user.id).order("updated_at", { ascending: false }).limit(200); window.__CP_MINE = data || []; }
     // #sfida-camp: elenco delle campagne a più giocatori; #sfida-camp-solo: contro il computer; #sfida-camp-<id>: una campagna
     const hv = location.hash.replace(/^#sfida-camp-?/, "");
     if (/^t-/.test(hv) && window.ADLG_CPTOUR) { MP = null; S = null; return window.ADLG_CPTOUR.page(box, hv.slice(2)); }
+    if (!api.unlocked() && !/^[0-9a-f]{8}-/.test(hv)) { MP = null; S = null; return renderGuest(box); } // invitato: solo le sue campagne
     if (hv && hv !== "solo") { if (!fresh && !MPFRESH && S && S.mp && MP && MP.c.id === hv) return drawCamp(box); MPFRESH = false; if (S && !S.mp) S = null; return renderCamp(box, hv); }
     if (!hv) { MP = null; if (S && S.mp) S = null; return renderHub(box); }
     if (S && S.mp) S = null; MP = null; if (!S) S = load();

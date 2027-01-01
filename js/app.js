@@ -1330,6 +1330,14 @@ async function vmInvitesPaint() {
   bar.innerHTML = `<span>⚔ ${L.length > 1 ? T("vmInvBarN", { n: L.length }) : T("vmInvBar", { a: esc(x.name_a || "?"), p: x.points })}</span><a class="btn pri" href="${L.length > 1 ? "#sfida-mine" : "#sfida-i-" + x.token}">${T("vmInvOpen")}</a><button type="button" class="lnk" aria-label="✕">✕</button>`;
   bar.querySelector("button").onclick = () => bar.remove(); bar.querySelector("a").onclick = () => bar.remove(); document.body.appendChild(bar);
 }
+// inviti alle campagne non ancora accettati: lo stesso avviso, solo per chi è stato invitato
+async function cpInvitesPaint() {
+  const old = $("cpInvBar"); if (old) old.remove(); if (!session) return;
+  let L = []; try { const r = await sb.rpc("adlg_campaign_my_invites"); L = (r && r.data) || []; } catch (e) { return; } const o2 = $("cpInvBar"); if (o2) o2.remove(); if (!Array.isArray(L) || !L.length || location.hash === "#sfida-camp-" + L[0].id) return;
+  const x = L[0]; const bar = document.createElement("div"); bar.id = "cpInvBar"; bar.className = "updbar noprint"; bar.setAttribute("role", "status");
+  bar.innerHTML = `<span>🗺 ${esc(L.length > 1 ? T("cpInvBarN", { n: L.length }) : T("cpInvBar", { a: x.by || "?", c: x.name }))}</span><a class="btn pri" href="${L.length > 1 ? "#sfida-camp" : "#sfida-camp-" + esc(x.id)}">${T("cpInvOpen")}</a><button type="button" class="lnk" aria-label="✕">✕</button>`;
+  bar.querySelector("button").onclick = () => bar.remove(); bar.querySelector("a").onclick = () => bar.remove(); document.body.appendChild(bar);
+}
 async function onSession() {
   profile = null;
   if (session) { const { data } = await sb.from("profiles").select("*").eq("id", session.user.id).maybeSingle(); profile = data;
@@ -1344,7 +1352,7 @@ async function onSession() {
   $("who").innerHTML = (/federazione italiana wargame/i.test(whoName) ? `<img class="fiw" src="img/logo-fiw.png" alt="" width="26" height="26">` : "") + esc(whoName);
   // chi non ha ancora nome e cognome viene invitato a completarli
   if (session && profile && !profile.first_name && !profile.last_name && !sessionStorage.getItem("adlgAskedName")) { sessionStorage.setItem("adlgAskedName", "1"); setTimeout(openProfile, 800); }
-  eloAskPaint(); reviewNotesPaint(); vmInvitesPaint(); supClosedPaint();
+  eloAskPaint(); reviewNotesPaint(); vmInvitesPaint(); cpInvitesPaint(); supClosedPaint();
   $("bAuth").textContent = session ? T("logout") : T("login");
   $("bSignup").hidden = !!session;
   $("navAdmin").hidden = !(profile && profile.is_admin);

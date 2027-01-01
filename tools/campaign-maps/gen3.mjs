@@ -124,8 +124,9 @@ EMBLEMS.diadochi = zone((x, y) => (y < 32 ? "#d8c17a" : x < 26 ? "#a9bfcb" : x >
 EMBLEMS.crociate = zone((x, y) => (y > 36.6 && x < 38 ? "#b9c08a" : x > 38 ? "#cfa27e" : x < 34.2 && y > 34 ? "#a9bfcb" : "#d8c17a"));
 EMBLEMS.onin = zone((x, y) => (x < 132 && y < 34 ? "#cfa27e" : x < 134.9 && y < 34.4 ? "#a9bfcb" : x < 135 ? "#d8c17a" : x > 138.9 ? "#b9c08a" : "#d3b0a0"));
 EMBLEMS.mongoli = zone((x, y) => (x < 73 ? "#cfa27e" : x < 96 && y > 36 ? "#d8c17a" : y < 35 && x > 102 ? "#d99a8a" : x > 124 && y < 40.5 ? "#a9bfcb" : x < 101 && y < 37 ? "#c8c0b0" : "#b9c08a"));
+EMBLEMS.alessandro = zone((x, y) => (x > 69.5 ? "#a9bfcb" : y < 33 && x < 36 ? "#d8c17a" : x > 57 ? "#b9c08a" : "#cfa27e"));
 // uso: node gen3.mjs ../../js/campaign-maps.js [mappe…]: senza nomi le rifà tutte, con i nomi aggiunge o sostituisce solo quelle
-const ALL = ["roman", "punic", "hyw", "europe1066", "comuni", "diadochi", "crociate", "onin", "mongoli"], only = process.argv.slice(3);
+const ALL = ["roman", "punic", "hyw", "europe1066", "comuni", "diadochi", "crociate", "onin", "mongoli", "alessandro"], only = process.argv.slice(3);
 const out = {}; if (only.length) { const w = {}; new Function("window", fs.readFileSync(process.argv[2], "utf8"))(w); Object.assign(out, w.ADLG_CPMAPS); }
 for (const k of only.length ? only : ALL) out[k] = build(k, await import("./" + k + ".mjs"));
 fs.writeFileSync(process.argv[2], "// Mappe delle campagne in stile pergamena (costa Natural Earth, dominio pubblico): generato da tools/campaign-maps/gen3.mjs\nwindow.ADLG_CPMAPS = " + JSON.stringify(out) + ";\n");

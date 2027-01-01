@@ -66,8 +66,17 @@ exec(head+r'''
     st=mk({teams:true});o.team=Object.values(st.factions).map(f=>f.team);q=J(st);q.armies.find(a=>a.side==='u1').region='capua';q.armies.find(a=>a.side==='u3').region='capua';o.teamPeace=C._mpResolve(q,{}).pending.length;
     q=J(st);q.owner.carth='u1';q.armies=q.armies.filter(a=>a.side!=='u2');q=C._mpResolve(q,{});o.win=[q.phase,q.winTeam,['u1','u3'].includes(q.win)];o.snap=q.snap.length;return o}"""); print(m)
   if m!={'war':1,'off':'truce','gave':[35,25],'dip':'truce','peace':[0,'orders',True],'broke':True,'keep':'u2','team':[0,1,0],'teamPeace':0,'win':['over',0,True],'snap':2}: errs.append('diplomazia e squadre: %s'%m)
+  # ---- fiumi, truppe speciali, squadre scelte
+  start('roman')
+  m=pg.evaluate("""()=>{const C=ADLG_CAMPAIGN,P=C._plus,S=C._state(),f=S.me,o={};S.treasury[f]=5000;const a=S.armies.find(x=>x.side===f);
+    a.from='arret';a.trail=['arret','roma'];a.region='roma';o.riv=P.advs(a,null,'roma').some(x=>x.k==='a_river'&&x.v===-1);a.from='capua';a.trail=['capua','roma'];o.noRiv=P.advs(a,null,'roma').some(x=>x.k==='a_river');a.from=null;a.trail=null;
+    o.noH=P.act(f,{t:'n',r:'roma',k:'horse'});o.noE=P.act(f,{t:'n',r:'roma',k:'eleph'});S.owner.cirta=f;S.owner.zama=f;const g0=S.treasury[f],sh=(k)=>{const v=[];for(let i=0;i<5;i++){const n=S.armies.length;const ok=P.act(f,{t:'n',r:'roma',k});v.push(ok&&S.armies.length===n+1?P.share(S.armies[n].army,k||'horse'):-1)}return v.reduce((x,y)=>x+y)/5};
+    o.price=(()=>{const q=S.treasury[f];P.act(f,{t:'n',r:'roma',k:'horse'});return q-S.treasury[f]})();const h=sh('horse'),n=sh();o.more=h>n+.03;o.sh=[h,n];
+    const F=__SFIDA_API,L=ADLG_APP.LISTS;const ps=['u1','u2','u3','u4'].map((u,i)=>({user_id:u,name:u,list_id:53,cap:['roma','carth','corin','gades'][i],team:[1,1,null,null][i],armies:[{points:100,army:F.botBuild(L[53],100,Math.random)}]}));
+    o.team=Object.values(C._mpInitial({id:'z',theme:'roman',rules:{teams:true}},ps).factions).map(x=>x.team);return o}"""); print(m); sh=m.pop('sh')
+  if m!={'riv':True,'noRiv':False,'noH':False,'noE':False,'price':110,'more':True,'team':[1,1,0,0]}: errs.append('fiumi, truppe, squadre: %s'%m)
   # ---- partite intere simulate: 16 turni per mappa, il giocatore muove a caso e usa azioni a caso
-  for th,diff in (('roman','3'),('punic','2'),('hyw','3'),('europe1066','2'),('comuni','1'),('diadochi','2'),('crociate','2'),('onin','2'),('mongoli','2')):
+  for th,diff in (('roman','3'),('punic','2'),('hyw','3'),('europe1066','2'),('comuni','1'),('diadochi','2'),('crociate','2'),('onin','2'),('mongoli','2'),('alessandro','2')):
     start(th,diff,True,'600')
     o=pg.evaluate("""()=>{const C=ADLG_CAMPAIGN,P=C._plus,S=C._state();const log=[];const t=performance.now();let acts=0,b=0;
       for(let i=0;i<16&&S.phase!=='over';i++){const f=S.me;const own=Object.keys(S.owner).filter(r=>S.owner[r]===f);

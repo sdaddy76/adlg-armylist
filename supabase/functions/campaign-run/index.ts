@@ -35,7 +35,7 @@ Deno.serve(async (req) => {
     const b = await req.json().catch(() => ({})); const id = String(b.id || "");
     const read = async () => (await admin.from("adlg_campaign").select("*").eq("id", id).maybeSingle()).data;
     let c = await read(); if (!c) return json({ error: "adlg_cp_notfound" }, 404);
-    const { data: ps } = await admin.from("adlg_campaign_player").select("user_id,name,list_id,cap,armies,joined_at").eq("campaign_id", id).order("joined_at"); const member = (ps || []).some((p) => p.user_id === me);
+    const { data: ps } = await admin.from("adlg_campaign_player").select("user_id,name,list_id,cap,armies,joined_at,team").eq("campaign_id", id).order("joined_at"); const member = (ps || []).some((p) => p.user_id === me);
     const { data: pf } = await admin.from("profiles").select("is_admin").eq("id", me).maybeSingle();
     if (!member && !c.open && c.created_by !== me && !pf?.is_admin) return json({ error: "non autorizzato" }, 403);
     const X = await load();
@@ -43,6 +43,7 @@ Deno.serve(async (req) => {
       if (c.created_by !== me) return json({ error: "non autorizzato" }, 403);
       if (c.status !== "signup") return json({ error: "adlg_cp_closed" }, 409);
       if ((ps || []).length < 2) return json({ error: "adlg_cp_few" }, 409);
+      if (c.rules?.teams && (ps || []).every((p) => p.team != null && p.team === ps![0].team)) return json({ error: "adlg_cp_oneteam" }, 409);
       const st = JSON.parse(JSON.stringify(X.initial(c, ps))); delete st.me;
       const { error } = await admin.rpc("adlg_campaign_start", { p_id: id, p_state: st }); return error ? json({ error: error.message }, 400) : json({ ok: true });
     }

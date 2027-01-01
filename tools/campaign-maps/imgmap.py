@@ -3,7 +3,6 @@
 #   python3 imgmap.py   (servono Pillow, numpy, scipy; i collegamenti vengono da roman.mjs via node)
 import json, re, math, heapq, subprocess, sys, os
 import numpy as np
-import cv2
 from PIL import Image, ImageFilter
 from skimage import measure
 from scipy import ndimage as ni
@@ -54,6 +53,19 @@ MAPS = [
       extra={"title": [728, 46, 24], "texts": [["1066", "1066", 1318, 722, 34]],
              "seas": [["Oceano Atlantico", "Atlantic Ocean", 170, 300, 0], ["Mare Mediterraneo", "Mediterranean Sea", 690, 690, 1], ["Mar Nero", "Black Sea", 935, 428, 0], ["Mare del Nord", "North Sea", 455, 130, 0]]}),
 ]
+# sfondi Midjourney: posizioni in pos-midjourney.json, mare già separato in img/<nome>-sea.png (bianco = mare)
+PM = json.load(open(os.path.join(HERE, "pos-midjourney.json")))
+def mj(name, frame, title, seas, texts=(), **kw):
+    z = lambda l: [[*q[:2], q[2] * 2, q[3] * 2, *q[4:]] for q in l]
+    MAPS.append(dict(name=name, mjs=name + ".mjs", png=name + "-src.jpg", seamask=name + "-sea.png", jpg="img/campaign/%s.jpg" % name, pos=PM[name], frame=frame, scale=2, G=3,
+                     extra={"k": 1.2, "title": [v * 2 for v in title], "texts": [[*q[:4], q[4] * 2] for q in z(texts)], "seas": z(seas)}, **kw))
+mj("hyw", (54, 54, 46, 46), (465, 84, 24), [["Golfo di Biscaglia", "Bay of Biscay", 165, 800, 0], ["Canale della Manica", "English Channel", 175, 400, 0], ["Mare del Nord", "North Sea", 470, 170, 0], ["Mediterraneo", "Mediterranean", 740, 1110, 0]], noterr=(85, 30, 680, 150))
+mj("comuni", (66, 70, 58, 58), (810, 128, 15), [["Mare Adriatico", "Adriatic Sea", 645, 500, 1], ["Mar Ligure", "Ligurian Sea", 170, 590, 0], ["Mar Tirreno", "Tyrrhenian Sea", 480, 860, 1]], noterr=(670, 70, 940, 200))
+mj("diadochi", (42, 48, 46, 46), (514, 53, 13), [["Mare Mediterraneo", "Mediterranean Sea", 268, 390, 1], ["Mar Nero", "Black Sea", 560, 185, 0], ["Mar Rosso", "Red Sea", 628, 610, 0], ["Mar Caspio", "Caspian Sea", 868, 290, 0], ["Golfo Persico", "Persian Gulf", 880, 560, 0]], noterr=(240, 20, 800, 90))
+mj("crociate", (33, 36, 29, 30), (510, 57, 7.2), [["Mare di Levante", "Levantine Sea", 150, 300, 1], ["Mar Rosso", "Red Sea", 300, 600, 0], ["Golfo Persico", "Persian Gulf", 890, 560, 0]], noterr=(340, 30, 700, 80))
+mj("onin", (34, 38, 32, 32), (548, 80, 15), [["Mar del Giappone", "Sea of Japan", 475, 185, 1], ["Oceano Pacifico", "Pacific Ocean", 800, 700, 1]], noterr=(230, 30, 860, 135))
+mj("mongoli", (54, 56, 38, 38), (730, 76, 17), [["Mar Giallo", "Yellow Sea", 1185, 470, 0], ["Mar Cinese Orientale", "East China Sea", 1270, 640, 0], ["Mar Caspio", "Caspian Sea", 208, 360, 0], ["Mar del Giappone", "Sea of Japan", 1290, 270, 0]], noterr=(510, 30, 950, 135))
+mj("alessandro", (62, 62, 50, 50), (770, 55, 13.5), [["Mare Mediterraneo", "Mediterranean Sea", 250, 420, 1], ["Mar Nero", "Black Sea", 500, 165, 0], ["Mar Caspio", "Caspian Sea", 850, 250, 0], ["Golfo Persico", "Persian Gulf", 890, 620, 0], ["Mare Arabico", "Arabian Sea", 1180, 672, 0], ["Mar Rosso", "Red Sea", 500, 650, 0]], noterr=(560, 20, 980, 100))
 def big(m, n):
     # solo i mari veri: gli specchi d'acqua isolati (estuari, insenature chiuse) non portano da nessuna parte
     l, k = ni.label(m); sz = ni.sum(m, l, range(1, k + 1)); return np.isin(l, [i + 1 for i in range(k) if sz[i] >= n])
@@ -143,15 +155,17 @@ for M in MAPS:
     src = json.loads(subprocess.check_output(["node", "-e", "import('%s/%s').then(m=>console.log(JSON.stringify({N:m.N,E:m.E})))" % (HERE, M["mjs"])]))
     im = Image.open(os.path.join(HERE, "img", M["png"])).convert("RGB"); W, H = im.size; POS = M["pos"]
     Z = M.get("scale", 1)
-    s = np.asarray(im).astype(int).sum(2); dark = ni.binary_dilation(s < M["dark"], iterations=1)
-    if M.get("wall"): dark[:, M["wall"]:M["wall"] + 4] = True  # sul bordo del ritaglio la costa è tagliata: si chiude
-    lab, _ = ni.label(~dark)
-    sea = np.zeros(s.shape, bool)
-    for x, y in M["seeds"]:
-        if lab[y, x]: sea |= lab == lab[y, x]
-    sea = ni.binary_dilation(sea, iterations=M["grow"])
-    for x1, y1, x2, y2 in M["seabox"]: sea[y1:y2, x1:x2] = True
-    G = 4; GW, GH = W // G, H // G
+    if M.get("seamask"): sea = np.asarray(Image.open(os.path.join(HERE, "img", M["seamask"])).convert("L")) > 127
+    else:
+      s = np.asarray(im).astype(int).sum(2); dark = ni.binary_dilation(s < M["dark"], iterations=1)
+      if M.get("wall"): dark[:, M["wall"]:M["wall"] + 4] = True  # sul bordo del ritaglio la costa è tagliata: si chiude
+      lab, _ = ni.label(~dark)
+      sea = np.zeros(s.shape, bool)
+      for x, y in M["seeds"]:
+          if lab[y, x]: sea |= lab == lab[y, x]
+      sea = ni.binary_dilation(sea, iterations=M["grow"])
+      for x1, y1, x2, y2 in M["seabox"]: sea[y1:y2, x1:x2] = True
+    G = M.get("G", 4); GW, GH = W // G, H // G
     seaG = sea[:GH * G, :GW * G].reshape(GH, G, GW, G).mean((1, 3)) > .5
     ft, fb, fl, fr = M["frame"]; frame = np.zeros((GH, GW), bool); frame[:ft // G] = True; frame[-(fb // G):] = True; frame[:, :fl // G] = True; frame[:, -(fr // G):] = True
     landG = ~seaG & ~frame; seaG = seaG & ~frame
@@ -180,18 +194,4 @@ for M in MAPS:
         for n in nodes: n[2] *= Z; n[3] *= Z
     out = {"img": M["jpg"], "w": W, "h": H, "nodes": nodes, "edges": [e[:3] for e in src["E"]], "roads": roads, "routes": routes, "cells": terr}; out.update(M["extra"])
     OUT += "window.ADLG_CPMAPS.%s = %s;\n" % (M["name"], json.dumps(out, ensure_ascii=False, separators=(",", ":")))
-# mappe disegnate (gen3.mjs): strade e rotte rifatte sulla forma della terra, così le strade non passano mai sul mare e le rotte mai sulla terra
-for name in ("hyw", "comuni", "diadochi", "crociate", "onin", "mongoli", "alessandro"):
-    D = json.loads(subprocess.check_output(["node", "-e", "global.window={};require('%s/js/campaign-maps.js');const m=window.ADLG_CPMAPS.%s;console.log(JSON.stringify({w:m.w,h:m.h,land:m.land,nodes:m.nodes,edges:m.edges}))" % (os.path.abspath(ROOT), name)]))
-    W, H = int(D["w"]), int(D["h"]); mask = np.zeros((H, W), np.uint8)
-    polys = [np.array([[float(v) for v in q.split(",")] for q in re.split("[LM]", sub) if q], np.float32).round().astype(np.int32) for sub in D["land"].split("Z") if sub.strip()]
-    for q in polys: cv2.fillPoly(mask, [q], 1)
-    G = 3; GW, GH = W // G, H // G; mg = mask[:GH * G, :GW * G].reshape(GH, G, GW, G).mean((1, 3)); fr = np.zeros((GH, GW), bool); fr[:6] = fr[-6:] = True; fr[:, :6] = fr[:, -6:] = True
-    landG = (mg > .5) & ~fr; seaG = big((mg < .5) & ~fr, 900); P = {n[0]: (n[2], n[3]) for n in D["nodes"]}; roads = []; routes = []; bad = []
-    for e in D["edges"]:
-        seaE = len(e) > 2 and e[2]; d = route(seaG if seaE else landG, P[e[0]], P[e[1]], 3, 34 if seaE else 12)
-        if not d: bad.append("%s–%s" % (e[0], e[1]))
-        roads.append(0 if seaE else (d or 0)); routes.append((d or 0) if seaE else 0)
-    print(name, "senza percorso:", bad)
-    OUT += "Object.assign(window.ADLG_CPMAPS.%s, %s);\n" % (name, json.dumps({"roads": roads, "routes": routes, "rivers": []}, separators=(",", ":")))
 open(os.path.join(ROOT, "js", "campaign-maps-img.js"), "w").write(OUT)

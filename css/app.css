@@ -1361,3 +1361,4 @@ nav.sftabs a.on { background: var(--acc); color: #fff; border-color: var(--acc);
 .cpend #cpNext{width:100%;min-height:44px;margin-bottom:6px}
 .cpscrep{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:3px;font-size:.84rem;min-width:220px}.cpscrep li{display:grid;grid-template-columns:1fr 64px 44px;gap:7px;align-items:center}.cpscrep i{height:9px;background:#e6dcc3;border-radius:3px;overflow:hidden}.cpscrep i b{display:block;height:100%;background:#7a2c34}.cpscrep em{font-style:normal;font-weight:700;text-align:right}
 .cpmapbox .cpinfo.mv .cpscrep{display:grid}
+.cpmapbox .cpinfo{max-height:calc(100% - 8px);overflow:auto;box-sizing:border-box}.cpmapbox .cpinfo:has(.cpscrep){max-width:min(310px,84%)}.cpscrep li{line-height:1.2}

@@ -494,7 +494,9 @@
       const b = box0.getBoundingClientRect(), q = c.getBoundingClientRect(), v = mw.getBoundingClientRect(); const cx = q.left + q.width / 2, cy = q.top + q.height / 2;
       el.style.visibility = cx < v.left || cx > v.right || cy < v.top || cy > v.bottom ? "hidden" : "visible";
       const w = el.offsetWidth, h = el.offsetHeight, gap = 8; const below = q.bottom - b.top + gap, above = q.top - b.top - gap - h;
-      el.style.left = Math.max(4, Math.min(b.width - w - 4, cx - b.left - w / 2)) + "px"; el.style.top = (below + h <= b.height || above < 0 ? below : above) + "px"; };
+      const fits = below + h <= b.height || above >= 0; // scheda alta (scout): di fianco alla città, sempre dentro il riquadro
+      const side = q.right - b.left + gap + w <= b.width ? q.right - b.left + gap : q.left - b.left - gap - w;
+      el.style.left = Math.max(4, Math.min(b.width - w - 4, fits ? cx - b.left - w / 2 : side)) + "px"; el.style.top = (fits ? (below + h <= b.height ? below : above) : Math.max(4, Math.min(b.height - h - 4, cy - b.top - h / 2))) + "px"; };
     const place = () => { if (pop && INFO) put(pop, INFO); };
     // con il mouse la scheda si apre già passando sulla città o su una pedina; il clic la lascia aperta
     const hov = host.querySelector("#cpHov");

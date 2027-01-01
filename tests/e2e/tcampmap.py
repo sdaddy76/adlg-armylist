@@ -55,6 +55,7 @@ with sync_playwright() as p:
   pg.evaluate("()=>{const x=document.querySelector('#cpNewsX');if(x)x.click()}"); pg.click('#cpZm'); pg.wait_for_timeout(200)
   pg.evaluate("()=>document.querySelector('[data-cpreg=carth]').dispatchEvent(new PointerEvent('pointerenter',{pointerType:'mouse'}))"); pg.wait_for_timeout(200)
   tx=pg.locator('#cpHov').inner_text(); print('scheda', tx.replace('\n',' | ')); pg.evaluate("()=>document.querySelector('.cpmapbox').scrollIntoView({block:'center'})"); pg.screenshot(path='/tmp/scout.png')
+  if not pg.evaluate("()=>{const a=document.querySelector('#cpHov').getBoundingClientRect(),b=document.querySelector('.cpmapbox').getBoundingClientRect();return a.top>=b.top&&a.bottom<=b.bottom+1&&a.left>=b.left&&a.right<=b.right}"): errs.append('scheda fuori dal riquadro')
   if '%' not in tx or ' pt' in tx or 'unità' in tx or '#' in tx: errs.append('scheda con gli scout')
   pg.evaluate("()=>{const S=ADLG_CAMPAIGN._state();S.armies.forEach(a=>{if(a.side===S.bot)a.seenBy=[]})}")
   pg.evaluate("()=>document.querySelector('#cpEnd').click()"); pg.wait_for_timeout(2500)

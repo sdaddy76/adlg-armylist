@@ -1543,7 +1543,7 @@
     ST.A = { src: "camp", army: cp(a), orders: {}, ordersFor: a.army.list, posture: "balanced" }; ST.B = { src: "bot", botList: b.army.list, army: cp(b), orders: {}, ordersFor: b.army.list, posture: "balanced" }; ST.tour = ""; ST.prep = null; ST.res = null; prepare(); go("bot"); renderSfida(); }
   const campEnd = () => { ST.camp = null; ST.A = { src: "cur" }; ST.B = { src: "typ", list: null }; ST.prep = null; ST.res = null; };
   window.__SFIDA_API = { unlocked, campBattle, botBuild, botPlan, errsOf,
-    quickBattle: (arA, arB, seed, region) => { const iA = sideInput(arA, {}, {}, false), iB = sideInput(arB, {}, {}, false); const pA = botPlan(arA, arB), pB = botPlan(arB, arA);
+    quickBattle: (arA, arB, seed, region) => { if (!Object.keys(LISTS || {}).length) sync(); const iA = sideInput(arA, {}, {}, false), iB = sideInput(arB, {}, {}, false); const pA = botPlan(arA, arB), pB = botPlan(arB, arA);
       const res = BT().play({ S: iA.S, place: iA.place, genAt: genAtOf(arA, {}, {}, {}), camp: campCfg(arA, {}), orders: pA.orders, then: pA.orders.then, posture: pA.posture, amb: [] },
         { S: iB.S, place: iB.place, genAt: genAtOf(arB, {}, {}, {}), camp: campCfg(arB, {}), orders: pB.orders, then: pB.orders.then, posture: pB.posture, amb: [] }, { seed, region, initA: Math.random() < .5 });
       return { res, score: BT().score(res) }; } };

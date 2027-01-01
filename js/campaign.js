@@ -108,7 +108,12 @@
     return { id: "a" + Date.now().toString(36) + rnd(1e6).toString(36), side: f, region, army: ar, base: JSON.parse(JSON.stringify(ar)), points, list, order: null, from: null }; }
 
   // ---------- stato ----------
-  const enemy = (a, b) => a !== b; // fazioni ostili tra loro
+  // fazioni ostili tra loro: non lo sono i compagni di squadra né chi ha firmato una tregua o un'alleanza
+  const pair = (a, b) => [a, b].sort().join("|");
+  const team = (f) => (S.mp && S.teams && S.factions[f] ? S.factions[f].team : null);
+  const treaty = (a, b) => (S.mp && S.dip && S.dip[pair(a, b)]) || null;
+  const mates = (a, b) => a !== b && ((team(a) != null && team(a) === team(b)) || (treaty(a, b) || {}).k === "ally"); // si vedono gli eserciti a vicenda
+  const enemy = (a, b) => a !== b && !(team(a) != null && team(a) === team(b)) && !treaty(a, b);
   const mv = (a) => moveRange(a.army) + P.extraMove(a);
   const regionOf = (r) => REGION_BATTLE[REG(S)[r].terrain] || "Pianura";
   const P = window.ADLG_CPPLUS({ S: () => S, T: (k, p) => T(k, p), esc: (x) => esc(x), REG, SF, rnd, season, nbrs, isSea, isCap, coastal, yearOf, other, cost, nUnits, loseUnits,
@@ -128,7 +133,7 @@
   // le rotte per mare contano come strada solo tra due regioni proprie (porti tenuti dalla stessa fazione: es. Inghilterra–Calais)
   const supplyNbrs = (r, f) => THEMES[S.theme].edges.filter((e) => (e[0] === r || e[1] === r) && (!e[2] || (owner(e[0]) === f && owner(e[1]) === f))).map((e) => (e[0] === r ? e[1] : e[0]));
   const capOf = (f) => facs(S)[f].cap;
-  const hostile = (r, f) => !!owner(r) && owner(r) !== f; // regione di un'altra fazione (le neutrali non bloccano)
+  const hostile = (r, f) => !!owner(r) && enemy(owner(r), f); // regione di un'altra fazione (le neutrali non bloccano)
   function supplied(a) { const cap = capOf(a.side); if (owner(cap) !== a.side) return false; if (a.region === cap) return true;
     const seen = new Set([a.region]); let q = [a.region];
     while (q.length) { const nx = []; for (const r of q) for (const n of supplyNbrs(r, a.side)) { if (seen.has(n) || hostile(n, a.side)) continue; if (n === cap) return true; seen.add(n); nx.push(n); } q = nx; }
@@ -137,13 +142,15 @@
   function capDist(a) { const cap = capOf(a.side); if (a.region === cap) return 0; const seen = new Set([a.region]); let q = [a.region], d = 0;
     while (q.length) { d++; const nx = []; for (const r of q) for (const n of nbrs(S, r, "summer")) { if (seen.has(n)) continue; if (n === cap) return d; seen.add(n); nx.push(n); } q = nx; }
     return 6; }
+  // fotografia dei proprietari alla fine di ogni turno (un carattere per città), per il diario
+  const snap = () => { const F = Object.keys(facs(S)); (S.snap = S.snap || []).push([S.turn, Object.keys(S.owner).map((r) => (S.owner[r] ? F.indexOf(S.owner[r]) : "-")).join("")]); if (S.snap.length > 250) S.snap.shift(); };
   const winterLoss = (a) => Math.min(5, Math.max(1, capDist(a)));
-  const log = (m) => { S.log.unshift(`${T("cpSeason_" + season(S))} ${yTxt(yearOf(S))}: ${m}`); S.log = S.log.slice(0, 80); };
+  const log = (m) => { (S.dia = S.dia || []).push(`${T("cpSeason_" + season(S))} ${yTxt(yearOf(S))}: ${m}`); if (S.dia.length > 600) S.dia.shift(); S.log.unshift(`${T("cpSeason_" + season(S))} ${yTxt(yearOf(S))}: ${m}`); S.log = S.log.slice(0, 80); };
 
   function startCampaign() {
     const th = THEMES[SETUP.theme]; const me = SETUP.side || Object.keys(th.factions)[0], bot = Object.keys(th.factions).find((x) => x !== me);
     S = { v: 1, theme: SETUP.theme, yEnd: SETUP.years ? endOf(th.years[0], SETUP.years) : null, me, bot, turn: 0, owner: {}, armies: [], treasury: { [me]: 0, [bot]: 0 }, log: [], budget: SETUP.budget, phase: "build", left: SETUP.budget, battles: [], plus: SETUP.plus !== false, diff: SETUP.diff || 2, events: SETUP.events !== false, auto: !!SETUP.auto };
-    th.regions.forEach((r) => (S.owner[r[0]] = r[5])); if (P.on()) P.start();
+    th.regions.forEach((r) => (S.owner[r[0]] = r[5])); snap(); if (P.on()) P.start();
     // il computer divide i suoi punti in eserciti da 200 (o 100 per il resto) nella capitale e nelle città
     let left = S.budget; const cities = th.regions.filter((r) => r[5] === bot && r[6]).map((r) => r[0]); let k = 0;
     while (left >= 100) { const p = left >= 200 ? 200 : 100; S.armies.push(newArmyFor(bot, th.factions[bot].lists[0], p, k === 0 ? th.factions[bot].cap : cities[k % cities.length])); left -= p; k++; }
@@ -206,7 +213,7 @@
     if (season(S) === "winter") { // le armate non rifornite perdono unità a caso
       S.armies.forEach((a) => { if (!supplied(a) && !P.winterSafe(a)) { const n = winterLoss(a); loseUnits(a.army, n); log(T("cpLogAttr", { a: armyName(a), n })); } });
       S.armies = S.armies.filter(alive); }
-    S.turn++;
+    S.turn++; snap();
     if (season(S) === "spring") { [S.me, S.bot].forEach((f) => (S.treasury[f] += Math.round(income(f) * (P.on() && f === S.bot ? [1, .75, 1, 1.25][S.diff || 2] : 1)))); botSpend(); log(T("cpLogIncome", { n: S.treasury[S.me] })); }
     P.newSeason([S.me, S.bot]); S.armies = S.armies.filter(alive);
     const win = winner(); if (win) { S.phase = "over"; S.win = win; log(T("cpLogWin", { f: fN(win) })); }
@@ -229,7 +236,7 @@
     S.battles.push(rec); log(T("cpLogBattle", { r: rec.r, a: rec.a, b: rec.b, x: sa, y: sb })); if (sa === sb) P.after(a, b, true); else P.after(sa > sb ? a : b, sa > sb ? b : a); }
   function stat(f, k, n) { if (!S.mp) return; S.stats = S.stats || {}; const x = (S.stats[f] = S.stats[f] || {}); x[k] = (x[k] || 0) + (n == null ? 1 : n); }
   // ritirata: dove era prima, altrimenti in una regione vicina propria senza nemici; se non c'è, l'esercito è distrutto
-  function retreat(x, r) { const ok = (n) => !armiesIn(n).some((b) => b.side !== x.side) && (owner(n) === x.side || n === x.from);
+  function retreat(x, r) { const ok = (n) => !armiesIn(n).some((b) => enemy(b.side, x.side)) && (owner(n) === x.side || n === x.from);
     const dest = x.from && ok(x.from) ? x.from : nbrs(S, r, "summer").find((n) => owner(n) === x.side && ok(n));
     if (dest) x.region = dest; else { x.army.corps.forEach((c) => (c.units = [])); log(T("cpLogDestroyed", { a: armyName(x) })); } x.from = null; }
   function winner() { const th = THEMES[S.theme]; for (const f of Object.keys(th.factions)) { const foe = other(S, f); if (owner(th.factions[foe].cap) === f) return f; if (!P.on() && !S.armies.some((a) => a.side === foe) && S.turn > 0) return f; }
@@ -252,15 +259,15 @@
     while (q.length && d < max) { d++; const nx = []; for (const r of q) for (const n of nbrs(S, r, "summer")) { if (seen.has(n)) continue; if (n === b) return d; seen.add(n); nx.push(n); } q = nx; } return Infinity; }
   // known: composizione completa (esercito proprio, o già affrontato in battaglia); scouted: solo la stima degli scout
   const scoutRange = (x) => (x.scout === 2 ? 3 : SCOUT_RANGE);
-  const known = (b, f) => b.side === f || (b.seenBy || []).includes(f);
-  const scouted = (b, f) => !known(b, f) && S.armies.some((x) => x.side === f && x.scout && cityDist(x.region, b.region, scoutRange(x)) <= scoutRange(x));
+  const known = (b, f) => b.side === f || mates(b.side, f) || (b.seenBy || []).includes(f);
+  const scouted = (b, f) => b.hid ? !!b.rep : !known(b, f) && S.armies.some((x) => x.side === f && x.scout && cityDist(x.region, b.region, scoutRange(x)) <= scoutRange(x));
   // rapporto degli scout: quota di ogni tipo di truppa, arrotondata alla decina; niente numeri, punti o lista
   const SCOUT_TYPES = ["li", "mi", "hi", "lc", "mc", "hc", "el", "ch", "art"];
   function troopType(t) { t = String(t || ""); if (/^Light infantry/.test(t)) return "li"; if (/^Light (cavalry|camelry)/.test(t)) return "lc";
     if (/artillery$|artillery integrated|War wagon/.test(t) && !/^Elephant/.test(t)) return "art"; if (/^Elephant/.test(t)) return "el"; if (/chariot/i.test(t)) return "ch";
     if (/on foot|^(½ )?Heavy (swordsmen|spearmen)|^Pikemen|^Levy/.test(t)) return "hi"; if (/^Medium (cavalry|camelry|knight)/.test(t)) return "mc"; if (/^Heavy (cavalry|knight)|^Cataphract/.test(t)) return "hc"; return "mi"; }
   // scout esperti: al 5%; se il nemico ha i suoi scout: al 20%; false informazioni: le quote sono scambiate tra i tipi di truppa
-  function scoutReport(a) { const us = unitsOf(a.army), g = {}; us.forEach((u) => { const k = troopType(u.it && u.it.type); g[k] = (g[k] || 0) + 1; });
+  function scoutReport(a) { if (a.rep) return a.rep; const us = unitsOf(a.army), g = {}; us.forEach((u) => { const k = troopType(u.it && u.it.type); g[k] = (g[k] || 0) + 1; });
     const best = S.armies.some((x) => x.side === S.me && x.scout === 2 && cityDist(x.region, a.region, 3) <= 3); const st = a.scout && P.on() ? 20 : best ? 5 : 10;
     if (a.fake > S.turn) { const T6 = SCOUT_TYPES.slice(0, 6), v = T6.map((k) => g[k] || 0), h = 2 + ([...a.id].reduce((t, c) => t + c.charCodeAt(0), 0) % 3); T6.forEach((k, i) => (g[k] = v[(i + h) % 6])); }
     return SCOUT_TYPES.filter((k) => g[k]).map((k) => { const v = (100 * g[k]) / us.length; return { k, p: Math.round(v / st) * st }; }).sort((x, y) => y.p - x.p); }
@@ -454,6 +461,20 @@
     const qk = host.querySelector("#cpQuick"); if (qk) qk.onclick = () => { while (S.left >= 100) { const p = S.left >= 200 ? 200 : 100; S.armies.push(newArmyFor(S.me, f.lists[0], p, f.cap)); S.left -= p; } begin(); };
   }
 
+  // diario illustrato: andamento delle città, una mappa per anno e la cronaca; si stampa o si salva in PDF
+  function openDiary() { const th = THEMES[S.theme], M = th.map, F = Object.keys(facs(S)), ids = Object.keys(S.owner), y0 = S.y0 != null ? S.y0 : th.years[0]; const sn = S.snap || []; const yr = (t) => y0 + Math.floor(t / 4);
+    const mapAt = (str) => `<svg viewBox="0 0 ${M.w} ${M.h}">${M.img ? `<image href="${M.img}" width="${M.w}" height="${M.h}" preserveAspectRatio="none"/>` : `<rect width="${M.w}" height="${M.h}" fill="#c6d7da"/><path d="${M.land}" fill="#f4e8c8"/>`}${(M.cells || []).map((d, i) => { const k = ids.indexOf(M.nodes[i][0]), f = F[+str[k]]; return d && str[k] !== "-" && f ? `<path d="${d}" fill="${facs(S)[f].color}" fill-opacity=".55" stroke="#fff6dc" stroke-width="${M.w / 900}"/>` : ""; }).join("")}${M.nodes.map((n) => { const c = str[ids.indexOf(n[0])], f = c !== "-" && F[+c]; return `<circle cx="${n[2]}" cy="${n[3]}" r="${M.w / 190}" fill="${f ? facs(S)[f].color : "#fff8e2"}" stroke="#1f150a" stroke-width="${M.w / 1100}"/>`; }).join("")}</svg>`;
+    const cnt = sn.map(([t, str]) => F.map((_, i) => [...str].filter((c) => c === String(i)).length)), mx = Math.max(4, ...cnt.flat()), W = 640, H = 150, X = (i) => 30 + (i * (W - 40)) / Math.max(1, sn.length - 1), Y = (v) => H - 20 - (v * (H - 34)) / mx;
+    const chart = sn.length > 1 ? `<svg viewBox="0 0 ${W} ${H}" class="cpdch"><path d="M30,8 V${H - 20} H${W - 8}" fill="none" stroke="#8a6a3a"/><text x="4" y="16" font-size="11">${mx}</text><text x="12" y="${H - 18}" font-size="11">0</text>${F.map((f, k) => `<polyline points="${cnt.map((c, i) => `${X(i).toFixed(1)},${Y(c[k]).toFixed(1)}`).join(" ")}" fill="none" stroke="${facs(S)[f].color}" stroke-width="3"/>`).join("")}</svg>` : "";
+    const byY = {}; (S.dia || []).forEach((l) => { const i = l.indexOf(": "), d = l.slice(0, i), y = d.replace(/^\S+ /, ""); (byY[y] = byY[y] || []).push([d.split(" ")[0], l.slice(i + 2)]); });
+    const snY = {}; sn.forEach(([t, str]) => (snY[yTxt(yr(Math.max(0, t - 1)))] = str));
+    const el = document.createElement("div"); el.className = "cpdiary"; el.innerHTML = `<div class="cpdbar noprint"><button type="button" class="pri" data-d="p">🖨 ${T("cpDiaryPrint")}</button><button type="button" data-d="x">✕ ${T("cpDesel")}</button></div>
+      <article><h1>${esc(S.mp ? MP.c.name : themeName(S.theme))}</h1><p>${esc(themeName(S.theme))} · ${yTxt(y0)} – ${yTxt(yearOf(S))}</p><p class="cplegend">${F.map((f) => `<span class="cpfac"><i style="background:${facs(S)[f].color}"></i>${esc(fN(f))}</span>`).join(" ")}</p>
+      ${S.phase === "over" && S.win ? `<p class="cpdw">👑 ${esc(T("cpLogWin", { f: fN(S.win) }))}</p>` : ""}${chart ? `<h2>${T("cpDiaryCities")}</h2>${chart}` : ""}
+      ${Object.entries(byY).map(([y, L]) => `<section><h2>${esc(y)}</h2>${snY[y] ? `<div class="cpdmap">${mapAt(snY[y])}</div>` : ""}<ul>${L.map(([s1, t]) => `<li><b>${esc(s1)}.</b> ${esc(t)}</li>`).join("")}</ul></section>`).join("")}</article>`;
+    document.body.appendChild(el); document.documentElement.classList.add("cpdopen"); const off = () => { el.remove(); document.documentElement.classList.remove("cpdopen"); window.removeEventListener("hashchange", off); }; window.addEventListener("hashchange", off);
+    el.querySelector('[data-d="x"]').onclick = off; el.querySelector('[data-d="p"]').onclick = () => window.print(); }
+  const iWon = () => S.win === S.me || (S.winTeam != null && team(S.me) === S.winTeam);
   function renderPlay(host) { const th = THEMES[S.theme], R = REG(S); const sea = season(S);
     const myArmies = S.armies.filter((a) => a.side === S.me);
     const sel = SEL ? S.armies.find((a) => a.id === SEL) : null;
@@ -469,7 +490,7 @@
         ${S.mp ? mpLegend() : `<span class="cplegend">${[S.me, S.bot].map((f) => `<span class="cpfac"><i style="background:${facs(S)[f].color}"></i>${esc(facName(S.theme, f))}${f === S.me ? " (" + T("cpYou") + ")" : " 🤖"}</span>`).join(" ")}</span>`}</div>
       ${S.mp ? mpInfo() : ""}
       ${seasonHelp()}${P.rulesHtml()}
-      ${S.phase === "over" ? `<p class="msg ${S.win === S.me ? "ok" : "err"}"><b>${S.win === S.me ? "🏆 " + T("cpYouWin") : "💀 " + T("cpYouLose")}</b></p>` : ""}
+      ${S.phase === "over" ? `<p class="msg ${iWon() ? "ok" : "err"}"><b>${iWon() ? "🏆 " + T("cpYouWin") : "💀 " + T("cpYouLose")}</b></p>` : ""}
       <div class="cpgrid${th.map ? " wide" : ""}"><div class="cpmapbox"><div class="cpmapw" id="cpMapW"></div><div class="cpzoom">${[["cpZp", "+", "cpZoomIn"], ["cpZm", "−", "cpZoomOut"], ["cpZa", "🗺", "cpWhole"], ["cpZc", "🎯", "cpMine"], ["cpZf", FULL ? "✕" : "⛶", FULL ? "cpFullX" : "cpFull"]].map(([id, t, k, on]) => `<button type="button" id="${id}" class="${on ? "on" : ""}" title="${esc(T(k))}" aria-label="${esc(T(k))}">${t}</button>`).join("")}</div><div class="cpmini" id="cpMini" title="${esc(T("cpMiniT"))}"></div>${INFO && R[INFO] ? `<div class="cpinfo${sel ? " mv" : ""}" id="cpInfo"><button type="button" class="x" id="cpInfoX" aria-label="${esc(T("cpDesel"))}">✕</button>${cityCard(INFO)}</div>` : ""}<div class="cpinfo hov" id="cpHov" hidden></div>${fightBox()}${newsBox()}</div><div class="cpside">
         ${sel ? `<div class="cpsel"><b>${esc(armyName(sel))}</b><br><span class="small">${nUnits(sel.army)} ${T("unitsWord")} · ${T("cpMoves", { n: mv(sel) })} · ${supplied(sel) ? "✓ " + T("cpSupplied") : "⚠ " + T("cpUnsuppliedN", { n: winterLoss(sel) })}</span>
           <p class="small">${pathOf(sel).length ? `🧭 ${esc([sel.region, ...pathOf(sel)].map((r) => R[r].name).join(" → "))}` : ""}</p>
@@ -484,6 +505,7 @@
         ${spring && canOrder() && S.treasury[S.me] >= 100 && owner(capOf(S.me)) === S.me ? `<p><button type="button" id="cpNewArmy">➕ ${T("cpNewArmy", { p: 100 })}</button></p>` : ""}
         ${S.battles.length ? `<h4>⚔ ${T("cpBattles")}</h4><ul class="cpbat">${S.battles.map((b) => `<li><b>${esc(b.r)}</b>: ${esc(b.a)} – ${esc(b.b)} <b>${b.sa}–${b.sb}</b><br><span class="small">${esc(b.out)}</span></li>`).join("")}</ul>` : ""}
         <div class="cpend">${idle.length ? `<button type="button" id="cpNext">➡ ${T("cpNextArmy", { n: idle.length })}</button>` : S.phase !== "over" && canOrder() && myArmies.length ? `<p class="small ok">✓ ${T("cpAllSet")}</p>` : ""}${S.mp ? mpSideButtons() : S.phase === "over" || S.phase === "fight" ? "" : `<p><button type="button" class="pri" id="cpEnd">⏭ ${T("cpEndTurn")}</button></p>`}</div>
+        ${(S.dia || []).length ? `<p><button type="button" id="cpDiary">📖 ${T("cpDiary")}</button></p>` : ""}
         <details><summary>${T("cpLog")}</summary><ul class="cplog small">${S.log.map((l) => `<li>${esc(l)}</li>`).join("")}</ul></details>
         ${S.mp ? `<p><a href="#sfida-camp">← ${T("cpBackList")}</a></p>` : `<p><button type="button" class="lnk" id="cpQuit">${T("cpQuit")}</button></p>`}</div></div></div>`);
     // clic su una città: senza esercito scelto si scelgono i propri eserciti che sono lì; con l'esercito scelto si aggiunge un passo
@@ -523,7 +545,7 @@
     // con il mouse la scheda si apre già passando sulla città o su una pedina; il clic la lascia aperta
     const hov = host.querySelector("#cpHov");
     const hovOff = () => { hov.hidden = true; if (pop) pop.hidden = false; };
-    const hovOn = (id) => { if (drag) return; const go = sel && canOrder() && nextSteps(sel).includes(id); hov.innerHTML = cityCard(id) + (go ? `<p class="act">👆 ${T(armiesIn(id).some((a) => a.side !== S.me) ? "cpClickAttack" : "cpClickMove")}</p>` : ""); hov.classList.toggle("mv", !!sel); hov.hidden = false; if (pop) pop.hidden = true; put(hov, id); };
+    const hovOn = (id) => { if (drag) return; const go = sel && canOrder() && nextSteps(sel).includes(id); hov.innerHTML = cityCard(id) + (go ? `<p class="act">👆 ${T(armiesIn(id).some((a) => enemy(a.side, S.me)) ? "cpClickAttack" : "cpClickMove")}</p>` : ""); hov.classList.toggle("mv", !!sel); hov.hidden = false; if (pop) pop.hidden = true; put(hov, id); };
     const ix = host.querySelector("#cpInfoX"); if (ix) ix.onclick = () => { INFO = null; render(); };
     const on = (id, f) => { host.querySelector(id).onclick = f; };
     on("#cpZp", () => zoomTo(ZOOM * 1.4)); on("#cpZm", () => zoomTo(ZOOM / 1.4)); on("#cpZa", () => { ZAUTO = false; ZOOM = 1; draw(); });
@@ -547,7 +569,7 @@
     const nx = host.querySelector("#cpNext"); if (nx) nx.onclick = () => { const k = idle.findIndex((a) => a.id === SEL), a = idle[(k + 1) % idle.length]; PICK = null; INFO = null; SEL = a.id; ZOOM = Math.max(ZOOM, playZ()); CENTER = [R[a.region].x, R[a.region].y]; render(); };
     const doAct = (o) => { const keep = o.t === "fo" || o.t === "h" || o.t === "s2" || o.t === "fk"; if (!P.act(S.me, o, !!S.mp)) return AP().toast(P.tx("noCoin")); if (S.mp) MPO.acts.push(o); if (!keep) SEL = o.t === "sp" || o.t === "mg" ? null : SEL; save(S); render(); };
     host.querySelectorAll("[data-cpact]").forEach((b) => (b.onclick = () => doAct(JSON.parse(b.dataset.cpact))));
-    host.querySelectorAll("[data-cpfc]").forEach((el) => (el.querySelector("button").onclick = () => { const [x, y] = el.dataset.cpfc.split("|").map((id) => S.armies.find((q) => q.id === id)); el.innerHTML = "⏳"; setTimeout(() => { const from = x.from; x.from = x.region; el.innerHTML = `🎲 ${esc(R[y.region].name)}: <b>${esc(P.fcText(x, y, y.region))}</b>`; x.from = from; }, 20); }));
+    host.querySelectorAll("[data-cpfc]").forEach((el) => (el.querySelector("button").onclick = () => { const [x, y] = el.dataset.cpfc.split("|").map((id) => S.armies.find((q) => q.id === id)); el.innerHTML = "⏳"; if (y.hid) { if (!y.rep) { el.innerHTML = `🎲 ${esc(P.fcText(x, y, y.region))}`; return; } srv({ id: MP.c.id, action: "fc", a: x.id, b: y.id }).then((r) => { el.innerHTML = `🎲 ${esc(R[y.region].name)}: <b>${esc(r.text || "?")}</b>`; }); return; } setTimeout(() => { const from = x.from; x.from = x.region; el.innerHTML = `🎲 ${esc(R[y.region].name)}: <b>${esc(P.fcText(x, y, y.region))}</b>`; x.from = from; }, 20); }));
     host.querySelectorAll("[data-cpfl]").forEach((b) => (b.onclick = () => { const x = P.fleets().find((q) => q.id === b.dataset.cpfl); SEL = PICK = null; INFO = null; SELF = SELF === x.id ? null : x.id; if (SELF) CENTER = [R[x.region].x, R[x.region].y]; render(); }));
     const fp = host.querySelector("#cpFPlay"); if (fp) { const f = S.fight, get = (id) => S.armies.find((x) => x.id === id);
       const wait = (b, fn) => { b.disabled = true; b.textContent = "⏳ " + T("cpResolving"); setTimeout(() => { fn(); render(); }, 30); };
@@ -580,6 +602,7 @@
     host.querySelectorAll("[data-cpbuy]").forEach((b) => (b.onclick = () => { const a = S.armies.find((x) => x.id === b.dataset.cpbuy); if (!buyBack(a, 0)) return AP().toast(T("cpNoGold")); if (S.mp) MPO.buy.push(a.id); save(S); render(); }));
     const na = host.querySelector("#cpNewArmy"); if (na) na.onclick = () => { const x = newArmyFor(S.me, S.mp ? S.factions[S.me].list : th.factions[S.me].lists[0], 100, capOf(S.me)); if (S.mp) { x.fresh = true; MPO.newArmy++; }
       S.armies.push(x); S.treasury[S.me] -= 100; save(S); render(); };
+    const dy = host.querySelector("#cpDiary"); if (dy) dy.onclick = openDiary;
     if (S.mp) mpBind(host);
     const en = host.querySelector("#cpEnd"); if (en) en.onclick = () => { en.disabled = true; en.textContent = "⏳ " + T("cpResolving"); setTimeout(() => { endTurn(); SEL = SELF = PICK = INFO = null; render(); }, 30); };
     if (!S.mp) host.querySelector("#cpQuit").onclick = () => { if (!confirm(T("cpQuitQ"))) return; S = null; try { localStorage.removeItem(KEY); } catch (e) {} render(); };
@@ -591,7 +614,7 @@
   // o è scaduto il tempo (con controllo di versione). Le battaglie diventano partite della Sfida con 2 giorni di tempo: se non vengono
   // giocate, il sistema le gioca da solo e chi era in ritardo (non aveva completato la preparazione) subisce 2 perdite in più.
   const ARMY_SIZES = [100, 200, 300]; // i formati del regolamento
-  const rulesTxt = (c) => { const r = c.rules || {}; return [r.year != null ? `${T("cpYearL")}: ${yTxt(r.year)}` : "", `${T("cpYearsL")}: ${r.years ? yrs(r.years) + (r.year != null ? ` (${T("cpUntil", { y: yTxt(endOf(r.year, r.years)) })})` : "") : T("cpYearsAll")}`, r.armyMax ? `${T("cpArmyMaxL")}: ${r.armyMax}` : "", `${T("cpAlliesL")}: ${T("cpAllies_" + (r.allies || "any"))}`, r.plus ? T("cpPlusL") : ""].filter(Boolean).join(" · "); };
+  const rulesTxt = (c) => { const r = c.rules || {}; return [r.year != null ? `${T("cpYearL")}: ${yTxt(r.year)}` : "", `${T("cpYearsL")}: ${r.years ? yrs(r.years) + (r.year != null ? ` (${T("cpUntil", { y: yTxt(endOf(r.year, r.years)) })})` : "") : T("cpYearsAll")}`, r.armyMax ? `${T("cpArmyMaxL")}: ${r.armyMax}` : "", `${T("cpAlliesL")}: ${T("cpAllies_" + (r.allies || "any"))}`, r.plus ? T("cpPlusL") : "", r.diplo ? T("cpDiploL") : "", r.teams ? T("cpTeamsL") : "", r.live ? T("cpLiveL") : ""].filter(Boolean).join(" · "); };
   const COLORS = ["#a3262a", "#2b5a8a", "#2f7d3a", "#c07a12", "#6b3fa0", "#1f8a8a", "#8a5a2b", "#c2417a"];
   const sb = () => AP().sb, uid = () => (AP().session ? AP().session.user.id : null);
   const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -603,7 +626,7 @@
   const cities = (th) => THEMES[th].regions.filter((r) => r[6]);
   const stName = (c) => T("cpSt_" + c.status);
 
-  function mpLegend() { return `<span class="cplegend">${Object.entries(S.factions).map(([f, x]) => `<span class="cpfac${x.out ? " out" : ""}"><i style="background:${x.color}"></i>${esc(x.name)}${f === S.me ? " (" + T("cpYou") + ")" : ""}${x.out ? " ✝" : ""}</span>`).join(" ")}</span>`; }
+  function mpLegend() { return `<span class="cplegend">${Object.entries(S.factions).map(([f, x]) => `<span class="cpfac${x.out ? " out" : ""}"><i style="background:${x.color}"></i>${esc(x.name)}${f === S.me ? " (" + T("cpYou") + ")" : ""}${x.team != null && S.teams ? ` <small>${T("cpTeamN", { n: x.team + 1 })}</small>` : ""}${x.out ? " ✝" : ""}</span>`).join(" ")}</span>`; }
   function mpInfo() { const c = MP.c, who = MP.who || [];
     if (S.phase === "orders") return `<p class="small">⏳ ${T("cpOrdersDeadline", { d: fmtD(c.deadline) })} · ${T("cpOrdersWho")}: ${Object.entries(S.factions).filter(([, x]) => !x.out).map(([f, x]) => `${who.includes(f) ? "✅" : "⌛"} ${esc(x.name)}`).join(" · ")}</p>`;
     if (S.phase === "battles") return `<p class="small">⚔ ${T("cpBattlesWait", { d: fmtD(c.deadline) })}</p>`;
@@ -611,13 +634,19 @@
   function mpSideButtons() { if (S.phase === "over") return "";
     const meF = S.factions[S.me]; if (!meF) return `<p class="mut small">${T("cpSpectator")}</p>`;
     if (meF.out) return `<p class="msg err">✝ ${T("cpYouOut")}</p>`;
-    if (S.phase === "battles") { const pend = S.pending || [];
-      return `<h4>⚔ ${T("cpPendTitle")}</h4><ul class="cpbat">${pend.map((p) => { const mine = p.a.f === S.me || p.b.f === S.me; const R = REG(S);
-        return `<li><b>${esc(R[p.r].name)}</b>: ${esc(fN(p.a.f))} – ${esc(fN(p.b.f))}${p.match && mine ? ` <a class="btn pri" href="#sfida-m-${p.match}">⚔ ${T("cpPlayBattle")}</a>` : ""}</li>`; }).join("")}</ul>
-        <p class="mut small">${T("cpPendHelp")}</p>`; }
+    if (S.phase === "battles") { const pend = S.pending || [], R = REG(S);
+      const live = (p) => { const x = (MP.live || []).find((q) => q.region === p.r), iA = p.a.f === S.me, mine = iA || p.b.f === S.me, boss = MP.c.created_by === S.me; const a = S.armies.find((y) => y.id === p.a.id), b = S.armies.find((y) => y.id === p.b.id); const ok = x && (iA ? x.ok_a : x.ok_b);
+        const opt = (v) => Array.from({ length: 11 }, (_, n) => `<option${n === v ? " selected" : ""}>${n}</option>`).join("");
+        return `${x ? `<p class="small">📝 ${x.sa}–${x.sb} ${x.ok_a && x.ok_b ? "✅" : "· " + T("cpLiveWait", { n: esc(fN(x.ok_a ? p.b.f : p.a.f)) })}</p>` : ""}${mine && a && b ? `<details><summary class="small">${T("cpLiveArmies")}</summary>${[a, b].map((y) => `<p class="small"><b>${esc(fN(y.side))}</b>: ${esc(armyName(y))}<br>${esc(compo(y))}</p>`).join("")}</details>` : ""}
+          ${(mine || boss) && !(x && x.ok_a && x.ok_b) ? `<div class="row wrapr cplive" data-cplive="${p.r}"><label>${esc(fN(p.a.f))} <select data-k="a">${opt(x ? x.sa : 5)}</select></label><label>${esc(fN(p.b.f))} <select data-k="b">${opt(x ? x.sb : 5)}</select></label><button type="button" class="pri">${T(x && !ok ? "cpLiveConfirm" : "cpLiveSend")}</button></div>` : ""}`; };
+      return `<h4>⚔ ${T("cpPendTitle")}</h4><ul class="cpbat">${pend.map((p) => { const mine = p.a.f === S.me || p.b.f === S.me;
+        return `<li><b>${esc(R[p.r].name)}</b>: ${esc(fN(p.a.f))} – ${esc(fN(p.b.f))}${p.match && mine ? ` <a class="btn pri" href="#sfida-m-${p.match}">⚔ ${T("cpPlayBattle")}</a>` : ""}${S.live ? live(p) : ""}</li>`; }).join("")}</ul>
+        <p class="mut small">${T(S.live ? "cpLiveHelp" : "cpPendHelp")}</p>`; }
     const sent = (MP.who || []).includes(S.me);
     return `<p><button type="button" class="pri" id="cpSend">📨 ${T(sent ? "cpOrdersResend" : "cpOrdersSend")}</button></p>${sent ? `<p class="small ok">✅ ${T("cpOrdersSentNote")}</p>` : ""}`; }
-  function mpBind(host) { const b = host.querySelector("#cpSend"); if (!b) return;
+  function mpBind(host) {
+    host.querySelectorAll("[data-cplive]").forEach((el) => (el.querySelector("button").onclick = async () => { const v = (k) => +el.querySelector(`[data-k="${k}"]`).value; const { error } = await sb().rpc("adlg_campaign_live_set", { p_id: MP.c.id, p_region: el.dataset.cplive, p_sa: v("a"), p_sb: v("b") }); if (error) return AP().toast(cpErr(error)); AP().toast(T("cpLiveSaved")); MPFRESH = true; render(); }));
+    const b = host.querySelector("#cpSend"); if (!b) return;
     b.onclick = async () => { b.disabled = true; const o = { moves: {}, buy: MPO.buy.slice(), newArmy: MPO.newArmy, scout: MPO.scout.slice(), acts: MPO.acts.slice() };
       S.armies.filter((a) => a.side === S.me && pathOf(a).length && !a.fresh).forEach((a) => (o.moves[a.id] = pathOf(a)));
       const { error } = await sb().rpc("adlg_campaign_orders_set", { p_id: MP.c.id, p_turn: S.turn, p_orders: o });
@@ -626,26 +655,25 @@
   // ---------- regole della partita a più giocatori ----------
   function mpInitial(c, ps) { const th = THEMES[c.theme];
     const y0 = (c.rules && c.rules.year != null) ? c.rules.year : th.years[0];
-    const st = { v: 1, mp: true, theme: c.theme, y0, yEnd: c.rules && c.rules.years ? endOf(y0, c.rules.years) : null, turn: 0, phase: "orders", owner: {}, armies: [], treasury: {}, factions: {}, log: [], pending: [], battles: [], stats: {}, plus: !!(c.rules && c.rules.plus), events: !(c.rules && c.rules.events === false), armyMax: c.rules && c.rules.armyMax };
+    const st = { v: 1, mp: true, theme: c.theme, y0, yEnd: c.rules && c.rules.years ? endOf(y0, c.rules.years) : null, turn: 0, phase: "orders", owner: {}, armies: [], treasury: {}, factions: {}, log: [], pending: [], battles: [], stats: {}, plus: !!(c.rules && c.rules.plus), events: !(c.rules && c.rules.events === false), armyMax: c.rules && c.rules.armyMax, teams: !!(c.rules && c.rules.teams), live: !!(c.rules && c.rules.live), diplo: !!(c.rules && c.rules.diplo) };
     th.regions.forEach((r) => (st.owner[r[0]] = null));
-    ps.forEach((p, i) => { st.factions[p.user_id] = { name: p.name, list: p.list_id, cap: p.cap, color: COLORS[i % COLORS.length] }; st.owner[p.cap] = p.user_id; st.treasury[p.user_id] = 0;
+    ps.forEach((p, i) => { st.factions[p.user_id] = { name: p.name, list: p.list_id, cap: p.cap, color: COLORS[i % COLORS.length] }; if (st.teams) st.factions[p.user_id].team = i % 2; st.owner[p.cap] = p.user_id; st.treasury[p.user_id] = 0;
       (p.armies || []).forEach((x, k) => st.armies.push({ id: `a${i}x${k}${rnd(1e6).toString(36)}`, side: p.user_id, region: p.cap, army: x.army, base: clone(x.army), points: x.points, list: p.list_id, scout: !!x.scout, order: null, from: null })); });
-    S = st; if (P.on()) P.start(); log(T("cpLogStart", { t: themeName(c.theme) })); return st; }
+    S = st; snap(); if (P.on()) P.start(); log(T("cpLogStart", { t: themeName(c.theme) })); return st; }
   // ordini di tutti: acquisti di primavera, poi movimenti (calcolati sulle posizioni di partenza), poi le battaglie da giocare
   function mpResolveOrders(st, orders) { S = st; const R = REG(S); const alive = Object.keys(S.factions).filter((f) => !S.factions[f].out);
     if (season(S) === "spring") alive.forEach((f) => { const o = orders[f] || {};
       (o.buy || []).forEach((id) => { const a = S.armies.find((x) => x.id === id && x.side === f); if (a && supplied(a)) buyBack(a, 0); });
       (o.scout || []).forEach((id) => { const a = S.armies.find((x) => x.id === id && x.side === f); if (a && !a.scout && S.treasury[f] >= SCOUT_COST) { a.scout = true; S.treasury[f] -= SCOUT_COST; } });
       for (let i = 0; i < Math.min(3, +o.newArmy || 0); i++) if (S.treasury[f] >= 100 && owner(capOf(f)) === f) { S.armies.push(newArmyFor(f, S.factions[f].list, 100, capOf(f))); S.treasury[f] -= 100; } });
-    alive.forEach((f) => (((orders[f] || {}).acts) || []).slice(0, 60).forEach((o) => { if (o && typeof o === "object") P.act(f, o, false); }));
+    alive.forEach((f) => (((orders[f] || {}).acts) || []).slice(0, 60).forEach((o) => { if (o && typeof o === "object") { if (DIPT.includes(o.t)) dipAct(f, o, false); else P.act(f, o, false); } }));
     const dest = S.armies.map((a) => { const d = ((orders[a.side] || {}).moves || {})[a.id]; if (!d || a.hold) return null;
       if (Array.isArray(d)) return pathOk(a, d) ? d : null; return reachable(a).includes(d) ? [d] : null; });
     P.moveFleets();
     S.armies.forEach((a, i) => { const d = dest[i]; if (d && P.marching(a, d)) { a.trail = trailOf(a, d); a.from = a.region; a.region = d[d.length - 1]; } else { a.from = null; a.trail = null; } a.order = null; });
     S.armies = S.armies.filter((a) => nUnits(a.army) >= 3); P.ambushes();
     S.battles = []; S.pending = [];
-    for (const r of Object.keys(R)) { const by = {}; armiesIn(r).forEach((a) => (by[a.side] = by[a.side] || []).push(a)); const fs = Object.keys(by); if (fs.length < 2) continue;
-      let [a, b] = fs.map((f) => by[f].sort((x, y) => cost(y.army) - cost(x.army))[0]).sort((x, y) => cost(y.army) - cost(x.army)).slice(0, 2);
+    for (const r of Object.keys(R)) { const L = armiesIn(r).sort((x, y) => cost(y.army) - cost(x.army)); let a = L.find((x) => L.some((y) => enemy(x.side, y.side))); if (!a) continue; let b = L.find((y) => enemy(a.side, y.side));
       if (!a.from && b.from) [a, b] = [b, a]; // il giocatore A della partita è chi è arrivato
       S.pending.push({ r, a: { f: a.side, id: a.id, army: a.army }, b: { f: b.side, id: b.id, army: b.army } });
       log(T("cpLogPend", { r: R[r].name, a: fN(a.side), b: fN(b.side) })); }
@@ -656,22 +684,29 @@
     results.forEach((x) => { const a = S.armies.find((y) => y.id === x.p.a.id), b = S.armies.find((y) => y.id === x.p.b.id);
       if (a && b && a.region === x.p.r && b.region === x.p.r) applyBattle(a, b, x.p.r, x.sa, x.sb, { a: x.lateA, b: x.lateB, auto: x.auto, played: !x.auto }); });
     S.pending = []; S.armies = S.armies.filter(alive);
-    for (const r of Object.keys(R)) { const fs = [...new Set(armiesIn(r).map((a) => a.side))]; if (fs.length === 1 && owner(r) !== fs[0] && P.conquer(r, fs[0])) { S.owner[r] = fs[0]; stat(fs[0], "conq"); log(T("cpLogConq", { f: fN(fs[0]), r: R[r].name })); } }
+    for (const r of Object.keys(R)) { const fs = [...new Set(armiesIn(r).sort((x, y) => cost(y.army) - cost(x.army)).map((a) => a.side))]; if (fs.length && !fs.some((x) => fs.some((y) => enemy(x, y))) && !fs.includes(owner(r)) && (!owner(r) || enemy(owner(r), fs[0])) && P.conquer(r, fs[0])) { S.owner[r] = fs[0]; stat(fs[0], "conq"); log(T("cpLogConq", { f: fN(fs[0]), r: R[r].name })); } }
     P.sweepSieges();
     if (season(S) === "winter") { S.armies.forEach((a) => { if (!supplied(a) && !P.winterSafe(a)) { const n = winterLoss(a); loseUnits(a.army, n); stat(a.side, "lost", n); log(T("cpLogAttr", { a: armyName(a), n })); } }); S.armies = S.armies.filter(alive); }
     // chi perde la capitale è eliminato: i suoi eserciti si sciolgono, le sue regioni tornano neutrali
     Object.entries(S.factions).forEach(([f, x]) => { if (x.out || owner(x.cap) === f) return; x.out = true; x.outTurn = S.turn; stat(owner(x.cap), "elim");
       S.armies = S.armies.filter((a) => a.side !== f); S.fleets = P.fleets().filter((x) => x.side !== f); Object.keys(S.owner).forEach((r) => { if (S.owner[r] === f) S.owner[r] = null; }); log(T("cpLogOut", { f: x.name })); });
-    S.turn++;
+    S.turn++; snap();
     const alive2 = Object.keys(S.factions).filter((f) => !S.factions[f].out);
     if (season(S) === "spring") { alive2.forEach((f) => (S.treasury[f] = (S.treasury[f] || 0) + income(f))); log(T("cpLogIncomeAll")); }
     P.newSeason(alive2); S.armies = S.armies.filter(alive);
+    if (S.dipEnd) { S.dipEnd.forEach((k) => { if (S.dip) delete S.dip[k]; }); delete S.dipEnd; }
+    const cityN = (f) => Object.values(S.owner).filter((x) => x === f).length, teamsN = [...new Set(alive2.map((f) => team(f)))];
     let win = null; if (alive2.length <= 1) win = alive2[0] || "";
+    else if (S.teams && (teamsN.length === 1 || yearOf(S) > lastYear(S))) { const tot = (t) => alive2.filter((f) => team(f) === t).reduce((n, f) => n + cityN(f), 0); S.winTeam = teamsN.sort((x, y) => tot(y) - tot(x))[0]; win = alive2.filter((f) => team(f) === S.winTeam).sort((x, y) => cityN(y) - cityN(x))[0]; }
     else if (yearOf(S) > lastYear(S)) { const n = (f) => Object.values(S.owner).filter((x) => x === f).length; win = alive2.sort((x, y) => n(y) - n(x))[0]; }
-    if (win !== null) { S.phase = "over"; S.win = win; if (win) log(T("cpLogWin", { f: fN(win) })); } else S.phase = "orders";
+    if (win !== null) { S.phase = "over"; S.win = win; if (win) log(T("cpLogWin", { f: S.winTeam != null ? Object.keys(S.factions).filter((f) => team(f) === S.winTeam).map(fN).join(", ") : fN(win) })); } else S.phase = "orders";
     return S; }
   // le partite della Sfida del turno: si chiude il turno quando tutte hanno un risultato o è passato il tempo (allora si giocano d'ufficio)
   async function mpTryBattles(c) { const { data: bs } = await sb().rpc("adlg_campaign_battles", { p_id: c.id }); const st = clone(c.state); const now = Date.now(); const res = [], close = [];
+    if (st.live) { const { data: lv } = await sb().from("adlg_campaign_live").select("*").eq("campaign_id", c.id).eq("turn", st.turn); const late = new Date(c.deadline).getTime() <= now; S = st;
+      for (const p of st.pending || []) { const x = (lv || []).find((q) => q.region === p.r); if (x && ((x.ok_a && x.ok_b) || late)) { res.push({ p, sa: x.sa, sb: x.sb }); continue; } if (!late) return null;
+        const a = S.armies.find((y) => y.id === p.a.id), b = S.armies.find((y) => y.id === p.b.id); if (a && b) { const o = P.fight(a, b, p.r); res.push({ p, sa: o[0], sb: o[1], auto: true }); } }
+      mpFinish(res); return { st: S, close }; }
     for (const p of st.pending || []) { const m = (bs || []).find((x) => x.id === p.match);
       if (m && m.result && m.result.score) { res.push({ p, sa: m.result.score[0], sb: m.result.score[1] }); continue; }
       if (m && m.status !== "expired" && new Date(m.deadline).getTime() > now) return null; // si aspetta la partita
@@ -682,7 +717,7 @@
   async function mpCommit(c, st, close) { const out = clone(st); delete out.me;
     const { error } = await sb().rpc("adlg_campaign_commit", { p_id: c.id, p_ver: c.ver, p_state: out, p_close: close || [] }); if (error && !/conflict/.test(error.message)) AP().toast(cpErr(error)); return !error; }
   // risoluzione automatica quando un giocatore apre la campagna
-  async function mpAutoResolve(c) { if (c.status !== "play" || !c.state || BUSY) return false; BUSY = true;
+  async function mpAutoResolve(c) { if (SRV() && !window.__CP_SRV) return false; if (c.status !== "play" || !c.state || BUSY) return false; BUSY = true;
     try { if (c.state.phase === "orders") { const { data: ord } = await sb().rpc("adlg_campaign_orders_all", { p_id: c.id }); if (!ord) return false;
         const st = mpResolveOrders(clone(c.state), ord); return await mpCommit(c, st, []); }
       if (c.state.phase === "battles") { const r = await mpTryBattles(c); if (!r) return false; return await mpCommit(c, r.st, r.close); }
@@ -690,7 +725,8 @@
 
   // ---------- dati e statistiche del giocatore ----------
   async function mpData() { const me = uid();
-    const { data: cs } = await sb().from("adlg_campaign").select("id,name,theme,open,has_pass,status,budget,max_players,created_by,winner,created_at,deadline,state,turn_hours").neq("status", "cancelled").order("created_at", { ascending: false }).limit(150);
+    const { data: cs } = await sb().from("adlg_campaign").select("id,name,theme,open,has_pass,status,budget,max_players,created_by,winner,created_at,deadline,turn_hours").neq("status", "cancelled").order("created_at", { ascending: false }).limit(150);
+    const { data: br } = await sb().rpc("adlg_campaign_brief"); (cs || []).forEach((c) => (c.state = (br || {})[c.id] || c.state || null)); // solo il riassunto: niente eserciti altrui
     const ids = (cs || []).map((c) => c.id);
     const { data: ps } = ids.length ? await sb().from("adlg_campaign_player").select("campaign_id,user_id,name,list_id,cap").in("campaign_id", ids) : { data: [] };
     const { data: inv } = await sb().from("adlg_campaign_invite").select("campaign_id").eq("user_id", me);
@@ -705,7 +741,7 @@
     D.vm.forEach((m) => { if (m.status === "setup" || m.status === "invited") st.open++; if (m.status === "expired") st.auto++;
       const sc = m.result && m.result.score; if (!sc) return; st.played++; const iA = m.player_a === me; const [x, y] = iA ? sc : [sc[1], sc[0]]; const k = x > y ? "w" : x < y ? "l" : "d"; st[k]++; if (m.campaign_id) st["c" + k]++; });
     mine.forEach((c) => { const s0 = c.state; if (!s0) return; const x = (s0.stats || {})[me] || {}; st.conq += x.conq || 0; st.elim += x.elim || 0; st.lostU += x.lost || 0;
-      if (c.status === "play" && !out(c)) { st.regions += Object.values(s0.owner || {}).filter((o) => o === me).length; st.armies += (s0.armies || []).filter((a) => a.side === me).length; st.gold += (s0.treasury || {})[me] || 0; } });
+      if (c.status === "play" && !out(c)) { st.regions += Object.values(s0.owner || {}).filter((o) => o === me).length; st.armies += typeof s0.armies === "number" ? s0.armies : (s0.armies || []).filter((a) => a.side === me).length; st.gold += (s0.treasury || {})[me] || 0; } });
     return st; }
   function statsHtml(st) { const box = (n, l) => `<div class="cpstat"><b>${n}</b><span>${esc(l)}</span></div>`;
     return `<div class="cpstats">${box(st.active, T("cpStActive"))}${box(st.won, T("cpStWon"))}${box(st.lost, T("cpStLost"))}${box(st.invites, T("cpStInv"))}
@@ -739,8 +775,10 @@
       <div class="card"><h3>🔓 ${T("cpOpenList")}</h3>${campTable(open, D)}</div>
       ${others.length ? `<div class="card"><h3>👁 ${T("cpOthers")}</h3>${campTable(others, D)}</div>` : ""}
       <div class="card" id="cpNewBox"></div>`);
-    renderCreate(box.querySelector("#cpNewBox")); }
-  function renderCreate(el) { if (!CPNEW) CPNEW = { name: "", theme: "punic", open: true, pass: "", budget: 400, max: 4, hours: 48, lists: null, q: "", armyMax: 200, allies: "any", year: null, years: 5, plus: true, events: true };
+    renderCreate(box.querySelector("#cpNewBox"));
+    const { data: H } = await sb().rpc("adlg_campaign_hall"); if (H && H.players && H.players.length) box.insertAdjacentHTML("beforeend", `<div class="card"><h3>🏆 ${T("cpHallTitle")}</h3><div class="tscroll"><table class="st"><thead><tr><th>#</th><th>${T("cpPlayer")}</th><th>${T("cpHallWon")}</th><th>${T("cpHallPlayed")}</th><th>${T("cpStConq")}</th><th>${T("cpHallBat")}</th></tr></thead><tbody>${H.players.slice(0, 30).map((p, i) => `<tr><td>${["🥇", "🥈", "🥉"][i] || i + 1}</td><td>${esc(p.name)}</td><td><b>${p.won}</b></td><td>${p.played}</td><td>${p.conq}</td><td>${p.bw}–${p.bl}</td></tr>`).join("")}</tbody></table></div>
+      ${(H.last || []).length ? `<h4>${T("cpHallLast")}</h4><ul class="small">${H.last.map((c) => `<li><b>${esc(c.name)}</b> (${esc(themeName(c.theme))}): 👑 ${esc(c.winner || "—")}</li>`).join("")}</ul>` : ""}</div>`); }
+  function renderCreate(el) { if (!CPNEW) CPNEW = { name: "", theme: "punic", open: true, pass: "", budget: 400, max: 4, hours: 48, lists: null, q: "", armyMax: 200, allies: "any", year: null, years: 5, plus: true, events: true, diplo: true, teams: false, live: false };
     const C = CPNEW, th = THEMES[C.theme]; const y = th.years; if (C.year == null || C.year < y[0] || C.year > y[1]) C.year = y[0];
     // liste proposte: quelle che esistono nell'anno della campagna (gli eserciti devono essere validi in quella data)
     const period = Object.values(LISTS()).filter((L) => L && L.years && L.years[0] <= C.year && L.years[1] >= C.year).map((L) => L.id);
@@ -757,7 +795,7 @@
         <label>${T("cpArmyMaxL")} <select id="cnAMax">${ARMY_SIZES.map((p) => `<option${p === C.armyMax ? " selected" : ""}>${p}</option>`).join("")}</select></label>
         <label>${T("cpAlliesL")} <select id="cnAllies">${["any", "free", "none"].map((k) => `<option value="${k}"${k === C.allies ? " selected" : ""}>${T("cpAllies_" + k)}</option>`).join("")}</select></label>
         <label>${T("cpHours")} <select id="cnHours">${[12, 24, 48, 72, 168].map((h) => `<option value="${h}"${h === C.hours ? " selected" : ""}>${T("cpHoursN", { n: h })}</option>`).join("")}</select></label></div>
-      <div class="row wrapr">${[["plus", "cpPlusL"], ["events", "cpEventsL"]].map(([k, t]) => `<label><input type="checkbox" data-cnr="${k}"${C[k] ? " checked" : ""}> ${T(t)}</label>`).join("")}</div>
+      <div class="row wrapr">${[["plus", "cpPlusL"], ["events", "cpEventsL"], ["diplo", "cpDiploL"], ["teams", "cpTeamsL"], ["live", "cpLiveL"]].map(([k, t]) => `<label><input type="checkbox" data-cnr="${k}"${C[k] ? " checked" : ""}> ${T(t)}</label>`).join("")}</div>
       <div class="row wrapr"><label><input type="radio" name="cnOpen" value="1"${C.open ? " checked" : ""}> 🔓 ${T("cpOpenL")}</label><label><input type="radio" name="cnOpen" value="0"${C.open ? "" : " checked"}> 🔒 ${T("cpClosedL")}</label>
         ${C.open ? "" : `<label>${T("cpPassL")} <input id="cnPass" type="text" autocomplete="off" value="${esc(C.pass)}"></label>`}</div>
       <p class="mut small">${T(C.open ? "cpOpenHelp" : "cpClosedHelp")}</p>
@@ -778,32 +816,56 @@
     el.querySelectorAll("[data-cnl]").forEach((cb) => (cb.onchange = () => { const id = +cb.dataset.cnl; C.lists = cb.checked ? [...new Set([...C.lists, id])] : C.lists.filter((x) => x !== id); el.querySelector("h4").textContent = T("cpListsL", { n: C.lists.length }); }));
     q("#cnGo").onclick = async () => { if (!C.name.trim()) return AP().toast(T("cpNeedName")); if (C.lists.length < Math.max(2, C.max)) return AP().toast(T("cpNeedLists", { n: Math.max(2, C.max) }));
       if (!C.open && !C.pass.trim()) return AP().toast(T("cpErr_cp_pass"));
-      const { data: id, error } = await sb().rpc("adlg_campaign_create", { p_name: C.name.trim(), p_theme: C.theme, p_open: C.open, p_pass: C.open ? null : C.pass.trim(), p_budget: C.budget, p_lists: C.lists, p_max: C.max, p_hours: C.hours, p_rules: { armyMax: C.armyMax, allies: C.allies, year: C.year, years: C.years, plus: C.plus, events: C.events } });
+      const { data: id, error } = await sb().rpc("adlg_campaign_create", { p_name: C.name.trim(), p_theme: C.theme, p_open: C.open, p_pass: C.open ? null : C.pass.trim(), p_budget: C.budget, p_lists: C.lists, p_max: C.max, p_hours: C.hours, p_rules: { armyMax: C.armyMax, allies: C.allies, year: C.year, years: C.years, plus: C.plus, events: C.events, diplo: C.diplo, teams: C.teams, live: C.live } });
       if (error) return AP().toast(cpErr(error)); CPNEW = null; JOIN = null; location.hash = "#sfida-camp-" + id; }; }
 
+  // iscritti: degli altri giocatori si conoscono solo i punti degli eserciti e le liste alleate usate
+  async function mpPlayers(id) { if (!SRV()) return (await sb().from("adlg_campaign_player").select("*").eq("campaign_id", id).order("joined_at")).data || [];
+    const { data: ps } = await sb().from("adlg_campaign_player").select("campaign_id,user_id,name,list_id,cap,joined_at").eq("campaign_id", id).order("joined_at"); const { data: ar } = await sb().rpc("adlg_campaign_armies", { p_id: id }); return (ps || []).map((p) => Object.assign(p, (ar || {})[p.user_id] || { armies: [] })); }
   // ---------- una campagna ----------
   async function renderCamp(box, id) { const me = uid(); if (!me) { box.insertAdjacentHTML("beforeend", `<div class="card"><p>${T("saveLogin")}</p></div>`); return; }
-    let { data: c } = await sb().from("adlg_campaign").select("*").eq("id", id).maybeSingle();
+    let { data: c } = await sb().from("adlg_campaign").select(SRV() ? "id,created_at,created_by,name,theme,open,has_pass,budget,lists,max_players,turn_hours,status,rules,ver,deadline,winner,ended_at" : "*").eq("id", id).maybeSingle();
     if (!c) { const { data: pv } = await sb().rpc("adlg_campaign_preview", { p_id: id }); if (!pv) { box.insertAdjacentHTML("beforeend", `<div class="card"><p class="err">${T("cpNotFound")}</p><p><a href="#sfida-camp">← ${T("cpBackList")}</a></p></div>`); return; }
       return renderSignup(box, Object.assign({ preview: true }, pv), [], me); }
-    if (c.status === "play" && await mpAutoResolve(c)) { const r = await sb().from("adlg_campaign").select("*").eq("id", id).maybeSingle(); c = r.data; }
-    const { data: ps } = await sb().from("adlg_campaign_player").select("*").eq("campaign_id", id).order("joined_at");
+    if (SRV() && (c.status === "play" || c.status === "over")) { const r = await srv({ id, action: "open" }); if (r.error) { box.insertAdjacentHTML("beforeend", `<div class="card"><p class="err">${esc(cpErr(r.error))}</p><p><a href="#sfida-camp">← ${T("cpBackList")}</a></p></div>`); return; } c = r.c; }
+    else if (c.status === "play" && await mpAutoResolve(c)) { const r = await sb().from("adlg_campaign").select("*").eq("id", id).maybeSingle(); c = r.data; }
+    const ps = await mpPlayers(id);
     if (c.status === "signup" || c.status === "cancelled" || !c.state) return renderSignup(box, c, ps || [], me);
     // la partita: stato condiviso, gli ordini già dati da me (per vederli sulla mappa) e chi ha già mandato gli ordini
     const { data: who } = await sb().rpc("adlg_campaign_orders_who", { p_id: id });
-    MP = { c, ps: ps || [], who: who || [] }; S = clone(c.state); S.mp = true; S.me = me; MPO = { buy: [], newArmy: 0, scout: [], acts: [] }; SEL = SEL && S.armies.some((a) => a.id === SEL && a.side === me) ? SEL : null;
+    const lv = c.rules && c.rules.live && c.state.phase === "battles" ? (await sb().from("adlg_campaign_live").select("*").eq("campaign_id", id).eq("turn", c.state.turn)).data : []; const msgs = (await sb().from("adlg_campaign_msg").select("*").eq("campaign_id", id).order("created_at", { ascending: false }).limit(60)).data;
+    MP = { c, ps: ps || [], who: who || [], live: lv || [], msgs: msgs || [] }; S = clone(c.state); S.mp = true; S.me = me; MPO = { buy: [], newArmy: 0, scout: [], acts: [] }; SEL = SEL && S.armies.some((a) => a.id === SEL && a.side === me) ? SEL : null;
     if (S.phase === "orders" && S.factions[me]) { const { data: mo } = await sb().from("adlg_campaign_orders").select("orders").eq("campaign_id", id).eq("user_id", me).eq("turn", S.turn).maybeSingle();
       const o = mo && mo.orders; if (o) { const moves = () => Object.entries(o.moves || {}).forEach(([aid, r]) => { const a = S.armies.find((x) => x.id === aid && x.side === me); if (a) { a.path = Array.isArray(r) ? r : [r]; a.order = a.path[a.path.length - 1]; } });
         (o.buy || []).forEach((aid) => { const a = S.armies.find((x) => x.id === aid); if (a && buyBack(a, 0)) MPO.buy.push(aid); });
         (o.scout || []).forEach((aid) => { const a = S.armies.find((x) => x.id === aid && x.side === me); if (a && !a.scout && S.treasury[me] >= SCOUT_COST) { a.scout = true; S.treasury[me] -= SCOUT_COST; MPO.scout.push(aid); } });
         for (let i = 0; i < (o.newArmy || 0); i++) if (S.treasury[me] >= 100) { const x = newArmyFor(me, S.factions[me].list, 100, capOf(me)); x.fresh = true; S.armies.push(x); S.treasury[me] -= 100; MPO.newArmy++; }
-        (o.acts || []).forEach((x) => { if (P.act(me, x, true)) MPO.acts.push(x); }); moves(); } }
+        (o.acts || []).forEach((x) => { if (DIPT.includes(x.t) ? dipAct(me, x, true) : P.act(me, x, true)) MPO.acts.push(x); }); moves(); } }
     drawCamp(box); }
   // la partita a più giocatori disegnata dallo stato in memoria (gli ordini non ancora inviati restano finché non si ricarica)
   function drawCamp(box) { const c = MP.c, me = uid();
     box.insertAdjacentHTML("beforeend", `<div class="card cpmphead"><h3>🗺 ${esc(c.name)} ${c.open ? "" : "🔒"} <span class="vmst cp-${c.status}">${esc(stName(c))}</span></h3></div>`);
-    renderPlay(box);
+    renderPlay(box); if (S.factions[me]) box.insertAdjacentHTML("beforeend", dipHtml() + msgHtml()); dipBind(box);
     if (c.created_by === me && c.status === "play") { box.insertAdjacentHTML("beforeend", `<p><button type="button" class="lnk" id="cpCancel">✕ ${T("cpCancel")}</button></p>`); box.querySelector("#cpCancel").onclick = () => cancelCamp(c.id); } }
+  function dipHtml() { const me = S.me, fs = Object.keys(S.factions).filter((f) => f !== me && !S.factions[f].out); if (!fs.length || S.phase === "over") return ""; const can = canOrder();
+    const off = (a, b) => (S.off || {})[a + ">" + b];
+    return `<div class="card"><h3>🤝 ${T("cpDipTitle")}</h3><p class="mut small">${T("cpDipHelp")}</p><div class="tscroll"><table class="st"><tbody>${fs.map((f) => { const t = treaty(me, f), tm = team(f) != null && team(f) === team(me); const st = tm ? T("cpDipTeam") : t ? T("cpDip_" + t.k) + ((S.dipEnd || []).includes(pair(me, f)) ? " · " + T("cpDipEnding") : "") : T("cpDipWar");
+      return `<tr><td><i class="cpdot" style="background:${S.factions[f].color}"></i> ${esc(fN(f))}</td><td><b>${st}</b>${off(f, me) ? `<br><small>📩 ${T("cpDipOffers", { k: T("cpDip_" + off(f, me)) })}</small>` : ""}${off(me, f) ? `<br><small class="mut">⌛ ${T("cpDipOffered", { k: T("cpDip_" + off(me, f)) })}</small>` : ""}</td>
+        <td>${can ? `${S.diplo && !tm ? (t ? `<button type="button" data-cpdip="dx|${f}">💔 ${T("cpDipBreak")}</button>` : ["truce", "ally"].map((k) => `<button type="button" data-cpdip="do|${f}|${k}">${k === "ally" ? "🤝" : "🕊"} ${T(off(f, me) === k ? "cpDipAccept" : "cpDipAsk", { k: T("cpDip_" + k) })}</button>`).join(" ")) : ""} <button type="button" data-cpdip="gv|${f}">💰 ${T("cpDipGive", { n: 25 })}</button>` : ""}</td></tr>`; }).join("")}</tbody></table></div></div>`; }
+  function msgHtml() { const me = S.me, nm = (u) => (MP.ps.find((p) => p.user_id === u) || {}).name || "?";
+    return `<div class="card"><h3>✉ ${T("cpMsgTitle")}</h3><div class="row wrapr"><select id="cpMsgTo"><option value="">${T("cpMsgAll")}</option>${MP.ps.filter((p) => p.user_id !== me).map((p) => `<option value="${esc(p.user_id)}">🔒 ${esc(p.name)}</option>`).join("")}</select><input id="cpMsgT" maxlength="500" placeholder="${esc(T("cpMsgPh"))}"><button type="button" class="pri" id="cpMsgGo">${T("cpMsgSend")}</button></div>
+      <ul class="cpmsgs">${MP.msgs.map((m) => `<li><b>${esc(nm(m.from_user))}</b>${m.to_user ? ` 🔒 → ${esc(nm(m.to_user))}` : ""} <small class="mut">${esc(fmtD(m.created_at))}</small><br>${esc(m.body)}</li>`).join("") || `<li class="mut">${T("cpMsgNone")}</li>`}</ul></div>`; }
+  function dipBind(box) { box.querySelectorAll("[data-cpdip]").forEach((b) => (b.onclick = () => { const [t, to, k] = b.dataset.cpdip.split("|"); const o = t === "gv" ? { t, to, n: 25 } : t === "do" ? { t, to, k } : { t, to }; if (!dipAct(S.me, o, true)) return AP().toast(T(t === "gv" ? "cpNoGold" : "cpDipNo")); MPO.acts.push(o); AP().toast(T("cpDipSent")); render(); }));
+    const g = box.querySelector("#cpMsgGo"); if (g) g.onclick = async () => { const v = box.querySelector("#cpMsgT").value.trim(); if (!v) return; g.disabled = true; const { error } = await sb().rpc("adlg_campaign_msg_send", { p_id: MP.c.id, p_to: box.querySelector("#cpMsgTo").value || null, p_body: v }); g.disabled = false; if (error) return AP().toast(cpErr(error));
+      const { data } = await sb().from("adlg_campaign_msg").select("*").eq("campaign_id", MP.c.id).order("created_at", { ascending: false }).limit(60); MP.msgs = data || []; render(); }; }
+  // proposte e trattati: viaggiano negli ordini; un accordo nasce quando entrambi lo hanno proposto, la rottura vale dal turno dopo
+  function dipAct(f, o, local) { const to = o.to; if (!S.mp || !S.factions[to] || to === f || S.factions[to].out || S.factions[f].out) return false;
+    if (o.t === "gv") { const n = Math.round(+o.n); if (!(n > 0) || (S.treasury[f] || 0) < n) return false; S.treasury[f] -= n; if (!local) { S.treasury[to] = (S.treasury[to] || 0) + n; log(T("cpLogGive", { a: fN(f), b: fN(to), n })); } return true; }
+    if (!S.diplo) return false;
+    if (o.t === "dx") { if (!treaty(f, to)) return false; (S.dipEnd = S.dipEnd || []).includes(pair(f, to)) || S.dipEnd.push(pair(f, to)); if (!local) log(T("cpLogBreak", { a: fN(f), b: fN(to) })); return true; }
+    if (o.t === "do") { if (!["truce", "ally"].includes(o.k) || treaty(f, to)) return false; S.off = S.off || {}; S.off[f + ">" + to] = o.k; if (!local && S.off[to + ">" + f] === o.k) { S.dip = S.dip || {}; S.dip[pair(f, to)] = { k: o.k, t: S.turn }; delete S.off[f + ">" + to]; delete S.off[to + ">" + f]; log(T("cpLogTreaty", { a: fN(f), b: fN(to), k: T("cpDip_" + o.k) })); } return true; }
+    return false; }
+  const DIPT = ["do", "dx", "gv"];
   async function cancelCamp(id) { if (!confirm(T("cpCancelQ"))) return; const { error } = await sb().rpc("adlg_campaign_cancel", { p_id: id }); if (error) return AP().toast(cpErr(error)); location.hash = "#sfida-camp"; }
 
   // iscrizioni: elenco degli iscritti, iscrizione (lista libera, capitale libera, eserciti), inviti e avvio per il creatore
@@ -828,13 +890,13 @@
         tq = setTimeout(async () => { const { data } = await sb().rpc("adlg_sfida_players", { p_q: v }); const L = (data || []).filter((u) => u.id !== me && !ps.some((p) => p.user_id === u.id));
           res.innerHTML = L.length ? L.map((u, i) => `<button type="button" class="chip chipbtn" data-cpinv="${i}">✉ ${esc(u.name)}${u.club ? ` <small class="mut">${esc(u.club)}</small>` : ""}</button>`).join(" ") : `<span class="mut small">${T("vmOppNone")}</span>`;
           res.querySelectorAll("[data-cpinv]").forEach((b) => (b.onclick = async () => { const u = L[+b.dataset.cpinv]; const { error } = await sb().rpc("adlg_campaign_invite_user", { p_id: c.id, p_user: u.id }); if (error) return AP().toast(cpErr(error)); AP().toast(T("cpInvited", { n: u.name })); b.disabled = true; })); }, 300); };
-      box.querySelector("#cpStartGo").onclick = async () => { if (!confirm(T("cpStartQ"))) return; const { data: fresh } = await sb().from("adlg_campaign_player").select("*").eq("campaign_id", c.id).order("joined_at");
+      box.querySelector("#cpStartGo").onclick = async () => { if (!confirm(T("cpStartQ"))) return; if (SRV()) { const r = await srv({ id: c.id, action: "start" }); if (r.error) return AP().toast(cpErr(r.error)); S = null; render(); return; } const { data: fresh } = await sb().from("adlg_campaign_player").select("*").eq("campaign_id", c.id).order("joined_at");
         const st = mpInitial(c, fresh || []); const out = clone(st); const { error } = await sb().rpc("adlg_campaign_start", { p_id: c.id, p_state: out }); if (error) return AP().toast(cpErr(error)); S = null; render(); };
       box.querySelector("#cpCancel").onclick = () => cancelCamp(c.id); }
     if (meP) box.insertAdjacentHTML("beforeend", `<p><button type="button" class="lnk" id="cpLeave">${T("cpLeave")}</button></p>`);
     const lv = box.querySelector("#cpLeave"); if (lv) lv.onclick = async () => { if (!confirm(T("cpLeaveQ"))) return; await sb().rpc("adlg_campaign_leave", { p_id: c.id }); JOIN = null; render(); };
     if (!meP && nPl >= (c.max_players || c.max)) { box.insertAdjacentHTML("beforeend", `<div class="card"><p class="mut">${T("cpErr_cp_full")}</p></div>`); return; }
-    const allyUsed = c.preview ? c.allyUsed || [] : [...new Set(ps.filter((p) => p.user_id !== me).flatMap((p) => (p.armies || []).flatMap((a) => (a.army.corps || []).filter((k) => k.ally).map((k) => k.ally.list))))];
+    const allyUsed = c.preview ? c.allyUsed || [] : [...new Set(ps.filter((p) => p.user_id !== me).flatMap((p) => p.allies || (p.armies || []).flatMap((a) => (a.army.corps || []).filter((k) => k.ally).map((k) => k.ally.list))))];
     // con «alleati solo da liste libere» non si può scegliere una lista che un altro usa già come alleato
     renderJoin(box, c, meP, (c.rules || {}).allies === "free" ? [...new Set([...takenL, ...allyUsed])] : takenL, takenC, needPass, takenL); }
 
@@ -873,6 +935,18 @@
     q("#cjGo").onclick = async () => { const pw = q("#cjPass"); const { data, error } = await sb().rpc("adlg_campaign_join", { p_id: c.id, p_list: J.list, p_cap: J.cap, p_armies: J.armies, p_pass: pw ? pw.value : null });
       if (error) return AP().toast(cpErr(error)); if (data === false) return AP().toast(T("regPassBad")); AP().toast(T("cpJoined")); render(); }; }
 
+  // ---------- eserciti nascosti: il server risolve i turni e manda a ogni giocatore solo ciò che può vedere ----------
+  // In locale (prove automatiche) si lavora direttamente sulle tabelle, come prima.
+  const SRV = () => !/^(localhost|127\.0\.0\.1)$/.test(location.hostname || "");
+  async function srv(body) { const { data, error } = await sb().functions.invoke("campaign-run", { body }); if (error || !data || data.error) { let m = data && data.error; if (!m && error && error.context && error.context.json) { try { m = (await error.context.json()).error; } catch (e) {} } return { error: { message: m || (error && error.message) || "?" } }; } return data; }
+  // stato per un giocatore: degli eserciti sconosciuti restano posizione e fazione, più le percentuali se li vedono gli scout
+  function redact(st, me) { S = clone(st); S.mp = true; S.me = me; const full = S;
+    const facing = new Set((full.pending || []).filter((p) => p.a.f === me || p.b.f === me).flatMap((p) => [p.a.id, p.b.id])); // chi si affronta conosce l'avversario
+    const armies = full.armies.map((a) => { if (known(a, me) || facing.has(a.id)) return a; const o = { id: a.id, side: a.side, region: a.region, hid: true, from: a.from || null, trail: a.trail || null }; if (scouted(a, me)) o.rep = scoutReport(a); return o; });
+    const out = Object.assign({}, full, { armies, treasury: { [me]: (full.treasury || {})[me] || 0 } }); delete out.me; delete out.mp; out.mp = true;
+    out.off = Object.fromEntries(Object.entries(full.off || {}).filter(([k]) => k.split(">").includes(me))); return out; }
+  // previsione a parole per un esercito visto solo dagli scout (la calcola il server, che conosce l'esercito vero)
+  function srvForecast(st, me, x, y) { S = clone(st); S.mp = true; S.me = me; const a = S.armies.find((q) => q.id === x && q.side === me), b = S.armies.find((q) => q.id === y); if (!a || !b || !(known(b, me) || scouted(b, me))) return null; a.from = a.region; return P.fcText(a, b, b.region); }
   let HOST = null;
   async function render(host) { const fresh = !!host; if (host) HOST = host; host = HOST; if (!host) return;
     const api = SF(); if (!api || !api.unlocked()) { host.insertAdjacentHTML("beforeend", `<div class="card"><p>🔒 ${T("sfRestricted")}</p></div>`); return; }
@@ -891,5 +965,5 @@
   }
   // risultato di una battaglia giocata nella Sfida: si registra subito e si torna alla campagna
   function fightDone(score) { if (!S) S = load(); if (!S || S.mp || S.phase !== "fight" || !S.fight) return false; resolveFight(S.fight, score); stepFights(); return true; }
-  window.ADLG_CAMPAIGN = { render, fightDone, _plus: P, _endTurn: endTurn, THEMES, mineBox, _known: (id, f) => known(S.armies.find((a) => a.id === id), f), _scouted: (id, f) => scouted(S.armies.find((a) => a.id === id), f), _report: (id) => scoutReport(S.armies.find((a) => a.id === id)), _type: troopType, _mpInitial: mpInitial, _mpResolve: mpResolveOrders, _mpFinish: mpFinish, _S: () => S, _setS: (x) => { S = x; }, _income: (f) => income(f), _state: () => S, _setState: (x) => { S = x; }, _supplied: (id) => supplied(S.armies.find((a) => a.id === id)), _winterLoss: (id) => winterLoss(S.armies.find((a) => a.id === id)), _endTurn: () => endTurn(), _reachable: (id) => reachable(S.armies.find((a) => a.id === id)) };
+  window.ADLG_CAMPAIGN = { _srv: { redact, forecast: srvForecast, initial: mpInitial, resolve: mpAutoResolve, build: (l, p) => SF().botBuild(LISTS()[l], p, Math.random) }, render, fightDone, _plus: P, _endTurn: endTurn, _dip: dipAct, _enemy: (a, b) => enemy(a, b), _diary: openDiary, THEMES, mineBox, _known: (id, f) => known(S.armies.find((a) => a.id === id), f), _scouted: (id, f) => scouted(S.armies.find((a) => a.id === id), f), _report: (id) => scoutReport(S.armies.find((a) => a.id === id)), _type: troopType, _mpInitial: mpInitial, _mpResolve: mpResolveOrders, _mpFinish: mpFinish, _S: () => S, _setS: (x) => { S = x; }, _income: (f) => income(f), _state: () => S, _setState: (x) => { S = x; }, _supplied: (id) => supplied(S.armies.find((a) => a.id === id)), _winterLoss: (id) => winterLoss(S.armies.find((a) => a.id === id)), _endTurn: () => endTurn(), _reachable: (id) => reachable(S.armies.find((a) => a.id === id)) };
 })();

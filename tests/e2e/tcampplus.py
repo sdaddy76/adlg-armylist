@@ -52,6 +52,20 @@ exec(head+r'''
     st.treasury.u1=500;const [a,b]=st.armies.filter(x=>x.side==='u1');const o={u1:{moves:{[a.id+'s']:['capua']},acts:[{t:'sp',id:a.id,c:1},{t:'b',r:'roma',k:'market'},{t:'g',r:'roma'},{t:'g',r:'neap'},{t:'f',r:'roma'}]},u2:{moves:{},acts:null}};
     const r=C._mpResolve(JSON.parse(JSON.stringify(st)),o);return {plus:r.plus,turn:r.turn,ph:r.phase,mk:P.bl('roma','market'),g:r.gar,gold:r.treasury.u1,fl:(r.fleets||[]).length,sp:r.armies.filter(x=>x.side==='u1').map(x=>x.region).sort(),own:r.owner.capua}}"""); print(m)
   if m!={'plus':True,'turn':1,'ph':'orders','mk':1,'g':{'roma':1},'gold':410,'fl':1,'sp':['capua','roma','roma'],'own':'u1'}: errs.append('a più giocatori: %s'%m)
+  # ---- diplomazia, squadre, battaglie tra nemici soltanto
+  m=pg.evaluate("""()=>{const C=ADLG_CAMPAIGN,P=C._plus,F=__SFIDA_API,L=ADLG_APP.LISTS,J=(x)=>JSON.parse(JSON.stringify(x));const ar=(l)=>F.botBuild(L[l],200,Math.random);const o={};
+    const mk=(rules)=>C._mpInitial({id:'z',theme:'roman',rules:Object.assign({plus:true,events:false,armyMax:200},rules)},[['u1',53,'roma'],['u2',55,'carth'],['u3',61,'corin']].map(([u,l,c])=>({user_id:u,name:u,list_id:l,cap:c,armies:[{points:200,army:ar(l)}]})));
+    const meet=(st)=>{st.armies.find(a=>a.side==='u1').region='capua';st.armies.find(a=>a.side==='u2').region='capua';return st};
+    let st=mk({diplo:true});o.war=C._mpResolve(J(meet(J(st))),{}).pending.length;
+    st.treasury.u1=60;let r=C._mpResolve(J(st),{u1:{acts:[{t:'do',to:'u2',k:'truce'},{t:'gv',to:'u3',n:25}]},u2:{acts:[]}});o.off=r.off['u1>u2'];o.gave=[r.treasury.u1,r.treasury.u3];
+    r=C._mpResolve(J(r),{u2:{acts:[{t:'do',to:'u1',k:'truce'}]}});o.dip=r.dip['u1|u2']&&r.dip['u1|u2'].k;
+    let q=C._mpResolve(J(meet(J(r))),{});o.peace=[q.pending.length,q.phase,q.owner.capua==='u1'||q.owner.capua==='u2'];
+    q=C._mpResolve(J(r),{u1:{acts:[{t:'dx',to:'u2'}]}});o.broke=!(q.dip||{})['u1|u2'];
+    // un alleato in una mia città non me la toglie
+    q=J(r);q.owner.capua='u2';q.armies.find(a=>a.side==='u1').region='capua';q=C._mpResolve(q,{});o.keep=q.owner.capua;
+    st=mk({teams:true});o.team=Object.values(st.factions).map(f=>f.team);q=J(st);q.armies.find(a=>a.side==='u1').region='capua';q.armies.find(a=>a.side==='u3').region='capua';o.teamPeace=C._mpResolve(q,{}).pending.length;
+    q=J(st);q.owner.carth='u1';q.armies=q.armies.filter(a=>a.side!=='u2');q=C._mpResolve(q,{});o.win=[q.phase,q.winTeam,['u1','u3'].includes(q.win)];o.snap=q.snap.length;return o}"""); print(m)
+  if m!={'war':1,'off':'truce','gave':[35,25],'dip':'truce','peace':[0,'orders',True],'broke':True,'keep':'u2','team':[0,1,0],'teamPeace':0,'win':['over',0,True],'snap':2}: errs.append('diplomazia e squadre: %s'%m)
   # ---- partite intere simulate: 16 turni per mappa, il giocatore muove a caso e usa azioni a caso
   for th,diff in (('roman','3'),('punic','2'),('hyw','3'),('europe1066','2'),('comuni','1')):
     start(th,diff,True,'600')
@@ -66,6 +80,10 @@ exec(head+r'''
       return {turn:S.turn,ph:S.phase,win:S.win,acts,b,ms:Math.round((performance.now()-t)/S.turn),n:S.armies.length,ow:Object.values(S.owner).reduce((t,f)=>(t[f]=(t[f]||0)+1,t),{}),log:[...new Set(log.map(x=>x.replace(/[A-ZÀ-Ü][^ :]*/g,'X')))].slice(0,40)}}""")
     print(th,{k:v for k,v in o.items() if k!='log'}); print('  ',' | '.join(o['log'])[:900])
     pg.evaluate("()=>ADLG_CAMPAIGN.render()"); pg.wait_for_timeout(500); pg.evaluate("()=>{const x=document.querySelector('#cpNewsX');if(x)x.click()}"); pg.wait_for_timeout(300); pg.evaluate("()=>document.querySelector('.cpmapbox').scrollIntoView({block:'center'})"); pg.screenshot(path='/tmp/pl_%s.png'%th)
+  # diario illustrato dell'ultima partita
+  pg.evaluate("()=>ADLG_CAMPAIGN._diary()"); pg.wait_for_selector('.cpdiary'); n=pg.evaluate("()=>[document.querySelectorAll('.cpdiary section').length,document.querySelectorAll('.cpdiary li').length,document.querySelectorAll('.cpdmap svg').length,!!document.querySelector('.cpdch')]"); print('diario',n); pg.wait_for_timeout(500); pg.screenshot(path='/tmp/diary.png')
+  if n[0]<1 or n[1]<3 or n[2]<1 or not n[3]: errs.append('diario: %s'%n)
+  pg.click('.cpdiary [data-d="x"]')
   print('errs', errs)
   b.close()
 sys.exit(1 if errs else 0)

@@ -31,13 +31,14 @@ Deno.serve(async (req) => {
       const t0 = Date.now(), X = await load(), t1 = Date.now(); const P = [["a", 53, "roma"], ["b", 55, "carth"]].map(([x, l, cap]) => ({ user_id: x, name: x, list_id: l, cap, armies: [{ points: 200, army: X.build(l, 200) }] }));
       const st = JSON.parse(JSON.stringify(X.initial({ theme: "roman", rules: { plus: true } }, P))), v = X.redact(st, "a"); return json({ ok: true, load: t1 - t0, run: Date.now() - t1, hidden: v.armies.filter((q: { hid?: boolean }) => q.hid).length }); }
     const { data: u } = await admin.auth.getUser((req.headers.get("Authorization") || "").replace(/^Bearer /, "")); const me = u?.user?.id; if (!me) return json({ error: "non autorizzato" }, 401);
-    const { data: ok } = await admin.rpc("adlg_sfida_user_ok", { p_uid: me }); if (!ok) return json({ error: "password" }, 403);
-    const b = await req.json().catch(() => ({})); const id = String(b.id || "");
+    const { data: ok } = await admin.rpc("adlg_sfida_user_ok", { p_uid: me }); const b = await req.json().catch(() => ({})); const id = String(b.id || "");
     const read = async () => (await admin.from("adlg_campaign").select("*").eq("id", id).maybeSingle()).data;
     let c = await read(); if (!c) return json({ error: "adlg_cp_notfound" }, 404);
     const { data: ps } = await admin.from("adlg_campaign_player").select("user_id,name,list_id,cap,armies,joined_at,team").eq("campaign_id", id).order("joined_at"); const member = (ps || []).some((p) => p.user_id === me);
+    const { data: iv } = member ? { data: null } : await admin.from("adlg_campaign_invite").select("user_id").eq("campaign_id", id).eq("user_id", me).maybeSingle();
+    if (!ok && !member && !iv) return json({ error: "password" }, 403); // senza la password si entra solo nelle campagne a cui si è invitati
     const { data: pf } = await admin.from("profiles").select("is_admin").eq("id", me).maybeSingle();
-    if (!member && !c.open && c.created_by !== me && !pf?.is_admin) return json({ error: "non autorizzato" }, 403);
+    if (!member && !iv && !c.open && c.created_by !== me && !pf?.is_admin) return json({ error: "non autorizzato" }, 403);
     const X = await load();
     if (b.action === "start") {
       if (c.created_by !== me) return json({ error: "non autorizzato" }, 403);

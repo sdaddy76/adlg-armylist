@@ -43,8 +43,8 @@
       B.innerHTML = `<p>${t("intro")}</p>${block ? `<p class="msg warn">${block}</p>` : `<button type="button" class="pri" id="pushOn">${t("on")}</button>`}`;
       const b = document.getElementById("pushOn"); if (b) b.onclick = async () => { b.disabled = true; await on(); renderBox(); }; return;
     }
-    const { data } = await A().sb.rpc("adlg_push_prefs"); const no = new Set(data || []); const extra = window.ADLG_SFIDA_ON && window.ADLG_SFIDA_ON();
-    const cats = ["tour", "list", "org", ...(extra ? ["virt", "camp"] : []), "sup"];
+    const { data } = await A().sb.rpc("adlg_push_prefs"); const no = new Set(data || []); const extra = window.ADLG_SFIDA_ON && window.ADLG_SFIDA_ON(), camp = window.ADLG_CAMP_ON && window.ADLG_CAMP_ON();
+    const cats = ["tour", "list", "org", ...(extra ? ["virt"] : []), ...(camp ? ["camp"] : []), "sup"];
     B.innerHTML = `<p>✅ ${t("active")}</p><fieldset class="pushcats"><legend>${t("what")}</legend>${cats.map((c) => `<label><input type="checkbox" data-pcat="${c}"${no.has(c) ? "" : " checked"}> ${t(c)}</label>`).join("")}</fieldset>
       <p class="row wrapr"><button type="button" id="pushTest">${t("test")}</button><button type="button" class="lnk" id="pushOff">${t("off")}</button></p>`;
     B.querySelectorAll("[data-pcat]").forEach((c) => (c.onchange = async () => { c.checked ? no.delete(c.dataset.pcat) : no.add(c.dataset.pcat); const r = await A().sb.rpc("adlg_push_prefs_set", { p_off: [...no] }); if (r.error) A().toast(t("err")); }));

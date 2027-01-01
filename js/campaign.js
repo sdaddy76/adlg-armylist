@@ -575,7 +575,7 @@
   function realmHtml() { const R = REG(S), me = S.me, plus = P.on(), spring = season(S) === "spring", ord = canOrder(); const X = P.tx;
     const A = S.armies.filter((a) => a.side === me), C = Object.keys(S.owner).filter((r) => S.owner[r] === me && R[r]).sort((x, y) => (isCap(S, y) ? 1e6 : gain(y)) - (isCap(S, x) ? 1e6 : gain(x)) || R[x].name.localeCompare(R[y].name));
     function gain(r) { return P.blocked(r, me) ? 0 : coinsNow(r); }
-    const merc = A.filter((a) => a.merc).length * P.UPKEEP, inc = income(me), lostAll = A.map((a) => ({ a, L: lostUnits(a) })), miss = lostAll.reduce((t, x) => t + x.L.length, 0), missC = lostAll.reduce((t, x) => t + x.L.reduce((q, l) => q + unitCost(x.a, l.ci, l.u), 0), 0);
+    const merc = A.filter((a) => a.merc).length * P.UPKEEP, inc = income(me), lostAll = A.map((a) => ({ a, L: lostUnits(a) })), miss = lostAll.reduce((t, x) => t + x.L.length, 0), missC = lostAll.reduce((t, x) => t + x.L.reduce((q, l) => q + P.unitBill(unitCost(x.a, l.ci, l.u)).c, 0), 0);
     const box = (n, l, c) => `<div class="cpstat${c ? " " + c : ""}"><b>${n}</b><span>${esc(l)}</span></div>`; const cell = (k, v) => `<td data-l="${esc(T(k))}"><div>${v}</div></td>`; const go = (r, id) => `<button type="button" ${id ? `data-rgoa="${id}"` : `data-rgoc="${r}"`}>📍 ${T("cpRMap")}</button>`;
     // pericoli: eserciti nemici in una città vicina, città conquistate da poco e lasciate senza difesa
     const foes = (r) => [r, ...nbrs(S, r, "summer")].reduce((t, n) => t + armiesIn(n).filter((b) => enemy(b.side, me)).length, 0), empty = (r) => !armiesIn(r, me).length;
@@ -594,7 +594,7 @@
     const mk = C.filter((r) => P.bl(r, "market")).length * 10, rs = C.reduce((t, r) => t + P.bonus(r), 0) - mk, tax = (S.tax || {})[me];
     return `<section class="cprealm" id="cpRealm" role="dialog" aria-label="${esc(T("cpRealm"))}"><div class="cprbar"><h3>📊 ${T("cpRealm")}: ${esc(fN(me))}</h3><button type="button" class="pri" id="cpRX">🗺 ${T("cpRBack")}</button></div>
       <p><span class="badge cpseason cp-${season(S)}">${T("cpSeason_" + season(S))} ${yTxt(yearOf(S))}</span></p>
-      <div class="cpstats">${box(S.treasury[me] || 0, T("cpRCash"))}${box("+" + inc, T("cpRInc"))}${merc ? box("−" + merc, T("cpRPay")) : ""}${box(C.length, T("cpRCities"))}${box(A.length, T("cpRArmies"))}${box(A.reduce((t, a) => t + nUnits(a.army), 0), T("cpRAllU"))}${miss ? box(miss, T("cpRMiss", { n: missC })) : ""}${fl.length ? box(fl.length, X("fleets")) : ""}</div>
+      <div class="cpstats">${box(S.treasury[me] || 0, T("cpRCash"))}${box("+" + inc, T("cpRInc"))}${merc ? box("−" + merc, T("cpRPay")) : ""}${box(C.length, T("cpRCities"))}${box(A.length, T("cpRArmies"))}${box(A.reduce((t, a) => t + nUnits(a.army), 0), T("cpRAllU"))}${miss ? box(miss, T("cpRMiss", { n: missC }).replace(/\)$/, P.eco() ? `, ${P.SIC.i}${miss})` : ")")) : ""}${fl.length ? box(fl.length, X("fleets")) : ""}</div>
       ${warn.length ? `<h4>⚠ ${T("cpRWarn")}</h4><ul class="cprwarn">${warn.map((w) => `<li>${w}</li>`).join("")}</ul>` : `<p class="ok">✓ ${T("cpRCalm")}</p>`}
       ${P.eco() ? `<h4>📦 ${T("cpRStock")}</h4>${P.ecoHtml(ord)}` : ""}
       <h4>💰 ${T("cpRFrom")}</h4><p>${T("cpRFromT", { a: C.reduce((t, r) => t + coinsOf(S, R[r]), 0), b: mk, c: rs })}${tax && tax !== 1 ? " " + T("cpRTax", { n: Math.round(tax * 100) }) : ""}</p>

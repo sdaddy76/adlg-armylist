@@ -27,5 +27,8 @@ let saved = null;
   assert.strictEqual(JSON.stringify(SF.ruleTerrain(A1, B1, "Steppa", 77)), JSON.stringify(SF.ruleTerrain(A1, B1, "Steppa", 77)), "stesso seme, stesso tavolo");
   // due eserciti che si incontrano a Capua: la partita porta con sé la regione della città
   const c2 = JSON.parse(JSON.stringify(c)); c2.state.armies.find((a) => a.side === "u2").region = "capua"; c2.state.owner.capua = "u2"; orders = { u1: { moves: { [c2.state.armies[0].id]: ["capua"] }, acts: [] }, u2: {}, u3: {} }; await api.resolve(c2); const pd = saved.p_state.pending[0]; assert(pd && pd.r === "capua" && pd.reg === "Pianura" && pd.place === "Capua", "regione della battaglia");
+  // modalità con le risorse: scorte visibili solo al proprietario, cibo consumato, ordini pagati in legno e ferro
+  const c3 = { id: "e", theme: "roman", status: "play", ver: 1, rules: { plus: true, eco: true, events: false, armyMax: 200 }, deadline: "2000-01-01" }; c3.state = api.initial(c3, P); delete c3.state.me; const k0 = c3.state.stock.u1; assert(c3.state.eco && k0.w === 10 && k0.f > 10, "scorte iniziali"); const r3 = api.redact(c3.state, "u1"); assert.deepStrictEqual(Object.keys(r3.stock), ["u1"]);
+  orders = { u1: { moves: {}, newArmy: 1, acts: [{ t: "b", r: "roma", k: "saw" }, { t: "n", r: "roma" }, { t: "bx", k: "f" }] }, u2: {}, u3: {} }; await api.resolve(c3); const q3 = saved.p_state; assert(q3.bld.roma.saw === 1 && q3.armies.filter((a) => a.side === "u1").length === 1 && q3.stock.u1.w === 10 - 5 + 2 + 2 && q3.film.length === 2 && !JSON.stringify(q3.film).includes("corps"), "turno con le risorse: " + JSON.stringify(q3.stock));
   console.log("campagna sul server: ok (avvio " + boot + " ms)"); process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

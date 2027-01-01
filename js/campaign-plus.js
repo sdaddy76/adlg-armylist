@@ -5,6 +5,11 @@
 (function () {
   "use strict";
   const COST = { wall: [30, 40, 50], market: [40], granary: [25], barracks: [40], harbour: [30], gar: 10, fleet: 40, army: 100, merc: 120, scout2: 10, fake: 15 };
+  // modalità avanzata con le risorse (S.eco): legno, ferro e cibo oltre alle monete. ECOB: legno per gli edifici; YIELD: quanto rende una città
+  // in ogni stagione (non d'inverno) secondo il territorio; HUNGRY: unità sfamate da un cibo
+  const ECOB = { wall: [8, 11, 14], market: [10], granary: [6], barracks: [10], harbour: [8], farm: [6], saw: [5], forge: [8] };
+  const YIELD = { plain: { f: 2 }, steppe: { f: 1, w: 0 }, desert: { f: 1 }, hill: { w: 1, i: 1 }, mountain: { i: 2, w: 1 }, forest: { w: 3 } }, RK = ["w", "i", "f"], HUNGRY = 6;
+  const SIC = { c: "💰", w: "🪵", i: "⚒", f: "🍞" };
   const UPKEEP = 20, GAR_MAX = 3, FAKE_TURNS = 4, MERGE_MAX = 400;
   // risorse delle città: miniera (+15 monete), grano (+5 e niente fame d'inverno), cavalli ed elefanti (permettono certi mercenari)
   const RES = {
@@ -59,6 +64,14 @@
   const TX = {
     b_wall: ["Mura", "Walls"], b_market: ["Mercato", "Market"], b_granary: ["Granaio", "Granary"], b_barracks: ["Caserma", "Barracks"], b_harbour: ["Arsenale", "Dockyard"],
     h_wall: ["un turno di assedio in più per livello; +1 a chi difende", "one more turn of siege per level; +1 to the defender"], h_market: ["+10 monete in primavera", "+10 coins in spring"], h_granary: ["gli eserciti qui e nelle città vicine non soffrono l'inverno", "armies here and in neighbouring cities don't suffer in winter"], h_barracks: ["si arruolano eserciti anche qui", "armies can be raised here too"], h_harbour: ["da qui gli eserciti fanno due spazi per mare", "from here armies move two spaces by sea"],
+    b_farm: ["Fattoria", "Farm"], b_saw: ["Segheria", "Sawmill"], b_forge: ["Fonderia", "Foundry"], h_farm: ["+2 cibo a stagione (non d'inverno)", "+2 food each season (not in winter)"], h_saw: ["+2 legno a stagione (non d'inverno)", "+2 wood each season (not in winter)"], h_forge: ["+2 ferro a stagione (non d'inverno)", "+2 iron each season (not in winter)"],
+    s_c: ["monete", "coins"], s_w: ["legno", "wood"], s_i: ["ferro", "iron"], s_f: ["cibo", "food"], perS: ["a stagione", "per season"],
+    camp: ["Costruisci un campo fortificato", "Build a fortified camp"], campH: ["+1 se attaccato e metà delle perdite d'inverno, finché l'esercito non si muove", "+1 if attacked and half the winter losses, until the army moves"], campOn: ["Campo fortificato", "Fortified camp"], a_camp: ["campo fortificato", "fortified camp"],
+    tax: ["Tasse", "Taxes"], tax0: ["basse", "low"], tax1: ["normali", "normal"], tax2: ["alte", "high"], taxH: ["Basse: 30% di monete in meno, le città conquistate non si ribellano. Alte: 30% in più, ma le città senza guarnigione né esercito possono ribellarsi.", "Low: 30% fewer coins, conquered cities do not revolt. High: 30% more, but cities without a garrison or army may revolt."],
+    trade: ["Mercanti", "Merchants"], tradeH: ["5 unità per volta: si comprano a 15 monete e si vendono a 5", "5 units at a time: buy for 15 coins, sell for 5"], buyR: ["Compra 5", "Buy 5"], sellR: ["Vendi 5", "Sell 5"],
+    l_hunger: ["fame a {r}: l'esercito di {f} perde {n} unità", "hunger at {r}: the army of {f} loses {n} units"], noRes: ["Non hai abbastanza risorse", "Not enough resources"], ecoT: ["Risorse: come funzionano", "Resources: how they work"],
+    eco: ["<li><b>Monete.</b> Arrivano in primavera con le tasse. Servono per arruolare, per i mercenari e per i mercanti.</li><li><b>Legno.</b> Viene da boschi, colline e montagne. Serve per gli edifici, le navi e i campi fortificati.</li><li><b>Ferro.</b> Viene da montagne, colline e miniere. Serve per arruolare eserciti e ricomprare le unità.</li><li><b>Cibo.</b> Viene da pianure, steppe e grano. Ogni esercito collegato alla capitale ne consuma ogni stagione, il doppio d'inverno. Se finisce, l'esercito perde unità.</li><li>D'inverno le città non producono. La capitale dà sempre qualcosa in più.</li>",
+      "<li><b>Coins.</b> They come in spring from taxes. You need them to recruit, for mercenaries and for merchants.</li><li><b>Wood.</b> It comes from forests, hills and mountains. You need it for buildings, ships and fortified camps.</li><li><b>Iron.</b> It comes from mountains, hills and mines. You need it to raise armies and buy back units.</li><li><b>Food.</b> It comes from plains, steppe and grain. Every army connected to the capital eats each season, twice as much in winter. If it runs out, the army loses units.</li><li>Cities produce nothing in winter. The capital always gives a little more.</li>"],
     city: ["Gestisci {c}", "Manage {c}"], coins: ["monete", "coins"], build: ["Costruisci", "Build"], built: ["Costruiti", "Built"], garrison: ["Guarnigione", "Garrison"], garAdd: ["Rinforza la guarnigione", "Strengthen the garrison"], garHelp: ["un turno di assedio in più, niente rivolte, e chi prende la città perde altrettante unità", "one more turn of siege, no revolts, and whoever takes the city loses as many units"],
     recruit: ["Arruola un esercito da 100 punti", "Raise a 100-point army"], recHorse: ["Arruola un esercito con più cavalleria", "Raise an army with more cavalry"], recEleph: ["Arruola un esercito con più elefanti", "Raise an army with more elephants"], fleetBuy: ["Vara una flotta", "Launch a fleet"], merc: ["Mercenari", "Mercenaries"], mercHelp: ["100 punti, pronti nella capitale. Costano {u} monete ogni primavera: se non li paghi ti abbandonano.", "100 points, ready in the capital. They cost {u} coins every spring: if you don't pay, they leave."], mercNeed: ["serve {r}", "needs {r}"],
     r_mine: ["miniera", "mine"], r_grain: ["grano", "grain"], r_horse: ["cavalli", "horses"], r_eleph: ["elefanti", "elephants"], blocked: ["porto bloccato: nessuna rendita", "port blockaded: no income"],
@@ -86,6 +99,28 @@
     const bl = (r, k) => (((S().bld || {})[r] || {})[k] || 0);
     const gar = (r) => (S().gar || {})[r] || 0;
     const res = (r) => (on() ? (RES[S().theme] || {})[r] || "" : "");
+    // ---------- risorse (modalità avanzata) ----------
+    const eco = () => on() && !!S().eco;
+    const BL = () => ["wall", "market", "granary", "barracks", "harbour", ...(eco() ? ["farm", "saw", "forge"] : [])];
+    const stock = (f) => { const s = S(); s.stock = s.stock || {}; return s.stock[f] || (s.stock[f] = { w: 0, i: 0, f: 0 }); };
+    const yieldOf = (r) => { const q = R()[r], o = { w: 0, i: 0, f: 0 }; if (!eco() || !q || blocked(r, X.owner(r))) return o; const y = YIELD[q.terrain] || { f: 1 }; RK.forEach((k) => (o[k] += y[k] || 0));
+      if (X.isCap(S(), r)) RK.forEach((k) => (o[k] += 2)); if (res(r) === "mine") o.i += 2; if (res(r) === "grain") o.f += 2; o.w += 2 * bl(r, "saw"); o.i += 2 * bl(r, "forge"); o.f += 2 * bl(r, "farm"); return o; };
+    const makes = (f) => { const t0 = Object.keys(S().owner).filter((r) => X.owner(r) === f).reduce((t, r) => { const y = yieldOf(r); RK.forEach((k) => (t[k] += y[k])); return t; }, { w: 0, i: 0, f: 0 }); const q = (S().tax || {})[f]; if (q) RK.forEach((k) => (t0[k] = Math.round(t0[k] * q))); return t0; }; // (S.tax: quota fissa di una fazione, es. i satrapi persiani)
+    const eats = (a, winter) => Math.ceil(X.nUnits(a.army) / HUNGRY) * (winter ? 2 : 1);
+    const eatsAll = (f, winter) => S().armies.filter((a) => a.side === f && !a.fresh && X.supplied(a)).reduce((t, a) => t + eats(a, winter), 0);
+    const taxOf = (f) => { const v = (S().taxl || {})[f]; return v == null ? 1 : v; };
+    const taxMul = (f) => (eco() ? [.7, 1, 1.3][taxOf(f)] : 1);
+    // costo completo di un'azione: {c monete, w legno, i ferro, f cibo}
+    const bill = (o) => { const n = price(o) || 0; if (!eco()) return { c: n }; switch (o.t) { case "b": return { w: n }; case "n": return { c: o.k ? 70 : 60, i: o.k ? 18 : 14 }; case "f": return { c: 20, w: 8 }; case "ca": return { w: 4 }; case "bx": return { c: 15 }; default: return { c: n }; } };
+    const unitBill = (p) => (eco() ? { c: Math.ceil(p * .6), i: 1 } : { c: p });
+    const afford = (f, b) => (S().treasury[f] || 0) >= (b.c || 0) && RK.every((k) => !b[k] || stock(f)[k] >= b[k]);
+    const pay = (f, b) => { if (!afford(f, b)) return false; S().treasury[f] = (S().treasury[f] || 0) - (b.c || 0); RK.forEach((k) => { if (b[k]) stock(f)[k] -= b[k]; }); return true; };
+    const billTxt = (b) => ["c", ...RK].filter((k) => b[k]).map((k) => `${SIC[k]}${b[k]}`).join(" ");
+    // fine della stagione: le città producono, poi gli eserciti collegati alla capitale mangiano (chi è tagliato fuori si arrangia e d'inverno patisce come sempre)
+    function feed(fs) { if (!eco()) return; const s = S(), winter = season() === "winter";
+      fs.forEach((f) => { const k = stock(f); if (!winter) { const y = makes(f), m = !s.mp && f === s.bot ? [1, .8, 1, 1.3][s.diff || 2] : 1; RK.forEach((q) => (k[q] += Math.round(y[q] * m))); }
+        s.armies.filter((a) => a.side === f && X.supplied(a)).sort((a, b) => X.cost(b.army) - X.cost(a.army)).forEach((a) => { const n = eats(a, winter); if (k.f >= n) { k.f -= n; return; } const short = (n - k.f) / n; k.f = 0;
+          const lost = Math.max(1, Math.round(short * (winter ? 4 : 2))); X.lose(a, lost); X.log(tx("l_hunger", { r: nm(a.region), f: X.fN(f), n: lost })); }); }); }
     const hasRes = (f, k) => Object.entries(RES[S().theme] || {}).some(([r, x]) => x === k && X.owner(r) === f);
     const fleets = () => S().fleets || (S().fleets = []);
     const fleetAt = (r, f) => fleets().filter((x) => x.region === r && (!f || x.side === f));
@@ -99,7 +134,7 @@
     const hurt = (a) => !!(a.gen && a.gen.hurt > S().turn);
     const season = () => X.season(S());
     function advs(a, b, r) { if (!on()) return []; const q = R()[r], L = []; const add = (k, v) => v && L.push({ k, v }); const mover = !!a.from, def = !mover && (X.owner(r) === a.side || !!(b && b.from));
-      add("a_gen", hurt(a) ? 0 : lvl(a)); add("a_mor", a.mor || 0); if (a.amb || (a.hold && def)) add("a_hold", 1);
+      add("a_gen", hurt(a) ? 0 : lvl(a)); add("a_mor", a.mor || 0); if (a.amb || (a.hold && def)) add("a_hold", 1); if (a.camp === a.region && !mover) add("a_camp", 1);
       if (def && X.owner(r) === a.side && bl(r, "wall")) add("a_wall", 1); if (def && (q.terrain === "hill" || q.terrain === "mountain")) add("a_hill", 1);
       if (mover && byRiver(a, r)) add("a_river", -1); if (mover && season() === "autumn" && q.mud) add("a_mud", -1); if (mover && season() === "winter") add("a_snow", -1); if (!X.supplied(a)) add("a_hungry", -1); return L; }
     // ultimo passo di chi arriva: attraversa un fiume?
@@ -130,16 +165,18 @@
     function special(f, r, k) { let best = null, v = -1; for (let i = 0; i < 24; i++) { const a = X.newArmy(f, X.listOf(f), 100, r), q = share(a.army, k); if (q > v) { v = q; best = a; } } return best; }
 
     // ---------- azioni ----------
-    const price = (o) => { const s = S(); switch (o.t) { case "b": return (COST[o.k] || [])[bl(o.r, o.k)]; case "g": return COST.gar; case "n": return COST.army + (o.k ? 10 : 0); case "f": return COST.fleet; case "m": return COST.merc; case "s2": return COST.scout2; case "fk": return COST.fake; default: return 0; } };
+    const price = (o) => { const s = S(); switch (o.t) { case "b": return ((eco() ? ECOB : COST)[o.k] || [])[bl(o.r, o.k)]; case "g": return COST.gar; case "n": return COST.army + (o.k ? 10 : 0); case "f": return COST.fleet; case "m": return COST.merc; case "s2": return COST.scout2; case "fk": return COST.fake; default: return 0; } };
     function can(f, o) { const s = S(); if (!on()) return false; const q = o.r && R()[o.r]; const mineR = q && X.owner(o.r) === f; const a = o.id && s.armies.find((x) => x.id === o.id && x.side === f && !x.fresh);
       const sg = o.r && (s.siege || {})[o.r]; const p = price(o); if (p === undefined) return false;
       switch (o.t) {
-        case "b": return !!COST[o.k] && Array.isArray(COST[o.k]) && mineR && !sg && (o.k !== "harbour" || X.coastal(s, o.r));
+        case "b": return BL().includes(o.k) && mineR && !sg && (o.k !== "harbour" || X.coastal(s, o.r));
         case "g": return mineR && gar(o.r) < GAR_MAX && !sg;
         case "n": return mineR && !sg && (o.r === X.capOf(f) || !!bl(o.r, "barracks")) && (!o.k || (KIND[o.k] && hasRes(f, o.k) && hasTroops(X.listOf(f), o.k)));
         case "f": return mineR && X.coastal(s, o.r) && !foeAt(o.r, f);
         case "m": { const m = (MERC[s.theme] || [])[o.i]; return !!m && X.owner(X.capOf(f)) === f && (!m.need || hasRes(f, m.need)) && !!X.list(m.l); }
         case "s2": return !!a && !!a.scout && a.scout !== 2; case "fk": return !!a && !(a.fake > s.turn);
+        case "ca": return eco() && !!a && a.camp !== a.region; case "tx": return eco() && [0, 1, 2].includes(o.v) && taxOf(f) !== o.v;
+        case "bx": case "sx": return eco() && RK.includes(o.k) && (o.t === "bx" || stock(f)[o.k] >= 5); case "rb": return eco() && season() === "spring" && !!a && X.supplied(a) && X.lostUnits(a).length > 0;
         case "fo": case "h": return !!a; case "sp": return !!a && a.army.corps.length > 1 && o.c > 0 && o.c < a.army.corps.length && !a.army.corps[o.c].ally && !!a.base.corps[o.c] && (a.army.corps[o.c].units || []).reduce((t, u) => t + u.qty, 0) >= 3 && X.nUnits(a.army) - (a.army.corps[o.c].units || []).reduce((t, u) => t + u.qty, 0) >= 3;
         case "mg": { const b = s.armies.find((x) => x.id === o.b && x.side === f && !x.fresh); return !!a && !!b && a !== b && a.region === b.region && a.list === b.list && !a.merc && !b.merc && a.army.corps.length + b.army.corps.length <= 6 && !!fit(joined(a, b)) && fit(joined(a, b)) <= Math.max(s.armyMax || 0, MERGE_MAX); }
         case "fm": { const x = fleets().find((y) => y.id === o.id && y.side === f); return !!x && !x.fresh && (!o.r || o.r === x.region || fleetReach(x).includes(o.r)); }
@@ -149,7 +186,7 @@
     const fit = (base) => { const y = clone(base); return [100, 200, 300, 400].find((p) => { y.points = p; return X.cost(y) <= p; }) || 0; };
     const joined = (a, b) => { const y = clone(a.base); y.corps.push(...clone(b.base.corps)); return y; };
     // applica un'azione; local = anteprima di un ordine a più giocatori (ciò che si crea è provvisorio fino alla risoluzione)
-    function act(f, o, local) { const s = S(); if (!can(f, o)) return false; const p = price(o) || 0; if ((s.treasury[f] || 0) < p) return false; s.treasury[f] = (s.treasury[f] || 0) - p;
+    function act(f, o, local) { const s = S(); if (!can(f, o)) return false; if (o.t === "rb") return X.buyBack(s.armies.find((x) => x.id === o.id), 0); if (!pay(f, bill(o))) return false;
       const a = o.id && s.armies.find((x) => x.id === o.id); const born = (x) => { if (local) x.fresh = true; s.armies.push(x); return x; };
       switch (o.t) {
         case "b": s.bld = s.bld || {}; (s.bld[o.r] = s.bld[o.r] || {})[o.k] = bl(o.r, o.k) + 1; break;
@@ -157,6 +194,8 @@
         case "n": born(o.k ? special(f, o.r, o.k) : X.newArmy(f, X.listOf(f), 100, o.r)); break;
         case "f": { const x = { id: "f" + s.turn + X.rnd(1e6).toString(36), side: f, region: o.r }; if (local) x.fresh = true; fleets().push(x); break; }
         case "m": born(X.newArmy(f, MERC[s.theme][o.i].l, 100, X.capOf(f))).merc = true; break;
+        case "ca": a.camp = a.region; a.path = a.order = null; break; case "tx": (s.taxl = s.taxl || {})[f] = o.v; break;
+        case "bx": stock(f)[o.k] += 5; break; case "sx": stock(f)[o.k] -= 5; s.treasury[f] += 5; break;
         case "s2": a.scout = 2; break; case "fk": a.fake = s.turn + FAKE_TURNS; break;
         case "fo": a.force = !!o.v; a.path = a.order = null; if (o.v) a.hold = false; break;
         case "h": a.hold = !!o.v; a.path = a.order = null; if (o.v) a.force = false; break;
@@ -200,7 +239,8 @@
     const weak = (f) => Object.keys(S().owner).filter((r) => X.owner(r) === f && !X.isCap(S(), r) && !gar(r) && !X.armiesIn(r).length);
     // dopo il cambio di stagione: rivolte, eventi, paghe, morale, obiettivi
     function newSeason(alive) { if (!on()) return; const s = S();
-      Object.entries(s.taken || {}).forEach(([r, t]) => { if (s.turn - t > 6 || !X.owner(r)) return void delete s.taken[r]; if (!gar(r) && !X.armiesIn(r).length && Math.random() < .1) { free(r); delete s.taken[r]; } });
+      Object.entries(s.taken || {}).forEach(([r, t]) => { if (s.turn - t > 6 || !X.owner(r)) return void delete s.taken[r]; if (!gar(r) && !X.armiesIn(r).length && !(eco() && taxOf(X.owner(r)) === 0) && Math.random() < .1) { free(r); delete s.taken[r]; } });
+      if (eco()) alive.forEach((f) => { if (taxOf(f) === 2) weak(f).forEach((r) => { if (Math.random() < .03) free(r); }); }); s.armies.forEach((a) => { if (a.camp && a.camp !== a.region) delete a.camp; });
       if (season() === "spring") {
         s.armies.filter((a) => a.merc).forEach((a) => { if ((s.treasury[a.side] || 0) >= UPKEEP) s.treasury[a.side] -= UPKEEP; else if (s.mp) { X.log(tx("l_merc", { f: X.fN(a.side) })); a.gone = true; } else { X.log(tx("l_merc2", { f: X.fN(a.side) })); a.side = X.other(s, a.side); a.region = X.capOf(a.side); a.path = a.order = null; } });
         s.armies = s.armies.filter((a) => !a.gone); s.armies.forEach((a) => { if (X.supplied(a) && a.mor) a.mor -= Math.sign(a.mor); }); }
@@ -218,7 +258,9 @@
         s.obj[o.i] = f; s.treasury[f] = (s.treasury[f] || 0) + o.n; X.log(tx("l_obj", { f: X.fN(f), o: o.t, n: o.n })); }); }
     // quello che una fazione possiede già all'inizio non conta come obiettivo raggiunto
     function start() { const s = S(); s.obj = {}; s.bld = {}; Object.keys(X.facs()).forEach((f) => (s.bld[X.capOf(f)] = { wall: 1 })); // le capitali partono con le mura
-      if (!s.mp && s.theme === "alessandro") { s.treasury.A = 200; s.hero = { A: 6 }; s.tax = { P: .4 }; } // Alessandro: generali leggendari e un tesoro; i satrapi versano al Gran Re solo una parte delle rendite
+      // modalità avanzata: una riserva iniziale per tutti, più cibo a chi ha più unità
+      if (s.eco) { s.stock = {}; s.taxl = {}; Object.keys(X.facs()).forEach((f) => { const u = s.mp ? s.armies.filter((a) => a.side === f).reduce((t, a) => t + X.nUnits(a.army), 0) : Math.round((s.budget || 400) / 8); s.stock[f] = { w: 10, i: 14, f: Math.round(u / 2) + 5 }; }); }
+      if (!s.mp && s.theme === "alessandro") { s.treasury.A = 200; s.hero = { A: 6 }; s.tax = { P: .28 }; } // Alessandro: generali leggendari e un tesoro; i satrapi versano al Gran Re solo una parte delle rendite
       if (!s.mp) objList().forEach((o) => { if (o.ids.every((r) => X.owner(r) === o.f)) s.obj[o.i] = "-"; }); }
 
     // ---------- computer ----------
@@ -234,36 +276,46 @@
         const here = score(a.region) - Math.random(); const best = reach.map((r) => [r, score(r)]).sort((x, y) => y[1] - x[1])[0]; if (best && best[1] > here) { a.order = best[0]; if (val[best[0]]) val[best[0]] *= .3; } }); }
     function botActs() { const s = S(), f = s.bot, diff = s.diff || 2; if (!on() || diff === 1) return; const cap = X.capOf(f); const gold = () => s.treasury[f] || 0; if (X.owner(cap) !== f) return;
       const near = Object.keys(s.owner).filter((r) => X.owner(r) === f && X.nbrs(s, r, "summer").some((n) => X.armiesIn(n, s.me).length)); near.slice(0, diff).forEach((r) => { if (!gar(r) && gold() >= 10) act(f, { t: "g", r }); });
+      if (eco()) { const k = stock(f), m = makes(f), yr = eatsAll(f) * 3 + eatsAll(f, true); // non restare senza cibo, poi ferro e legno
+        for (let g = 0; g < 6 && k.f < eatsAll(f, season() !== "spring") * 1.2 && gold() >= 15; g++) act(f, { t: "bx", k: "f" }); if (season() === "spring") for (let g = 0; g < 4 && k.i < 14 && gold() >= 120; g++) act(f, { t: "bx", k: "i" });
+        const mine = Object.keys(s.owner).filter((r) => X.owner(r) === f), want = m.f * 3 < yr ? "farm" : m.i < 5 ? "forge" : m.w < 4 ? "saw" : "market"; const t = mine.find((r) => can(f, { t: "b", r, k: want })); if (t) act(f, { t: "b", r: t, k: want }); }
       if (near.includes(cap) && !bl(cap, "wall")) act(f, { t: "b", r: cap, k: "wall" });
-      if (s.armies.filter((a) => a.side === f).length < 2 && gold() >= COST.army) act(f, { t: "n", r: cap });
+      if (s.armies.filter((a) => a.side === f).length < 2 && afford(f, bill({ t: "n", r: cap }))) act(f, { t: "n", r: cap });
       if (diff === 3) { if (gold() >= 160 && !bl(cap, "market")) act(f, { t: "b", r: cap, k: "market" }); if (fleets().filter((x) => x.side === f).length < 1 && gold() >= 180) { const p = Object.keys(s.owner).find((r) => can(f, { t: "f", r })); if (p) act(f, { t: "f", r: p }); } }
       fleets().filter((x) => x.side === f).forEach((x) => { const t = fleetReach(x).filter((r) => X.owner(r) === s.me && !foeAt(r, f)).sort((p, q) => X.coins(q) - X.coins(p))[0]; if (t && X.owner(x.region) !== s.me) x.to = t; }); }
 
     // ---------- interfaccia ----------
     const MOR = (v) => tx(v < 0 ? "mor_" + -v : "mor" + v);
     const btn = (o, label, help, cls) => `<button type="button" class="cpact ${cls || ""}" data-cpact="${esc(JSON.stringify(o))}"${help ? ` title="${esc(help)}"` : ""}>${label}</button>`;
-    const pr = (n) => (n ? ` <b class="pr">💰${n}</b>` : "");
+    const pr = (n) => (n ? ` <b class="pr">${typeof n === "object" ? billTxt(n) : "💰" + n}</b>` : "");
     function armyHtml(a, foes) { if (!on()) return ""; const s = S(), f = a.side, g = lvl(a);
       const mates = X.armiesIn(a.region, f).filter((b) => b !== a && can(f, { t: "mg", id: a.id, b: b.id })); const L = advs(a, null, a.region);
       const line = (b, o, k, v, n) => btn(o, `${v} ${tx(k)}${pr(n)}`, tx(k + "H"), b ? "on" : "");
       return `<p class="small">🎖 ${tx("gen")}: <b>${tx("gen" + g)}</b> ${"★".repeat(g)}${hurt(a) ? ` · 🩹 ${tx("hurt")}` : ""} · ${tx("morale")}: <b>${MOR(a.mor || 0)}</b></p>${L.length ? `<p class="small">${tx("adv")}: ${L.map((x) => `${tx(x.k)} ${x.v > 0 ? "+" : ""}${x.v}`).join(", ")}</p>` : ""}
         ${foes.map((b) => `<p class="small cpfc" data-cpfc="${a.id}|${b.id}"><button type="button">🎲 ${tx("fc")}: ${esc(nm(b.region))}</button></p>`).join("")}
         <div class="cpacts">${line(a.force, { t: "fo", id: a.id, v: !a.force }, "force", "👣")}${line(a.hold, { t: "h", id: a.id, v: !a.hold }, "hold", "🗡")}
+        ${can(f, { t: "ca", id: a.id }) ? line(0, { t: "ca", id: a.id }, "camp", "⛺", bill({ t: "ca" })) : eco() && a.camp === a.region ? `<span class="small">⛺ ${tx("campOn")}</span>` : ""}
         ${can(f, { t: "s2", id: a.id }) ? line(0, { t: "s2", id: a.id }, "scout2", "🔭", COST.scout2) : ""}${a.fake > s.turn ? `<span class="small">🎭 ${tx("fakeOn")}</span>` : line(0, { t: "fk", id: a.id }, "fake", "🎭", COST.fake)}
         ${mates.map((b) => btn({ t: "mg", id: a.id, b: b.id }, `🔗 ${tx("merge")} ${X.nUnits(b.army)} ${X.T("unitsWord")}`)).join("")}${a.army.corps.map((c, i) => (can(f, { t: "sp", id: a.id, c: i }) ? btn({ t: "sp", id: a.id, c: i }, `✂ ${tx("split", { n: i + 1 })}`) : "")).join("")}</div>
-        <ul class="cptips small">${["force", "hold", "fake"].map((k) => `<li><b>${tx(k)}</b>: ${tx(k + "H")}</li>`).join("")}</ul>`; }
-    function cityHtml(r) { if (!on() || X.owner(r) !== S().me) return ""; const s = S(), f = s.me; const B = ["wall", "market", "granary", "barracks", "harbour"];
-      const rows = B.filter((k) => can(f, { t: "b", r, k })).map((k) => `<li>${btn({ t: "b", r, k }, `${tx("b_" + k)}${bl(r, k) ? " " + (bl(r, k) + 1) : ""}${pr(COST[k][bl(r, k)])}`)}<small>${tx("h_" + k)}</small></li>`).join("");
-      const have = B.filter((k) => bl(r, k)).map((k) => tx("b_" + k) + (k === "wall" && bl(r, k) > 1 ? " " + bl(r, k) : "")).join(", "); const big = (o, ic, k, n) => (can(f, o) ? `<li>${btn(o, `${ic} ${tx(k)}${pr(n)}`)}${k === "garAdd" ? `<small>${tx("garHelp")}</small>` : ""}</li>` : "");
+        <ul class="cptips small">${["force", "hold", ...(eco() ? ["camp"] : []), "fake"].map((k) => `<li><b>${tx(k)}</b>: ${tx(k + "H")}</li>`).join("")}</ul>`; }
+    function cityHtml(r) { if (!on() || X.owner(r) !== S().me) return ""; const s = S(), f = s.me; const B = BL();
+      const rows = B.filter((k) => can(f, { t: "b", r, k })).map((k) => `<li>${btn({ t: "b", r, k }, `${tx("b_" + k)}${bl(r, k) ? " " + (bl(r, k) + 1) : ""}${pr(bill({ t: "b", r, k }))}`)}<small>${tx("h_" + k)}</small></li>`).join("");
+      const have = B.filter((k) => bl(r, k)).map((k) => tx("b_" + k) + (k === "wall" && bl(r, k) > 1 ? " " + bl(r, k) : "")).join(", "); const big = (o, ic, k) => (can(f, o) ? `<li>${btn(o, `${ic} ${tx(k)}${pr(bill(o))}`)}${k === "garAdd" ? `<small>${tx("garHelp")}</small>` : ""}</li>` : "");
       return `<div class="cpsel cpcityp" id="cpCityP"><b>🏛 ${tx("city", { c: esc(nm(r)) })}</b><p class="small">${have ? `${tx("built")}: ${have} · ` : ""}${tx("garrison")}: ${gar(r)}/${GAR_MAX} · ${tx("resist", { k: need(r) })}</p>
-        <ul class="cpbuild">${big({ t: "g", r }, "🛡", "garAdd", COST.gar)}${rows}${big({ t: "n", r }, "⚔", "recruit", COST.army)}${big({ t: "n", r, k: "horse" }, "🐎", "recHorse", COST.army + 10)}${big({ t: "n", r, k: "eleph" }, "🐘", "recEleph", COST.army + 10)}${big({ t: "f", r }, "⛵", "fleetBuy", COST.fleet)}</ul>
+        <ul class="cpbuild">${big({ t: "g", r }, "🛡", "garAdd")}${rows}${big({ t: "n", r }, "⚔", "recruit")}${big({ t: "n", r, k: "horse" }, "🐎", "recHorse")}${big({ t: "n", r, k: "eleph" }, "🐘", "recEleph")}${big({ t: "f", r }, "⛵", "fleetBuy")}</ul>
         ${r === X.capOf(f) ? `<details><summary>💰 ${tx("merc")}</summary><p class="small mut">${tx("mercHelp", { u: UPKEEP })}</p><ul class="cpbuild">${(MERC[s.theme] || []).filter((m) => X.list(m.l)).map((m, k) => { const i = MERC[s.theme].indexOf(m), o = { t: "m", i }; return `<li>${can(f, o) ? btn(o, `${esc(X.listName(m.l))}${pr(COST.merc)}`) : `<span class="mut">${esc(X.listName(m.l))} · ${ICON[m.need] || ""} ${tx("mercNeed", { r: tx("r_" + m.need) })}</span>`}</li>`; }).join("")}</ul></details>` : ""}</div>`; }
     function fleetsHtml(sel) { if (!on()) return ""; const L = fleets().filter((x) => x.side === S().me); if (!L.length) return ""; return `<h4>⛵ ${tx("fleets")}</h4>${sel ? `<p class="small mut">${tx("fleetH")}</p>` : ""}<ul class="cpmine">${L.map((x) => `<li><button type="button" data-cpfl="${x.id}"${x.fresh ? " disabled" : ""} class="${sel === x.id ? "on" : ""}"><span>⛵</span><span><b>${esc(nm(x.region))}</b>${x.to ? ` → <b>${esc(nm(x.to))}</b>` : ""}</span></button></li>`).join("")}</ul>`; }
     function objHtml() { if (!on()) return ""; const s = S(), L = objList(s.me).filter((o) => s.obj && s.obj[o.i] !== "-"); if (!L.length) return ""; return `<details class="cpobj"><summary>🏆 ${tx("obj")}</summary><ul>${L.map((o) => { const d = (s.obj || {})[o.i]; return `<li class="${d ? "done" : ""}">${esc(o.t)}: ${o.ids.map((r) => `<span class="${X.owner(r) === s.me ? "ok" : ""}">${esc(nm(r))}</span>`).join(", ")} · 💰${o.n}${d ? ` · ✓ ${tx("objDone")} (${esc(X.fN(d))})` : ""}</li>`; }).join("")}</ul></details>`; }
     const rulesHtml = () => (on() ? `<details class="cphelp"><summary>${tx("rulesT")}</summary><ul class="small">${tx("rules")}</ul></details>` : "");
     function cardHtml(r) { if (!on()) return ""; const s = S(), o = X.owner(r), g = (s.siege || {})[r], L = [];
-      if (res(r)) L.push(`${ICON[res(r)]} ${tx("r_" + res(r))}`); if (o === s.me || !o) { ["wall", "market", "granary", "barracks", "harbour"].forEach((k) => bl(r, k) && L.push(tx("b_" + k) + (bl(r, k) > 1 ? " " + bl(r, k) : ""))); if (gar(r)) L.push(`${tx("garrison")} ${gar(r)}`); } else if (bl(r, "wall")) L.push(tx("b_wall") + " " + bl(r, "wall"));
+      if (res(r)) L.push(`${ICON[res(r)]} ${tx("r_" + res(r))}`); if (o === s.me || !o) { BL().forEach((k) => bl(r, k) && L.push(tx("b_" + k) + (bl(r, k) > 1 ? " " + bl(r, k) : ""))); if (gar(r)) L.push(`${tx("garrison")} ${gar(r)}`); } else if (bl(r, "wall")) L.push(tx("b_wall") + " " + bl(r, "wall"));
       return `${L.length ? `<p class="small">${L.join(" · ")}</p>` : ""}${o && o !== s.me && need(r) ? `<p class="small">🏰 ${tx("resist", { k: need(r) })}</p>` : ""}${g ? `<p class="small"><b>🔥 ${tx("siege", { n: g.n, k: need(r) })}</b></p>` : ""}${o && blocked(r, o) ? `<p class="small">⛵ ${tx("blocked")}</p>` : ""}${fleetAt(r).length ? `<p class="small">⛵ ${[...new Set(fleetAt(r).map((x) => x.side))].map((f) => `${esc(X.fN(f))}: ${fleetAt(r, f).length}`).join(", ")}</p>` : ""}`; }
+    // risorse: riga nell'intestazione, scheda nel regno (produzione, consumo, tasse, mercanti) e spiegazione
+    const ecoBar = () => { if (!eco() || !X.facs()[S().me]) return ""; const k = stock(S().me), m = season() === "winter" ? { w: 0, i: 0, f: 0 } : makes(S().me); const e = eatsAll(S().me, season() === "winter"); return `<span class="cpstock">${RK.map((q) => { const d = m[q] - (q === "f" ? e : 0); return `<span title="${esc(tx("s_" + q))}"${q === "f" && k.f + d < 0 ? ' class="bad"' : ""}>${SIC[q]} ${k[q]} <small>(${d >= 0 ? "+" : "−"}${Math.abs(d)})</small></span>`; }).join("")}</span>`; };
+    const ecoHelp = () => (eco() ? `<details class="cphelp"><summary>${SIC.w} ${tx("ecoT")}</summary><ul class="small">${tx("eco")}</ul></details>` : "");
+    function ecoHtml(ord) { if (!eco()) return ""; const f = S().me, k = stock(f), m = makes(f), t = taxOf(f);
+      return `<ul class="cpecol">${RK.map((q) => `<li><b>${SIC[q]} ${tx("s_" + q)}: ${k[q]}</b><small>+${m[q]} ${tx("perS")}${q === "f" ? ` · ${en() ? "armies eat" : "gli eserciti ne mangiano"} ${eatsAll(f)} (❄ ${eatsAll(f, true)})` : ""}</small>${ord ? `<span class="row wrapr">${btn({ t: "bx", k: q }, `${tx("buyR")}${pr({ c: 15 })}`)}${can(f, { t: "sx", k: q }) ? btn({ t: "sx", k: q }, `${tx("sellR")} <b class="pr">+💰5</b>`) : ""}</span>` : ""}</li>`).join("")}</ul><p class="small mut">${tx("trade")}: ${tx("tradeH")}.</p>
+        <h4>💰 ${tx("tax")}: ${tx("tax" + t)}</h4>${ord ? `<p class="row wrapr">${[0, 1, 2].map((v) => (v === t ? `<button type="button" class="cpact on" disabled>${tx("tax" + v)}</button>` : btn({ t: "tx", v }, tx("tax" + v)))).join("")}</p>` : ""}<p class="small mut">${tx("taxH")}</p>${ecoHelp()}`; }
     // segni sulla mappa: mura attorno alla città, risorse, assedi, flotte
     function marks(Rg, K, selF) { if (!on()) return ""; const s = S(); let out = "";
       const M = X.theme().map; ((M && M.riv) || []).forEach((i) => { const d = M.roads && M.roads[i]; if (!d) return; const q = (d.match(/-?[\d.]+,-?[\d.]+/g) || []).map((z) => z.split(",").map(Number)); if (q.length < 2) return; let L = 0; const sg = q.slice(1).map((z, k) => Math.hypot(z[0] - q[k][0], z[1] - q[k][1])); L = sg.reduce((x, y) => x + y, 0) / 2; let k = 0; while (L > sg[k]) L -= sg[k++]; const t = L / (sg[k] || 1), x = q[k][0] + (q[k + 1][0] - q[k][0]) * t, y = q[k][1] + (q[k + 1][1] - q[k][1]) * t;
@@ -273,6 +325,6 @@
       const by = {}; fleets().forEach((x) => (by[x.region] = by[x.region] || []).push(x));
       Object.entries(by).forEach(([r, L]) => L.forEach((x, i) => { const q = Rg[r]; out += `<g class="cpship${x.side === s.me && !x.fresh ? " mine" : ""}${selF === x.id ? " sel" : ""}" data-cpship="${x.id}" data-cpat="${r}" transform="translate(${q.x + (19 + i * 13) * K} ${q.y - 1 * K}) scale(${K})"><path class="hull" d="M-8,2 H8 L5.4,7 H-5.4Z"/><path class="mast" d="M0,2 V-9"/><path class="sail" d="M.8,-8.6 C7,-7 7,-2 .8,.4Z M-.8,-8.6 C-5,-6 -5,-2 -.8,.4Z" fill="${X.color(x.side)}"/></g>${x.to ? `<path class="cporder o2" style="stroke:${X.color(x.side)}" stroke-dasharray="4 4" d="M${q.x},${q.y} L${Rg[x.to].x},${Rg[x.to].y}"/>` : ""}`; }));
       return out; }
-    return { BRIDGE, share, riverEdge, on, tx, act, can, price, bl, gar, res, need, bonus, blocked, adv, advs, edge, fight, forecast, fcText, after, losses, extraMove, lvl, fleets, fleetReach, moveFleets, marching, ambushes, conquer, sweepSieges, winterSafe, newSeason, objectives, start, botOrders, botActs, armyHtml, cityHtml, fleetsHtml, objHtml, rulesHtml, cardHtml, marks, MERC, RES, COST, ICON, UPKEEP, hurt, objList };
+    return { BRIDGE, share, riverEdge, on, tx, act, can, price, bl, gar, res, need, bonus, blocked, adv, advs, edge, fight, forecast, fcText, after, losses, extraMove, lvl, fleets, fleetReach, moveFleets, marching, ambushes, conquer, sweepSieges, winterSafe, newSeason, objectives, start, botOrders, botActs, armyHtml, cityHtml, fleetsHtml, objHtml, rulesHtml, cardHtml, marks, MERC, RES, COST, ICON, UPKEEP, hurt, objList, eco, BL, stock, yieldOf, makes, eatsAll, taxOf, taxMul, bill, unitBill, afford, pay, billTxt, feed, ecoHtml, ecoBar, ecoHelp, SIC, RK };
   };
 })();

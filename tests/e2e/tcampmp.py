@@ -94,7 +94,7 @@ with sync_playwright() as p:
     pg.uncheck('[data-cnr=plus]') # qui si provano le regole semplici
     pg.click('#cnGo'); pg.wait_for_selector('#cjGo', timeout=10000)
     c = DB['camp'][0]; print('regole', c['rules'], 'aperta', c['open'])
-    if c['rules'] != {"armyMax": 200, "allies": "free", "year": -216, "years": 3, "plus": False, "events": True, "diplo": True, "teams": False, "live": False} or c['open']: errs.append('regole della campagna: %s' % c['rules'])
+    if c['rules'] != {"armyMax": 200, "allies": "free", "year": -216, "years": 3, "plus": False, "eco": False, "events": True, "diplo": True, "teams": False, "live": False} or c['open']: errs.append('regole della campagna: %s' % c['rules'])
     if 53 not in c['lists'] or 55 not in c['lists']: errs.append('Romani e Cartaginesi fuori dalle liste del -216')
     # iscrizione: Romani, capitale Roma, un esercito generato da 200 (il 250 non deve esserci)
     opts = pg.evaluate("()=>[...document.querySelectorAll('#cjP option')].map(o=>+o.value)")

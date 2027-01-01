@@ -133,6 +133,7 @@
     enemy: (a, b) => enemy(a, b), owner: (r) => owner(r), armiesIn: (r, f) => armiesIn(r, f), supplied: (a) => supplied(a), capOf: (f) => capOf(f), fN: (f) => fN(f), log: (m) => log(m), region: (r) => regionOf(r),
     known: (b, f) => known(b, f), scouted: (b, f) => scouted(b, f), newArmy: (f, l, p, r) => newArmyFor(f, l, p, r), listOf: (f) => (S.mp ? S.factions[f].list : THEMES[S.theme].factions[f].lists[0]), list: (id) => LISTS()[id], listName: (id) => AP().listName(LISTS()[id]),
     color: (f) => (facs(S)[f] || {}).color || "#777", coins: (r) => coinsNow(r), theme: () => THEMES[S.theme], unitsOf: (ar) => unitsOf(ar), facs: () => facs(S), lose: (a, n) => { loseUnits(a.army, n); stat(a.side, "lost", n); },
+    lostUnits: (a) => lostUnits(a), buyBack: (a, k) => buyBack(a, k),
     seaNbrs: (r) => THEMES[S.theme].edges.filter((e) => e[2] && (e[0] === r || e[1] === r)).map((e) => (e[0] === r ? e[1] : e[0])) });
   const coinsNow = (r) => coinsOf(S, REG(S)[r]) + P.bonus(r);
   const load = () => { try { const x = JSON.parse(localStorage.getItem(KEY) || "null"); if (!x || !THEMES[x.theme]) return null;
@@ -141,7 +142,7 @@
   let S = null, SELF = null, SEL = null, PICK = null, FOE = null, INFO = null, ZOOM = 0, CENTER = null, VIEW = null, ZAUTO = true, FULL = false, UPP = 1, MARK = 8, SETUP = { theme: "punic", side: null, budget: 400 };
   const owner = (r) => S.owner[r];
   const armiesIn = (r, f) => S.armies.filter((a) => a.region === r && (!f || a.side === f));
-  const income = (f) => Math.round(((S.tax || {})[f] || 1) * Object.values(REG(S)).reduce((t, r) => t + (owner(r.id) === f && !P.blocked(r.id, f) ? coinsOf(S, r) + P.bonus(r.id) : 0), 0));
+  const income = (f) => Math.round(((S.tax || {})[f] || 1) * P.taxMul(f) * Object.values(REG(S)).reduce((t, r) => t + (owner(r.id) === f && !P.blocked(r.id, f) ? coinsOf(S, r) + P.bonus(r.id) : 0), 0));
   // rifornito: si traccia una linea lungo le strade (non il mare) dall'esercito alla propria capitale senza passare per territori nemici
   // le rotte per mare contano come strada solo tra due regioni proprie (porti tenuti dalla stessa fazione: es. Inghilterra–Calais)
   const supplyNbrs = (r, f) => THEMES[S.theme].edges.filter((e) => (e[0] === r || e[1] === r) && (!e[2] || (owner(e[0]) === f && owner(e[1]) === f))).map((e) => (e[0] === r ? e[1] : e[0]));
@@ -156,8 +157,13 @@
     while (q.length) { d++; const nx = []; for (const r of q) for (const n of nbrs(S, r, "summer")) { if (seen.has(n)) continue; if (n === cap) return d; seen.add(n); nx.push(n); } q = nx; }
     return 6; }
   // fotografia dei proprietari alla fine di ogni turno (un carattere per città), per il diario
-  const snap = () => { const F = Object.keys(facs(S)); (S.snap = S.snap || []).push([S.turn, Object.keys(S.owner).map((r) => (S.owner[r] ? F.indexOf(S.owner[r]) : "-")).join("")]); if (S.snap.length > 250) S.snap.shift(); };
-  const winterLoss = (a) => Math.min(5, Math.max(1, capDist(a)));
+  // (ordine fisso: il database può cambiare l'ordine delle chiavi). S.film: posizioni, spostamenti e battaglie del turno, per il replay;
+  // degli eserciti si segnano solo fazione e città, cioè quello che tutti vedono già sulla mappa
+  const FX = () => (S.mp ? Object.keys(facs(S)).sort() : Object.keys(facs(S))), CX = () => THEMES[S.theme].regions.map((r) => r[0]);
+  const snap = () => { const F = FX(), C = CX(), ix = (r) => C.indexOf(r); S.film = S.film || [];
+    S.film.push({ t: S.turn, a: S.armies.map((a) => { const t = (Array.isArray(a.trail) ? a.trail : []).map(ix).filter((i) => i >= 0); if (t.length && t[t.length - 1] !== ix(a.region)) t.push(ix(a.region)); return [F.indexOf(a.side), ix(a.region), ...(t.length > 1 ? [t] : [])]; }), b: (S.battles || []).filter((b) => b.rid).map((b) => [ix(b.rid), F.indexOf(b.fa), F.indexOf(b.fb), b.sa, b.sb]) }); if (S.film.length > 250) S.film.shift();
+    (S.snap = S.snap || []).push([S.turn, C.map((r) => (S.owner[r] ? F.indexOf(S.owner[r]) : "-")).join("")]); if (S.snap.length > 250) S.snap.shift(); };
+  const winterLoss = (a) => { const n = Math.min(5, Math.max(1, capDist(a))); return a.camp === a.region ? Math.ceil(n / 2) : n; }; // il campo fortificato dimezza le perdite
   const log = (m) => { (S.dia = S.dia || []).push(`${T("cpSeason_" + season(S))} ${yTxt(yearOf(S))}: ${m}`); if (S.dia.length > 600) S.dia.shift(); S.log.unshift(`${T("cpSeason_" + season(S))} ${yTxt(yearOf(S))}: ${m}`); S.log = S.log.slice(0, 80); };
 
   // ---------- campagna guidata: una partita vera contro un avversario fermo, con un passo alla volta ----------
@@ -180,9 +186,9 @@
     { k: 14 }, { k: 15 }, { k: 16, end: true },
   ];
   function startGuide() { try { const o = localStorage.getItem(KEY); if (o && !/"guide":/.test(o)) localStorage.setItem(KEYB, o); } catch (e) {}
-    const keep = Object.assign({}, SETUP); Object.assign(SETUP, { theme: "roman", side: "R", budget: 400, years: null, diff: 1, plus: true, events: false, auto: false }); startCampaign(); Object.keys(SETUP).forEach((k) => delete SETUP[k]); Object.assign(SETUP, keep);
+    const keep = Object.assign({}, SETUP); Object.assign(SETUP, { theme: "roman", side: "R", budget: 400, years: null, diff: 1, plus: true, eco: false, events: false, auto: false }); startCampaign(); Object.keys(SETUP).forEach((k) => delete SETUP[k]); Object.assign(SETUP, keep);
     const F = THEMES.roman.factions, en = F[S.bot].lists[0]; S.armies = [newArmyFor(S.me, F[S.me].lists[0], 200, "pisae"), newArmyFor(S.me, F[S.me].lists[0], 200, "rheg"), newArmyFor(S.bot, en, 100, "panor"), newArmyFor(S.bot, en, 200, F[S.bot].cap)];
-    S.armies[1].scout = true; S.gar = { panor: 1 }; S.treasury[S.me] = 150; S.left = 0; S.phase = "play"; S.news = null; S.guide = { i: 0 }; SEL = PICK = INFO = FOE = null; VIEW = null; save(S); }
+    S.armies[1].scout = true; S.gar = { panor: 1 }; S.treasury[S.me] = 150; S.left = 0; S.phase = "play"; S.news = null; S.snap = []; S.film = []; snap(); S.guide = { i: 0 }; SEL = PICK = INFO = FOE = null; VIEW = null; save(S); }
   // fine della guida: si continua la stessa partita (l'avversario si sveglia) oppure si torna alla campagna che c'era prima
   function endGuide(go) { if (go) { delete S.guide; S.diff = 1; save(S); return; } S = null; SEL = PICK = INFO = null; try { const o = localStorage.getItem(KEYB); localStorage.removeItem(KEYB); if (o) localStorage.setItem(KEY, o); else localStorage.removeItem(KEY); } catch (e) {} }
   function guideStep() { const g = S.guide; if (!g) return null; const i0 = g.i; while (g.i < GUIDE.length - 1 && GUIDE[g.i].ok && GUIDE[g.i].ok()) g.i++; if (S.phase === "over") g.i = GUIDE.length - 1; if (g.i !== i0) save(S); return GUIDE[g.i]; }
@@ -193,7 +199,7 @@
 
   function startCampaign() {
     const th = THEMES[SETUP.theme]; const me = SETUP.side || Object.keys(th.factions)[0], bot = Object.keys(th.factions).find((x) => x !== me);
-    S = { v: 1, theme: SETUP.theme, yEnd: SETUP.years ? endOf(th.years[0], SETUP.years) : null, me, bot, turn: 0, owner: {}, armies: [], treasury: { [me]: 0, [bot]: 0 }, log: [], budget: SETUP.budget, phase: "build", left: SETUP.budget, battles: [], plus: SETUP.plus !== false, diff: SETUP.diff || 2, events: SETUP.events !== false, auto: !!SETUP.auto };
+    S = { v: 1, theme: SETUP.theme, yEnd: SETUP.years ? endOf(th.years[0], SETUP.years) : null, me, bot, turn: 0, owner: {}, armies: [], treasury: { [me]: 0, [bot]: 0 }, log: [], budget: SETUP.budget, phase: "build", left: SETUP.budget, battles: [], plus: SETUP.plus !== false, eco: SETUP.plus !== false && !!SETUP.eco, diff: SETUP.diff || 2, events: SETUP.events !== false, auto: !!SETUP.auto };
     th.regions.forEach((r) => (S.owner[r[0]] = r[5])); snap(); if (P.on()) P.start();
     // il computer divide i suoi punti in eserciti da 200 (o 100 per il resto) nella capitale e nelle città
     let left = S.budget; const cities = th.regions.filter((r) => r[5] === bot && r[6]).map((r) => r[0]); let k = 0;
@@ -253,7 +259,7 @@
     S.armies = S.armies.filter(alive);
     // conquista: una regione con eserciti di una sola fazione passa a quella fazione
     for (const r of Object.keys(R)) { const fs = [...new Set(armiesIn(r).map((a) => a.side))]; if (fs.length === 1 && owner(r) !== fs[0] && P.conquer(r, fs[0])) { S.owner[r] = fs[0]; log(T("cpLogConq", { f: fN(fs[0]), r: R[r].name })); } }
-    P.sweepSieges();
+    P.sweepSieges(); P.feed([S.me, S.bot]); S.armies = S.armies.filter(alive);
     if (season(S) === "winter") { // le armate non rifornite perdono unità a caso
       S.armies.forEach((a) => { if (!supplied(a) && !P.winterSafe(a)) { const n = winterLoss(a); loseUnits(a.army, n); log(T("cpLogAttr", { a: armyName(a), n })); } });
       S.armies = S.armies.filter(alive); }
@@ -271,7 +277,7 @@
   // esito di una battaglia: chi perde si ritira e perde unità in base alla differenza dei punti; nel pareggio torna indietro chi è arrivato.
   // late: chi non ha giocato in tempo la partita della Sfida subisce 2 perdite in più
   function applyBattle(a, b, r, sa, sb, late) { late = late || {}; const R = REG(S); const diff = Math.abs(sa - sb); seeEach(a, b);
-    const rec = { r: R[r].name, a: armyName(a), b: armyName(b), sa, sb, auto: !!late.auto };
+    const rec = { rid: r, fa: a.side, fb: b.side, r: R[r].name, a: armyName(a), b: armyName(b), sa, sb, auto: !!late.auto };
     if (sa === sb) { loseUnits(a.army, 1); loseUnits(b.army, 1); const mover = a.from ? a : b.from ? b : b; retreat(mover, r); rec.out = T("cpDraw"); stat(a.side, "d"); stat(b.side, "d");
     } else { const [w, l] = sa > sb ? [a, b] : [b, a]; let n = Math.max(1, Math.round(diff / 2)); if (late.played) n = P.losses(w, l, r, n); loseUnits(l.army, n); stat(l.side, "lost", n); retreat(l, r);
       if (S.mp) armiesIn(r, l.side).forEach((x) => retreat(x, r)); // le altre armate di chi perde si ritirano con lui
@@ -290,11 +296,13 @@
       const miss = u.qty - (cur ? cur.qty : 0); for (let i = 0; i < miss; i++) out.push({ ci, u }); })); return out; }
   function unitCost(a, ci, u) { const one = JSON.parse(JSON.stringify(a.army)); const c0 = cost(one); const c = one.corps[ci]; const cur = c.units.find((v) => v.slot === u.slot && v.item === u.item && v.upgrades.join() === u.upgrades.join());
     if (cur) cur.qty++; else c.units.push({ slot: u.slot, item: u.item, qty: 1, upgrades: u.upgrades.slice() }); return Math.max(1, cost(one) - c0); }
-  function buyBack(a, k) { const L = lostUnits(a)[k]; if (!L) return false; const p = unitCost(a, L.ci, L.u); if (S.treasury[a.side] < p) return false;
+  function buyBack(a, k) { const L = lostUnits(a)[k]; if (!L) return false; const p = unitCost(a, L.ci, L.u); if (!P.pay(a.side, P.unitBill(p))) return false;
     const c = a.army.corps[L.ci]; const cur = c.units.find((v) => v.slot === L.u.slot && v.item === L.u.item && v.upgrades.join() === L.u.upgrades.join());
-    if (cur) cur.qty++; else c.units.push({ slot: L.u.slot, item: L.u.item, qty: 1, upgrades: L.u.upgrades.slice() }); S.treasury[a.side] -= p; return true; }
+    if (cur) cur.qty++; else c.units.push({ slot: L.u.slot, item: L.u.item, qty: 1, upgrades: L.u.upgrades.slice() }); return true; }
   function botSpend() { S.armies.filter((a) => a.side === S.bot && supplied(a)).forEach((a) => { let g = 0; while (lostUnits(a).length && buyBack(a, 0) && g++ < 30); });
-    const th = THEMES[S.theme]; if (S.treasury[S.bot] >= 100 && owner(th.factions[S.bot].cap) === S.bot) { S.armies.push(newArmyFor(S.bot, th.factions[S.bot].lists[0], 100, th.factions[S.bot].cap)); S.treasury[S.bot] -= 100; } }
+    const th = THEMES[S.theme], cap = th.factions[S.bot].cap; if (owner(cap) !== S.bot) return; // con le risorse: finché ferro e cibo bastano a mantenerli
+    for (let i = 0; i < (P.eco() ? 3 : 1); i++) { if (P.eco() && (S.armies.filter((a) => a.side === S.bot).length >= 9 || (i && P.makes(S.bot).f * 3 < P.eatsAll(S.bot) * 3 + P.eatsAll(S.bot, true))) || !P.pay(S.bot, P.bill({ t: "n" }))) return;
+      S.armies.push(newArmyFor(S.bot, th.factions[S.bot].lists[0], 100, cap)); } }
   // ---------- informazioni sugli eserciti nemici ----------
   // la composizione di un esercito altrui resta nascosta finché non ci si combatte, oppure se un proprio esercito con gli scout
   // è a non più di 2 città di distanza
@@ -469,14 +477,14 @@
         <label>${T("cpBudgetL")} <select id="cpBudget">${[200, 400, 600, 800].map((p) => `<option${p === SETUP.budget ? " selected" : ""}>${p}</option>`).join("")}</select></label>
         <label>${T("cpYearsL")} <select id="cpYears"><option value="">${T("cpYearsAll")}</option>${DURATIONS.map((n) => `<option value="${n}"${n === SETUP.years ? " selected" : ""}>${yrs(n)}</option>`).join("")}</select></label></div>
       <div class="row wrapr"><label>${T("cpDiffL")} <select id="cpDiff">${[1, 2, 3].map((n) => `<option value="${n}"${n === (SETUP.diff || 2) ? " selected" : ""}>${T("cpDiff" + n)}</option>`).join("")}</select></label>
-        <label><input type="checkbox" id="cpPlus"${SETUP.plus !== false ? " checked" : ""}> ${T("cpPlusL")}</label><label><input type="checkbox" id="cpEvents"${SETUP.events !== false ? " checked" : ""}> ${T("cpEventsL")}</label><label><input type="checkbox" id="cpAutoB"${SETUP.auto ? " checked" : ""}> ${T("cpAutoL")}</label></div>
+        <label><input type="checkbox" id="cpPlus"${SETUP.plus !== false ? " checked" : ""}> ${T("cpPlusL")}</label><label><input type="checkbox" id="cpEco"${SETUP.eco && SETUP.plus !== false ? " checked" : ""}> ${T("cpEcoL")}</label><label><input type="checkbox" id="cpEvents"${SETUP.events !== false ? " checked" : ""}> ${T("cpEventsL")}</label><label><input type="checkbox" id="cpAutoB"${SETUP.auto ? " checked" : ""}> ${T("cpAutoL")}</label></div>
       <p class="mut small">${T("cpRulesShort")}</p>
       <p><button type="button" class="pri" id="cpStart">▶ ${T("cpStart")}</button></p></div>`);
     host.querySelector("#cpGuideGo").onclick = () => { startGuide(); render(); };
     host.querySelector("#cpTheme").onchange = (e) => { SETUP.theme = e.target.value; SETUP.side = null; render(); };
     host.querySelector("#cpSide").onchange = (e) => { SETUP.side = e.target.value; };
     host.querySelector("#cpBudget").onchange = (e) => { SETUP.budget = +e.target.value; };
-    host.querySelector("#cpDiff").onchange = (e) => { SETUP.diff = +e.target.value; }; [["#cpPlus", "plus"], ["#cpEvents", "events"], ["#cpAutoB", "auto"]].forEach(([q, k]) => (host.querySelector(q).onchange = (e) => { SETUP[k] = e.target.checked; }));
+    host.querySelector("#cpDiff").onchange = (e) => { SETUP.diff = +e.target.value; }; [["#cpPlus", "plus"], ["#cpEco", "eco"], ["#cpEvents", "events"], ["#cpAutoB", "auto"]].forEach(([q, k]) => (host.querySelector(q).onchange = (e) => { SETUP[k] = e.target.checked; if (k === "eco" && SETUP.eco) { SETUP.plus = true; host.querySelector("#cpPlus").checked = true; } if (k === "plus" && !SETUP.plus) { SETUP.eco = false; host.querySelector("#cpEco").checked = false; } }));
     host.querySelector("#cpYears").onchange = (e) => { SETUP.years = e.target.value ? +e.target.value : null; };
     host.querySelector("#cpStart").onclick = () => { if (S && S.phase !== "over" && !confirm(T("cpReplaceQ"))) return; startCampaign(); render(); };
   }
@@ -503,13 +511,13 @@
       else { if (pts + sc > S.left) return AP().toast(T("cpTooMuch", { n: pts + sc, l: S.left })); a = newArmyFor(S.me, list, pts, where); S.left -= pts; }
       if (sc) { a.scout = true; S.left -= sc; } S.armies.push(a); save(S); render(); };
     host.querySelectorAll("[data-cpdel]").forEach((b) => (b.onclick = () => { const a = S.armies.find((x) => x.id === b.dataset.cpdel); S.left += a.points + (a.scout ? SCOUT_COST : 0); S.armies = S.armies.filter((x) => x !== a); save(S); render(); }));
-    const begin = () => { S.phase = "play"; S.news = { intro: true }; SEL = null; save(S); render(); };
+    const begin = () => { S.phase = "play"; S.snap = []; S.film = []; snap(); S.news = { intro: true }; SEL = null; save(S); render(); };
     host.querySelector("#cpBGo").onclick = begin;
     const qk = host.querySelector("#cpQuick"); if (qk) qk.onclick = () => { while (S.left >= 100) { const p = S.left >= 200 ? 200 : 100; S.armies.push(newArmyFor(S.me, f.lists[0], p, f.cap)); S.left -= p; } begin(); };
   }
 
   // diario illustrato: andamento delle città, una mappa per anno e la cronaca; si stampa o si salva in PDF
-  function openDiary() { const th = THEMES[S.theme], M = th.map, F = Object.keys(facs(S)), ids = Object.keys(S.owner), y0 = S.y0 != null ? S.y0 : th.years[0]; const sn = S.snap || []; const yr = (t) => y0 + Math.floor(t / 4);
+  function openDiary() { const th = THEMES[S.theme], M = th.map, F = FX(), ids = CX(), y0 = S.y0 != null ? S.y0 : th.years[0]; const sn = S.snap || []; const yr = (t) => y0 + Math.floor(t / 4);
     const mapAt = (str) => `<svg viewBox="0 0 ${M.w} ${M.h}">${M.img ? `<image href="${M.img}" width="${M.w}" height="${M.h}" preserveAspectRatio="none"/>` : `<rect width="${M.w}" height="${M.h}" fill="#c6d7da"/><path d="${M.land}" fill="#f4e8c8"/>`}${(M.cells || []).map((d, i) => { const k = ids.indexOf(M.nodes[i][0]), f = F[+str[k]]; return d && str[k] !== "-" && f ? `<path d="${d}" fill="${facs(S)[f].color}" fill-opacity=".55" stroke="#fff6dc" stroke-width="${M.w / 900}"/>` : ""; }).join("")}${M.nodes.map((n) => { const c = str[ids.indexOf(n[0])], f = c !== "-" && F[+c]; return `<circle cx="${n[2]}" cy="${n[3]}" r="${M.w / 190}" fill="${f ? facs(S)[f].color : "#fff8e2"}" stroke="#1f150a" stroke-width="${M.w / 1100}"/>`; }).join("")}</svg>`;
     const cnt = sn.map(([t, str]) => F.map((_, i) => [...str].filter((c) => c === String(i)).length)), mx = Math.max(4, ...cnt.flat()), W = 640, H = 150, X = (i) => 30 + (i * (W - 40)) / Math.max(1, sn.length - 1), Y = (v) => H - 20 - (v * (H - 34)) / mx;
     const chart = sn.length > 1 ? `<svg viewBox="0 0 ${W} ${H}" class="cpdch"><path d="M30,8 V${H - 20} H${W - 8}" fill="none" stroke="#8a6a3a"/><text x="4" y="16" font-size="11">${mx}</text><text x="12" y="${H - 18}" font-size="11">0</text>${F.map((f, k) => `<polyline points="${cnt.map((c, i) => `${X(i).toFixed(1)},${Y(c[k]).toFixed(1)}`).join(" ")}" fill="none" stroke="${facs(S)[f].color}" stroke-width="3"/>`).join("")}</svg>` : "";
@@ -521,6 +529,44 @@
       ${Object.entries(byY).map(([y, L]) => `<section><h2>${esc(y)}</h2>${snY[y] ? `<div class="cpdmap">${mapAt(snY[y])}</div>` : ""}<ul>${L.map(([s1, t]) => `<li><b>${esc(s1)}.</b> ${esc(t)}</li>`).join("")}</ul></section>`).join("")}</article>`;
     document.body.appendChild(el); document.documentElement.classList.add("cpdopen"); const off = () => { el.remove(); document.documentElement.classList.remove("cpdopen"); window.removeEventListener("hashchange", off); }; window.addEventListener("hashchange", off);
     el.querySelector('[data-d="x"]').onclick = off; el.querySelector('[data-d="p"]').onclick = () => window.print(); }
+  const buyBtn = (a, L) => `<button type="button" data-cpbuy="${a.id}">🛒 ${P.eco() ? `${T("cpBuyOne1")} ${P.billTxt(P.unitBill(unitCost(a, L[0].ci, L[0].u)))}` : T("cpBuyOne", { p: unitCost(a, L[0].ci, L[0].u) })}${L.length > 1 ? ` (${L.length})` : ""}</button>`;
+  // ---------- replay: la campagna turno per turno sulla mappa, disegnata su un canvas (così si può salvare anche come video) ----------
+  async function openReplay() { const th = THEMES[S.theme], M = th.map, F = FX(), C = CX(), col = F.map((f) => facs(S)[f].color), nmF = F.map((f) => fN(f)), sn = S.snap || [], fm = Object.fromEntries((S.film || []).map((x) => [x.t, x])), y0 = S.y0 != null ? S.y0 : th.years[0];
+    if (!M || sn.length < 2) return AP().toast(T("cpReplayNo")); const pos = Object.fromEntries(M.nodes.map((n) => [n[0], [n[2], n[3]]])), P0 = C.map((r) => pos[r]), ttl = S.mp ? MP.c.name : themeName(S.theme);
+    const el = document.createElement("div"); el.className = "cpdiary cpreplay"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", T("cpReplay"));
+    const rec = typeof MediaRecorder !== "undefined" && !!HTMLCanvasElement.prototype.captureStream;
+    el.innerHTML = `<div class="cprbar"><h3>🎬 ${esc(ttl)}</h3><button type="button" data-v="x">✕ ${T("cpDesel")}</button></div><canvas></canvas>
+      <div class="cprctl"><button type="button" class="pri" data-v="p" aria-label="${esc(T("cpRpPlay"))}">▶</button><input type="range" min="0" max="${sn.length - 1}" step="1" value="0" aria-label="${esc(T("cpRpTurn"))}"><select data-v="s" aria-label="${esc(T("cpRpSpeed"))}"><option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>${rec ? `<button type="button" data-v="r">⬇ ${T("cpRpVideo")}</button>` : ""}</div><ul class="cprnews"></ul>`;
+    document.body.appendChild(el); document.documentElement.classList.add("cpdopen");
+    const cv = el.querySelector("canvas"), g = cv.getContext("2d"), W = 1280, k = W / M.w, HB = 84, H = Math.round(M.h * k / 2) * 2 + HB; cv.width = W; cv.height = H; const p2 = (d) => new Path2D(d);
+    const cells = (M.cells || []).map((d) => d && p2(d)), roads = (M.roads || []).filter(Boolean).map(p2), routes = (M.routes || []).filter(Boolean).map(p2), land = M.land && p2(M.land), cIx = M.nodes.map((n) => C.indexOf(n[0])), caps = new Set(F.map((f) => C.indexOf(facs(S)[f].cap)));
+    let img = null; if (M.img) { img = new Image(); img.src = M.img; try { await img.decode(); } catch (e) { img = null; } } if (!el.isConnected) return;
+    // sfondo fisso, disegnato una volta sola
+    const bg = document.createElement("canvas"); bg.width = W; bg.height = H - HB; { const b = bg.getContext("2d"); b.scale(k, k); if (img) b.drawImage(img, 0, 0, M.w, M.h); else { b.fillStyle = "#c6d7da"; b.fillRect(0, 0, M.w, M.h); b.fillStyle = "#f4e8c8"; if (land) { b.fill(land); b.strokeStyle = "#8a6a3a"; b.lineWidth = 1 / k; b.stroke(land); } } }
+    const when = (t) => `${T("cpSeason_" + SEASONS[((t % 4) + 4) % 4])} ${yTxt(yearOf({ ...S, turn: t }))}`; const ease = (x) => (x < .5 ? 2 * x * x : 1 - (2 - 2 * x) ** 2 / 2);
+    const along = (path, u) => { const q = path.map((i) => P0[i]), L = q.slice(1).map((z, i) => Math.hypot(z[0] - q[i][0], z[1] - q[i][1])); let d = L.reduce((a, b) => a + b, 0) * u, i = 0; while (i < L.length - 1 && d > L[i]) d -= L[i++]; const f = Math.min(1, d / (L[i] || 1)); return [q[i][0] + (q[i + 1][0] - q[i][0]) * f, q[i][1] + (q[i + 1][1] - q[i][1]) * f]; };
+    // x = turno e frazione: fino al 65% gli eserciti si muovono, poi battaglie e conquiste
+    function draw(x) { const i = Math.min(sn.length - 1, Math.ceil(x - 1e-6)), fr = i ? x - (i - 1) : 1, own = (fr >= .8 ? sn[i] : sn[Math.max(0, i - 1)])[1], f = fm[sn[i][0]] || { a: [], b: [] }, mvU = ease(Math.min(1, fr / .65)); const z = 11 / k * 1.25;
+      g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = "#2b2118"; g.fillRect(0, 0, W, HB); g.fillStyle = "#f3e6bf"; g.textBaseline = "middle"; g.textAlign = "left"; g.font = "700 30px Georgia, serif"; g.fillText(ttl, 20, 27, W * .55); g.textAlign = "right"; g.fillText(i ? when(sn[i][0] - 1) : when(0), W - 20, 27);
+      g.textAlign = "left"; g.font = "600 20px system-ui, sans-serif"; let tx = 20; const step = Math.min(300, (W - 40) / F.length); F.forEach((_, n) => { g.fillStyle = col[n]; g.fillRect(tx, 51, 18, 18); g.strokeStyle = "#f3e6bf"; g.lineWidth = 1.5; g.strokeRect(tx, 51, 18, 18); g.fillStyle = "#fff"; g.fillText(`${nmF[n]}: ${[...own].filter((c) => c === String(n)).length}`, tx + 26, 61, step - 34); tx += step; });
+      g.drawImage(bg, 0, HB); g.setTransform(k, 0, 0, k, 0, HB);
+      cells.forEach((c, n) => { const o = own[cIx[n]]; if (!c || o == null || o === "-") return; g.globalAlpha = .5; g.fillStyle = col[+o]; g.fill(c); }); g.globalAlpha = 1;
+      g.lineCap = "round"; g.strokeStyle = "#6b4a22"; g.lineWidth = 3.4 / k; roads.forEach((r) => g.stroke(r)); g.strokeStyle = "#f6e3b0"; g.lineWidth = 1.8 / k; roads.forEach((r) => g.stroke(r)); g.setLineDash([2 / k, 5 / k]); g.strokeStyle = "#3f6f8f"; g.lineWidth = 2 / k; routes.forEach((r) => g.stroke(r)); g.setLineDash([]);
+      P0.forEach((q, n) => { const o = own[n], cp = caps.has(n); g.beginPath(); g.arc(q[0], q[1], (cp ? 9 : 6) / k, 0, 7); g.fillStyle = o === "-" ? "#f6ecd2" : col[+o]; g.fill(); g.lineWidth = (cp ? 3 : 1.6) / k; g.strokeStyle = cp ? "#e0a800" : "#1f150a"; g.stroke(); });
+      const at = {}; f.a.forEach((a) => { const q = a[2] ? along(a[2], mvU) : P0[a[1]]; if (!q) return; const key = q.map(Math.round).join() , n = (at[key] = (at[key] || 0) + 1) - 1; token(q[0] + n * z * 1.1, q[1] - z * 1.2, z, col[a[0]]); });
+      if (fr >= .62 || x === 0) f.b.forEach((b) => { const q = P0[b[0]], s = (fr < .8 ? 1 + Math.sin(fr * 40) * .12 : 1) * z; g.save(); g.translate(q[0], q[1] + z * 1.3); g.fillStyle = "#fff8e6"; g.strokeStyle = "#a3231b"; g.lineWidth = 2 / k; g.beginPath(); g.roundRect(-3.1 * s, -s, 6.2 * s, 2 * s, .5 * s); g.fill(); g.stroke(); g.textAlign = "center"; g.font = `700 ${1.25 * s}px system-ui, sans-serif`; g.fillStyle = col[b[1]]; g.fillText(b[3], -1.9 * s, .06 * s); g.fillStyle = col[b[2]]; g.fillText(b[4], 1.9 * s, .06 * s); g.fillStyle = "#1f150a"; g.fillText("⚔", 0, .06 * s); g.restore(); }); }
+    function token(x, y, z, c) { g.beginPath(); g.moveTo(x - z * .7, y - z * .8); g.lineTo(x + z * .7, y - z * .8); g.lineTo(x + z * .7, y + z * .15); g.quadraticCurveTo(x + z * .6, y + z * .75, x, y + z); g.quadraticCurveTo(x - z * .6, y + z * .75, x - z * .7, y + z * .15); g.closePath(); g.fillStyle = c; g.fill(); g.lineWidth = z * .2; g.strokeStyle = "#fff8e6"; g.stroke(); g.lineWidth = z * .08; g.strokeStyle = "#1f150a"; g.stroke(); }
+    const rng = el.querySelector("input"), bp = el.querySelector('[data-v="p"]'), ul = el.querySelector(".cprnews"); let cur = 0, play = false, last = 0, raf = 0, onEnd = null, shown = -1;
+    const news = () => { const i = Math.min(sn.length - 1, Math.ceil(cur - 1e-6)); if (i === shown) return; shown = i; rng.value = i; rng.setAttribute("aria-valuetext", when(Math.max(0, sn[i][0] - 1))); const p = `${when(Math.max(0, sn[i][0] - 1))}: `; ul.innerHTML = (S.dia || []).filter((l) => l.startsWith(p)).slice(0, 12).map((l) => `<li>${esc(l.slice(p.length))}</li>`).join("") || `<li class="mut">${T("cpNewsNone")}</li>`; };
+    const tick = (t) => { if (!play) return; const sp = +el.querySelector("select").value; cur = Math.min(sn.length - 1, cur + (Math.min(100, t - last) / 1600) * sp); last = t; draw(cur); news(); if (cur >= sn.length - 1) { stop(); if (onEnd) onEnd(); return; } raf = requestAnimationFrame(tick); };
+    const stop = () => { play = false; cancelAnimationFrame(raf); bp.textContent = "▶"; bp.setAttribute("aria-label", T("cpRpPlay")); }, go = () => { if (cur >= sn.length - 1) cur = 0; play = true; last = performance.now(); bp.textContent = "⏸"; bp.setAttribute("aria-label", T("cpRpPause")); raf = requestAnimationFrame(tick); };
+    bp.onclick = () => (play ? stop() : go()); rng.oninput = () => { stop(); cur = +rng.value; draw(cur); news(); };
+    const off = () => { stop(); el.remove(); document.documentElement.classList.remove("cpdopen"); window.removeEventListener("hashchange", off); }; window.addEventListener("hashchange", off); el.querySelector('[data-v="x"]').onclick = off; el.onkeydown = (e) => { if (e.key === "Escape") off(); };
+    const rb = el.querySelector('[data-v="r"]'); if (rb) rb.onclick = () => { stop(); const ty = ["video/mp4", "video/webm;codecs=vp9", "video/webm"].find((m) => MediaRecorder.isTypeSupported(m)); let mr; try { mr = new MediaRecorder(cv.captureStream(30), { mimeType: ty, videoBitsPerSecond: 5e6 }); } catch (e) { return AP().toast(T("cpRpNoVideo")); } const ch = [];
+      const lock = (b) => { [rb, bp, rng].forEach((z) => (z.disabled = b)); rb.textContent = b ? `⏺ ${T("cpRpRec")}` : `⬇ ${T("cpRpVideo")}`; };
+      mr.ondataavailable = (e) => e.data.size && ch.push(e.data); mr.onstop = () => { lock(false); onEnd = null; if (!el.isConnected) return; const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(ch, { type: ty.split(";")[0] })); a.download = `campagna-${String(ttl).normalize("NFD").replace(/[^a-z0-9]+/gi, "-").toLowerCase()}.${/mp4/.test(ty) ? "mp4" : "webm"}`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
+      lock(true); cur = 0; draw(0); mr.start(500); onEnd = () => setTimeout(() => mr.state !== "inactive" && mr.stop(), 1200); go(); };
+    draw(0); news(); bp.focus(); window.ADLG_CAMPAIGN._replay = { draw: (x) => { stop(); cur = x; draw(x); news(); }, n: sn.length, off }; if (!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) go(); }
   const iWon = () => S.win === S.me || (S.winTeam != null && team(S.me) === S.winTeam);
   // ---------- gestione del regno: tutto ciò che è del giocatore in una pagina (conti, eserciti, città, risorse, flotte, obiettivi) ----------
   // sta dentro la scheda della campagna, quindi i suoi pulsanti (costruisci, ricompra, scout, vai sulla mappa) usano gli stessi comandi
@@ -533,14 +579,15 @@
     const box = (n, l, c) => `<div class="cpstat${c ? " " + c : ""}"><b>${n}</b><span>${esc(l)}</span></div>`; const cell = (k, v) => `<td data-l="${esc(T(k))}"><div>${v}</div></td>`; const go = (r, id) => `<button type="button" ${id ? `data-rgoa="${id}"` : `data-rgoc="${r}"`}>📍 ${T("cpRMap")}</button>`;
     // pericoli: eserciti nemici in una città vicina, città conquistate da poco e lasciate senza difesa
     const foes = (r) => [r, ...nbrs(S, r, "summer")].reduce((t, n) => t + armiesIn(n).filter((b) => enemy(b.side, me)).length, 0), empty = (r) => !armiesIn(r, me).length;
-    const risk = (r) => plus && (S.taken || {})[r] != null && S.turn - S.taken[r] <= 6 && !P.gar(r) && empty(r) && !isCap(S, r);
-    const warn = [...A.filter((a) => !supplied(a)).map((a) => `🥖 ${T("cpRWSup", { r: esc(R[a.region].name), n: winterLoss(a) })}`), ...C.filter((r) => foes(r) && empty(r)).map((r) => `⚔ ${T("cpRWFoe", { r: esc(R[r].name) })}`), ...C.filter(risk).map((r) => `🔥 ${T("cpRWRev", { r: esc(R[r].name) })}`),
+    const risk = (r) => plus && !(P.eco() && P.taxOf(me) === 0) && (S.taken || {})[r] != null && S.turn - S.taken[r] <= 6 && !P.gar(r) && empty(r) && !isCap(S, r);
+    const fd = P.eco() ? { k: P.stock(me).f, n: P.eatsAll(me, true) } : null;
+    const warn = [...(fd && fd.k < fd.n ? [`🍞 ${T("cpRWFood", { k: fd.k, n: fd.n })}`] : []), ...A.filter((a) => !supplied(a)).map((a) => `🥖 ${T("cpRWSup", { r: esc(R[a.region].name), n: winterLoss(a) })}`), ...C.filter((r) => foes(r) && empty(r)).map((r) => `⚔ ${T("cpRWFoe", { r: esc(R[r].name) })}`), ...C.filter(risk).map((r) => `🔥 ${T("cpRWRev", { r: esc(R[r].name) })}`),
       ...C.filter((r) => P.blocked(r, me)).map((r) => `⛵ ${esc(R[r].name)}: ${X("blocked")}`), ...(merc > S.treasury[me] + inc ? [`💰 ${T("cpRWMerc", { n: merc })}`] : [])];
     const army = ({ a, L }) => { const p = pathOf(a), g = P.lvl(a); return `<tr>${cell("cpRWhere", `<b>${esc(R[a.region].name)}</b>${p.length ? `<br><small>→ ${esc(R[p[p.length - 1]].name)}</small>` : ""}`)}${cell("cpRArmy", `#${a.list} ${esc(AP().listName(LISTS()[a.list]))}${a.merc ? ` <span class="badge">${X("merc")}</span>` : ""}${a.scout ? ` 🔭` : ""}`)}
       ${cell("cpRUnits", `${nUnits(a.army)}/${nUnits(a.base)}<br><small>${cost(a.army)} pt</small>`)}${plus ? cell("cpRGen", `${X("gen" + g)} ${"★".repeat(g)}${P.hurt(a) ? " 🩹" : ""}<br><small>${X("morale")}: ${a.mor > 0 ? "+" : ""}${a.mor || 0}</small>`) : ""}${cell("cpRSup", supplied(a) ? `✓ ${T("cpSupplied")}` : `⚠ ${T("cpUnsuppliedN", { n: winterLoss(a) })}`)}
-      ${cell("cpRAct", `${go(a.region, a.id)}${L.length ? (spring && ord && supplied(a) ? ` <button type="button" data-cpbuy="${a.id}">🛒 ${T("cpBuyOne", { p: unitCost(a, L[0].ci, L[0].u) })} (${L.length})</button>` : ` <small class="mut">${T("cpRLost", { n: L.length })}</small>`) : ""}<details data-rk="a${a.id}"${ROPEN["a" + a.id] ? " open" : ""}><summary>${T("cpRTroops")}</summary><small>${esc(compo(a))}</small></details>`)}</tr>`; };
-    const city = (r) => { const c = R[r], k = cityKind(S, c) || "city", b = ["wall", "market", "granary", "barracks", "harbour"].filter((x) => P.bl(r, x)).map((x) => X("b_" + x) + (P.bl(r, x) > 1 ? " " + P.bl(r, x) : "")); const here = armiesIn(r, me).length, h = plus && ord ? P.cityHtml(r).replace(' id="cpCityP"', "") : "";
-      return `<tr>${cell("cpRCity", `<b>${isCap(S, r) ? "👑 " : c.port ? "⚓ " : ""}${esc(c.name)}</b><br><small>${esc(T("cpCity_" + k))} · ${esc(T("cpTerr_" + c.terrain))}</small>`)}${cell("cpRCoins", `💰 <b>${gain(r)}</b>${P.bonus(r) ? `<br><small>${coinsOf(S, c)} + ${P.bonus(r)}</small>` : ""}`)}${plus ? cell("cpRRes", P.res(r) ? `${P.ICON[P.res(r)]} ${X("r_" + P.res(r))}` : "—") + cell("cpRBld", b.join(", ") || "—") + cell("cpRDef", `🛡 ${P.gar(r)} · ${X("resist", { k: P.need(r) })}${here ? `<br><small>⚔ ${here}</small>` : ""}${foes(r) ? `<br><small class="err">⚠ ${T("cpRNear", { n: foes(r) })}</small>` : ""}`) : cell("cpRDef", here ? `⚔ ${here}` : "—")}
+      ${cell("cpRAct", `${go(a.region, a.id)}${L.length ? (spring && ord && supplied(a) ? ` ${buyBtn(a, L)}` : ` <small class="mut">${T("cpRLost", { n: L.length })}</small>`) : ""}<details data-rk="a${a.id}"${ROPEN["a" + a.id] ? " open" : ""}><summary>${T("cpRTroops")}</summary><small>${esc(compo(a))}</small></details>`)}</tr>`; };
+    const city = (r) => { const c = R[r], k = cityKind(S, c) || "city", b = P.BL().filter((x) => P.bl(r, x)).map((x) => X("b_" + x) + (P.bl(r, x) > 1 ? " " + P.bl(r, x) : "")); const here = armiesIn(r, me).length, h = plus && ord ? P.cityHtml(r).replace(' id="cpCityP"', "") : "";
+      return `<tr>${cell("cpRCity", `<b>${isCap(S, r) ? "👑 " : c.port ? "⚓ " : ""}${esc(c.name)}</b><br><small>${esc(T("cpCity_" + k))} · ${esc(T("cpTerr_" + c.terrain))}</small>`)}${cell("cpRCoins", `💰 <b>${gain(r)}</b>${P.bonus(r) ? `<br><small>${coinsOf(S, c)} + ${P.bonus(r)}</small>` : ""}${P.eco() ? `<br><small>${P.RK.filter((q) => P.yieldOf(r)[q]).map((q) => `${P.SIC[q]}${P.yieldOf(r)[q]}`).join(" ")}</small>` : ""}`)}${plus ? cell("cpRRes", P.res(r) ? `${P.ICON[P.res(r)]} ${X("r_" + P.res(r))}` : "—") + cell("cpRBld", b.join(", ") || "—") + cell("cpRDef", `🛡 ${P.gar(r)} · ${X("resist", { k: P.need(r) })}${here ? `<br><small>⚔ ${here}</small>` : ""}${foes(r) ? `<br><small class="err">⚠ ${T("cpRNear", { n: foes(r) })}</small>` : ""}`) : cell("cpRDef", here ? `⚔ ${here}` : "—")}
         ${cell("cpRAct", `${go(r)}${h ? `<details data-rk="c${r}"${ROPEN["c" + r] ? " open" : ""}><summary>${X("build")}</summary>${h}</details>` : ""}`)}</tr>`; };
     const tab = (heads, rows, none) => rows.length ? `<div class="tscroll"><table class="st cprt"><thead><tr>${heads.map((k) => `<th>${T(k)}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>` : `<p class="mut">${T(none)}</p>`;
     const ress = plus ? ["mine", "grain", "horse", "eleph"].map((k) => [k, C.filter((r) => P.res(r) === k), Object.keys(R).filter((r) => P.res(r) === k).length]).filter((x) => x[2]) : []; const fl = plus ? P.fleets().filter((x) => x.side === me) : [];
@@ -549,8 +596,9 @@
       <p><span class="badge cpseason cp-${season(S)}">${T("cpSeason_" + season(S))} ${yTxt(yearOf(S))}</span></p>
       <div class="cpstats">${box(S.treasury[me] || 0, T("cpRCash"))}${box("+" + inc, T("cpRInc"))}${merc ? box("−" + merc, T("cpRPay")) : ""}${box(C.length, T("cpRCities"))}${box(A.length, T("cpRArmies"))}${box(A.reduce((t, a) => t + nUnits(a.army), 0), T("cpRAllU"))}${miss ? box(miss, T("cpRMiss", { n: missC })) : ""}${fl.length ? box(fl.length, X("fleets")) : ""}</div>
       ${warn.length ? `<h4>⚠ ${T("cpRWarn")}</h4><ul class="cprwarn">${warn.map((w) => `<li>${w}</li>`).join("")}</ul>` : `<p class="ok">✓ ${T("cpRCalm")}</p>`}
+      ${P.eco() ? `<h4>📦 ${T("cpRStock")}</h4>${P.ecoHtml(ord)}` : ""}
       <h4>💰 ${T("cpRFrom")}</h4><p>${T("cpRFromT", { a: C.reduce((t, r) => t + coinsOf(S, R[r]), 0), b: mk, c: rs })}${tax && tax !== 1 ? " " + T("cpRTax", { n: Math.round(tax * 100) }) : ""}</p>
-      ${ress.length ? `<h4>⛏ ${T("cpRResT")}</h4><ul class="cprres">${ress.map(([k, L, n]) => `<li class="${L.length ? "" : "mut"}"><b>${P.ICON[k]} ${X("r_" + k)}: ${L.length}/${n}</b> ${L.map((r) => esc(R[r].name)).join(", ")}<br><small>${T("cpRH_" + k)}</small></li>`).join("")}</ul>` : ""}
+      ${ress.length ? `<h4>⛏ ${T("cpRResT")}</h4><ul class="cprres">${ress.map(([k, L, n]) => `<li class="${L.length ? "" : "mut"}"><b>${P.ICON[k]} ${X("r_" + k)}: ${L.length}/${n}</b> ${L.map((r) => esc(R[r].name)).join(", ")}<br><small>${T("cpRH_" + k)}${P.eco() && k === "mine" ? ` · +2 ${P.SIC.i}` : P.eco() && k === "grain" ? ` · +2 ${P.SIC.f}` : ""}</small></li>`).join("")}</ul>` : ""}
       <h4>⚔ ${T("cpMyArmies")}</h4>${tab(["cpRWhere", "cpRArmy", "cpRUnits", ...(plus ? ["cpRGen"] : []), "cpRSup", "cpRAct"], lostAll.map(army), "cpNoArmies")}
       <h4>🏰 ${T("cpRCitiesT")}</h4>${tab(["cpRCity", "cpRCoins", ...(plus ? ["cpRRes", "cpRBld"] : []), "cpRDef", "cpRAct"], C.map(city), "cpRNoCity")}
       ${fl.length ? `<h4>⛵ ${X("fleets")}</h4><ul>${fl.map((x) => `<li>${esc(R[x.region].name)}${x.to ? ` → ${esc(R[x.to].name)}` : ""}</li>`).join("")}</ul>` : ""}${P.objHtml().replace("<details", "<details open")}</section>`; }
@@ -563,13 +611,13 @@
     const idle = S.phase !== "over" && canOrder() ? myArmies.filter((a) => !a.fresh && !pathOf(a).length && nextSteps(a).length) : [];
     const foe = FOE ? S.armies.find((a) => a.id === FOE) : null;
     const buy = spring && canOrder() ? myArmies.filter((a) => supplied(a) && lostUnits(a).length).map((a) => { const L = lostUnits(a); return `<li>${esc(armyName(a))}: ${L.length} ${T("cpLost")}
-        <button type="button" data-cpbuy="${a.id}">🛒 ${T("cpBuyOne", { p: unitCost(a, L[0].ci, L[0].u) })}</button></li>`; }).join("") : "";
+        ${buyBtn(a, L)}</li>`; }).join("") : "";
     host.insertAdjacentHTML("beforeend", `<div class="card cpplay${FULL ? " full" : ""}">
       <div class="row wrapr cphead"><b>🗺 ${esc(themeName(S.theme))}</b><span class="badge cpseason cp-${sea}">${T("cpSeason_" + sea)} ${yTxt(yearOf(S))}</span>${hasRealm() ? `<button type="button" id="cpROpen">📊 ${T("cpRealm")}</button>` : ""}<span class="mut small">⏳ ${T("cpUntil", { y: yTxt(lastYear(S)) })}</span>
-        <span>💰 ${S.treasury[S.me] || 0} ${T("cpGold")} (+${income(S.me)} ${T("cpPerYear")})</span><span>🏰 ${Object.values(S.owner).filter((x) => x === S.me).length} ${T(th.map ? "cpCities" : "cpRegions")}</span>
+        <span>💰 ${S.treasury[S.me] || 0} ${T("cpGold")} (+${income(S.me)} ${T("cpPerYear")})</span>${P.ecoBar()}<span>🏰 ${Object.values(S.owner).filter((x) => x === S.me).length} ${T(th.map ? "cpCities" : "cpRegions")}</span>
         ${S.mp ? mpLegend() : `<span class="cplegend">${[S.me, S.bot].map((f) => `<span class="cpfac"><i style="background:${facs(S)[f].color}"></i>${esc(facName(S.theme, f))}${f === S.me ? " (" + T("cpYou") + ")" : " 🤖"}</span>`).join(" ")}</span>`}</div>
       ${S.mp ? mpInfo() : ""}
-      ${guideBox() || seasonHelp() + P.rulesHtml()}
+      ${guideBox() || seasonHelp() + P.rulesHtml() + P.ecoHelp()}
       ${S.phase === "over" ? `<p class="msg ${iWon() ? "ok" : "err"}"><b>${iWon() ? "🏆 " + T("cpYouWin") : "💀 " + T("cpYouLose")}</b></p>` : ""}
       <div class="cpgrid${th.map ? " wide" : ""}"><div class="cpmapbox"><div class="cpmapw" id="cpMapW"></div><div class="cpzoom">${[["cpZp", "+", "cpZoomIn"], ["cpZm", "−", "cpZoomOut"], ["cpZa", "🗺", "cpWhole"], ["cpZc", "🎯", "cpMine"], ["cpZf", FULL ? "✕" : "⛶", FULL ? "cpFullX" : "cpFull"]].map(([id, t, k, on]) => `<button type="button" id="${id}" class="${on ? "on" : ""}" title="${esc(T(k))}" aria-label="${esc(T(k))}">${t}</button>`).join("")}</div><div class="cpmini" id="cpMini" title="${esc(T("cpMiniT"))}"></div>${INFO && R[INFO] ? `<div class="cpinfo${sel ? " mv" : ""}" id="cpInfo"><button type="button" class="x" id="cpInfoX" aria-label="${esc(T("cpDesel"))}">✕</button>${cityCard(INFO)}</div>` : ""}<div class="cpinfo hov" id="cpHov" hidden></div>${fightBox()}${newsBox()}</div><div class="cpside">
         ${sel ? `<div class="cpsel"><b>${esc(armyName(sel))}</b><br><span class="small">${nUnits(sel.army)} ${T("unitsWord")} · ${T("cpMoves", { n: mv(sel) })} · ${supplied(sel) ? "✓ " + T("cpSupplied") : "⚠ " + T("cpUnsuppliedN", { n: winterLoss(sel) })}</span>
@@ -582,10 +630,10 @@
         ${foe ? `<div class="cpsel cpfoe"><b>${esc(R[foe.region].name)}: ${esc(fN(foe.side))}</b>${known(foe, S.me) ? `<p class="small">${esc(armyName(foe))} · ${nUnits(foe.army)} ${T("unitsWord")}</p><p class="small">${esc(compo(foe))}</p>` : scouted(foe, S.me) ? `${scoutBars(foe)}<p class="small mut">${T("cpScoutApprox")}</p>` : `<p class="small">❔ ${T("cpArmyUnknownHelp", { n: SCOUT_RANGE })}</p>`} <button type="button" class="lnk" id="cpFoeX">${T("cpDesel")}</button></div>` : ""}
         ${buy ? `<h4>🛒 ${T("cpSpringBuy")}</h4><ul class="cparmies">${buy}</ul>` : ""}
         ${scoutBuy ? `<details><summary>🔭 ${T("cpScoutTitle")}</summary><p class="mut small">${T("cpScoutHelp")}</p><ul class="cparmies">${scoutBuy}</ul></details>` : ""}
-        ${spring && canOrder() && S.treasury[S.me] >= 100 && owner(capOf(S.me)) === S.me ? `<p><button type="button" id="cpNewArmy">➕ ${T("cpNewArmy", { p: 100 })}</button></p>` : ""}
+        ${spring && canOrder() && !P.eco() && S.treasury[S.me] >= 100 && owner(capOf(S.me)) === S.me ? `<p><button type="button" id="cpNewArmy">➕ ${T("cpNewArmy", { p: 100 })}</button></p>` : ""}
         ${S.battles.length ? `<h4>⚔ ${T("cpBattles")}</h4><ul class="cpbat">${S.battles.map((b) => `<li><b>${esc(b.r)}</b>: ${esc(b.a)} – ${esc(b.b)} <b>${b.sa}–${b.sb}</b><br><span class="small">${esc(b.out)}</span></li>`).join("")}</ul>` : ""}
         <div class="cpend">${idle.length ? `<button type="button" id="cpNext">➡ ${T("cpNextArmy", { n: idle.length })}</button>` : S.phase !== "over" && canOrder() && myArmies.length ? `<p class="small ok">✓ ${T("cpAllSet")}</p>` : ""}${S.mp ? mpSideButtons() : S.phase === "over" || S.phase === "fight" ? "" : `<p><button type="button" class="pri" id="cpEnd">⏭ ${T("cpEndTurn")}</button></p>`}</div>
-        ${(S.dia || []).length ? `<p><button type="button" id="cpDiary">📖 ${T("cpDiary")}</button></p>` : ""}
+        ${(S.dia || []).length ? `<p><button type="button" id="cpDiary">📖 ${T("cpDiary")}</button> ${th.map && (S.snap || []).length > 1 ? `<button type="button" id="cpReplay">🎬 ${T("cpReplay")}</button>` : ""}</p>` : ""}
         <details><summary>${T("cpLog")}</summary><ul class="cplog small">${S.log.map((l) => `<li>${esc(l)}</li>`).join("")}</ul></details>
         ${S.mp ? `<p><a href="#sfida-camp">← ${T("cpBackList")}</a></p>` : `<p><button type="button" class="lnk" id="cpQuit">${T("cpQuit")}</button></p>`}</div></div>${REALM && hasRealm() ? realmHtml() : ""}</div>`);
     // clic su una città: senza esercito scelto si scelgono i propri eserciti che sono lì; con l'esercito scelto si aggiunge un passo
@@ -648,7 +696,7 @@
     mini.onpointerdown = (e) => { mini.setPointerCapture(e.pointerId); jump(e); mini.onpointermove = jump; }; mini.onpointerup = mini.onpointercancel = () => (mini.onpointermove = null);
     host.querySelectorAll("[data-cpgo]").forEach((b) => (b.onclick = () => { const a = S.armies.find((x) => x.id === b.dataset.cpgo); PICK = null; INFO = null; SEL = SEL === a.id ? null : a.id; if (SEL) { ZOOM = Math.max(ZOOM, playZ()); CENTER = [R[a.region].x, R[a.region].y]; } render(); }));
     const nx = host.querySelector("#cpNext"); if (nx) nx.onclick = () => { const k = idle.findIndex((a) => a.id === SEL), a = idle[(k + 1) % idle.length]; PICK = null; INFO = null; SEL = a.id; ZOOM = Math.max(ZOOM, playZ()); CENTER = [R[a.region].x, R[a.region].y]; render(); };
-    const doAct = (o) => { const keep = o.t === "fo" || o.t === "h" || o.t === "s2" || o.t === "fk"; if (!P.act(S.me, o, !!S.mp)) return AP().toast(P.tx("noCoin")); if (S.mp) MPO.acts.push(o); if (!keep) SEL = o.t === "sp" || o.t === "mg" ? null : SEL; save(S); render(); };
+    const doAct = (o) => { const keep = o.t === "ca" || o.t === "fo" || o.t === "h" || o.t === "s2" || o.t === "fk"; if (!P.act(S.me, o, !!S.mp)) return AP().toast(P.tx(P.eco() ? "noRes" : "noCoin")); if (S.mp) MPO.acts.push(o); if (!keep) SEL = o.t === "sp" || o.t === "mg" ? null : SEL; save(S); render(); };
     host.querySelectorAll("[data-cpact]").forEach((b) => (b.onclick = () => doAct(JSON.parse(b.dataset.cpact))));
     host.querySelectorAll("[data-cpfc]").forEach((el) => (el.querySelector("button").onclick = () => { const [x, y] = el.dataset.cpfc.split("|").map((id) => S.armies.find((q) => q.id === id)); el.innerHTML = "⏳"; if (y.hid) { if (!y.rep) { el.innerHTML = `🎲 ${esc(P.fcText(x, y, y.region))}`; return; } srv({ id: MP.c.id, action: "fc", a: x.id, b: y.id }).then((r) => { el.innerHTML = `🎲 ${esc(R[y.region].name)}: <b>${esc(r.text || "?")}</b>`; }); return; } setTimeout(() => { const from = x.from; x.from = x.region; el.innerHTML = `🎲 ${esc(R[y.region].name)}: <b>${esc(P.fcText(x, y, y.region))}</b>`; x.from = from; }, 20); }));
     host.querySelectorAll("[data-cpfl]").forEach((b) => (b.onclick = () => { const x = P.fleets().find((q) => q.id === b.dataset.cpfl); SEL = PICK = null; INFO = null; SELF = SELF === x.id ? null : x.id; if (SELF) CENTER = [R[x.region].x, R[x.region].y]; render(); }));
@@ -680,7 +728,7 @@
     host.querySelectorAll("[data-cppick]").forEach((b) => (b.onclick = () => { SEL = b.dataset.cppick; PICK = null; render(); }));
     const st = host.querySelector("#cpStay"); if (st) st.onclick = () => { setPath(sel, []); save(S); render(); };
     const dsl = host.querySelector("#cpDesel"); if (dsl) dsl.onclick = () => { SEL = null; PICK = null; render(); };
-    host.querySelectorAll("[data-cpbuy]").forEach((b) => (b.onclick = () => { const a = S.armies.find((x) => x.id === b.dataset.cpbuy); if (!buyBack(a, 0)) return AP().toast(T("cpNoGold")); if (S.mp) MPO.buy.push(a.id); save(S); render(); }));
+    host.querySelectorAll("[data-cpbuy]").forEach((b) => (b.onclick = () => { const a = S.armies.find((x) => x.id === b.dataset.cpbuy); if (P.eco()) return doAct({ t: "rb", id: a.id }); if (!buyBack(a, 0)) return AP().toast(T("cpNoGold")); if (S.mp) MPO.buy.push(a.id); save(S); render(); }));
     const na = host.querySelector("#cpNewArmy"); if (na) na.onclick = () => { const x = newArmyFor(S.me, S.mp ? S.factions[S.me].list : th.factions[S.me].lists[0], 100, capOf(S.me)); if (S.mp) { x.fresh = true; MPO.newArmy++; }
       S.armies.push(x); S.treasury[S.me] -= 100; save(S); render(); };
     const gn = host.querySelector("#cpGN"); if (gn) gn.onclick = () => { S.guide.i++; save(S); render(); };
@@ -691,7 +739,7 @@
       const show = (r) => { shut(); ZOOM = Math.max(ZOOM, playZ()); CENTER = [R[r].x, R[r].y]; render(); }; rl.querySelector("#cpRX").onclick = () => { shut(); render(); };
       rl.querySelectorAll("[data-rk]").forEach((d) => (d.ontoggle = () => (ROPEN[d.dataset.rk] = d.open))); rl.querySelectorAll("[data-rgoa]").forEach((b) => (b.onclick = () => { const a = S.armies.find((x) => x.id === b.dataset.rgoa); PICK = INFO = null; SEL = a.fresh ? null : a.id; show(a.region); }));
       rl.querySelectorAll("[data-rgoc]").forEach((b) => (b.onclick = () => { SEL = PICK = null; INFO = b.dataset.rgoc; show(INFO); })); }
-    const dy = host.querySelector("#cpDiary"); if (dy) dy.onclick = openDiary;
+    const dy = host.querySelector("#cpDiary"); if (dy) dy.onclick = openDiary; const rp = host.querySelector("#cpReplay"); if (rp) rp.onclick = openReplay;
     if (S.mp) mpBind(host);
     const en = host.querySelector("#cpEnd"); if (en) en.onclick = () => { en.disabled = true; en.textContent = "⏳ " + T("cpResolving"); setTimeout(() => { endTurn(); SEL = SELF = PICK = INFO = null; render(); }, 30); };
     if (!S.mp) host.querySelector("#cpQuit").onclick = () => { if (!confirm(T("cpQuitQ"))) return; if (S.guide) { endGuide(); return render(); } S = null; try { localStorage.removeItem(KEY); } catch (e) {} render(); };
@@ -703,7 +751,7 @@
   // o è scaduto il tempo (con controllo di versione). Le battaglie diventano partite della Sfida con 2 giorni di tempo: se non vengono
   // giocate, il sistema le gioca da solo e chi era in ritardo (non aveva completato la preparazione) subisce 2 perdite in più.
   const ARMY_SIZES = [100, 200, 300]; // i formati del regolamento
-  const rulesTxt = (c) => { const r = c.rules || {}; return [r.year != null ? `${T("cpYearL")}: ${yTxt(r.year)}` : "", `${T("cpYearsL")}: ${r.years ? yrs(r.years) + (r.year != null ? ` (${T("cpUntil", { y: yTxt(endOf(r.year, r.years)) })})` : "") : T("cpYearsAll")}`, r.armyMax ? `${T("cpArmyMaxL")}: ${r.armyMax}` : "", `${T("cpAlliesL")}: ${T("cpAllies_" + (r.allies || "any"))}`, r.plus ? T("cpPlusL") : "", r.diplo ? T("cpDiploL") : "", r.teams ? T("cpTeamsL") : "", r.live ? T("cpLiveL") : ""].filter(Boolean).join(" · "); };
+  const rulesTxt = (c) => { const r = c.rules || {}; return [r.year != null ? `${T("cpYearL")}: ${yTxt(r.year)}` : "", `${T("cpYearsL")}: ${r.years ? yrs(r.years) + (r.year != null ? ` (${T("cpUntil", { y: yTxt(endOf(r.year, r.years)) })})` : "") : T("cpYearsAll")}`, r.armyMax ? `${T("cpArmyMaxL")}: ${r.armyMax}` : "", `${T("cpAlliesL")}: ${T("cpAllies_" + (r.allies || "any"))}`, r.plus ? T("cpPlusL") : "", r.eco ? T("cpEcoL") : "", r.diplo ? T("cpDiploL") : "", r.teams ? T("cpTeamsL") : "", r.live ? T("cpLiveL") : ""].filter(Boolean).join(" · "); };
   const COLORS = ["#a3262a", "#2b5a8a", "#2f7d3a", "#c07a12", "#6b3fa0", "#1f8a8a", "#8a5a2b", "#c2417a"];
   const sb = () => AP().sb, uid = () => (AP().session ? AP().session.user.id : null);
   const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -750,7 +798,7 @@
   // ---------- regole della partita a più giocatori ----------
   function mpInitial(c, ps) { const th = THEMES[c.theme];
     const y0 = (c.rules && c.rules.year != null) ? c.rules.year : th.years[0];
-    const st = { v: 1, mp: true, theme: c.theme, y0, yEnd: c.rules && c.rules.years ? endOf(y0, c.rules.years) : null, turn: 0, phase: "orders", owner: {}, armies: [], treasury: {}, factions: {}, log: [], pending: [], battles: [], stats: {}, plus: !!(c.rules && c.rules.plus), events: !(c.rules && c.rules.events === false), armyMax: c.rules && c.rules.armyMax, teams: !!(c.rules && c.rules.teams), live: !!(c.rules && c.rules.live), diplo: !!(c.rules && c.rules.diplo) };
+    const st = { v: 1, mp: true, theme: c.theme, y0, yEnd: c.rules && c.rules.years ? endOf(y0, c.rules.years) : null, turn: 0, phase: "orders", owner: {}, armies: [], treasury: {}, factions: {}, log: [], pending: [], battles: [], stats: {}, plus: !!(c.rules && c.rules.plus), eco: !!(c.rules && c.rules.plus && c.rules.eco), events: !(c.rules && c.rules.events === false), armyMax: c.rules && c.rules.armyMax, teams: !!(c.rules && c.rules.teams), live: !!(c.rules && c.rules.live), diplo: !!(c.rules && c.rules.diplo) };
     th.regions.forEach((r) => (st.owner[r[0]] = null));
     const tm = {}; ps.forEach((p) => { if (p.team === 0 || p.team === 1) tm[p.user_id] = p.team; }); ps.forEach((p) => { if (tm[p.user_id] == null) { const n = (t) => Object.values(tm).filter((x) => x === t).length; tm[p.user_id] = n(0) <= n(1) ? 0 : 1; } }); // chi non ha scelto va nella squadra più piccola
     ps.forEach((p, i) => { st.factions[p.user_id] = { name: p.name, list: p.list_id, cap: p.cap, color: COLORS[i % COLORS.length] }; if (st.teams) st.factions[p.user_id].team = tm[p.user_id]; st.owner[p.cap] = p.user_id; st.treasury[p.user_id] = 0;
@@ -761,8 +809,8 @@
     if (season(S) === "spring") alive.forEach((f) => { const o = orders[f] || {};
       (o.buy || []).forEach((id) => { const a = S.armies.find((x) => x.id === id && x.side === f); if (a && supplied(a)) buyBack(a, 0); });
       (o.scout || []).forEach((id) => { const a = S.armies.find((x) => x.id === id && x.side === f); if (a && !a.scout && S.treasury[f] >= SCOUT_COST) { a.scout = true; S.treasury[f] -= SCOUT_COST; } });
-      for (let i = 0; i < Math.min(3, +o.newArmy || 0); i++) if (S.treasury[f] >= 100 && owner(capOf(f)) === f) { S.armies.push(newArmyFor(f, S.factions[f].list, 100, capOf(f))); S.treasury[f] -= 100; } });
-    alive.forEach((f) => (((orders[f] || {}).acts) || []).slice(0, 60).forEach((o) => { if (o && typeof o === "object") { if (DIPT.includes(o.t)) dipAct(f, o, false); else P.act(f, o, false); } }));
+      for (let i = 0; i < Math.min(3, +o.newArmy || 0); i++) if (!P.eco() && S.treasury[f] >= 100 && owner(capOf(f)) === f) { S.armies.push(newArmyFor(f, S.factions[f].list, 100, capOf(f))); S.treasury[f] -= 100; } });
+    alive.forEach((f) => (((orders[f] || {}).acts) || []).slice(0, 200).forEach((o) => { if (o && typeof o === "object") { if (DIPT.includes(o.t)) dipAct(f, o, false); else P.act(f, o, false); } }));
     const dest = S.armies.map((a) => { const d = ((orders[a.side] || {}).moves || {})[a.id]; if (!d || a.hold) return null;
       if (Array.isArray(d)) return pathOk(a, d) ? d : null; return reachable(a).includes(d) ? [d] : null; });
     P.moveFleets();
@@ -781,7 +829,7 @@
       if (a && b && a.region === x.p.r && b.region === x.p.r) applyBattle(a, b, x.p.r, x.sa, x.sb, { a: x.lateA, b: x.lateB, auto: x.auto, played: !x.auto }); });
     S.pending = []; S.armies = S.armies.filter(alive);
     for (const r of Object.keys(R)) { const fs = [...new Set(armiesIn(r).sort((x, y) => cost(y.army) - cost(x.army)).map((a) => a.side))]; if (fs.length && !fs.some((x) => fs.some((y) => enemy(x, y))) && !fs.includes(owner(r)) && (!owner(r) || enemy(owner(r), fs[0])) && P.conquer(r, fs[0])) { S.owner[r] = fs[0]; stat(fs[0], "conq"); log(T("cpLogConq", { f: fN(fs[0]), r: R[r].name })); } }
-    P.sweepSieges();
+    P.sweepSieges(); P.feed(Object.keys(S.factions).filter((f) => !S.factions[f].out && owner(S.factions[f].cap) === f)); S.armies = S.armies.filter(alive);
     if (season(S) === "winter") { S.armies.forEach((a) => { if (!supplied(a) && !P.winterSafe(a)) { const n = winterLoss(a); loseUnits(a.army, n); stat(a.side, "lost", n); log(T("cpLogAttr", { a: armyName(a), n })); } }); S.armies = S.armies.filter(alive); }
     // chi perde la capitale è eliminato: i suoi eserciti si sciolgono, le sue regioni tornano neutrali
     Object.entries(S.factions).forEach(([f, x]) => { if (x.out || owner(x.cap) === f) return; x.out = true; x.outTurn = S.turn; stat(owner(x.cap), "elim");
@@ -874,7 +922,7 @@
     renderCreate(box.querySelector("#cpNewBox")); box.querySelector("#cpHubG").onclick = () => { startGuide(); location.hash = "#sfida-camp-solo"; };
     const { data: H } = await sb().rpc("adlg_campaign_hall"); if (H && H.players && H.players.length) box.insertAdjacentHTML("beforeend", `<div class="card"><h3>🏆 ${T("cpHallTitle")}</h3><div class="tscroll"><table class="st"><thead><tr><th>#</th><th>${T("cpPlayer")}</th><th>${T("cpHallWon")}</th><th>${T("cpHallPlayed")}</th><th>${T("cpStConq")}</th><th>${T("cpHallBat")}</th></tr></thead><tbody>${H.players.slice(0, 30).map((p, i) => `<tr><td>${["🥇", "🥈", "🥉"][i] || i + 1}</td><td>${esc(p.name)}</td><td><b>${p.won}</b></td><td>${p.played}</td><td>${p.conq}</td><td>${p.bw}–${p.bl}</td></tr>`).join("")}</tbody></table></div>
       ${(H.last || []).length ? `<h4>${T("cpHallLast")}</h4><ul class="small">${H.last.map((c) => `<li><b>${esc(c.name)}</b> (${esc(themeName(c.theme))}): 👑 ${esc(c.winner || "—")}</li>`).join("")}</ul>` : ""}</div>`); }
-  function renderCreate(el) { if (!CPNEW) CPNEW = { name: "", theme: "punic", open: true, pass: "", budget: 400, max: 4, hours: 48, lists: null, q: "", armyMax: 200, allies: "any", year: null, years: 5, plus: true, events: true, diplo: true, teams: false, live: false };
+  function renderCreate(el) { if (!CPNEW) CPNEW = { name: "", theme: "punic", open: true, pass: "", budget: 400, max: 4, hours: 48, lists: null, q: "", armyMax: 200, allies: "any", year: null, years: 5, plus: true, eco: false, events: true, diplo: true, teams: false, live: false };
     const C = CPNEW, th = THEMES[C.theme]; const y = th.years; if (C.year == null || C.year < y[0] || C.year > y[1]) C.year = y[0];
     // liste proposte: quelle che esistono nell'anno della campagna (gli eserciti devono essere validi in quella data)
     const period = Object.values(LISTS()).filter((L) => L && L.years && L.years[0] <= C.year && L.years[1] >= C.year).map((L) => L.id);
@@ -891,7 +939,7 @@
         <label>${T("cpArmyMaxL")} <select id="cnAMax">${ARMY_SIZES.map((p) => `<option${p === C.armyMax ? " selected" : ""}>${p}</option>`).join("")}</select></label>
         <label>${T("cpAlliesL")} <select id="cnAllies">${["any", "free", "none"].map((k) => `<option value="${k}"${k === C.allies ? " selected" : ""}>${T("cpAllies_" + k)}</option>`).join("")}</select></label>
         <label>${T("cpHours")} <select id="cnHours">${[12, 24, 48, 72, 168].map((h) => `<option value="${h}"${h === C.hours ? " selected" : ""}>${T("cpHoursN", { n: h })}</option>`).join("")}</select></label></div>
-      <div class="row wrapr">${[["plus", "cpPlusL"], ["events", "cpEventsL"], ["diplo", "cpDiploL"], ["teams", "cpTeamsL"], ["live", "cpLiveL"]].map(([k, t]) => `<label><input type="checkbox" data-cnr="${k}"${C[k] ? " checked" : ""}> ${T(t)}</label>`).join("")}</div>
+      <div class="row wrapr">${[["plus", "cpPlusL"], ["eco", "cpEcoL"], ["events", "cpEventsL"], ["diplo", "cpDiploL"], ["teams", "cpTeamsL"], ["live", "cpLiveL"]].map(([k, t]) => `<label><input type="checkbox" data-cnr="${k}"${C[k] ? " checked" : ""}> ${T(t)}</label>`).join("")}</div>
       <div class="row wrapr"><label><input type="radio" name="cnOpen" value="1"${C.open ? " checked" : ""}> 🔓 ${T("cpOpenL")}</label><label><input type="radio" name="cnOpen" value="0"${C.open ? "" : " checked"}> 🔒 ${T("cpClosedL")}</label>
         ${C.open ? "" : `<label>${T("cpPassL")} <input id="cnPass" type="text" autocomplete="off" value="${esc(C.pass)}"></label>`}</div>
       <p class="mut small">${T(C.open ? "cpOpenHelp" : "cpClosedHelp")}</p>
@@ -912,7 +960,7 @@
     el.querySelectorAll("[data-cnl]").forEach((cb) => (cb.onchange = () => { const id = +cb.dataset.cnl; C.lists = cb.checked ? [...new Set([...C.lists, id])] : C.lists.filter((x) => x !== id); el.querySelector("h4").textContent = T("cpListsL", { n: C.lists.length }); }));
     q("#cnGo").onclick = async () => { if (!C.name.trim()) return AP().toast(T("cpNeedName")); if (C.lists.length < Math.max(2, C.max)) return AP().toast(T("cpNeedLists", { n: Math.max(2, C.max) }));
       if (!C.open && !C.pass.trim()) return AP().toast(T("cpErr_cp_pass"));
-      const { data: id, error } = await sb().rpc("adlg_campaign_create", { p_name: C.name.trim(), p_theme: C.theme, p_open: C.open, p_pass: C.open ? null : C.pass.trim(), p_budget: C.budget, p_lists: C.lists, p_max: C.max, p_hours: C.hours, p_rules: { armyMax: C.armyMax, allies: C.allies, year: C.year, years: C.years, plus: C.plus, events: C.events, diplo: C.diplo, teams: C.teams, live: C.live } });
+      const { data: id, error } = await sb().rpc("adlg_campaign_create", { p_name: C.name.trim(), p_theme: C.theme, p_open: C.open, p_pass: C.open ? null : C.pass.trim(), p_budget: C.budget, p_lists: C.lists, p_max: C.max, p_hours: C.hours, p_rules: { armyMax: C.armyMax, allies: C.allies, year: C.year, years: C.years, plus: C.plus, eco: C.plus && C.eco, events: C.events, diplo: C.diplo, teams: C.teams, live: C.live } });
       if (error) return AP().toast(cpErr(error)); CPNEW = null; JOIN = null; location.hash = "#sfida-camp-" + id; }; }
 
   // iscritti: degli altri giocatori si conoscono solo i punti degli eserciti e le liste alleate usate
@@ -1040,7 +1088,7 @@
   function redact(st, me) { S = clone(st); S.mp = true; S.me = me; const full = S;
     const facing = new Set((full.pending || []).filter((p) => p.a.f === me || p.b.f === me).flatMap((p) => [p.a.id, p.b.id])); // chi si affronta conosce l'avversario
     const armies = full.armies.map((a) => { if (known(a, me) || facing.has(a.id)) return a; const o = { id: a.id, side: a.side, region: a.region, hid: true, from: a.from || null, trail: a.trail || null }; if (scouted(a, me)) o.rep = scoutReport(a); return o; });
-    const out = Object.assign({}, full, { armies, treasury: { [me]: (full.treasury || {})[me] || 0 } }); delete out.me; delete out.mp; out.mp = true;
+    const out = Object.assign({}, full, { armies, treasury: { [me]: (full.treasury || {})[me] || 0 }, ...(full.stock ? { stock: { [me]: full.stock[me] || { w: 0, i: 0, f: 0 } }, taxl: { [me]: (full.taxl || {})[me] == null ? 1 : full.taxl[me] } } : {}) }); delete out.me; delete out.mp; out.mp = true;
     out.off = Object.fromEntries(Object.entries(full.off || {}).filter(([k]) => k.split(">").includes(me))); return out; }
   // previsione a parole per un esercito visto solo dagli scout (la calcola il server, che conosce l'esercito vero)
   function srvForecast(st, me, x, y) { S = clone(st); S.mp = true; S.me = me; const a = S.armies.find((q) => q.id === x && q.side === me), b = S.armies.find((q) => q.id === y); if (!a || !b || !(known(b, me) || scouted(b, me))) return null; a.from = a.region; return P.fcText(a, b, b.region); }

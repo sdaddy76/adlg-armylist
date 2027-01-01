@@ -69,6 +69,25 @@ mj("alessandro", (62, 62, 50, 50), (770, 55, 13.5), [["Mare Mediterraneo", "Medi
 def big(m, n):
     # solo i mari veri: gli specchi d'acqua isolati (estuari, insenature chiuse) non portano da nessuna parte
     l, k = ni.label(m); sz = ni.sum(m, l, range(1, k + 1)); return np.isin(l, [i + 1 for i in range(k) if sz[i] >= n])
+def spread(P, sea, frame, ports, D):
+    # città troppo vicine per essere toccate col dito: si allontanano di pochi pixel restando sulla terra (i porti vicino al mare)
+    ds = ni.distance_transform_edt(~sea); H, W = sea.shape; ft, fb, fl, fr = frame; O = dict(P); P = dict(P); R = int(D * .8)
+    off = [(dx, dy) for dx in range(-R, R + 1) for dy in range(-R, R + 1) if dx * dx + dy * dy <= R * R]
+    for _ in range(40):
+        moved = False
+        for k in P:
+            near = [P[j] for j in P if j != k and math.hypot(P[j][0] - O[k][0], P[j][1] - O[k][1]) < D + R + 2]
+            if all(math.hypot(q[0] - P[k][0], q[1] - P[k][1]) >= D for q in near): continue
+            x0, y0 = O[k]; lim = max(10, ds[y0, x0] + 2) if k in ports else 1e9; best = P[k]; bc = 1e18
+            for dx, dy in off:
+                x, y = x0 + dx, y0 + dy
+                if not (fl + 8 <= x < W - fr - 8 and ft + 8 <= y < H - fb - 8) or ds[y, x] < 5 or ds[y, x] > lim: continue
+                c = sum(max(0, D - math.hypot(q[0] - x, q[1] - y)) ** 2 for q in near) * 4 + (dx * dx + dy * dy) * .15
+                if c < bc - 1e-6: bc = c; best = (x, y)
+            if best != P[k]: P[k] = best; moved = True
+        if not moved: break
+    m = [k for k in P if P[k] != O[k]]; L = list(P); mn = min(math.hypot(P[a][0] - P[b][0], P[a][1] - P[b][1]) for i, a in enumerate(L) for b in L[:i])
+    print("  distanziate", len(m), "· spostamento massimo", round(max([math.hypot(P[k][0] - O[k][0], P[k][1] - O[k][1]) for k in m] or [0])), "· minima ora", round(mn), "voluta", round(D)); return P
 def route(mask, A, B, coast_pen, snapr=12):
     inner = ni.binary_erosion(mask, iterations=2)
     def snap(p):
@@ -175,6 +194,7 @@ for M in MAPS:
     m = np.kron(landG, np.ones((G * 2, G * 2), np.float32)); m = np.pad(m, ((0, H * 2 - m.shape[0]), (0, W * 2 - m.shape[1]))); m = ni.gaussian_filter(m, 7)[..., None]
     grey = a.mean(2, keepdims=True) * np.array([1.06, 1.0, .86], np.float32); soft = (a * .62 + grey * .38) * .76 + np.array([246, 234, 204], np.float32) * .24
     Image.fromarray(np.clip(a * (1 - m) + soft * m, 0, 255).astype(np.uint8)).save(os.path.join(ROOT, M["jpg"]), quality=76, optimize=True, progressive=True)
+    SP = spread({n[0]: tuple(POS[n[0]][:2]) for n in src["N"]}, sea, M["frame"], {n[0] for n in src["N"] if n[10]}, .022 * W); POS = {k: (*SP[k], POS[k][2]) for k in SP}
     nodes = []; bad = []
     for n in src["N"]:
         x, y, lab_ = POS[n[0]]; nodes.append([n[0], n[1], x, y, n[4], n[5], n[6], n[7], n[8], n[9], n[10], lab_])

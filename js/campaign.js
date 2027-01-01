@@ -415,6 +415,8 @@
   // UPP = unità della mappa per pixel dello schermo, MARK = raggio dei segnalini in pixel: i segnalini hanno la misura giusta a ogni ingrandimento
   function citySvg(th, R, sA, reach) { const M = th.map, W = M.w, H = M.h; const bg = mapBg(th); const K = (MARK * UPP) / 8.8; const px = (n) => (n * UPP).toFixed(2);
     const ids = M.nodes.map((n) => n[0]);
+    // la zona da toccare non arriva oltre metà strada dalla città più vicina: così non si prende quella accanto
+    const NN = (M.nn = M.nn || Object.fromEntries(M.nodes.map((a) => [a[0], Math.min(...M.nodes.map((b) => (a === b ? 1e9 : Math.hypot(a[2] - b[2], a[3] - b[3]))))])));
     // ogni territorio prende il colore di chi tiene la città
     const terr = (M.cells || []).map((pts, i) => { const f = owner(ids[i]); if (!pts) return ""; const tint = ((M.embl || [])[i] || [0, "#c9b48a"])[1];
       return `<path class="cpcell${f ? " own" : ""}" d="${pts}" style="fill:${f ? facs(S)[f].color : M.img ? "transparent" : tint}"/>`; }).join("");
@@ -431,7 +433,7 @@
     const regs = (top) => Object.values(R).filter((r) => reach.includes(r.id) === top).map((r) => { const f = owner(r.id), col = f ? facs(S)[f].color : "#f3e7c8"; const cap = isCap(S, r.id); const here = PICK === r.id || (sA && sA.region === r.id), go = reach.includes(r.id);
       const mark = `<g transform="translate(${r.x} ${r.y}) scale(${K * (cap ? 1.35 : 1.1)})" class="cptown ${markKind(r)}${f ? "" : " free"}"><circle r="8" fill="${col}" class="disc"/>${GLYPH[markKind(r)]}</g>`;
       return `<g class="cpreg cpcity${INFO === r.id ? " info" : ""}${go ? " reach" : ""}${path.includes(r.id) ? " onpath" : ""}${here ? " here" : ""}" data-cpreg="${r.id}">
-        <circle class="cphit" cx="${r.x}" cy="${r.y}" r="${Math.max(15 * K, 13 * UPP)}"/>${go ? `<circle class="cpring" cx="${r.x}" cy="${r.y}" r="${13.5 * K}"/>` : ""}${here ? `<circle class="cphere" cx="${r.x}" cy="${r.y}" r="${13 * K}"/>` : ""}${mark}
+        <circle class="cphit" cx="${r.x}" cy="${r.y}" r="${Math.min(Math.max(15 * K, 13 * UPP), Math.max(NN[r.id] * .52, 6.5 * K))}"/>${go ? `<circle class="cpring" cx="${r.x}" cy="${r.y}" r="${13.5 * K}"/>` : ""}${here ? `<circle class="cphere" cx="${r.x}" cy="${r.y}" r="${13 * K}"/>` : ""}${mark}
         ${r.mud && season(S) === "autumn" ? `<text x="${r.x - 15 * K}" y="${r.y + 2 * K}" text-anchor="middle" class="cpmud">≈</text>` : ""}</g>`; }).join("");
     // pedina dell'esercito: fante o cavaliere sulla base del colore del giocatore, con il numero di unità («?» se la composizione non è nota)
     const toks = S.armies.map((a) => { const R0 = R[a.region]; const same = armiesIn(a.region); const i = same.indexOf(a), n = same.length; const st = n > 3 ? 54 / (n - 1) : 27; const x = R0.x + (i - (n - 1) / 2) * st * K, y = R0.y - 25 * K;
@@ -645,7 +647,9 @@
     const M = th.map || { w: 900, h: 680, nodes: th.regions.map((r) => [r[0], r[1], r[2], r[3]]) }; const mw = host.querySelector("#cpMapW"), box0 = host.querySelector(".cpmapbox");
     const near = M.nodes.map((a) => Math.min(...M.nodes.map((b) => (a === b ? 1e9 : Math.hypot(a[2] - b[2], a[3] - b[3]))))).sort((a, b) => a - b)[Math.floor(M.nodes.length * .15)];
     const fitW = () => Math.min(mw.clientWidth, (mw.clientHeight * M.w) / M.h) || 300;
-    const playZ = () => Math.max(1, Math.min(2, mw.clientWidth / fitW()), Math.min(4, ((mw.clientWidth < 600 ? 27 : 30) * M.w) / (near * fitW())));
+    // quanto si può ingrandire: fino a tenere ben separate anche le città più vicine, senza disegnare una mappa troppo grande per il telefono
+    const zMax = () => Math.max(6, Math.min(14, 5200 / fitW()));
+    const playZ = () => Math.max(1, Math.min(2, mw.clientWidth / fitW()), Math.min(mw.clientWidth < 600 ? 5 : 4, ((mw.clientWidth < 600 ? 34 : 30) * M.w) / (near * fitW())));
     const focus = () => { const sp = sel ? [R[sel.region]] : myArmies.length ? myArmies.map((a) => R[a.region]) : S.owner && facs(S)[S.me] ? [R[capOf(S.me)]] : []; if (!sp.length) return [M.w / 2, M.h / 2];
       const c = sp[0], g = sp.filter((r) => Math.hypot(r.x - c.x, r.y - c.y) < M.w * .22); return [g.reduce((t, r) => t + r.x, 0) / g.length, g.reduce((t, r) => t + r.y, 0) / g.length]; };
     const vk = S.theme + (S.mp ? MP.c.id : ""); if (VIEW !== vk) { VIEW = vk; setTimeout(() => { const c = document.querySelector(".cpplay"); if (c) c.scrollIntoView({ block: "start" }); }, 60); // si parte con la mappa già in vista
@@ -661,7 +665,7 @@
     const miniView = () => { const v = mini.querySelector(".v"); if (!v) return; const x = mw.scrollLeft * UPP, y = mw.scrollTop * UPP; v.setAttribute("x", x); v.setAttribute("y", y); v.setAttribute("width", Math.min(M.w, mw.clientWidth * UPP)); v.setAttribute("height", Math.min(M.h, mw.clientHeight * UPP)); };
     const draw = () => { busy = true; UPP = M.w / (fitW() * ZOOM); MARK = Math.max(6.5, Math.min(14, (.44 * near) / UPP)); mw.innerHTML = mapSvg(); aim(); bindMap(); drawMini(); place(); guideMark(host); requestAnimationFrame(() => (busy = false)); };
     // ingrandisce tenendo fermo il punto sotto il dito o il puntatore
-    const zoomTo = (z, cx, cy) => { keep(); ZAUTO = false; z = Math.max(1, Math.min(6, z)); const b = mw.getBoundingClientRect(), dx = cx == null ? 0 : cx - b.left - b.width / 2, dy = cy == null ? 0 : cy - b.top - b.height / 2; const f = UPP - (UPP * ZOOM) / z;
+    const zoomTo = (z, cx, cy) => { keep(); ZAUTO = false; z = Math.max(1, Math.min(zMax(), z)); const b = mw.getBoundingClientRect(), dx = cx == null ? 0 : cx - b.left - b.width / 2, dy = cy == null ? 0 : cy - b.top - b.height / 2; const f = UPP - (UPP * ZOOM) / z;
       CENTER = [CENTER[0] + dx * f, CENTER[1] + dy * f]; ZOOM = z; draw(); };
     // la scheda sta sopra la mappa accanto alla città cliccata (sotto se c'è posto, altrimenti sopra) e la segue quando si scorre
     const pop = host.querySelector("#cpInfo");
@@ -679,7 +683,7 @@
     const hovOn = (id) => { if (drag) return; const go = sel && canOrder() && nextSteps(sel).includes(id); hov.innerHTML = cityCard(id) + (go ? `<p class="act">👆 ${T(armiesIn(id).some((a) => enemy(a.side, S.me)) ? "cpClickAttack" : "cpClickMove")}${P.on() && P.riverEdge(pathOf(sel)[pathOf(sel).length - 1] || sel.region, id) ? `<br><small>${T("cpOverRiver")}</small>` : ""}</p>` : ""); hov.classList.toggle("mv", !!sel); hov.hidden = false; if (pop) pop.hidden = true; put(hov, id); };
     const ix = host.querySelector("#cpInfoX"); if (ix) ix.onclick = () => { INFO = null; render(); };
     const on = (id, f) => { host.querySelector(id).onclick = f; };
-    on("#cpZp", () => zoomTo(ZOOM * 1.4)); on("#cpZm", () => zoomTo(ZOOM / 1.4)); on("#cpZa", () => { ZAUTO = false; ZOOM = 1; draw(); });
+    on("#cpZp", () => zoomTo(ZOOM * 1.5)); on("#cpZm", () => zoomTo(ZOOM / 1.5)); on("#cpZa", () => { ZAUTO = false; ZOOM = 1; draw(); });
     on("#cpZc", () => { ZOOM = Math.max(ZOOM, playZ()); CENTER = focus(); draw(); });
     on("#cpZf", () => { FULL = !FULL; document.documentElement.classList.toggle("cpfull", FULL); if (ZAUTO) ZOOM = 0; render(); });
     mw.onscroll = () => { keep(); hovOff(); place(); miniView(); };
@@ -691,7 +695,7 @@
     mw.addEventListener("click", (e) => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
     let pin = null; const two = (e) => [Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY), (e.touches[0].clientX + e.touches[1].clientX) / 2, (e.touches[0].clientY + e.touches[1].clientY) / 2];
     mw.addEventListener("touchstart", (e) => { if (e.touches.length === 2) { e.preventDefault(); const [d, x, y] = two(e); pin = { d, x, y, k: 1 }; } }, { passive: false });
-    mw.addEventListener("touchmove", (e) => { if (!pin || e.touches.length !== 2) return; e.preventDefault(); const b = mw.getBoundingClientRect(); pin.k = Math.max(1 / ZOOM, Math.min(6 / ZOOM, two(e)[0] / pin.d)); const g = mw.firstElementChild;
+    mw.addEventListener("touchmove", (e) => { if (!pin || e.touches.length !== 2) return; e.preventDefault(); const b = mw.getBoundingClientRect(); pin.k = Math.max(1 / ZOOM, Math.min(zMax() / ZOOM, two(e)[0] / pin.d)); const g = mw.firstElementChild;
       g.style.transformOrigin = `${pin.x - b.left + mw.scrollLeft}px ${pin.y - b.top + mw.scrollTop}px`; g.style.transform = `scale(${pin.k})`; }, { passive: false });
     mw.addEventListener("touchend", () => { if (!pin) return; const q = pin; pin = null; mw.firstElementChild.style.transform = ""; zoomTo(ZOOM * q.k, q.x, q.y); });
     const jump = (e) => { const b = mini.getBoundingClientRect(); CENTER = [((e.clientX - b.left) / b.width) * M.w, ((e.clientY - b.top) / b.height) * M.h]; aim(); };

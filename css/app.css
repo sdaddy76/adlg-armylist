@@ -1298,7 +1298,6 @@ nav.sftabs a.on { background: var(--acc); color: #fff; border-color: var(--acc);
 .cpzoom{position:absolute;right:8px;top:8px;z-index:2;display:flex;align-items:center;gap:6px;background:rgba(255,250,235,.92);border:1px solid #8a6a3a;border-radius:8px;padding:3px 6px}
 .cpzoom button{min-width:34px;min-height:34px;font-size:1.2rem;font-weight:700;line-height:1}.cpzoom span{font-size:.8rem;min-width:3em;text-align:center}
 /* scheda della città sopra la mappa (il nome si legge solo qui) */
-.cpgeo .cpstar{font-size:calc(12px * var(--cpk,1));fill:#8a1f1f;stroke:#fff6dc;stroke-width:3px;paint-order:stroke;pointer-events:none}
 .cpmapbox .cpinfo{position:absolute;z-index:3;width:max-content;max-width:min(250px,80%);padding:8px 34px 8px 11px;background:#fffaf0;border:1px solid #8a6a3a;border-left:4px solid #c9a227;border-radius:8px;box-shadow:0 3px 12px rgba(60,40,10,.35);font-size:.92rem}
 .cpmapbox .cpinfo p{margin:.15rem 0}.cpmapbox .cpinfo .x{position:absolute;right:2px;top:2px;min-width:30px;min-height:30px;padding:0;border:0;background:none;font-size:1rem;color:#5a3a16}
 /* mentre si muove un esercito: solo nome e rendita, e i clic passano alle città sotto */
@@ -1341,9 +1340,12 @@ nav.sftabs a.on { background: var(--acc); color: #fff; border-color: var(--acc);
 @keyframes cpring{50%{transform:scale(1.18)}}@media(prefers-reduced-motion:reduce){.cpring{animation:none}}
 .cphere{fill:none;stroke:#fff;stroke-width:calc(4*var(--px));pointer-events:none}
 .cpmapw .cptown .disc,.cpgeo .cpcity.reach .cptown .disc{stroke:#1f150a;stroke-width:1.3}.cptown.free .glyph{fill:#5a4a34;stroke:none}.cpmapw .cpcity.info .disc{stroke:#fff;stroke-width:2.4}
-.cpmapw .cpstar{font-size:calc(13px*var(--cpk));fill:#9c1f1f;stroke:#fff8e2;stroke-width:calc(3.4px*var(--cpk))}.cpmapw .cpmud{font-size:calc(13px*var(--cpk));font-weight:700;fill:#4a3a16;paint-order:stroke;stroke:#fff8e2;stroke-width:calc(2.5px*var(--cpk));pointer-events:none}
+.cpmapw .cpmud{font-size:calc(13px*var(--cpk));font-weight:700;fill:#4a3a16;paint-order:stroke;stroke:#fff8e2;stroke-width:calc(2.5px*var(--cpk));pointer-events:none}
 .cptok .sh{stroke:#fff;stroke-width:1.5;stroke-linejoin:round}.cptok{filter:drop-shadow(0 calc(1*var(--px)) calc(1.2*var(--px)) rgba(0,0,0,.6));pointer-events:all;cursor:pointer}.cptok.sel .sh{stroke:#ffc400;stroke-width:3}
 .cpnum{font:700 9.5px "IBM Plex Sans",Arial,sans-serif;fill:#fff}.cpcav circle{fill:#ffe08a;stroke:#1f150a;stroke-width:.8}.cpcav path{fill:#1f150a}.cpsco{font-size:7px}
-.cpnm{font:700 calc(12.5*var(--px)) "Palatino Linotype","Book Antiqua",Palatino,Georgia,serif;fill:#1c1308;paint-order:stroke;stroke:#fff8e2;stroke-width:calc(3.4*var(--px));stroke-linejoin:round;pointer-events:none}
 @media(min-width:1000px){body:has(.cpplay) .supbtn .suplbl{display:none}}
 .cpmapw .cpseaname{font-size:calc(14*var(--px));letter-spacing:calc(1*var(--px));pointer-events:none}.cpmapw .cpseaname.big{font-size:calc(21*var(--px));letter-spacing:calc(2*var(--px))}
+/* simboli delle città */
+.cptown .anchor{fill:none;stroke:#fff7e0;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}.cptown.free .anchor{stroke:#174a78}
+.cpmapw .cptown.cap .disc,.cpgeo .cpcity.reach .cptown.cap .disc,.cpmarks .cap .disc{stroke:#e0a800;stroke-width:2}.cptown.cap .crown{fill:#ffe08a;stroke:#1f150a;stroke-width:.7}.cptown.cap.free .crown{fill:#b07c00}
+.cpmarks{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0 0 8px;font-size:.88rem}.cpmarks span{display:inline-flex;align-items:center;gap:6px}.cpmarks svg{width:24px;height:24px}

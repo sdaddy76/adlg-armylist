@@ -60,9 +60,10 @@ with sync_playwright() as p:
   if g['img']!=1 or g['roads']<60 or g['routes']<20 or g['towns']!=60: errs.append('mappa illustrata incompleta: %s'%g)
   terr=pg.evaluate("()=>[document.querySelectorAll('.cpimg .cpcell').length,document.querySelectorAll('.cpimg .cpcell.own').length]"); print('territori', terr)
   if terr[0]!=60 or terr[1]<5: errs.append('territori colorati mancanti: %s'%terr)
-  # nomi a richiesta con il pulsante, schermo intero che si chiude con Esc
-  pg.click('#cpZn'); pg.wait_for_timeout(200); nm=pg.locator('.cpnm').count(); pg.click('#cpZn'); pg.wait_for_timeout(200)
-  if nm<20 or pg.locator('.cpnm').count(): errs.append('nomi a richiesta: %d'%nm)
+  # tre simboli e nessun nome sulla mappa; schermo intero che si chiude con Esc
+  mk=pg.evaluate("()=>['land','sea','cap'].map(k=>document.querySelectorAll('.cpgeo .cptown.'+k).length)"); print('simboli', mk)
+  if sum(mk)!=60 or mk[2]!=2 or min(mk)<1: errs.append('simboli: %s'%mk)
+  if pg.locator('.cpgeo .cpnm, .cpcity title, #cpZn').count(): errs.append('nomi ancora sulla mappa')
   pg.click('#cpZf'); pg.wait_for_timeout(300); f1=pg.locator('.cpplay.full').count(); pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
   if f1!=1 or pg.locator('.cpplay.full').count(): errs.append('schermo intero')
   # trascinando la mappa ci si sposta senza scegliere una città; la rotella con Ctrl ingrandisce

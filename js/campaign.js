@@ -69,6 +69,16 @@
       L: { name: "Lega Lombarda", name_en: "Lombard League", color: "#2b5a8a", lists: [189], cap: "milano" },
       I: { name: "Impero", name_en: "Empire", color: "#b08a1e", lists: [191], cap: "pavia" } },
     regions: MAPS.comuni.nodes, edges: MAPS.comuni.edges };
+  // i Diadochi: Antigono in Asia contro Tolomeo in Egitto; le Crociate: il regno di Gerusalemme contro Saladino;
+  // Giappone: la guerra Ōnin, inizio del Sengoku; le conquiste mongole: Gengis Khan contro l'impero Jin
+  if (MAPS.diadochi) THEMES.diadochi = { years: [-320, -281], map: MAPS.diadochi, factions: {
+      A: { name: "Antigono", name_en: "Antigonus", color: "#a3262a", lists: [41], cap: "antig" }, T: { name: "Tolomeo", name_en: "Ptolemy", color: "#2b5a8a", lists: [43], cap: "alexa" } }, regions: MAPS.diadochi.nodes, edges: MAPS.diadochi.edges };
+  if (MAPS.crociate) THEMES.crociate = { years: [1174, 1192], map: MAPS.crociate, factions: {
+      C: { name: "Regno di Gerusalemme", name_en: "Kingdom of Jerusalem", color: "#a3262a", lists: [196], cap: "jerusal" }, S: { name: "Saladino", name_en: "Saladin", color: "#2f7d3a", lists: [207], cap: "cairo" } }, regions: MAPS.crociate.nodes, edges: MAPS.crociate.edges };
+  if (MAPS.onin) THEMES.onin = { years: [1467, 1500], map: MAPS.onin, factions: {
+      H: { name: "Hosokawa", name_en: "Hosokawa", color: "#2b5a8a", lists: [280], cap: "kyoto" }, Y: { name: "Yamana", name_en: "Yamana", color: "#a3262a", lists: [280], cap: "harima" } }, regions: MAPS.onin.nodes, edges: MAPS.onin.edges };
+  if (MAPS.mongoli) THEMES.mongoli = { years: [1211, 1234], map: MAPS.mongoli, factions: {
+      M: { name: "Mongoli", name_en: "Mongols", color: "#2b5a8a", lists: [229], cap: "karak" }, J: { name: "Impero Jin", name_en: "Jin empire", color: "#a3262a", lists: [227], cap: "zhongdu" } }, regions: MAPS.mongoli.nodes, edges: MAPS.mongoli.edges };
   const themeName = (id) => T("cpTheme_" + id);
   const facName = (th, f) => { const x = THEMES[th].factions[f]; return T("cpLang") === "en" && x.name_en ? x.name_en : x.name; };
   // fazioni della partita: quelle del tema contro il computer, i giocatori iscritti nella campagna a più giocatori

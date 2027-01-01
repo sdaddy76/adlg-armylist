@@ -26,6 +26,10 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "solo POST" }, 405);
   try {
+    // autocontrollo chiamato dal database (x-adlg-hook): carica il codice e prepara una campagna finta, senza toccare i dati
+    const hook = req.headers.get("x-adlg-hook"); if (hook) { const { data: hk } = await admin.from("adlg_hook").select("secret").eq("id", 1).maybeSingle(); if (!hk?.secret || hook !== hk.secret) return json({ error: "non autorizzato" }, 401);
+      const t0 = Date.now(), X = await load(), t1 = Date.now(); const P = [["a", 53, "roma"], ["b", 55, "carth"]].map(([x, l, cap]) => ({ user_id: x, name: x, list_id: l, cap, armies: [{ points: 200, army: X.build(l, 200) }] }));
+      const st = JSON.parse(JSON.stringify(X.initial({ theme: "roman", rules: { plus: true } }, P))), v = X.redact(st, "a"); return json({ ok: true, load: t1 - t0, run: Date.now() - t1, hidden: v.armies.filter((q: { hid?: boolean }) => q.hid).length }); }
     const { data: u } = await admin.auth.getUser((req.headers.get("Authorization") || "").replace(/^Bearer /, "")); const me = u?.user?.id; if (!me) return json({ error: "non autorizzato" }, 401);
     const { data: ok } = await admin.rpc("adlg_sfida_user_ok", { p_uid: me }); if (!ok) return json({ error: "password" }, 403);
     const b = await req.json().catch(() => ({})); const id = String(b.id || "");

@@ -67,7 +67,7 @@ exec(head+r'''
     q=J(st);q.owner.carth='u1';q.armies=q.armies.filter(a=>a.side!=='u2');q=C._mpResolve(q,{});o.win=[q.phase,q.winTeam,['u1','u3'].includes(q.win)];o.snap=q.snap.length;return o}"""); print(m)
   if m!={'war':1,'off':'truce','gave':[35,25],'dip':'truce','peace':[0,'orders',True],'broke':True,'keep':'u2','team':[0,1,0],'teamPeace':0,'win':['over',0,True],'snap':2}: errs.append('diplomazia e squadre: %s'%m)
   # ---- partite intere simulate: 16 turni per mappa, il giocatore muove a caso e usa azioni a caso
-  for th,diff in (('roman','3'),('punic','2'),('hyw','3'),('europe1066','2'),('comuni','1')):
+  for th,diff in (('roman','3'),('punic','2'),('hyw','3'),('europe1066','2'),('comuni','1'),('diadochi','2'),('crociate','2'),('onin','2'),('mongoli','2')):
     start(th,diff,True,'600')
     o=pg.evaluate("""()=>{const C=ADLG_CAMPAIGN,P=C._plus,S=C._state();const log=[];const t=performance.now();let acts=0,b=0;
       for(let i=0;i<16&&S.phase!=='over';i++){const f=S.me;const own=Object.keys(S.owner).filter(r=>S.owner[r]===f);

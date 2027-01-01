@@ -181,7 +181,7 @@ for M in MAPS:
     out = {"img": M["jpg"], "w": W, "h": H, "nodes": nodes, "edges": [e[:3] for e in src["E"]], "roads": roads, "routes": routes, "cells": terr}; out.update(M["extra"])
     OUT += "window.ADLG_CPMAPS.%s = %s;\n" % (M["name"], json.dumps(out, ensure_ascii=False, separators=(",", ":")))
 # mappe disegnate (gen3.mjs): strade e rotte rifatte sulla forma della terra, così le strade non passano mai sul mare e le rotte mai sulla terra
-for name in ("hyw", "comuni"):
+for name in ("hyw", "comuni", "diadochi", "crociate", "onin", "mongoli"):
     D = json.loads(subprocess.check_output(["node", "-e", "global.window={};require('%s/js/campaign-maps.js');const m=window.ADLG_CPMAPS.%s;console.log(JSON.stringify({w:m.w,h:m.h,land:m.land,nodes:m.nodes,edges:m.edges}))" % (os.path.abspath(ROOT), name)]))
     W, H = int(D["w"]), int(D["h"]); mask = np.zeros((H, W), np.uint8)
     polys = [np.array([[float(v) for v in q.split(",")] for q in re.split("[LM]", sub) if q], np.float32).round().astype(np.int32) for sub in D["land"].split("Z") if sub.strip()]

@@ -179,8 +179,10 @@
 
   // ---------- fine del turno: movimenti, battaglie, conquiste, logoramento invernale, stagione successiva ----------
   function endTurn() {
+    const old = S.log, t0 = `${T("cpSeason_" + season(S))} ${yTxt(yearOf(S))}`; S.log = [];
     botOrders();
     S.armies.forEach((a) => { const p = pathOf(a); const ok = a.path ? pathOk(a, p) : a.order && reachable(a).includes(a.order);
+      a.trail = ok ? trailOf(a, p) : null;
       if (ok) { a.from = a.region; a.region = p[p.length - 1]; } else a.from = null; a.order = null; a.path = null; });
     S.battles = [];
     const R = REG(S);
@@ -199,7 +201,12 @@
     S.turn++;
     if (season(S) === "spring") { [S.me, S.bot].forEach((f) => (S.treasury[f] += income(f))); botSpend(); log(T("cpLogIncome", { n: S.treasury[S.me] })); }
     const win = winner(); if (win) { S.phase = "over"; S.win = win; log(T("cpLogWin", { f: fN(win) })); }
+    // resoconto: gli spostamenti visibili dell'avversario, poi battaglie, conquiste e perdite nell'ordine in cui sono avvenute
+    const mv = S.armies.filter((a) => a.side === S.bot && a.trail && a.trail[a.trail.length - 1] === a.region).map((a) => T("cpNewsMove", { f: fN(a.side), a: R[a.trail[0]].name, b: R[a.region].name }));
+    S.news = { t: t0, lines: [...mv, ...S.log.slice().reverse().map((l) => l.slice(l.indexOf(": ") + 2))].slice(0, 14) }; S.log = [...S.log, ...old].slice(0, 80);
     save(S); }
+  // città attraversate: l'ordine del computer dice solo l'arrivo, quindi per due spazi si cerca la città di mezzo
+  function trailOf(a, p) { const d = p[p.length - 1]; if (p.length > 1 || nbrs(S, a.region, season(S)).includes(d)) return [a.region, ...p]; const m = nbrs(S, a.region, season(S)).find((n) => nbrs(S, n, season(S)).includes(d)); return m ? [a.region, m, d] : null; }
 
   function battle(a, b, r) { const R = REG(S); const reg = REGION_BATTLE[R[r].terrain] || "Pianura"; const seed = 1 + rnd(999999);
     let out; try { out = SF().quickBattle(a.army, b.army, seed, reg); } catch (e) { console.error(e); out = { res: { result: "D" }, score: [5, 5] }; }
@@ -248,20 +255,7 @@
 
   // ---------- interfaccia ----------
   function mapSvg() { const th = THEMES[S.theme], R = REG(S); const sA = SEL ? S.armies.find((a) => a.id === SEL) : null; const reach = sA ? nextSteps(sA) : [];
-    if (th.map) return citySvg(th, R, sA, reach);
-    const edges = th.edges.map(([a, b, sea]) => `<line class="cpedge${sea ? " sea" : ""}" x1="${R[a].x}" y1="${R[a].y}" x2="${R[b].x}" y2="${R[b].y}"/>`).join("");
-    const orders = pathLines(R);
-    const regs = Object.values(R).map((r) => { const f = owner(r.id), col = f ? facs(S)[f].color : "#b9ad8f";
-      const isCap = Object.values(facs(S)).some((x) => x.cap === r.id);
-      return `<g class="cpreg${reach.includes(r.id) ? " reach" : ""}" data-cpreg="${r.id}"><circle cx="${r.x}" cy="${r.y}" r="${r.city ? 30 : 24}" fill="${col}" fill-opacity=".28" stroke="${col}" stroke-width="${isCap ? 5 : 2.5}"/>
-        <text x="${r.x}" y="${r.y + (r.city ? 46 : 40)}" text-anchor="middle" class="cpname">${isCap ? "★ " : r.rich ? "◆ " : r.city ? "● " : ""}${esc(r.name)}</text>
-        <g class="cpcoing"><circle cx="${r.x - (r.city ? 26 : 21)}" cy="${r.y - (r.city ? 24 : 19)}" r="11" fill="#f2c94c" stroke="#8a6a1c" stroke-width="1.5"/><text x="${r.x - (r.city ? 26 : 21)}" y="${r.y - (r.city ? 24 : 19) + 4.5}" text-anchor="middle" class="cpcoin">${coinsOf(S, r)}</text></g>${r.mud ? `<text x="${r.x + 26}" y="${r.y - 20}" class="cpmud" title="${esc(T("cpMud"))}">≈</text>` : ""}
-        <title>${esc(r.name)}${r.cityName ? " (" + esc(r.cityName) + ")" : ""} · ${esc(T("cpTerr_" + r.terrain))}${r.city ? " · " + esc(T("cpCity_" + cityKind(S, r))) : ""} · ${coinsOf(S, r)} ${esc(T("cpGold"))}${r.mud ? " · " + esc(T("cpMud")) : ""}</title></g>`; }).join("");
-    const toks = S.armies.map((a) => { const R0 = R[a.region]; const same = armiesIn(a.region); const i = same.indexOf(a), n = same.length; const x = R0.x + (i - (n - 1) / 2) * 26, y = R0.y - 4;
-      const col = facs(S)[a.side].color, mine = a.side === S.me && !a.fresh; const kn = known(a, S.me); const cav = kn && moveRange(a.army) === 2;
-      return `<g class="cptok${mine ? " mine" : ""}${SEL === a.id ? " sel" : ""}${kn ? "" : " unk"}" ${mine ? `data-cparmy="${a.id}"` : `data-cpfoe="${a.id}"`}><rect x="${x - 12}" y="${y - 12}" width="24" height="24" rx="4" fill="${col}" stroke="#fff" stroke-width="2"/><text x="${x}" y="${y + 5}" text-anchor="middle" class="cptoktxt">${cav ? "🐎" : "⚔"}</text><title>${esc(armyFor(a))}</title></g>`; }).join("");
-    return `<svg class="cpmap" viewBox="0 0 900 680" role="img" aria-label="${esc(themeName(S.theme))}"><defs><marker id="cpArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1d1d1d"/></marker></defs>
-      <rect width="900" height="680" fill="#dfe8ee"/>${edges}${regs}${orders}${toks}</svg>`; }
+    return citySvg(th, R, sA, reach); }
 
   // percorsi ordinati: una freccia per ogni passo
   const pathLines = (R) => S.armies.filter((a) => pathOf(a).length).map((a) => { const pts = [a.region, ...pathOf(a)].map((r) => `${R[r].x},${R[r].y}`).join(" ");
@@ -333,6 +327,10 @@
   const GLYPH = { land: '<path d="M-4.5,4.5 V-1.5 H-3 V-4 H-1.2 V-1.5 H1.2 V-4 H3 V-1.5 H4.5 V4.5 H1.3 V1.5 H-1.3 V4.5Z" class="glyph"/>',
     sea: '<g class="anchor"><circle cy="-4" r="1.35"/><path d="M0,-2.6 V5 M-2.5,-1 H2.5 M-4.6,1 C-4.4,3.6 -2.4,5 0,5 C2.4,5 4.4,3.6 4.6,1"/></g>',
     cap: '<path d="M-5,3.9 L-5.4,-3 L-2.5,-.3 L0,-4.8 L2.5,-.3 L5.4,-3 L5,3.9Z" class="glyph crown"/>' };
+  // pedina: fante (elmo, scudo, lancia) oppure cavaliere; stessa base per tutti
+  const pawn = (col, cav, n) => `<ellipse class="sd" cx="2" cy="12" rx="13.5" ry="4.6"/><path class="bs" d="M-12.5,7.5 V10.5 A12.5,4.6 0 0 0 12.5,10.5 V7.5Z" fill="${col}"/><ellipse class="bs" cy="7.5" rx="12.5" ry="4.4" fill="${col}"/>${cav
+    ? `<g class="fig"><path d="M-10,8 L-9,-1 C-9,-4.6 -5,-5.6 -1,-5 L3.4,-5.4 L6,-12 L8.6,-13.6 L9,-11.6 L12.4,-8.2 L11.2,-6 L8.2,-6.6 L7.2,-.4 L8.2,8 H5.2 L4.2,1.8 H-4.8 L-6.4,8Z"/><path d="M-4.2,-3.6 L-3.6,-12 H2 L3,-3.6Z" fill="${col}"/><circle cx="-.8" cy="-14.8" r="2.9"/><path class="hm" d="M-4.2,-14.6 a3.4,3.8 0 0 1 6.8,0Z"/><path class="sp" d="M5,-2 L-8,-19"/></g>`
+    : `<g class="fig"><path class="sp" d="M8.6,8 V-17"/><path class="tip" d="M8.6,-21.5 L10.6,-16.5 H6.6Z"/><path d="M-4.6,8 L-3.8,-6 H5 L6.4,8Z" fill="${col}"/><circle cx=".6" cy="-9" r="3.4"/><path class="hm" d="M-3.4,-8.8 a4,4.4 0 0 1 8,0Z"/><path d="M-3,-12.6 C-1.4,-17.6 4,-17.4 5.4,-11.6 C3,-13.8 0,-13.8 -3,-12.6Z" fill="${col}"/><path class="shd" d="M-9.4,-5.6 C-6.4,-5 -4.2,-5.8 -2.6,-6.8 C-1,-5.8 1.2,-5 4.2,-5.6 C4.2,.6 1.8,4.4 -2.6,6.8 C-7,4.4 -9.4,.6 -9.4,-5.6Z"/><circle cx="-2.6" cy="-.6" r="2.3" fill="${col}"/></g>`}<rect class="pl" x="-8.5" y="6.6" width="17" height="10" rx="3"/><text y="14.6" text-anchor="middle" class="cpnum">${n}</text>`;
   const markKind = (r) => (isCap(S, r.id) ? "cap" : r.port ? "sea" : "land");
   const markLegend = () => `<span class="cpmarks">${[["land", "cpMarkLand"], ["sea", "cpMarkSea"], ["cap", "cpMarkCap"]].map(([k, t]) => `<span><svg viewBox="-9.5 -9.5 19 19" aria-hidden="true"><g class="cptown free ${k}"><circle r="8" fill="#f3e7c8" class="disc"/>${GLYPH[k]}</g></svg>${T(t)}</span>`).join("")}</span>`;
   // UPP = unità della mappa per pixel dello schermo, MARK = raggio dei segnalini in pixel: i segnalini hanno la misura giusta a ogni ingrandimento
@@ -350,17 +348,32 @@
     const goal = (r, col, cls) => `<circle class="cpgoal ${cls}" cx="${R[r].x}" cy="${R[r].y}" r="${14.5 * K}" style="stroke:${col}"/>`;
     const ordL = S.armies.filter((a) => pathOf(a).length).map((a) => { const w = [a.region, ...pathOf(a)], col = facs(S)[a.side].color;
       return w.slice(1).map((r, i) => between(w[i], r)).filter((i) => i >= 0).map((i) => `<path class="cporder o1" d="${geo(i)}"/><path class="cporder o2" style="stroke:${col}" d="${geo(i)}"/>`).join("") + goal(w[w.length - 1], col, "to"); }).join("");
-    const regs = Object.values(R).map((r) => { const f = owner(r.id), col = f ? facs(S)[f].color : "#f3e7c8"; const cap = isCap(S, r.id); const here = PICK === r.id || (sA && sA.region === r.id), go = reach.includes(r.id);
+    // le città raggiungibili si disegnano sopra le pedine, così si possono sempre cliccare
+    const regs = (top) => Object.values(R).filter((r) => reach.includes(r.id) === top).map((r) => { const f = owner(r.id), col = f ? facs(S)[f].color : "#f3e7c8"; const cap = isCap(S, r.id); const here = PICK === r.id || (sA && sA.region === r.id), go = reach.includes(r.id);
       const mark = `<g transform="translate(${r.x} ${r.y}) scale(${K * (cap ? 1.35 : 1.1)})" class="cptown ${markKind(r)}${f ? "" : " free"}"><circle r="8" fill="${col}" class="disc"/>${GLYPH[markKind(r)]}</g>`;
       return `<g class="cpreg cpcity${INFO === r.id ? " info" : ""}${go ? " reach" : ""}${path.includes(r.id) ? " onpath" : ""}${here ? " here" : ""}" data-cpreg="${r.id}">
         <circle class="cphit" cx="${r.x}" cy="${r.y}" r="${Math.max(15 * K, 13 * UPP)}"/>${go ? `<circle class="cpring" cx="${r.x}" cy="${r.y}" r="${13.5 * K}"/>` : ""}${here ? `<circle class="cphere" cx="${r.x}" cy="${r.y}" r="${13 * K}"/>` : ""}${mark}
-        ${r.mud ? `<text x="${r.x - 15 * K}" y="${r.y + 2 * K}" text-anchor="middle" class="cpmud">≈</text>` : ""}</g>`; }).join("");
-    // stendardo dell'esercito: numero di unità, «?» se la composizione non è nota, un cavallino se muove di due spazi
-    const toks = S.armies.map((a) => { const R0 = R[a.region]; const same = armiesIn(a.region); const i = same.indexOf(a), n = same.length; const st = n > 3 ? 36 / (n - 1) : 18; const x = R0.x + (i - (n - 1) / 2) * st * K, y = R0.y - 21 * K;
-      const col = facs(S)[a.side].color, mine = a.side === S.me && !a.fresh; const kn = known(a, S.me); const cav = kn && moveRange(a.army) === 2;
-      return `<g class="cptok${mine ? " mine" : ""}${SEL === a.id ? " sel" : ""}${kn ? "" : " unk"}${pathOf(a).length ? " sent" : ""}" ${mine ? `data-cparmy="${a.id}"` : `data-cpfoe="${a.id}"`} transform="translate(${x} ${y}) scale(${K * 1.2})"><path class="sh" d="M-7.4,-8.5 H7.4 V3.5 L0,9.5 L-7.4,3.5Z" fill="${col}"/><text y="2.6" text-anchor="middle" class="cpnum">${kn ? nUnits(a.army) : "?"}</text>${cav ? `<g class="cpcav" transform="translate(7 -8.5)"><circle r="4.6"/><path transform="scale(.48)" d="M-6,5 V0 C-6,-2 -3,-3 0,-2.4 L2,-6 L5,-5 L6.4,-1.6 L4.4,-1 L3.4,0 V5 H1.8 V1.4 H-3.6 V5Z"/></g>` : ""}${a.scout && a.side === S.me ? `<text x="-8" y="-6" text-anchor="middle" class="cpsco">🔭</text>` : ""}<title>${esc(armyFor(a))}</title></g>`; }).join("");
-    return `<svg class="cpmap cpgeo cpparch${M.img ? " cpimg" : ""}" viewBox="0 0 ${W} ${H}" style="--px:${px(1)}px;--cpk:${K.toFixed(3)};width:${(W / UPP).toFixed(1)}px" role="img" aria-label="${esc(themeName(S.theme))}">${bg.html}
-      <g${M.img ? "" : ` clip-path="url(#cpLandClip)"`}>${terr}</g>${bg.over}${edges}${lit}${ordL}${bg.top}${regs}${toks}</svg>`; }
+        ${r.mud && season(S) === "autumn" ? `<text x="${r.x - 15 * K}" y="${r.y + 2 * K}" text-anchor="middle" class="cpmud">≈</text>` : ""}</g>`; }).join("");
+    // pedina dell'esercito: fante o cavaliere sulla base del colore del giocatore, con il numero di unità («?» se la composizione non è nota)
+    const toks = S.armies.map((a) => { const R0 = R[a.region]; const same = armiesIn(a.region); const i = same.indexOf(a), n = same.length; const st = n > 3 ? 54 / (n - 1) : 27; const x = R0.x + (i - (n - 1) / 2) * st * K, y = R0.y - 25 * K;
+      const mine = a.side === S.me && !a.fresh; const kn = known(a, S.me);
+      return `<g class="cptok${mine ? " mine" : ""}${SEL === a.id ? " sel" : ""}${kn ? "" : " unk"}${pathOf(a).length ? " sent" : ""}" ${mine ? `data-cparmy="${a.id}"` : `data-cpfoe="${a.id}"`} data-cpat="${a.region}" transform="translate(${x} ${y}) scale(${K})">${pawn(facs(S)[a.side].color, kn && moveRange(a.army) === 2, kn ? nUnits(a.army) : "?")}${a.scout && a.side === S.me ? `<text x="-9" y="-9" text-anchor="middle" class="cpsco">🔭</text>` : ""}${pathOf(a).length ? `<g class="cpok" transform="translate(9 -10)"><circle r="4.4"/><path d="M-2,0 L-.5,1.8 L2.2,-1.6"/></g>` : ""}</g>`; }).join("");
+    // ultimi spostamenti degli avversari: una scia tratteggiata dalla città di partenza
+    const trails = S.armies.filter((a) => a.side !== S.me && Array.isArray(a.trail) && a.trail[a.trail.length - 1] === a.region).map((a) => a.trail.slice(1).map((r, i) => between(a.trail[i], r)).filter((i) => i >= 0).map((i) => `<path class="cptrail" style="stroke:${facs(S)[a.side].color}" d="${geo(i)}"/>`).join("")).join("");
+    return `<svg class="cpmap cpgeo cpparch${M.img ? " cpimg" : ""}${sA && reach.length ? " cppick" : ""}" viewBox="0 0 ${W} ${H}" style="--px:${px(1)}px;--cpk:${K.toFixed(3)};width:${(W / UPP).toFixed(1)}px" role="img" aria-label="${esc(themeName(S.theme))}">${bg.html}
+      <g${M.img ? "" : ` clip-path="url(#cpLandClip)"`}>${terr}</g>${bg.over}${edges}${trails}${lit}${ordL}${bg.top}${regs(false)}${toks}${regs(true)}</svg>`; }
+
+  function cityCard(id) { const R = REG(S), c = R[id], f = owner(id), kind = cityKind(S, c) || "city"; const arm = armiesIn(id);
+    return `<b>${isCap(S, id) ? "👑 " : ""}${esc(c.name)}</b>${c.cityName && c.cityName !== c.name ? ` <span class="mut">(${esc(c.cityName)})</span>` : ""}
+          <p class="cpinc">💰 <span class="lb">${T("cpIncomeL")}: </span><b>${coinsOf(S, c)}</b> <span class="lb">${T("cpGold")}</span></p>
+          <p class="small">${esc(T("cpCity_" + kind))}${c.port ? " · ⚓ " + esc(T("cpPort")) : ""} · ${esc(T("cpTerr_" + c.terrain))}${c.mud ? " · ≈ " + esc(T("cpMud")) : ""}</p>
+          <p class="small">${T("cpOwnerL")}: ${f ? `<i class="cpdot" style="background:${facs(S)[f].color}"></i> ${esc(fN(f))}` : esc(T("cpNeutral"))}</p>${arm.slice(0, 4).map((a) => `<p class="small">⚔ ${esc(fN(a.side))}: ${known(a, S.me) ? `${nUnits(a.army)} ${T("unitsWord")}, ${cost(a.army)} pt` : esc(T("cpArmyUnknown"))}</p>`).join("")}`; }
+  // riquadro sopra la mappa: come si gioca (all'inizio) oppure che cosa è successo nel turno appena chiuso e che cosa si può fare adesso
+  function newsBox() { const n = S.news; if (!n || S.mp) return "";
+    return `<div class="cpnews" role="dialog" aria-label="${esc(T(n.intro ? "cpHowTitle" : "cpNewsTitle"))}"><h4>${n.intro ? "📜 " + T("cpHowTitle") : "📯 " + T("cpNewsTitle") + ": " + esc(n.t)}</h4>
+      ${n.intro ? `<ol>${[1, 2, 3, 4].map((k) => `<li>${T("cpHow" + k)}</li>`).join("")}</ol>` : `<ul>${(n.lines.length ? n.lines : [T("cpNewsNone")]).map((l) => `<li>${esc(l)}</li>`).join("")}</ul>`}
+      ${S.phase === "over" ? "" : `<p class="now"><span class="badge cpseason cp-${season(S)}">${T("cpSeason_" + season(S))} ${yTxt(yearOf(S))}</span> ${T("cpSeasonHelp_" + season(S)).replace(/^[^:]*: */, "").replace(/^./, (c) => c.toUpperCase())}</p>`}
+      <button type="button" class="pri" id="cpNewsX">${T("cpContinue")}</button></div>`; }
 
   // lo schermo intero si chiude con Esc e quando si lascia la pagina della campagna
   const fullOff = () => { if (!FULL) return; FULL = false; document.documentElement.classList.remove("cpfull"); };
@@ -387,6 +400,7 @@
   function renderBuild(host) { const th = THEMES[S.theme], f = th.factions[S.me]; const cities = th.regions.filter((r) => r[5] === S.me && r[6]).map((r) => r[0]); const R = REG(S);
     const mineL = (AP().session && window.__CP_MINE) || [];
     host.insertAdjacentHTML("beforeend", `<div class="card"><h3>⚔ ${T("cpBuildTitle")}</h3><p>${T("cpBuildLeft", { n: S.left, t: S.budget })}</p>
+      ${S.left >= 100 ? `<p><button type="button" class="pri" id="cpQuick">⚡ ${T("cpQuick")}</button> <span class="mut small">${T("cpQuickHelp")}</span></p>` : ""}
       <div class="row wrapr"><label>${T("cpArmyList")} <select id="cpBL">${f.lists.map((id) => `<option value="${id}">#${id} ${esc(AP().listName(LISTS()[id]))}</option>`).join("")}</select></label>
         <label>${T("cpArmyPts")} <select id="cpBP">${[100, 200].filter((p) => p <= S.left).map((p) => `<option${p === 200 ? " selected" : ""}>${p}</option>`).join("")}</select></label>
         <label>${T("cpArmyWhere")} <select id="cpBW">${cities.map((c) => `<option value="${c}">${esc(R[c].name)}</option>`).join("")}</select></label>
@@ -404,7 +418,9 @@
       else { if (pts + sc > S.left) return AP().toast(T("cpTooMuch", { n: pts + sc, l: S.left })); a = newArmyFor(S.me, list, pts, where); S.left -= pts; }
       if (sc) { a.scout = true; S.left -= sc; } S.armies.push(a); save(S); render(); };
     host.querySelectorAll("[data-cpdel]").forEach((b) => (b.onclick = () => { const a = S.armies.find((x) => x.id === b.dataset.cpdel); S.left += a.points + (a.scout ? SCOUT_COST : 0); S.armies = S.armies.filter((x) => x !== a); save(S); render(); }));
-    host.querySelector("#cpBGo").onclick = () => { S.phase = "play"; save(S); render(); };
+    const begin = () => { S.phase = "play"; S.news = { intro: true }; SEL = null; save(S); render(); };
+    host.querySelector("#cpBGo").onclick = begin;
+    const qk = host.querySelector("#cpQuick"); if (qk) qk.onclick = () => { while (S.left >= 100) { const p = S.left >= 200 ? 200 : 100; S.armies.push(newArmyFor(S.me, f.lists[0], p, f.cap)); S.left -= p; } begin(); };
   }
 
   function renderPlay(host) { const th = THEMES[S.theme], R = REG(S); const sea = season(S);
@@ -412,6 +428,7 @@
     const sel = SEL ? S.armies.find((a) => a.id === SEL) : null;
     const spring = sea === "spring";
     const scoutBuy = spring && canOrder() ? myArmies.filter((a) => !a.scout && !a.fresh).map((a) => `<li>${esc(armyName(a))} <button type="button" data-cpscout="${a.id}">🔭 ${T("cpScoutBuy", { p: SCOUT_COST })}</button></li>`).join("") : "";
+    const idle = S.phase !== "over" && canOrder() ? myArmies.filter((a) => !a.fresh && !pathOf(a).length && nextSteps(a).length) : [];
     const foe = FOE ? S.armies.find((a) => a.id === FOE) : null;
     const buy = spring && canOrder() ? myArmies.filter((a) => supplied(a) && lostUnits(a).length).map((a) => { const L = lostUnits(a); return `<li>${esc(armyName(a))}: ${L.length} ${T("cpLost")}
         <button type="button" data-cpbuy="${a.id}">🛒 ${T("cpBuyOne", { p: unitCost(a, L[0].ci, L[0].u) })}</button></li>`; }).join("") : "";
@@ -422,10 +439,7 @@
       ${S.mp ? mpInfo() : ""}
       ${seasonHelp()}
       ${S.phase === "over" ? `<p class="msg ${S.win === S.me ? "ok" : "err"}"><b>${S.win === S.me ? "🏆 " + T("cpYouWin") : "💀 " + T("cpYouLose")}</b></p>` : ""}
-      <div class="cpgrid${th.map ? " wide" : ""}"><div class="cpmapbox"><div class="cpmapw" id="cpMapW"></div><div class="cpzoom">${[["cpZp", "+", "cpZoomIn"], ["cpZm", "−", "cpZoomOut"], ["cpZa", "🗺", "cpWhole"], ["cpZc", "🎯", "cpMine"], ["cpZf", FULL ? "✕" : "⛶", FULL ? "cpFullX" : "cpFull"]].map(([id, t, k, on]) => `<button type="button" id="${id}" class="${on ? "on" : ""}" title="${esc(T(k))}" aria-label="${esc(T(k))}">${t}</button>`).join("")}</div><div class="cpmini" id="cpMini" title="${esc(T("cpMiniT"))}"></div>${INFO && R[INFO] ? (() => { const c = R[INFO], f = owner(INFO), kind = cityKind(S, c) || "city"; return `<div class="cpinfo${sel ? " mv" : ""}" id="cpInfo"><button type="button" class="x" id="cpInfoX" aria-label="${esc(T("cpDesel"))}">✕</button><b>${isCap(S, INFO) ? "👑 " : ""}${esc(c.name)}</b>${c.cityName && c.cityName !== c.name ? ` <span class="mut">(${esc(c.cityName)})</span>` : ""}
-          <p class="cpinc">💰 <span class="lb">${T("cpIncomeL")}: </span><b>${coinsOf(S, c)}</b> <span class="lb">${T("cpGold")}</span></p>
-          <p class="small">${esc(T("cpCity_" + kind))}${c.port ? " · ⚓ " + esc(T("cpPort")) : ""} · ${esc(T("cpTerr_" + c.terrain))}${c.mud ? " · ≈ " + esc(T("cpMud")) : ""}</p>
-          <p class="small">${T("cpOwnerL")}: ${f ? `<i class="cpdot" style="background:${facs(S)[f].color}"></i> ${esc(fN(f))}` : esc(T("cpNeutral"))}</p></div>`; })() : ""}</div><div class="cpside">
+      <div class="cpgrid${th.map ? " wide" : ""}"><div class="cpmapbox"><div class="cpmapw" id="cpMapW"></div><div class="cpzoom">${[["cpZp", "+", "cpZoomIn"], ["cpZm", "−", "cpZoomOut"], ["cpZa", "🗺", "cpWhole"], ["cpZc", "🎯", "cpMine"], ["cpZf", FULL ? "✕" : "⛶", FULL ? "cpFullX" : "cpFull"]].map(([id, t, k, on]) => `<button type="button" id="${id}" class="${on ? "on" : ""}" title="${esc(T(k))}" aria-label="${esc(T(k))}">${t}</button>`).join("")}</div><div class="cpmini" id="cpMini" title="${esc(T("cpMiniT"))}"></div>${INFO && R[INFO] ? `<div class="cpinfo${sel ? " mv" : ""}" id="cpInfo"><button type="button" class="x" id="cpInfoX" aria-label="${esc(T("cpDesel"))}">✕</button>${cityCard(INFO)}</div>` : ""}<div class="cpinfo hov" id="cpHov" hidden></div>${newsBox()}</div><div class="cpside">
         ${sel ? `<div class="cpsel"><b>${esc(armyName(sel))}</b><br><span class="small">${nUnits(sel.army)} ${T("unitsWord")} · ${T("cpMoves", { n: moveRange(sel.army) })} · ${supplied(sel) ? "✓ " + T("cpSupplied") : "⚠ " + T("cpUnsuppliedN", { n: winterLoss(sel) })}</span>
           <p class="small">${pathOf(sel).length ? `🧭 ${esc([sel.region, ...pathOf(sel)].map((r) => R[r].name).join(" → "))}` : ""}</p>
           <p class="small mut">${T(nextSteps(sel).length ? (pathOf(sel).length ? "cpPickMore" : "cpPickDest") : "cpNoMore")}</p>${pathOf(sel).length ? `<button type="button" class="lnk" id="cpStay">${T("cpStay")}</button>` : ""} <button type="button" class="lnk" id="cpDesel">${T("cpDesel")}</button></div>`
@@ -437,7 +451,7 @@
         ${scoutBuy ? `<details><summary>🔭 ${T("cpScoutTitle")}</summary><p class="mut small">${T("cpScoutHelp")}</p><ul class="cparmies">${scoutBuy}</ul></details>` : ""}
         ${spring && canOrder() && S.treasury[S.me] >= 100 && owner(capOf(S.me)) === S.me ? `<p><button type="button" id="cpNewArmy">➕ ${T("cpNewArmy", { p: 100 })}</button></p>` : ""}
         ${S.battles.length ? `<h4>⚔ ${T("cpBattles")}</h4><ul class="cpbat">${S.battles.map((b) => `<li><b>${esc(b.r)}</b>: ${esc(b.a)} – ${esc(b.b)} <b>${b.sa}–${b.sb}</b><br><span class="small">${esc(b.out)}</span></li>`).join("")}</ul>` : ""}
-        <div class="cpend">${S.mp ? mpSideButtons() : S.phase === "over" ? "" : `<p><button type="button" class="pri" id="cpEnd">⏭ ${T("cpEndTurn")}</button></p>`}</div>
+        <div class="cpend">${idle.length ? `<button type="button" id="cpNext">➡ ${T("cpNextArmy", { n: idle.length })}</button>` : S.phase !== "over" && canOrder() && myArmies.length ? `<p class="small ok">✓ ${T("cpAllSet")}</p>` : ""}${S.mp ? mpSideButtons() : S.phase === "over" ? "" : `<p><button type="button" class="pri" id="cpEnd">⏭ ${T("cpEndTurn")}</button></p>`}</div>
         <details><summary>${T("cpLog")}</summary><ul class="cplog small">${S.log.map((l) => `<li>${esc(l)}</li>`).join("")}</ul></details>
         ${S.mp ? `<p><a href="#sfida-camp">← ${T("cpBackList")}</a></p>` : `<p><button type="button" class="lnk" id="cpQuit">${T("cpQuit")}</button></p>`}</div></div></div>`);
     // clic su una città: senza esercito scelto si scelgono i propri eserciti che sono lì; con l'esercito scelto si aggiunge un passo
@@ -450,7 +464,8 @@
     const playZ = () => Math.max(1, Math.min(2, mw.clientWidth / fitW()), Math.min(4, ((mw.clientWidth < 600 ? 27 : 30) * M.w) / (near * fitW())));
     const focus = () => { const sp = sel ? [R[sel.region]] : myArmies.length ? myArmies.map((a) => R[a.region]) : S.owner && facs(S)[S.me] ? [R[capOf(S.me)]] : []; if (!sp.length) return [M.w / 2, M.h / 2];
       const c = sp[0], g = sp.filter((r) => Math.hypot(r.x - c.x, r.y - c.y) < M.w * .22); return [g.reduce((t, r) => t + r.x, 0) / g.length, g.reduce((t, r) => t + r.y, 0) / g.length]; };
-    const vk = S.theme + (S.mp ? MP.c.id : ""); if (VIEW !== vk) { VIEW = vk; ZOOM = 0; ZAUTO = true; CENTER = null; }
+    const vk = S.theme + (S.mp ? MP.c.id : ""); if (VIEW !== vk) { VIEW = vk; setTimeout(() => { const c = document.querySelector(".cpplay"); if (c) c.scrollIntoView({ block: "start" }); }, 60); // si parte con la mappa già in vista
+      ZOOM = 0; ZAUTO = true; CENTER = null; }
     if (!ZOOM) ZOOM = playZ(); if (!CENTER) CENTER = focus();
     let busy = false; // mentre si ridisegna, lo scorrimento non sposta il centro
     const keep = () => { if (!busy) CENTER = [(mw.scrollLeft + mw.clientWidth / 2) * UPP, (mw.scrollTop + mw.clientHeight / 2) * UPP]; };
@@ -465,17 +480,22 @@
       CENTER = [CENTER[0] + dx * f, CENTER[1] + dy * f]; ZOOM = z; draw(); };
     // la scheda sta sopra la mappa accanto alla città cliccata (sotto se c'è posto, altrimenti sopra) e la segue quando si scorre
     const pop = host.querySelector("#cpInfo");
-    const place = () => { if (!pop || !INFO) return; const c = host.querySelector(`[data-cpreg="${INFO}"] .disc`); if (!c) return;
+    const put = (el, id) => { const c = host.querySelector(`[data-cpreg="${id}"] .disc`); if (!c) return;
       const b = box0.getBoundingClientRect(), q = c.getBoundingClientRect(), v = mw.getBoundingClientRect(); const cx = q.left + q.width / 2, cy = q.top + q.height / 2;
-      pop.style.visibility = cx < v.left || cx > v.right || cy < v.top || cy > v.bottom ? "hidden" : "visible";
-      const w = pop.offsetWidth, h = pop.offsetHeight, gap = 8; const below = q.bottom - b.top + gap, above = q.top - b.top - gap - h;
-      pop.style.left = Math.max(4, Math.min(b.width - w - 4, cx - b.left - w / 2)) + "px"; pop.style.top = (below + h <= b.height || above < 0 ? below : above) + "px"; };
+      el.style.visibility = cx < v.left || cx > v.right || cy < v.top || cy > v.bottom ? "hidden" : "visible";
+      const w = el.offsetWidth, h = el.offsetHeight, gap = 8; const below = q.bottom - b.top + gap, above = q.top - b.top - gap - h;
+      el.style.left = Math.max(4, Math.min(b.width - w - 4, cx - b.left - w / 2)) + "px"; el.style.top = (below + h <= b.height || above < 0 ? below : above) + "px"; };
+    const place = () => { if (pop && INFO) put(pop, INFO); };
+    // con il mouse la scheda si apre già passando sulla città o su una pedina; il clic la lascia aperta
+    const hov = host.querySelector("#cpHov");
+    const hovOff = () => { hov.hidden = true; if (pop) pop.hidden = false; };
+    const hovOn = (id) => { if (drag) return; const go = sel && canOrder() && nextSteps(sel).includes(id); hov.innerHTML = cityCard(id) + (go ? `<p class="act">👆 ${T(armiesIn(id).some((a) => a.side !== S.me) ? "cpClickAttack" : "cpClickMove")}</p>` : ""); hov.classList.toggle("mv", !!sel); hov.hidden = false; if (pop) pop.hidden = true; put(hov, id); };
     const ix = host.querySelector("#cpInfoX"); if (ix) ix.onclick = () => { INFO = null; render(); };
     const on = (id, f) => { host.querySelector(id).onclick = f; };
     on("#cpZp", () => zoomTo(ZOOM * 1.4)); on("#cpZm", () => zoomTo(ZOOM / 1.4)); on("#cpZa", () => { ZAUTO = false; ZOOM = 1; draw(); });
     on("#cpZc", () => { ZOOM = Math.max(ZOOM, playZ()); CENTER = focus(); draw(); });
     on("#cpZf", () => { FULL = !FULL; document.documentElement.classList.toggle("cpfull", FULL); if (ZAUTO) ZOOM = 0; render(); });
-    mw.onscroll = () => { keep(); place(); miniView(); };
+    mw.onscroll = () => { keep(); hovOff(); place(); miniView(); };
     mw.onwheel = (e) => { if (!FULL && !e.ctrlKey) return; e.preventDefault(); zoomTo(ZOOM * (e.deltaY < 0 ? 1.18 : 1 / 1.18), e.clientX, e.clientY); };
     // trascinamento con il mouse (con il dito scorre da sé) e pizzico con due dita
     let drag = null, moved = false; mw.onpointerdown = (e) => { moved = false; if (e.pointerType === "mouse" && e.button === 0) drag = [e.clientX, e.clientY, mw.scrollLeft, mw.scrollTop]; };
@@ -490,7 +510,10 @@
     const jump = (e) => { const b = mini.getBoundingClientRect(); CENTER = [((e.clientX - b.left) / b.width) * M.w, ((e.clientY - b.top) / b.height) * M.h]; aim(); };
     mini.onpointerdown = (e) => { mini.setPointerCapture(e.pointerId); jump(e); mini.onpointermove = jump; }; mini.onpointerup = mini.onpointercancel = () => (mini.onpointermove = null);
     host.querySelectorAll("[data-cpgo]").forEach((b) => (b.onclick = () => { const a = S.armies.find((x) => x.id === b.dataset.cpgo); PICK = null; INFO = null; SEL = SEL === a.id ? null : a.id; if (SEL) { ZOOM = Math.max(ZOOM, playZ()); CENTER = [R[a.region].x, R[a.region].y]; } render(); }));
-    const bindMap = () => {
+    const nx = host.querySelector("#cpNext"); if (nx) nx.onclick = () => { const k = idle.findIndex((a) => a.id === SEL), a = idle[(k + 1) % idle.length]; PICK = null; INFO = null; SEL = a.id; ZOOM = Math.max(ZOOM, playZ()); CENTER = [R[a.region].x, R[a.region].y]; render(); };
+    const nw = host.querySelector("#cpNewsX"); if (nw) nw.onclick = () => { S.news = null; save(S); render(); };
+    const bindMap = () => { hovOff();
+      host.querySelectorAll("[data-cpreg],[data-cpat]").forEach((g) => { const id = g.dataset.cpreg || g.dataset.cpat; g.onpointerenter = (e) => { if (e.pointerType === "mouse") hovOn(id); }; g.onpointerleave = hovOff; });
       const cityClick = (r) => { const g = host.querySelector(`[data-cpreg="${r}"]`); if (g) g.onclick(); };
       host.querySelectorAll("[data-cparmy]").forEach((g) => (g.onclick = (e) => { e.stopPropagation(); PICK = null; SEL = SEL === g.dataset.cparmy ? null : g.dataset.cparmy; render(); }));
       // con un proprio esercito scelto, toccare lo stendardo nemico in una città raggiungibile vale come toccare la città
@@ -514,7 +537,7 @@
     const na = host.querySelector("#cpNewArmy"); if (na) na.onclick = () => { const x = newArmyFor(S.me, S.mp ? S.factions[S.me].list : th.factions[S.me].lists[0], 100, capOf(S.me)); if (S.mp) { x.fresh = true; MPO.newArmy++; }
       S.armies.push(x); S.treasury[S.me] -= 100; save(S); render(); };
     if (S.mp) mpBind(host);
-    const en = host.querySelector("#cpEnd"); if (en) en.onclick = () => { en.disabled = true; en.textContent = "⏳ " + T("cpResolving"); setTimeout(() => { endTurn(); SEL = null; render(); }, 30); };
+    const en = host.querySelector("#cpEnd"); if (en) en.onclick = () => { en.disabled = true; en.textContent = "⏳ " + T("cpResolving"); setTimeout(() => { endTurn(); SEL = PICK = INFO = null; render(); }, 30); };
     if (!S.mp) host.querySelector("#cpQuit").onclick = () => { if (!confirm(T("cpQuitQ"))) return; S = null; try { localStorage.removeItem(KEY); } catch (e) {} render(); };
   }
 

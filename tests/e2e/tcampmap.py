@@ -66,11 +66,19 @@ with sync_playwright() as p:
   if pg.locator('.cpgeo .cpnm, .cpcity title, #cpZn').count(): errs.append('nomi ancora sulla mappa')
   pg.click('#cpZf'); pg.wait_for_timeout(300); f1=pg.locator('.cpplay.full').count(); pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
   if f1!=1 or pg.locator('.cpplay.full').count(): errs.append('schermo intero')
+  pg.evaluate("()=>{const x=document.querySelector('#cpNewsX');if(x)x.click()}")
   # trascinando la mappa ci si sposta senza scegliere una città; la rotella con Ctrl ingrandisce
   pg.click('#cpZc'); pg.wait_for_timeout(300); pg.evaluate("()=>document.querySelector('#cpMapW').scrollIntoView({block:'center'})"); q=pg.locator('#cpMapW').bounding_box(); x0,y0=q['x']+q['width']/2,q['y']+q['height']/2
   s0=pg.evaluate("()=>document.querySelector('#cpMapW').scrollLeft"); i0=pg.locator('#cpInfo').count(); pg.mouse.move(x0,y0); pg.mouse.down(); pg.mouse.move(x0-60,y0-20,steps=4); pg.mouse.move(x0-120,y0-30,steps=4); pg.mouse.up(); pg.wait_for_timeout(200)
   s1=pg.evaluate("()=>document.querySelector('#cpMapW').scrollLeft")
   if abs(s1-s0-120)>3 or pg.locator('#cpInfo').count()!=i0: errs.append('trascinamento %s %s'%(s0,s1))
+  # passando con il mouse su una città si apre la scheda con il nome, che si chiude uscendo
+  pg.evaluate("()=>{const x=document.querySelector('#cpNewsX');if(x)x.click()}"); pg.click('#cpZa'); pg.wait_for_timeout(300)
+  c=pg.evaluate("()=>{const b=document.querySelector('.cpmapw').getBoundingClientRect();for(const g of document.querySelectorAll('[data-cpreg]')){const r=g.querySelector('.disc').getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,e=document.elementFromPoint(x,y);if(e&&g.contains(e)&&y<innerHeight)return [x,y,ADLG_CAMPAIGN._state().theme]}return null}")
+  if not c: errs.append('nessuna città sotto il puntatore')
+  else:
+    pg.mouse.move(c[0],c[1]); pg.wait_for_timeout(150); h=pg.locator('#cpHov:visible b').count(); pg.mouse.move(2,2); pg.wait_for_timeout(150)
+    if not h or pg.locator('#cpHov:visible').count(): errs.append('scheda al passaggio del mouse: %s'%h)
   # nomi solo nella scheda, che si apre dentro la mappa accanto alla città e si chiude
   if pg.locator('.cpgeo .cpname').count(): errs.append('nomi delle città ancora sulla mappa')
   for W in (1300, 390):

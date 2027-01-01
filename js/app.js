@@ -4510,6 +4510,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") window.addEv
     setInterval(check, 30 * 60 * 1000);
   }).catch(() => {});
   navigator.serviceWorker.addEventListener("controllerchange", () => { if (!had || document.getElementById("updBar")) return;
+    if (/^#sfida-camp/.test(location.hash)) return location.reload(); // la campagna si salva a ogni mossa: si passa subito alla versione nuova
     const T0 = window.ADLG_T || ((k) => ({ updNew: "Nuova versione disponibile", updBtn: "Aggiorna" })[k]);
     const bar = document.createElement("div"); bar.id = "updBar"; bar.className = "updbar noprint"; bar.setAttribute("role", "status");
     bar.innerHTML = `<span>${T0("updNew")}</span><button type="button">${T0("updBtn")}</button>`;

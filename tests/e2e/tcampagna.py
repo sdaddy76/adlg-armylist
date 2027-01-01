@@ -41,6 +41,7 @@ with sync_playwright() as p:
     seasons.append(pg.inner_text('.cpseason'))
     if not pg.locator('#cpEnd').count(): break
     pg.click('#cpEnd'); pg.wait_for_function("()=>!document.querySelector('#cpEnd')||!document.querySelector('#cpEnd').disabled", timeout=120000); pg.wait_for_timeout(300)
+    if not pg.locator('.cpnews li').count(): errs.append('manca il resoconto del turno')
     battles+=pg.locator('.cpbat li').count()
   S=pg.evaluate("()=>{const S=ADLG_CAMPAIGN._state();return {turn:S.turn,phase:S.phase,owner:S.owner,log:S.log.slice(0,12)}}")
   print('stagioni', seasons); print('battaglie', battles, 'turno', S['turn'], S['phase']); print('\n'.join(S['log']))

@@ -1349,3 +1349,13 @@ nav.sftabs a.on { background: var(--acc); color: #fff; border-color: var(--acc);
 .cptown .anchor{fill:none;stroke:#fff7e0;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}.cptown.free .anchor{stroke:#174a78}
 .cpmapw .cptown.cap .disc,.cpgeo .cpcity.reach .cptown.cap .disc,.cpmarks .cap .disc{stroke:#e0a800;stroke-width:2}.cptown.cap .crown{fill:#ffe08a;stroke:#1f150a;stroke-width:.7}.cptown.cap.free .crown{fill:#b07c00}
 .cpmarks{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0 0 8px;font-size:.88rem}.cpmarks span{display:inline-flex;align-items:center;gap:6px}.cpmarks svg{width:24px;height:24px}
+/* pedine, resoconto, scheda al passaggio del mouse */
+.cptok .sd{fill:#000;opacity:.35}.cptok .bs{stroke:#1f150a;stroke-width:1}.cptok .fig{fill:#fdf3d7;stroke:#1f150a;stroke-width:1;stroke-linejoin:round;stroke-linecap:round}.cptok .hm{fill:#b9bdc4}.cptok .sp{fill:none;stroke-width:1.8;stroke:#4a3014}.cptok .tip{fill:#dfe3e8}.cptok .shd{fill:#fffaf0;stroke-width:1.2}
+.cptok .pl{fill:#1f150a;stroke:#fdf3d7;stroke-width:1}.cptok.sel .pl{fill:#ffc400;stroke:#1f150a}.cptok.sel .cpnum{fill:#1f150a}.cptok.sel .bs{stroke:#ffc400;stroke-width:2.6}.cptok .cpnum{font-size:9px}.cptok.sel{animation:cphop .28s ease-out}@keyframes cphop{50%{translate:0 calc(-5*var(--px))}}@media(prefers-reduced-motion:reduce){.cptok.sel{animation:none}}
+.cpok circle{fill:#2f7d3a;stroke:#fff;stroke-width:1}.cpok path{fill:none;stroke:#fff;stroke-width:1.4;stroke-linecap:round}
+.cptrail{fill:none;stroke-width:calc(5*var(--px));stroke-dasharray:calc(9*var(--px)) calc(6*var(--px));opacity:.75;pointer-events:none}
+.cppick .cpcity:not(.reach):not(.here):not(.onpath){opacity:.5}.cpmapw .cpgeo .cpedge.sea{opacity:.55}.cpimg image{opacity:.85}
+.cpinfo[hidden]{display:none}.cpmapbox .cpinfo.hov{pointer-events:none;padding-right:11px;z-index:4}.cpmapbox .cpinfo.hov.mv{opacity:1}.cpinfo .act{color:#8a5a00;font-weight:700}
+.cpnews{position:absolute;z-index:5;left:50%;top:50%;transform:translate(-50%,-50%);width:min(460px,calc(100% - 20px));max-height:calc(100% - 20px);overflow:auto;box-sizing:border-box;padding:14px 18px;background:#fffaf0;border:2px solid #7a5526;border-radius:10px;box-shadow:0 8px 30px rgba(40,25,5,.5)}
+.cpnews h4{margin:0 0 6px;font-size:1.1rem}.cpnews ul,.cpnews ol{margin:0 0 8px;padding-left:1.3em}.cpnews li{margin:.25rem 0}.cpnews .now{font-size:.9rem;border-top:1px solid #e3d9bf;padding-top:8px;margin:0 0 10px}.cpnews .pri{width:100%;min-height:44px}
+.cpend #cpNext{width:100%;min-height:44px;margin-bottom:6px}

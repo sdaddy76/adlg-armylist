@@ -56,6 +56,9 @@ const TX: Record<string, Record<L, [string, string]>> = {
 };
 const fill = (s: string, v: Record<string, string>) => s.replace(/\{(\w)\}/g, (_, k) => v[k] ?? "");
 
+// la stessa notizia anche sul telefono di chi ha attivato le notifiche
+const push = async (hook: string, uid: string | null, cat: string, title: string, body: string, url: string, tag: string) => { if (!uid) return; try { const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/push-send`, { method: "POST", headers: { "Content-Type": "application/json", "x-adlg-hook": hook }, body: JSON.stringify({ users: [uid], cat, title, body: body.replace(/\s*:?\s*\n?\s*https?:\S+\s*$/, "."), url, tag }) }); await r.body?.cancel(); } catch (_) { /* la notifica è in più: l'email parte comunque */ } };
+
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "solo POST" }, 405);
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
@@ -66,16 +69,16 @@ Deno.serve(async (req) => {
   const { data: m } = await admin.from("adlg_vmatch").select("*").eq("id", String(b.id || "")).maybeSingle();
   if (!m) return json({ error: "partita non trovata" }, 404);
   const host = Deno.env.get("SMTP_HOST"), user_ = Deno.env.get("SMTP_USER"), pass = Deno.env.get("SMTP_PASS");
-  if (!host || !user_ || !pass) return json({ error: "email non configurata" }, 500);
+  const mail = !!(host && user_ && pass);
   const port = Number(Deno.env.get("SMTP_PORT") || 465);
-  const tr = nodemailer.createTransport({ host, port, secure: port === 465, auth: { user: user_, pass } });
+  const tr = mail ? nodemailer.createTransport({ host, port, secure: port === 465, auth: { user: user_, pass } }) : null;
   const from = Deno.env.get("SMTP_FROM") || user_;
   const who = async (uid: string | null) => { if (!uid) return null; const { data } = await admin.auth.admin.getUserById(uid); const { data: p } = await admin.from("profiles").select("lang").eq("id", uid).maybeSingle();
-    const lang = (["it", "en", "fr", "es", "de"].includes(p?.lang) ? p.lang : "it") as L; return data?.user?.email ? { email: data.user.email, lang } : null; };
+    const lang = (["it", "en", "fr", "es", "de"].includes(p?.lang) ? p.lang : "it") as L; return data?.user?.email ? { email: data.user.email, lang, uid } : null; };
   const link = `${SITE}/#sfida-m-${m.id}`;
   const dl = (lang: L) => (m.deadline ? new Date(m.deadline).toLocaleString(lang, { timeZone: "Europe/Rome", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : "");
-  const send = async (to: { email: string; lang: L } | null, v: Record<string, string>) => {
-    if (!to) return "nessuno"; const [s, t] = TX[ev][to.lang]; await tr.sendMail({ from, to: to.email, subject: `[ADLG] ${fill(s, v)}`, text: fill(t, { ...v, d: dl(to.lang) }) }); return "ok"; };
+  const send = async (to: { email: string; lang: L; uid?: string } | null, v: Record<string, string>) => {
+    if (!to) return "nessuno"; const [s, t] = TX[ev][to.lang]; if (to.uid) await push(hk.secret, to.uid, "virt", fill(s, v), fill(t, { ...v, d: dl(to.lang) }), v.l.replace(SITE + "/", ""), `vm-${m.id}-${ev}`); if (tr) await tr.sendMail({ from, to: to.email, subject: `[ADLG] ${fill(s, v)}`, text: fill(t, { ...v, d: dl(to.lang) }) }); return "ok"; };
   const out: string[] = [];
   try {
     if (ev === "invite") {

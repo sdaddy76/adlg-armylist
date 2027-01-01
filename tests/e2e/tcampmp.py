@@ -124,6 +124,8 @@ with sync_playwright() as p:
         if a['side'] == B: a['region'] = 'caral'
     st['owner']['caral'] = B
     pg.goto('http://localhost:8771/?test=1#sfida-camp-solo'); pg.wait_for_timeout(300); pg.goto('http://localhost:8771/?test=1#sfida-camp-' + c['id']); pg.wait_for_selector('.cpmap', timeout=10000)
+    pg.click('#cpROpen'); pg.wait_for_selector('#cpRealm'); rg=pg.evaluate("()=>[document.querySelectorAll('#cpRealm [data-rgoa]').length,ADLG_CAMPAIGN._state().armies.filter(a=>a.side===ADLG_CAMPAIGN._state().me).length]"); pg.screenshot(path='/tmp/gregmp.png'); pg.click('#cpRX')
+    if rg[0]!=rg[1] or pg.locator('#cpRealm').count(): errs.append('regno a più giocatori: %s'%rg)
     pg.evaluate("(id)=>document.querySelector('[data-cparmy=\"'+id+'\"]').dispatchEvent(new MouseEvent('click',{bubbles:true}))", aA['id']); pg.wait_for_timeout(300)
     reach = pg.evaluate("()=>[...document.querySelectorAll('.cpreg.reach')].map(g=>g.dataset.cpreg)"); print('raggiungibili da Roma', reach)
     if 'caral' not in reach: errs.append('Roma→Sardegna per mare non raggiungibile')

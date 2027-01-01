@@ -31,6 +31,9 @@ Deno.serve(async (req) => {
   if (!due.length) return json({ sent: 0 });
   const tr = nodemailer.createTransport({ host, port, secure: port === 465, auth: { user: user_, pass } });
   let sent = 0;
+  const { data: hk } = await admin.from("adlg_hook").select("secret").eq("id", 1).maybeSingle();
+  // lo stesso promemoria sul telefono di chi ha attivato le notifiche
+  const push = async (uid: string, t: { id: string; name: string }, d: string) => { if (!hk?.secret) return; try { const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/push-send`, { method: "POST", headers: { "Content-Type": "application/json", "x-adlg-hook": hk.secret }, body: JSON.stringify({ users: [uid], cat: "list", ev: "remind", data: { t: t.name, d }, url: `#tournaments-${t.id}`, tag: `rem-${t.id}` }) }); await r.body?.cancel(); } catch (_) { /* l'email è già partita */ } };
   for (const t of due) {
     const [{ data: pl }, { data: subs }, { data: log }] = await Promise.all([
       admin.from("tournament_players").select("user_id,submission_id,dropped,withdraw_req,list_offline_at").eq("tournament_id", t.id).not("user_id", "is", null),
@@ -49,7 +52,7 @@ Deno.serve(async (req) => {
         url: `https://adlg-armylist.vercel.app/#tournaments-${t.id}` };
       try {
         await tr.sendMail({ from, to, subject: TXT[lang].subj(c), text: TXT[lang].body(c) });
-        await admin.from("adlg_reminder_log").insert({ tournament_id: t.id, user_id: p.user_id }); sent++;
+        await admin.from("adlg_reminder_log").insert({ tournament_id: t.id, user_id: p.user_id }); sent++; await push(p.user_id, t, c.when);
       } catch (_) { /* riprova domani */ }
     }
   }

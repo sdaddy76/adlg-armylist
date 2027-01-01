@@ -1250,7 +1250,7 @@ function paintAuth() {
   $("aPass").minLength = authMode === "register" ? 8 : 6;
 }
 function wireAuth() {
-  $("bAuth").onclick = async () => { if (session) { await sb.auth.signOut(); toast(T("logout")); } else openAuth("login"); };
+  $("bAuth").onclick = async () => { if (session) { if (window.ADLG_PUSH) await window.ADLG_PUSH.off(true); await sb.auth.signOut(); toast(T("logout")); } else openAuth("login"); };
   $("bSignup").onclick = () => openAuth("register");
   $("aCancel").onclick = () => $("authDlg").close();
   $("aSwitch").onclick = (e) => { e.preventDefault(); authMode = authMode === "login" ? "register" : "login"; paintAuth(); };
@@ -1353,6 +1353,7 @@ async function vmInvitesPaint() {
 async function onSession() {
   profile = null;
   if (session) { const { data } = await sb.from("profiles").select("*").eq("id", session.user.id).maybeSingle(); profile = data;
+    if (window.ADLG_PUSH) window.ADLG_PUSH.session();
     sb.rpc("adlg_seen").then(() => {}); // ultimo accesso (registrato al più ogni 5 minuti)
     // nazione dall'indirizzo IP (lato server), aggiornata al più una volta al mese
     // solo con un accesso ancora valido e una volta per sessione (con il token scaduto il server rispondeva 401)
@@ -1547,6 +1548,7 @@ async function renderMySupport() {
     <p class="supmsg">${esc(r.message)}</p>${r.admin_note ? `<p class="supnote"><b>💬 ${T("supAdminReply")}:</b> ${esc(r.admin_note)}</p>` : r.status === "open" ? `<p class="mut small">${T("supWaiting")}</p>` : ""}</div>`).join("")}</div>`;
 }
 async function renderMine() {
+  if (window.ADLG_PUSH) window.ADLG_PUSH.renderBox().catch((e) => console.error(e));
   renderMySupport();
   if (window.ADLG_CAMPAIGN && window.ADLG_CAMPAIGN.mineBox) window.ADLG_CAMPAIGN.mineBox($("myCpWrap"), $("myCp")).catch((e) => console.error(e));
   const B = $("mineBody");
@@ -4099,6 +4101,7 @@ async function followToggle(t) {
   if (f[t.id]) { delete f[t.id]; setFollows(f); toast(T("ntOff")); return false; }
   if ("Notification" in window && Notification.permission === "default") await Notification.requestPermission();
   f[t.id] = { round: 0, timerNote: "", name: t.name }; setFollows(f);
+  if (session && window.ADLG_PUSH && !window.ADLG_PUSH.active() && "Notification" in window && Notification.permission === "granted") window.ADLG_PUSH.on();
   toast("Notification" in window && Notification.permission === "granted" ? T("ntOn") : T("ntOnNoPerm")); followPoll(); return true;
 }
 let FOLLOW_TIMER = null;
@@ -4115,7 +4118,7 @@ async function followPoll() {
           const me = profile ? players.find((p) => p.elo_no && profile.elo_no && p.elo_no === profile.elo_no) || players.find((p) => profile.last_name && p.name.toLowerCase().includes(profile.last_name.toLowerCase()) && (!profile.first_name || p.name.toLowerCase().includes(profile.first_name.toLowerCase()))) : null;
           const g = me && games.find((x) => x.round === R && (x.p1 === me.id || x.p2 === me.id));
           const opp = g && players.find((p) => p.id === (g.p1 === me.id ? g.p2 : g.p1));
-          notify(`${t.name}: ${T("tgRoundN", { n: R })}`, g ? (opp ? T("ntYourGame", { t: g.table_no || "?", o: opp.name }) : T("tgByeRow")) : T("ntPairings"), "r" + id);
+          if (!(g && window.ADLG_PUSH && window.ADLG_PUSH.active())) notify(`${t.name}: ${T("tgRoundN", { n: R })}`, g ? (opp ? T("ntYourGame", { t: g.table_no || "?", o: opp.name }) : T("tgByeRow")) : T("ntPairings"), "r" + id);
         }
         st.round = R;
       }

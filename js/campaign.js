@@ -160,6 +160,37 @@
   const winterLoss = (a) => Math.min(5, Math.max(1, capDist(a)));
   const log = (m) => { (S.dia = S.dia || []).push(`${T("cpSeason_" + season(S))} ${yTxt(yearOf(S))}: ${m}`); if (S.dia.length > 600) S.dia.shift(); S.log.unshift(`${T("cpSeason_" + season(S))} ${yTxt(yearOf(S))}: ${m}`); S.log = S.log.slice(0, 80); };
 
+  // ---------- campagna guidata: una partita vera contro un avversario fermo, con un passo alla volta ----------
+  // ok: quando il passo è fatto si va avanti da soli; senza ok si legge e si preme «Avanti». hl: che cosa mettere in evidenza
+  const KEYB = "adlg-campaign-prima"; const mineIn = (r) => armiesIn(r, S.me).length > 0, goingTo = (r) => S.armies.some((a) => a.side === S.me && pathOf(a).includes(r));
+  const GUIDE = [
+    { k: 1 },
+    { k: 2, hl: ["pisae"], ok: () => { const a = S.armies.find((x) => x.id === SEL); return (a && a.region === "pisae") || goingTo("genua") || S.turn > 0; } },
+    { k: 3, hl: ["genua"], ok: () => goingTo("genua") || S.turn > 0 },
+    { k: 4, hl: ["#cpEnd"], ok: () => S.turn > 0 },
+    { k: 5, hl: ["#cpNewsX"], ok: () => !S.news },
+    { k: 6, hl: ["roma", '[data-cpact*="market"]'], ok: () => Object.values(S.bld || {}).some((b) => b.market) },
+    { k: 7, hl: ["rheg", "mess"], ok: () => goingTo("mess") || mineIn("mess") || S.turn > 1 },
+    { k: 4, hl: ["#cpEnd"], t: 8, ok: () => S.turn > 1 },
+    { k: 9, hl: ["mess", "panor"], ok: () => goingTo("panor") || mineIn("panor") || S.turn > 2 || S.phase === "fight" },
+    { k: 10, hl: ["#cpEnd"], ok: () => S.turn > 2 || S.phase === "fight" },
+    { k: 11, hl: ["#cpFAuto"], ok: () => S.phase !== "fight" },
+    { k: 12, hl: ["panor"] },
+    { k: 13, hl: ["#cpEnd"], ok: () => S.turn > 3 },
+    { k: 14 }, { k: 15 }, { k: 16, end: true },
+  ];
+  function startGuide() { try { const o = localStorage.getItem(KEY); if (o && !/"guide":/.test(o)) localStorage.setItem(KEYB, o); } catch (e) {}
+    const keep = Object.assign({}, SETUP); Object.assign(SETUP, { theme: "roman", side: "R", budget: 400, years: null, diff: 1, plus: true, events: false, auto: false }); startCampaign(); Object.keys(SETUP).forEach((k) => delete SETUP[k]); Object.assign(SETUP, keep);
+    const F = THEMES.roman.factions, en = F[S.bot].lists[0]; S.armies = [newArmyFor(S.me, F[S.me].lists[0], 200, "pisae"), newArmyFor(S.me, F[S.me].lists[0], 200, "rheg"), newArmyFor(S.bot, en, 100, "panor"), newArmyFor(S.bot, en, 200, F[S.bot].cap)];
+    S.armies[1].scout = true; S.gar = { panor: 1 }; S.treasury[S.me] = 150; S.left = 0; S.phase = "play"; S.news = null; S.guide = { i: 0 }; SEL = PICK = INFO = FOE = null; VIEW = null; save(S); }
+  // fine della guida: si continua la stessa partita (l'avversario si sveglia) oppure si torna alla campagna che c'era prima
+  function endGuide(go) { if (go) { delete S.guide; S.diff = 1; save(S); return; } S = null; SEL = PICK = INFO = null; try { const o = localStorage.getItem(KEYB); localStorage.removeItem(KEYB); if (o) localStorage.setItem(KEY, o); else localStorage.removeItem(KEY); } catch (e) {} }
+  function guideStep() { const g = S.guide; if (!g) return null; const i0 = g.i; while (g.i < GUIDE.length - 1 && GUIDE[g.i].ok && GUIDE[g.i].ok()) g.i++; if (S.phase === "over") g.i = GUIDE.length - 1; if (g.i !== i0) save(S); return GUIDE[g.i]; }
+  function guideBox() { const q = guideStep(); if (!q) return ""; const n = S.guide.i, txt = T("cpG" + (q.t || q.k)) + (q.k === 12 && !mineIn("panor") ? " " + T("cpGLost") : "");
+    return `<div class="cpguide" id="cpGuide" role="status"><div class="cpgbar"><i style="width:${Math.round((100 * n) / (GUIDE.length - 1))}%"></i></div><p><b>🎓 ${T("cpGuideStep", { n: n + 1, t: GUIDE.length })}</b> ${txt}</p>
+      <div class="row wrapr">${q.end ? `<button type="button" class="pri" id="cpGGo">▶ ${T("cpGuideGo")}</button><button type="button" id="cpGX">${T("cpGuideExit")}</button>` : `<button type="button" class="${q.ok ? "lnk" : "pri"}" id="cpGN">${T(q.ok ? "cpGuideSkip" : "cpGuideNext")}</button><button type="button" class="lnk" id="cpGX">${T("cpGuideExit")}</button>`}</div></div>`; }
+  function guideMark(host) { if (!S.guide) return; const q = GUIDE[S.guide.i]; host.querySelectorAll(".cpghl").forEach((e) => e.classList.remove("cpghl")); (q.hl || []).forEach((h) => { const e = host.querySelector(/^[#[]/.test(h) ? h : `[data-cpreg="${h}"]`); if (e) e.classList.add("cpghl"); }); }
+
   function startCampaign() {
     const th = THEMES[SETUP.theme]; const me = SETUP.side || Object.keys(th.factions)[0], bot = Object.keys(th.factions).find((x) => x !== me);
     S = { v: 1, theme: SETUP.theme, yEnd: SETUP.years ? endOf(th.years[0], SETUP.years) : null, me, bot, turn: 0, owner: {}, armies: [], treasury: { [me]: 0, [bot]: 0 }, log: [], budget: SETUP.budget, phase: "build", left: SETUP.budget, battles: [], plus: SETUP.plus !== false, diff: SETUP.diff || 2, events: SETUP.events !== false, auto: !!SETUP.auto };
@@ -206,7 +237,7 @@
   // ---------- fine del turno: movimenti, battaglie, conquiste, logoramento invernale, stagione successiva ----------
   function endTurn() {
     S.tmp = { old: S.log, t0: `${T("cpSeason_" + season(S))} ${yTxt(yearOf(S))}` }; S.log = [];
-    P.botActs(); botOrders(); P.moveFleets();
+    if (!S.guide) { P.botActs(); botOrders(); } P.moveFleets();
     S.armies.forEach((a) => { const p = pathOf(a); const ok = a.path ? pathOk(a, p) : a.order && reachable(a).includes(a.order);
       a.trail = ok ? trailOf(a, p) : null;
       if (ok && P.marching(a, (a.trail || [a.region, ...p]).slice(1))) { a.from = a.region; a.region = p[p.length - 1]; } else { a.from = null; a.trail = null; } a.order = null; a.path = null; });
@@ -227,7 +258,7 @@
       S.armies.forEach((a) => { if (!supplied(a) && !P.winterSafe(a)) { const n = winterLoss(a); loseUnits(a.army, n); log(T("cpLogAttr", { a: armyName(a), n })); } });
       S.armies = S.armies.filter(alive); }
     S.turn++; snap();
-    if (season(S) === "spring") { [S.me, S.bot].forEach((f) => (S.treasury[f] += Math.round(income(f) * (P.on() && f === S.bot ? [1, .75, 1, 1.25][S.diff || 2] : 1)))); botSpend(); log(T("cpLogIncome", { n: S.treasury[S.me] })); }
+    if (season(S) === "spring") { [S.me, S.bot].forEach((f) => (S.treasury[f] += Math.round(income(f) * (P.on() && f === S.bot ? [1, .75, 1, 1.25][S.diff || 2] : 1)))); if (!S.guide) botSpend(); log(T("cpLogIncome", { n: S.treasury[S.me] })); }
     P.newSeason([S.me, S.bot]); S.armies = S.armies.filter(alive);
     const win = winner(); if (win) { S.phase = "over"; S.win = win; log(T("cpLogWin", { f: fN(win) })); }
     // resoconto: gli spostamenti visibili dell'avversario, poi battaglie, conquiste e perdite nell'ordine in cui sono avvenute
@@ -425,12 +456,13 @@
 
   // lo schermo intero si chiude con Esc e quando si lascia la pagina della campagna
   const fullOff = () => { if (!FULL) return; FULL = false; document.documentElement.classList.remove("cpfull"); };
-  window.addEventListener("hashchange", fullOff); window.addEventListener("keydown", (e) => { if (e.key === "Escape" && FULL) { fullOff(); render(); } });
+  window.addEventListener("hashchange", () => { REALM = false; ROPEN = {}; document.documentElement.classList.remove("cpropen"); }); window.addEventListener("hashchange", fullOff); window.addEventListener("keydown", (e) => { if (e.key === "Escape" && FULL) { fullOff(); render(); } });
   function seasonHelp() { return `<details class="cphelp"><summary>${T("cpSeasonRules")}</summary><p class="small">${T("cpSeasonHelp_" + season(S))}</p><p class="small">${T("cpCoinsLegend", COINS)}</p></details>${THEMES[S.theme].map ? markLegend() : ""}`; }
 
   function renderSetup(host) {
     const th = THEMES[SETUP.theme]; if (!SETUP.side || !th.factions[SETUP.side]) SETUP.side = Object.keys(th.factions)[0];
     host.insertAdjacentHTML("beforeend", `<div class="card cpsetup"><h3>🗺 ${T("cpNew")}</h3><p class="mut">${T("cpIntro")}</p>
+      <p class="cpgstart"><button type="button" id="cpGuideGo">🎓 ${T("cpGuide")}</button> <span class="mut small">${T("cpGuideHelp")}</span></p>
       <div class="row wrapr"><label>${T("cpThemeL")} <select id="cpTheme">${Object.keys(THEMES).map((k) => `<option value="${k}"${k === SETUP.theme ? " selected" : ""}>${esc(themeName(k))} (${yTxt(THEMES[k].years[0])} – ${yTxt(THEMES[k].years[1])})</option>`).join("")}</select></label>
         <label>${T("cpSideL")} <select id="cpSide">${Object.keys(th.factions).map((f) => `<option value="${f}"${f === SETUP.side ? " selected" : ""}>${esc(facName(SETUP.theme, f))} (#${th.factions[f].lists.join(", #")})</option>`).join("")}</select></label>
         <label>${T("cpBudgetL")} <select id="cpBudget">${[200, 400, 600, 800].map((p) => `<option${p === SETUP.budget ? " selected" : ""}>${p}</option>`).join("")}</select></label>
@@ -439,6 +471,7 @@
         <label><input type="checkbox" id="cpPlus"${SETUP.plus !== false ? " checked" : ""}> ${T("cpPlusL")}</label><label><input type="checkbox" id="cpEvents"${SETUP.events !== false ? " checked" : ""}> ${T("cpEventsL")}</label><label><input type="checkbox" id="cpAutoB"${SETUP.auto ? " checked" : ""}> ${T("cpAutoL")}</label></div>
       <p class="mut small">${T("cpRulesShort")}</p>
       <p><button type="button" class="pri" id="cpStart">▶ ${T("cpStart")}</button></p></div>`);
+    host.querySelector("#cpGuideGo").onclick = () => { startGuide(); render(); };
     host.querySelector("#cpTheme").onchange = (e) => { SETUP.theme = e.target.value; SETUP.side = null; render(); };
     host.querySelector("#cpSide").onchange = (e) => { SETUP.side = e.target.value; };
     host.querySelector("#cpBudget").onchange = (e) => { SETUP.budget = +e.target.value; };
@@ -488,6 +521,39 @@
     document.body.appendChild(el); document.documentElement.classList.add("cpdopen"); const off = () => { el.remove(); document.documentElement.classList.remove("cpdopen"); window.removeEventListener("hashchange", off); }; window.addEventListener("hashchange", off);
     el.querySelector('[data-d="x"]').onclick = off; el.querySelector('[data-d="p"]').onclick = () => window.print(); }
   const iWon = () => S.win === S.me || (S.winTeam != null && team(S.me) === S.winTeam);
+  // ---------- gestione del regno: tutto ciò che è del giocatore in una pagina (conti, eserciti, città, risorse, flotte, obiettivi) ----------
+  // sta dentro la scheda della campagna, quindi i suoi pulsanti (costruisci, ricompra, scout, vai sulla mappa) usano gli stessi comandi
+  let REALM = false, ROPEN = {};
+  const hasRealm = () => !!(facs(S) || {})[S.me] && S.phase !== "over";
+  function realmHtml() { const R = REG(S), me = S.me, plus = P.on(), spring = season(S) === "spring", ord = canOrder(); const X = P.tx;
+    const A = S.armies.filter((a) => a.side === me), C = Object.keys(S.owner).filter((r) => S.owner[r] === me && R[r]).sort((x, y) => (isCap(S, y) ? 1e6 : gain(y)) - (isCap(S, x) ? 1e6 : gain(x)) || R[x].name.localeCompare(R[y].name));
+    function gain(r) { return P.blocked(r, me) ? 0 : coinsNow(r); }
+    const merc = A.filter((a) => a.merc).length * P.UPKEEP, inc = income(me), lostAll = A.map((a) => ({ a, L: lostUnits(a) })), miss = lostAll.reduce((t, x) => t + x.L.length, 0), missC = lostAll.reduce((t, x) => t + x.L.reduce((q, l) => q + unitCost(x.a, l.ci, l.u), 0), 0);
+    const box = (n, l, c) => `<div class="cpstat${c ? " " + c : ""}"><b>${n}</b><span>${esc(l)}</span></div>`; const cell = (k, v) => `<td data-l="${esc(T(k))}"><div>${v}</div></td>`; const go = (r, id) => `<button type="button" ${id ? `data-rgoa="${id}"` : `data-rgoc="${r}"`}>📍 ${T("cpRMap")}</button>`;
+    // pericoli: eserciti nemici in una città vicina, città conquistate da poco e lasciate senza difesa
+    const foes = (r) => [r, ...nbrs(S, r, "summer")].reduce((t, n) => t + armiesIn(n).filter((b) => enemy(b.side, me)).length, 0), empty = (r) => !armiesIn(r, me).length;
+    const risk = (r) => plus && (S.taken || {})[r] != null && S.turn - S.taken[r] <= 6 && !P.gar(r) && empty(r) && !isCap(S, r);
+    const warn = [...A.filter((a) => !supplied(a)).map((a) => `🥖 ${T("cpRWSup", { r: esc(R[a.region].name), n: winterLoss(a) })}`), ...C.filter((r) => foes(r) && empty(r)).map((r) => `⚔ ${T("cpRWFoe", { r: esc(R[r].name) })}`), ...C.filter(risk).map((r) => `🔥 ${T("cpRWRev", { r: esc(R[r].name) })}`),
+      ...C.filter((r) => P.blocked(r, me)).map((r) => `⛵ ${esc(R[r].name)}: ${X("blocked")}`), ...(merc > S.treasury[me] + inc ? [`💰 ${T("cpRWMerc", { n: merc })}`] : [])];
+    const army = ({ a, L }) => { const p = pathOf(a), g = P.lvl(a); return `<tr>${cell("cpRWhere", `<b>${esc(R[a.region].name)}</b>${p.length ? `<br><small>→ ${esc(R[p[p.length - 1]].name)}</small>` : ""}`)}${cell("cpRArmy", `#${a.list} ${esc(AP().listName(LISTS()[a.list]))}${a.merc ? ` <span class="badge">${X("merc")}</span>` : ""}${a.scout ? ` 🔭` : ""}`)}
+      ${cell("cpRUnits", `${nUnits(a.army)}/${nUnits(a.base)}<br><small>${cost(a.army)} pt</small>`)}${plus ? cell("cpRGen", `${X("gen" + g)} ${"★".repeat(g)}${P.hurt(a) ? " 🩹" : ""}<br><small>${X("morale")}: ${a.mor > 0 ? "+" : ""}${a.mor || 0}</small>`) : ""}${cell("cpRSup", supplied(a) ? `✓ ${T("cpSupplied")}` : `⚠ ${T("cpUnsuppliedN", { n: winterLoss(a) })}`)}
+      ${cell("cpRAct", `${go(a.region, a.id)}${L.length ? (spring && ord && supplied(a) ? ` <button type="button" data-cpbuy="${a.id}">🛒 ${T("cpBuyOne", { p: unitCost(a, L[0].ci, L[0].u) })} (${L.length})</button>` : ` <small class="mut">${T("cpRLost", { n: L.length })}</small>`) : ""}<details data-rk="a${a.id}"${ROPEN["a" + a.id] ? " open" : ""}><summary>${T("cpRTroops")}</summary><small>${esc(compo(a))}</small></details>`)}</tr>`; };
+    const city = (r) => { const c = R[r], k = cityKind(S, c) || "city", b = ["wall", "market", "granary", "barracks", "harbour"].filter((x) => P.bl(r, x)).map((x) => X("b_" + x) + (P.bl(r, x) > 1 ? " " + P.bl(r, x) : "")); const here = armiesIn(r, me).length, h = plus && ord ? P.cityHtml(r).replace(' id="cpCityP"', "") : "";
+      return `<tr>${cell("cpRCity", `<b>${isCap(S, r) ? "👑 " : c.port ? "⚓ " : ""}${esc(c.name)}</b><br><small>${esc(T("cpCity_" + k))} · ${esc(T("cpTerr_" + c.terrain))}</small>`)}${cell("cpRCoins", `💰 <b>${gain(r)}</b>${P.bonus(r) ? `<br><small>${coinsOf(S, c)} + ${P.bonus(r)}</small>` : ""}`)}${plus ? cell("cpRRes", P.res(r) ? `${P.ICON[P.res(r)]} ${X("r_" + P.res(r))}` : "—") + cell("cpRBld", b.join(", ") || "—") + cell("cpRDef", `🛡 ${P.gar(r)} · ${X("resist", { k: P.need(r) })}${here ? `<br><small>⚔ ${here}</small>` : ""}${foes(r) ? `<br><small class="err">⚠ ${T("cpRNear", { n: foes(r) })}</small>` : ""}`) : cell("cpRDef", here ? `⚔ ${here}` : "—")}
+        ${cell("cpRAct", `${go(r)}${h ? `<details data-rk="c${r}"${ROPEN["c" + r] ? " open" : ""}><summary>${X("build")}</summary>${h}</details>` : ""}`)}</tr>`; };
+    const tab = (heads, rows, none) => rows.length ? `<div class="tscroll"><table class="st cprt"><thead><tr>${heads.map((k) => `<th>${T(k)}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>` : `<p class="mut">${T(none)}</p>`;
+    const ress = plus ? ["mine", "grain", "horse", "eleph"].map((k) => [k, C.filter((r) => P.res(r) === k), Object.keys(R).filter((r) => P.res(r) === k).length]).filter((x) => x[2]) : []; const fl = plus ? P.fleets().filter((x) => x.side === me) : [];
+    const mk = C.filter((r) => P.bl(r, "market")).length * 10, rs = C.reduce((t, r) => t + P.bonus(r), 0) - mk, tax = (S.tax || {})[me];
+    return `<section class="cprealm" id="cpRealm" role="dialog" aria-label="${esc(T("cpRealm"))}"><div class="cprbar"><h3>📊 ${T("cpRealm")}: ${esc(fN(me))}</h3><button type="button" class="pri" id="cpRX">🗺 ${T("cpRBack")}</button></div>
+      <p><span class="badge cpseason cp-${season(S)}">${T("cpSeason_" + season(S))} ${yTxt(yearOf(S))}</span></p>
+      <div class="cpstats">${box(S.treasury[me] || 0, T("cpRCash"))}${box("+" + inc, T("cpRInc"))}${merc ? box("−" + merc, T("cpRPay")) : ""}${box(C.length, T("cpRCities"))}${box(A.length, T("cpRArmies"))}${box(A.reduce((t, a) => t + nUnits(a.army), 0), T("cpRAllU"))}${miss ? box(miss, T("cpRMiss", { n: missC })) : ""}${fl.length ? box(fl.length, X("fleets")) : ""}</div>
+      ${warn.length ? `<h4>⚠ ${T("cpRWarn")}</h4><ul class="cprwarn">${warn.map((w) => `<li>${w}</li>`).join("")}</ul>` : `<p class="ok">✓ ${T("cpRCalm")}</p>`}
+      <h4>💰 ${T("cpRFrom")}</h4><p>${T("cpRFromT", { a: C.reduce((t, r) => t + coinsOf(S, R[r]), 0), b: mk, c: rs })}${tax && tax !== 1 ? " " + T("cpRTax", { n: Math.round(tax * 100) }) : ""}</p>
+      ${ress.length ? `<h4>⛏ ${T("cpRResT")}</h4><ul class="cprres">${ress.map(([k, L, n]) => `<li class="${L.length ? "" : "mut"}"><b>${P.ICON[k]} ${X("r_" + k)}: ${L.length}/${n}</b> ${L.map((r) => esc(R[r].name)).join(", ")}<br><small>${T("cpRH_" + k)}</small></li>`).join("")}</ul>` : ""}
+      <h4>⚔ ${T("cpMyArmies")}</h4>${tab(["cpRWhere", "cpRArmy", "cpRUnits", ...(plus ? ["cpRGen"] : []), "cpRSup", "cpRAct"], lostAll.map(army), "cpNoArmies")}
+      <h4>🏰 ${T("cpRCitiesT")}</h4>${tab(["cpRCity", "cpRCoins", ...(plus ? ["cpRRes", "cpRBld"] : []), "cpRDef", "cpRAct"], C.map(city), "cpRNoCity")}
+      ${fl.length ? `<h4>⛵ ${X("fleets")}</h4><ul>${fl.map((x) => `<li>${esc(R[x.region].name)}${x.to ? ` → ${esc(R[x.to].name)}` : ""}</li>`).join("")}</ul>` : ""}${P.objHtml().replace("<details", "<details open")}</section>`; }
+
   function renderPlay(host) { const th = THEMES[S.theme], R = REG(S); const sea = season(S);
     const myArmies = S.armies.filter((a) => a.side === S.me);
     const sel = SEL ? S.armies.find((a) => a.id === SEL) : null;
@@ -498,11 +564,11 @@
     const buy = spring && canOrder() ? myArmies.filter((a) => supplied(a) && lostUnits(a).length).map((a) => { const L = lostUnits(a); return `<li>${esc(armyName(a))}: ${L.length} ${T("cpLost")}
         <button type="button" data-cpbuy="${a.id}">🛒 ${T("cpBuyOne", { p: unitCost(a, L[0].ci, L[0].u) })}</button></li>`; }).join("") : "";
     host.insertAdjacentHTML("beforeend", `<div class="card cpplay${FULL ? " full" : ""}">
-      <div class="row wrapr cphead"><b>🗺 ${esc(themeName(S.theme))}</b><span class="badge cpseason cp-${sea}">${T("cpSeason_" + sea)} ${yTxt(yearOf(S))}</span><span class="mut small">⏳ ${T("cpUntil", { y: yTxt(lastYear(S)) })}</span>
+      <div class="row wrapr cphead"><b>🗺 ${esc(themeName(S.theme))}</b><span class="badge cpseason cp-${sea}">${T("cpSeason_" + sea)} ${yTxt(yearOf(S))}</span>${hasRealm() ? `<button type="button" id="cpROpen">📊 ${T("cpRealm")}</button>` : ""}<span class="mut small">⏳ ${T("cpUntil", { y: yTxt(lastYear(S)) })}</span>
         <span>💰 ${S.treasury[S.me] || 0} ${T("cpGold")} (+${income(S.me)} ${T("cpPerYear")})</span><span>🏰 ${Object.values(S.owner).filter((x) => x === S.me).length} ${T(th.map ? "cpCities" : "cpRegions")}</span>
         ${S.mp ? mpLegend() : `<span class="cplegend">${[S.me, S.bot].map((f) => `<span class="cpfac"><i style="background:${facs(S)[f].color}"></i>${esc(facName(S.theme, f))}${f === S.me ? " (" + T("cpYou") + ")" : " 🤖"}</span>`).join(" ")}</span>`}</div>
       ${S.mp ? mpInfo() : ""}
-      ${seasonHelp()}${P.rulesHtml()}
+      ${guideBox() || seasonHelp() + P.rulesHtml()}
       ${S.phase === "over" ? `<p class="msg ${iWon() ? "ok" : "err"}"><b>${iWon() ? "🏆 " + T("cpYouWin") : "💀 " + T("cpYouLose")}</b></p>` : ""}
       <div class="cpgrid${th.map ? " wide" : ""}"><div class="cpmapbox"><div class="cpmapw" id="cpMapW"></div><div class="cpzoom">${[["cpZp", "+", "cpZoomIn"], ["cpZm", "−", "cpZoomOut"], ["cpZa", "🗺", "cpWhole"], ["cpZc", "🎯", "cpMine"], ["cpZf", FULL ? "✕" : "⛶", FULL ? "cpFullX" : "cpFull"]].map(([id, t, k, on]) => `<button type="button" id="${id}" class="${on ? "on" : ""}" title="${esc(T(k))}" aria-label="${esc(T(k))}">${t}</button>`).join("")}</div><div class="cpmini" id="cpMini" title="${esc(T("cpMiniT"))}"></div>${INFO && R[INFO] ? `<div class="cpinfo${sel ? " mv" : ""}" id="cpInfo"><button type="button" class="x" id="cpInfoX" aria-label="${esc(T("cpDesel"))}">✕</button>${cityCard(INFO)}</div>` : ""}<div class="cpinfo hov" id="cpHov" hidden></div>${fightBox()}${newsBox()}</div><div class="cpside">
         ${sel ? `<div class="cpsel"><b>${esc(armyName(sel))}</b><br><span class="small">${nUnits(sel.army)} ${T("unitsWord")} · ${T("cpMoves", { n: mv(sel) })} · ${supplied(sel) ? "✓ " + T("cpSupplied") : "⚠ " + T("cpUnsuppliedN", { n: winterLoss(sel) })}</span>
@@ -520,7 +586,7 @@
         <div class="cpend">${idle.length ? `<button type="button" id="cpNext">➡ ${T("cpNextArmy", { n: idle.length })}</button>` : S.phase !== "over" && canOrder() && myArmies.length ? `<p class="small ok">✓ ${T("cpAllSet")}</p>` : ""}${S.mp ? mpSideButtons() : S.phase === "over" || S.phase === "fight" ? "" : `<p><button type="button" class="pri" id="cpEnd">⏭ ${T("cpEndTurn")}</button></p>`}</div>
         ${(S.dia || []).length ? `<p><button type="button" id="cpDiary">📖 ${T("cpDiary")}</button></p>` : ""}
         <details><summary>${T("cpLog")}</summary><ul class="cplog small">${S.log.map((l) => `<li>${esc(l)}</li>`).join("")}</ul></details>
-        ${S.mp ? `<p><a href="#sfida-camp">← ${T("cpBackList")}</a></p>` : `<p><button type="button" class="lnk" id="cpQuit">${T("cpQuit")}</button></p>`}</div></div></div>`);
+        ${S.mp ? `<p><a href="#sfida-camp">← ${T("cpBackList")}</a></p>` : `<p><button type="button" class="lnk" id="cpQuit">${T("cpQuit")}</button></p>`}</div></div>${REALM && hasRealm() ? realmHtml() : ""}</div>`);
     // clic su una città: senza esercito scelto si scelgono i propri eserciti che sono lì; con l'esercito scelto si aggiunge un passo
     // verso una città adiacente (finché ha passi), si torna indietro cliccando una città già nel percorso o la città di partenza
     const setPath = (a, p) => { a.path = p.length ? p : null; a.order = p.length ? p[p.length - 1] : null; };
@@ -533,6 +599,7 @@
       const c = sp[0], g = sp.filter((r) => Math.hypot(r.x - c.x, r.y - c.y) < M.w * .22); return [g.reduce((t, r) => t + r.x, 0) / g.length, g.reduce((t, r) => t + r.y, 0) / g.length]; };
     const vk = S.theme + (S.mp ? MP.c.id : ""); if (VIEW !== vk) { VIEW = vk; setTimeout(() => { const c = document.querySelector(".cpplay"); if (c) c.scrollIntoView({ block: "start" }); }, 60); // si parte con la mappa già in vista
       ZOOM = 0; ZAUTO = true; CENTER = null; }
+    if (S.guide && S.guide.at !== S.guide.i) { S.guide.at = S.guide.i; const h = (GUIDE[S.guide.i].hl || []).filter((x) => R[x]).pop(); if (h) CENTER = [R[h].x, R[h].y]; }
     if (!ZOOM) ZOOM = playZ(); if (!CENTER) CENTER = focus();
     let busy = false; // mentre si ridisegna, lo scorrimento non sposta il centro
     const keep = () => { if (!busy) CENTER = [(mw.scrollLeft + mw.clientWidth / 2) * UPP, (mw.scrollTop + mw.clientHeight / 2) * UPP]; };
@@ -541,7 +608,7 @@
     const drawMini = () => { if (!th.map || ZOOM < 1.08) { mini.innerHTML = ""; mini.hidden = true; return; } mini.hidden = false; const u = M.w / 100;
       mini.innerHTML = `<svg viewBox="0 0 ${M.w} ${M.h}">${M.img ? `<image href="${M.img}" width="${M.w}" height="${M.h}" preserveAspectRatio="none"/>` : `<rect width="${M.w}" height="${M.h}" fill="#c6d7da"/><path d="${M.land}" fill="#f4e8c8"/>`}${M.nodes.map((n) => { const f = owner(n[0]); return f ? `<circle cx="${n[2]}" cy="${n[3]}" r="${1.7 * u}" fill="${facs(S)[f].color}"/>` : ""; }).join("")}<rect class="v" style="stroke-width:${1.6 * u}px"/></svg>`; miniView(); };
     const miniView = () => { const v = mini.querySelector(".v"); if (!v) return; const x = mw.scrollLeft * UPP, y = mw.scrollTop * UPP; v.setAttribute("x", x); v.setAttribute("y", y); v.setAttribute("width", Math.min(M.w, mw.clientWidth * UPP)); v.setAttribute("height", Math.min(M.h, mw.clientHeight * UPP)); };
-    const draw = () => { busy = true; UPP = M.w / (fitW() * ZOOM); MARK = Math.max(6.5, Math.min(14, (.44 * near) / UPP)); mw.innerHTML = mapSvg(); aim(); bindMap(); drawMini(); place(); requestAnimationFrame(() => (busy = false)); };
+    const draw = () => { busy = true; UPP = M.w / (fitW() * ZOOM); MARK = Math.max(6.5, Math.min(14, (.44 * near) / UPP)); mw.innerHTML = mapSvg(); aim(); bindMap(); drawMini(); place(); guideMark(host); requestAnimationFrame(() => (busy = false)); };
     // ingrandisce tenendo fermo il punto sotto il dito o il puntatore
     const zoomTo = (z, cx, cy) => { keep(); ZAUTO = false; z = Math.max(1, Math.min(6, z)); const b = mw.getBoundingClientRect(), dx = cx == null ? 0 : cx - b.left - b.width / 2, dy = cy == null ? 0 : cy - b.top - b.height / 2; const f = UPP - (UPP * ZOOM) / z;
       CENTER = [CENTER[0] + dx * f, CENTER[1] + dy * f]; ZOOM = z; draw(); };
@@ -615,10 +682,18 @@
     host.querySelectorAll("[data-cpbuy]").forEach((b) => (b.onclick = () => { const a = S.armies.find((x) => x.id === b.dataset.cpbuy); if (!buyBack(a, 0)) return AP().toast(T("cpNoGold")); if (S.mp) MPO.buy.push(a.id); save(S); render(); }));
     const na = host.querySelector("#cpNewArmy"); if (na) na.onclick = () => { const x = newArmyFor(S.me, S.mp ? S.factions[S.me].list : th.factions[S.me].lists[0], 100, capOf(S.me)); if (S.mp) { x.fresh = true; MPO.newArmy++; }
       S.armies.push(x); S.treasury[S.me] -= 100; save(S); render(); };
+    const gn = host.querySelector("#cpGN"); if (gn) gn.onclick = () => { S.guide.i++; save(S); render(); };
+    const gx = host.querySelector("#cpGX"); if (gx) gx.onclick = () => { endGuide(); location.hash = "#sfida-camp-solo"; render(); };
+    const gg = host.querySelector("#cpGGo"); if (gg) gg.onclick = () => { endGuide(true); render(); };
+    const ro = host.querySelector("#cpROpen"); if (ro) ro.onclick = () => { REALM = true; render(); const q = document.getElementById("cpRX"); if (q) q.focus(); };
+    document.documentElement.classList.toggle("cpropen", REALM && hasRealm()); const rl = host.querySelector("#cpRealm"); if (rl) { const shut = () => { REALM = false; document.documentElement.classList.remove("cpropen"); }; rl.scrollTop = ROPEN.y || 0; rl.onscroll = () => (ROPEN.y = rl.scrollTop); rl.onkeydown = (e) => { if (e.key === "Escape") { shut(); render(); } };
+      const show = (r) => { shut(); ZOOM = Math.max(ZOOM, playZ()); CENTER = [R[r].x, R[r].y]; render(); }; rl.querySelector("#cpRX").onclick = () => { shut(); render(); };
+      rl.querySelectorAll("[data-rk]").forEach((d) => (d.ontoggle = () => (ROPEN[d.dataset.rk] = d.open))); rl.querySelectorAll("[data-rgoa]").forEach((b) => (b.onclick = () => { const a = S.armies.find((x) => x.id === b.dataset.rgoa); PICK = INFO = null; SEL = a.fresh ? null : a.id; show(a.region); }));
+      rl.querySelectorAll("[data-rgoc]").forEach((b) => (b.onclick = () => { SEL = PICK = null; INFO = b.dataset.rgoc; show(INFO); })); }
     const dy = host.querySelector("#cpDiary"); if (dy) dy.onclick = openDiary;
     if (S.mp) mpBind(host);
     const en = host.querySelector("#cpEnd"); if (en) en.onclick = () => { en.disabled = true; en.textContent = "⏳ " + T("cpResolving"); setTimeout(() => { endTurn(); SEL = SELF = PICK = INFO = null; render(); }, 30); };
-    if (!S.mp) host.querySelector("#cpQuit").onclick = () => { if (!confirm(T("cpQuitQ"))) return; S = null; try { localStorage.removeItem(KEY); } catch (e) {} render(); };
+    if (!S.mp) host.querySelector("#cpQuit").onclick = () => { if (!confirm(T("cpQuitQ"))) return; if (S.guide) { endGuide(); return render(); } S = null; try { localStorage.removeItem(KEY); } catch (e) {} render(); };
   }
 
   // =====================================================================================
@@ -783,13 +858,13 @@
     const inv = D.cs.filter((c) => D.inv.includes(c.id) && c.status === "signup" && !mine.includes(c));
     const open = D.cs.filter((c) => c.open && c.status === "signup" && !mine.includes(c) && !inv.includes(c));
     const others = D.cs.filter((c) => !mine.includes(c) && !inv.includes(c) && !open.includes(c) && c.status !== "signup");
-    box.insertAdjacentHTML("beforeend", `<div class="card"><div class="row wrapr"><h3>📊 ${T("cpMyStats")}</h3><a class="btn" href="#sfida-camp-solo">🤖 ${T("cpSolo")}</a></div>${statsHtml(st)}</div>
+    box.insertAdjacentHTML("beforeend", `<div class="card"><div class="row wrapr"><h3>📊 ${T("cpMyStats")}</h3><a class="btn" href="#sfida-camp-solo">🤖 ${T("cpSolo")}</a><button type="button" id="cpHubG">🎓 ${T("cpGuide")}</button></div>${statsHtml(st)}</div>
       ${inv.length ? `<div class="card vminv"><h3>✉ ${T("cpInvites")}</h3>${campTable(inv, D)}</div>` : ""}
       <div class="card"><h3>🗺 ${T("cpMineList")}</h3>${campTable(mine, D)}</div>
       <div class="card"><h3>🔓 ${T("cpOpenList")}</h3>${campTable(open, D)}</div>
       ${others.length ? `<div class="card"><h3>👁 ${T("cpOthers")}</h3>${campTable(others, D)}</div>` : ""}
       <div class="card" id="cpNewBox"></div>`);
-    renderCreate(box.querySelector("#cpNewBox"));
+    renderCreate(box.querySelector("#cpNewBox")); box.querySelector("#cpHubG").onclick = () => { startGuide(); location.hash = "#sfida-camp-solo"; };
     const { data: H } = await sb().rpc("adlg_campaign_hall"); if (H && H.players && H.players.length) box.insertAdjacentHTML("beforeend", `<div class="card"><h3>🏆 ${T("cpHallTitle")}</h3><div class="tscroll"><table class="st"><thead><tr><th>#</th><th>${T("cpPlayer")}</th><th>${T("cpHallWon")}</th><th>${T("cpHallPlayed")}</th><th>${T("cpStConq")}</th><th>${T("cpHallBat")}</th></tr></thead><tbody>${H.players.slice(0, 30).map((p, i) => `<tr><td>${["🥇", "🥈", "🥉"][i] || i + 1}</td><td>${esc(p.name)}</td><td><b>${p.won}</b></td><td>${p.played}</td><td>${p.conq}</td><td>${p.bw}–${p.bl}</td></tr>`).join("")}</tbody></table></div>
       ${(H.last || []).length ? `<h4>${T("cpHallLast")}</h4><ul class="small">${H.last.map((c) => `<li><b>${esc(c.name)}</b> (${esc(themeName(c.theme))}): 👑 ${esc(c.winner || "—")}</li>`).join("")}</ul>` : ""}</div>`); }
   function renderCreate(el) { if (!CPNEW) CPNEW = { name: "", theme: "punic", open: true, pass: "", budget: 400, max: 4, hours: 48, lists: null, q: "", armyMax: 200, allies: "any", year: null, years: 5, plus: true, events: true, diplo: true, teams: false, live: false };

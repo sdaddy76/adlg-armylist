@@ -14,13 +14,16 @@
     return h / 36 * (jav ? 0.5 : 1);
   }
   // mischia frontale uno contro uno, tre turni: perdite attese e probabilità di distruggere il nemico
+  // carica la nostra unità; i montati nemici però caricano sempre i nostri fanti, che sono più lenti
+  const chgOf = (a, b) => (b.mounted && !a.mounted ? -1 : 1);
   function melee3(pa, pb, terr) {
+    const chg = chgOf(pa, pb);
     let st = new Map([[pa.coh + "," + pb.coh, 1]]); let killB = 0, killA = 0, la = 0, lb = 0;
     for (let r = 0; r < 3; r++) {
       const nx = new Map();
       st.forEach((pr, k) => { const [ca, cb] = k.split(",").map(Number);
         for (const x of DIE) for (const y of DIE) {
-          const q = pr / 36, m = S.melee({ p: pa, coh: ca }, { p: pb, coh: cb }, { first: r === 0, terr, supA: 0, supB: 0 }, fixed([x, y]));
+          const q = pr / 36, m = S.melee({ p: pa, coh: ca }, { p: pb, coh: cb }, { first: r === 0, terr, supA: 0, supB: 0, chg }, fixed([x, y]));
           const a = Math.max(0, ca - m.lossA), b = Math.max(0, cb - m.lossB); la += q * (ca - a); lb += q * (cb - b);
           if (b <= 0 && a > 0) killB += q; else if (a <= 0 && b > 0) killA += q; else if (a > 0 && b > 0) { const kk = a + "," + b; nx.set(kk, (nx.get(kk) || 0) + q); }
         } });
@@ -40,13 +43,14 @@
   }
   // perché funziona: chiavi di testo
   function reasons(a, b, terr) {
-    const R = [], t = terr || 0;
-    if (a.cat === "El") R.push("elep"); else if (S.furious(a, b, t)) R.push("fury");
+    const R = [], t = terr || 0, c = chgOf(a, b);
+    if (a.cat === "El") R.push("elep"); else if (S.furious(a, b, t, c)) R.push("fury");
+    if (S.steady(b, a, -c) < 0 && a.cat !== "El") R.push(a.stakes ? "stakes" : "panic");
     if (S.cf(a, b, !t) > S.cf(b, a, !t)) R.push("factor");
-    if (S.firstTurn(a, b, t) > S.firstTurn(b, a, t)) R.push("charge");
-    if (a.armour > b.armour && b.cat !== "El" && !S.furious(b, a, t)) R.push("armour");
+    if (S.firstTurn(a, b, t, c) > S.firstTurn(b, a, t, -c)) R.push("charge");
+    if (a.armour > b.armour && b.cat !== "El" && !S.furious(b, a, t, -c)) R.push("armour");
     if (a.a2m || (a.polearm && b.mounted)) R.push("heavyw");
-    if (a.support) R.push("support");
+    if (a.support && c === -1) R.push("support");
     if (a.q === "E") R.push("elite");
     if (hit(a, b) >= 0.25) R.push("shoot");
     if (S.terrPen(a, t) > S.terrPen(b, t)) R.push("terrain");

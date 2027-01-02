@@ -33,7 +33,8 @@
     const t = ((type || "") + " " + (mods || []).join(" ")).toLowerCase().replace(/swords\./g, "swordsmen").replace(/spear\./g, "spearmen").replace(/xbowmen/g, "crossbowmen");
     const has = (w) => new RegExp("\\b" + w).test(t);
     const p = { type, q: quality || "O", cat: "MI", sub: "", armour: 0, prot: 1, shoot: null, impact: has("impact"), imp: has("impetuous"),
-      a2m: has("2hw"), polearm: has("polearm"), support: has("support"), pavise: has("pavise"), stakes: has("stakes"), expendable: has("expendable"), blades: has("blades"), camel: has("camel") };
+      a2m: has("2hw"), polearm: has("polearm"), support: has("support"), pavise: has("pavise"), stakes: has("stakes"), expendable: has("expendable"), blades: has("blades"), camel: has("camel"),
+      incend: has("incendiary"), half: /½ bow/.test(t) && !/^½/.test(t) };
     const shootOf = () => (has("longbow") ? "longbow" : has("crossbow") ? "xbow" : has("firearm") || has("handgun") ? "firearm" : has("bow") ? "bow" : has("sling") ? "sling" : has("javelin") ? "javelin" : has("incendiary") ? "javelin" : has("atlatl") ? "javelin" : null);
     if (/^light infantry/.test(t)) { p.cat = "LI"; p.shoot = shootOf(); }
     else if (/^(bowmen|crossbowmen|longbowmen|handgunner)/.test(t)) { p.cat = "LMI"; p.sub = "shot"; p.prot = 0; p.shoot = shootOf(); }
@@ -50,10 +51,11 @@
     else if (/^(medium (cavalry|camelry)|light chariot)/.test(t)) { p.cat = "Cv"; p.prot = 0; p.shoot = shootOf(); }
     else if (/^heavy cavalry/.test(t)) { p.cat = "Cv"; p.armour = 1; p.prot = 1; p.shoot = shootOf(); }
     else if (/^heavy chariot/.test(t)) { p.cat = "HCh"; p.armour = 1; p.prot = 1; }
-    else if (/^cataphract/.test(t)) { p.cat = "Ct"; p.armour = 2; p.prot = 2; }
+    else if (/^cataphract/.test(t)) { p.cat = "Ct"; p.armour = 2; p.prot = 2; p.impact = true; } // Impatto incluso (pag. 16)
     else if (/^medium knight/.test(t)) { p.cat = "Kn"; p.armour = 1; p.prot = 1; }
     else if (/^heavy knight/.test(t)) { p.cat = "Kn"; p.armour = 2; p.prot = 2; }
-    else if (/^elephant/.test(t)) { p.cat = "El"; p.prot = 0; p.shoot = /artillery/.test(t) ? "art" : null; }
+    else if (/^elephant/.test(t)) { p.cat = "El"; p.prot = 0; p.impact = true; // Impatto tranne contro LI, LH e giavellottisti
+      p.shoot = /artillery/.test(t) ? "art" : null; }
     else if (/^scythed chariot/.test(t)) { p.cat = "SCh"; p.prot = 0; p.expendable = true; }
     // armatura dei fanti (quella dei montati è già nel tipo)
     if (!MOUNTED.has(p.cat) && p.cat !== "WWg" && !/^knight on foot/.test(t)) {
@@ -62,7 +64,7 @@
     if (p.cat === "Cv" && /^light chariot/.test(t) && has("armour")) { p.armour = 1; p.prot = 1; }
     if (p.cat === "Cv" && /^heavy cavalry/.test(t)) p.armour = 1;
     p.coh = COH[p.cat] - (p.sub === "levy" ? 1 : 0);
-    p.mounted = MOUNTED.has(p.cat); p.light = LIGHT.has(p.cat); p.foot = !p.mounted;
+    p.mounted = MOUNTED.has(p.cat); p.light = LIGHT.has(p.cat); p.foot = !p.mounted; p.jav = p.shoot === "javelin" && (p.light || p.sub === "jav") && !p.incend; // abilità Giavellotto in mischia (pag. 19)
     p.spear = p.sub === "spear" || p.sub === "pike";
     if (p.foot && p.imp) p.impact = true; // i fanti Impetuosi hanno l'Impatto (nota ** pag. 22)
     return p;
@@ -78,7 +80,7 @@
         if (a.sub === "pike") return 2;
         if (a.sub === "levy") return ["LI", "LMI", "LH"].includes(b.cat) ? 1 : 0;
         return (b.cat === "LMI" && open) || b.cat === "LH" ? 2 : 1;
-      case "WWg": return b.mounted && b.cat !== "El" ? 2 : b.cat === "LI" ? 1 : 0;
+      case "WWg": return b.mounted && (b.cat !== "El" || a.blades) ? 2 : b.cat === "LI" ? 1 : 0;
       case "Art": return 0;
       case "LH": return b.cat === "LI" && open ? 1 : 0;
       case "Cv": return b.mounted || ["LI", "LMI", "MI"].includes(b.cat) || b.sub === "levy" ? 1 : 0;
@@ -99,11 +101,14 @@
     return 0;
   }
   const charger = (u) => u.mounted || u.imp || u.impact;
-  // l'unità a ha Carica furiosa contro b nel primo turno (pag. 18)
-  function furious(a, b, terr) {
+  // chi carica: 1 = a, -1 = b; se non è noto, tra montati e fanti caricano i montati, altrimenti conta come se caricasse a
+  const whoCharges = (a, b, c) => (c ? c : a.mounted !== b.mounted ? (a.mounted ? 1 : -1) : 0);
+  // l'unità a ha Carica furiosa contro b nel primo turno (pag. 18); c = chi carica
+  function furious(a, b, terr, c) {
+    c = whoCharges(a, b, c);
     if (terrPen(a, terr) < 0) return false;
     if (b.cat === "WWg" && !(a.cat === "El" && !b.blades)) return false;
-    if (b.foot && b.support && a.mounted) return false;
+    if (a.mounted && c !== -1 && ((b.foot && b.support) || b.stakes)) return false; // supporto e pali ricevono la carica dei montati
     if (a.foot && a.imp && b.foot) return true;
     if (["LH", "Cv", "HCh", "Ct", "Kn"].includes(a.cat) && (a.imp || a.impact) && b.foot) return true;
     if (["Cv", "HCh", "Kn"].includes(a.cat) && b.cat === "LMI") return true;
@@ -111,25 +116,45 @@
     if ((a.cat === "El" || a.cat === "SCh") && b.foot && b.cat !== "LI" && b.sub !== "jav") return true;
     return false;
   }
-  // bonus del primo turno di mischia per a contro b
-  function firstTurn(a, b, terr) {
-    let m = 0;
-    if (a.impact && b.cat !== "El" && b.cat !== "WWg") {
-      let ok = true;
-      if (a.mounted && (terrPen(a, terr) < 0 || (b.spear && !charger(b)) || (b.spear && b.foot))) ok = false; // lancieri/picchieri annullano l'Impatto dei montati
-      if (a.foot && b.mounted && b.impact) ok = false;
-      if (a.cat === "MI" && a.sub === "spear" && !a.imp && b.mounted) ok = false; // errata 2024: lancieri medi impatto (Almugavari) solo contro i fanti
-      if (a.foot && a.imp && b.foot && b.sub === "sword" && !b.imp) ok = false; // ** spadaccini annullano l'Impatto dei fanti Impetuosi
-      if (ok) m += 1;
+  // l'Impatto di a vale contro b? (pagg. 15-18, errata 2024)
+  function impactOn(a, b, terr, c) {
+    c = whoCharges(a, b, c);
+    if (!a.impact || b.cat === "El" || b.cat === "WWg") return false;
+    if (a.mounted) {
+      if (b.stakes && c !== -1) return false;
+      if (a.cat === "El") return !["LI", "LH"].includes(b.cat) && b.sub !== "jav";
+      if (terrPen(a, terr) < 0) return false;
+      if (b.spear && b.foot && c !== -1) return false; // lancieri e picchieri caricati annullano l'Impatto dei montati
+      if ((a.cat === "HCh" || a.cat === "Ct") && b.cat === "Kn" && b.impact) return false; // carri pesanti e catafratti contro cavalieri con Impatto
+      return true;
     }
-    if (a.spear && b.mounted && b.cat !== "El") m += 1; // @ ricevere la carica dei montati
-    if (a.polearm && b.mounted && b.cat !== "El") m += 1; // errata 2024: arma ad asta, non contro gli elefanti
-    if (a.cat === "LMI" && a.sub === "shot" && b.mounted) m += 1; // arcieri caricati dai montati
-    if (a.stakes && b.mounted) m += 1;
-    if (a.cat === "Cv" && !a.impact && (b.cat === "LMI" || (b.cat === "MI" && b.sub === "sword")) && !terr && !b.stakes) m += 1; // errata 2024: solo LMI e spadaccini medi
+    if (b.mounted) return c === -1 && !b.impact && !(a.cat === "MI" && a.sub === "spear" && !a.imp); // i fanti non l'hanno se caricano i montati o se i montati hanno Impatto
+    if (a.imp && b.sub === "sword" && !b.imp && c !== -1) return false; // ** spadaccini caricati annullano l'Impatto dei fanti Impetuosi
+    return true;
+  }
+  // bonus del primo turno di mischia per a contro b; c = chi carica (1 = a, -1 = b)
+  function firstTurn(a, b, terr, c) {
+    c = whoCharges(a, b, c); let m = 0; const sch = a.cat === "SCh" || b.cat === "SCh"; const hit = b.mounted && b.cat !== "El" && c !== 1; // riceve la carica dei montati
+    if (impactOn(a, b, terr, c) && (!sch || a.cat === "El")) m += 1;
+    if (a.jav && b.cat !== "WWg" && !(impactOn(b, a, terr, c))) m += 1; // Giavellotto: annullato dall'Impatto nemico
+    if (sch) return m; // contro i carri falcati contano solo Giavellotto e Impatto degli elefanti
+    if (a.spear && a.foot && hit) m += 1; // @ ricevere la carica dei montati
+    if (a.polearm && hit) m += 1; // arma ad asta, non contro gli elefanti
+    if (a.cat === "LMI" && a.sub === "shot" && b.mounted && c !== 1) m += 1; // arcieri caricati dai montati
+    if (a.cat === "Cv" && !a.impact && (b.cat === "LMI" || (b.cat === "MI" && b.sub === "sword")) && terrPen(a, terr) >= 0 && !b.stakes) m += 1; // errata 2024: solo LMI e spadaccini medi
+    return m;
+  }
+  // modificatori validi per tutta la mischia: pali, panico, incendiari, carriaggi pronti a combattere
+  function steady(a, b, c) {
+    let m = 0;
+    if (b.stakes && a.mounted && a.cat !== "El" && whoCharges(a, b, c) !== -1) m -= 2; // pali (pag. 20)
+    if (a.mounted && a.cat !== "El" && a.cat !== "SCh" && (b.cat === "El" || (b.camel && !a.camel))) m -= 1; // panico (pag. 19)
+    if (a.incend && (b.cat === "El" || b.cat === "WWg")) m += 1;
     if (a.cat === "WWg" && a.q !== "M") m += 1; // pronto a combattere
     return m;
   }
+  const lower = (q) => (q === "E" ? "O" : "M");
+  const meleeQ = (p) => (p.mixed ? lower(p.q) : p.q); // unità miste: in mischia una qualità in meno (pag. 20)
 
   // ---------- dadi ----------
   const d6 = (rnd) => 1 + Math.floor(rnd() * 6);
@@ -149,39 +174,42 @@
     if (!tA && pa.cat === "LI" && KILL.includes(pb.cat)) return { lossA: 99, lossB: 0, roll: null, auto: "A" };
     if (!tB && pb.cat === "LI" && KILL.includes(pa.cat)) return { lossA: 0, lossB: 99, roll: null, auto: "B" };
     // attaccata sul fianco o retro da truppe non leggere: fattore 0; da truppe leggere (o senza conformarsi): solo le abilità annullate
+    const chg = ctx.chg || (a.chg ? 1 : b.chg ? -1 : 0), cA = whoCharges(pa, pb, chg), cB = -cA; const sch = ctx.first && (pa.cat === "SCh" || pb.cat === "SCh");
     const nA = !!(ctx.flankA || ctx.noAbilA), nB = !!(ctx.flankB || ctx.noAbilB);
-    const side = (x, y, flank, sup, noAb, terr, extra) => {
+    const side = (x, y, flank, sup, noAb, terr, extra, c, yNo) => {
       let f = flank ? 0 : cf(x.p, y.p, open);
       if (x.p.cat === "SCh" || y.p.cat === "SCh") { if (ctx.first && y.p.cat === "SCh" && !["LI", "LH", "LMI", "WWg", "El"].includes(x.p.cat)) f = 0; }
       if (y.p.cat === "Art" && !y.p.light && !["LI", "LH"].includes(x.p.cat)) f += 1;
       f += terrPen(x.p, terr);
-      if (ctx.first && !noAb && !(y.p.cat === "WWg" && x.p.cat !== "El")) f += firstTurn(x.p, y.p, terr) - (x.p.polearm && y.p.mounted && y.p.cat !== "El" && x.chg ? 1 : 0); // asta: solo se riceve la carica
+      if (ctx.first && !noAb && !(y.p.cat === "WWg" && x.p.cat !== "El")) f += firstTurn(x.p, yNo ? { ...y.p, spear: false, impact: false, stakes: false } : y.p, terr, c); // un'unità presa sul fianco non annulla le abilità di chi la attacca
+      if (!flank) f += steady(x.p, yNo ? { ...y.p, stakes: false } : y.p, c);
       if (x.coh < x.p.coh) f -= 1; // disordine
       f += Math.min(3, sup) + extra; // appoggi (al massimo tre) e altri modificatori
       return f;
     };
-    const fa = side(a, b, ctx.flankA, ctx.supA, nA, tA, (ctx.sitA || 0) + (ctx.hiA || 0) + (ctx.genA || 0)), fb = side(b, a, ctx.flankB, ctx.supB, nB, tB, (ctx.sitB || 0) + (ctx.hiB || 0) + (ctx.genB || 0));
-    const dA = d6(rnd), dB = d6(rnd); let ra = qual(dA, pa.q), rb = qual(dB, pb.q); const qa = ra - dA, qb = rb - dB;
+    const fa = side(a, b, ctx.flankA, ctx.supA, nA, tA, (ctx.sitA || 0) + (ctx.hiA || 0) + (ctx.genA || 0), cA, nB), fb = side(b, a, ctx.flankB, ctx.supB, nB, tB, (ctx.sitB || 0) + (ctx.hiB || 0) + (ctx.genB || 0), cB, nA);
+    const dA = d6(rnd), dB = d6(rnd); let ra = qual(dA, meleeQ(pa)), rb = qual(dB, meleeQ(pb)); const qa = ra - dA, qb = rb - dB;
     if (fa > fb) ra += fa - fb; else rb += fb - fa;
     // armatura (pag. 17): annullata da elefanti, carica furiosa del primo turno, armatura uguale
-    const cfA = ctx.first && !nA && furious(pa, pb, tA), cfB = ctx.first && !nB && furious(pb, pa, tB);
+    const cfA = ctx.first && !nA && furious(pa, pb, tA, cA), cfB = ctx.first && !nB && furious(pb, pa, tB, cB);
     let arA = pa.armour, arB = pb.armour;
     if (pb.cat === "El" || cfB) arA = 0;
     if (pa.cat === "El" || cfA) arB = 0;
-    const bonusIfLose = (x, y, ar, arOpp, flank) => (ar > arOpp ? 1 : 0) + (x.p.support && !flank ? 1 : 0);
-    const bonusIfWin = (x, y, flank) => (!flank && (x.p.a2m || (x.p.polearm && y.p.mounted)) ? 1 : 0);
+    // supporto: solo al primo turno e se l'unità ha ricevuto la carica sul fronte (pag. 20); contro i carri falcati A2M e armature non contano
+    const bonusIfLose = (x, ar, arOpp, flank, c) => (ar > arOpp && !sch ? 1 : 0) + (x.p.support && !flank && ctx.first && c !== 1 ? 1 : 0);
+    const bonusIfWin = (x, y, flank) => (!flank && !sch && (x.p.a2m || (x.p.polearm && y.p.mounted)) ? 1 : 0);
     if (ra === rb) {
       // pareggio: A2M contro lancieri/picchieri aggiunge 1
-      if (pa.a2m && pb.spear && !nA) ra += 1 - (arB > arA ? 1 : 0);
-      if (pb.a2m && pa.spear && !nB) rb += 1 - (arA > arB ? 1 : 0);
+      if (pa.a2m && pb.spear && !nA && !sch) ra += 1 - (arB > arA ? 1 : 0);
+      if (pb.a2m && pa.spear && !nB && !sch) rb += 1 - (arA > arB ? 1 : 0);
     }
     let lossA = 0, lossB = 0;
     if (ra > rb) {
-      const m = ra + bonusIfWin(a, b, nA) - rb - bonusIfLose(b, a, arB, arA, nB);
+      const m = ra + bonusIfWin(a, b, nA) - rb - bonusIfLose(b, arB, arA, nB, cB);
       lossB = m <= 0 ? 0 : m <= 2 ? 1 : m <= 4 ? 2 : m <= 6 ? 3 : 99;
       if (lossB && cfA) lossB += 1;
     } else if (rb > ra) {
-      const m = rb + bonusIfWin(b, a, nB) - ra - bonusIfLose(a, b, arA, arB, nA);
+      const m = rb + bonusIfWin(b, a, nB) - ra - bonusIfLose(a, arA, arB, nA, cA);
       lossA = m <= 0 ? 0 : m <= 2 ? 1 : m <= 4 ? 2 : m <= 6 ? 3 : 99;
       if (lossA && cfB) lossA += 1;
     }
@@ -193,14 +221,16 @@
   function shoot(s, t, rnd, sup) {
     const ps = s.p, pt = t.p; if (!ps.shoot) return 0;
     if (ps.shoot === "javelin" && rnd() < 0.5) return 0; // gittata di 1 UD: spesso fuori portata
-    const dS = d6(rnd); let r = qual(dS, ps.q) + Math.min(3, sup || 0);
+    const dS = d6(rnd); let r = qual(dS, ps.half ? lower(ps.q) : ps.q) + Math.min(3, sup || 0);
     if (ps.light) r -= 1;
     if (s.coh < ps.coh) r -= 1;
     if (!ps.light && ps.foot && ["bow", "xbow", "firearm", "longbow"].includes(ps.shoot) && pt.mounted && ps.cat !== "WWg") r += 1;
     if (ps.shoot === "art" && (pt.cat === "El" || pt.cat === "WWg")) r += 1;
-    let prot = pt.prot + (pt.pavise ? 1 : 0);
-    if ((ps.shoot === "xbow" || ps.shoot === "firearm") && pt.cat !== "WWg" && pt.cat !== "El") prot = Math.min(prot, 1);
+    if (ps.incend && (pt.cat === "El" || pt.cat === "WWg")) r += 1;
+    let prot = pt.prot;
+    if ((ps.shoot === "xbow" || ps.shoot === "firearm") && pt.cat !== "WWg" && pt.cat !== "El") prot = 1; // protezione 1 per tutti (pag. 58)
     if (ps.shoot === "longbow" && !pt.light && pt.cat !== "Art" && pt.cat !== "WWg") prot = Math.max(0, prot - 1);
+    if (ps.shoot === "art" || ps.incend) { if (!pt.light) prot = 0; } else if (pt.pavise) prot += 1; // artiglieria e incendiari: niente protezione né pavese
     const dT = d6(rnd); const d = qual(dT, pt.q) + prot;
     shoot.last = { dS, dT, r, d }; // dadi e totali dell'ultimo tiro, per il resoconto
     return r > d ? 1 : 0;
@@ -430,6 +460,6 @@
     return { W: (sim.W * K + real.W) / (K + n), D: (sim.D * K + real.D) / (K + n), L: (sim.L * K + real.L) / (K + n), real: n };
   }
 
-  const api = { profile, cf, melee, shoot, armyUnits, typicalArmy, estimate, battle, blend, regionsOf, upgradeEffect, rng, firstTurn, terrPen, furious };
+  const api = { profile, cf, melee, shoot, armyUnits, typicalArmy, estimate, battle, blend, regionsOf, upgradeEffect, rng, firstTurn, impactOn, steady, terrPen, furious };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.ADLG_SIM = api;
 })(typeof window !== "undefined" ? window : globalThis);

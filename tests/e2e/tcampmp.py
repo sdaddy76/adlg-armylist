@@ -99,7 +99,9 @@ with sync_playwright() as p:
     # iscrizione: Romani, capitale Roma, un esercito generato da 200 (il 250 non deve esserci)
     opts = pg.evaluate("()=>[...document.querySelectorAll('#cjP option')].map(o=>+o.value)")
     if max(opts) > 200: errs.append('taglie oltre il massimo: %s' % opts)
-    pg.select_option('#cjL', '53'); pg.wait_for_timeout(300); pg.select_option('#cjC', 'roma'); pg.select_option('#cjP', '200'); pg.click('#cjAdd'); pg.wait_for_timeout(600)
+    pg.select_option('#cjL', '53'); pg.wait_for_timeout(300); 
+    if 'Roma' not in pg.inner_text('#cjCap') or pg.locator('#cjC').count(): errs.append('capitale di Roma non automatica')
+    pg.select_option('#cjP', '200'); pg.click('#cjAdd'); pg.wait_for_timeout(600)
     pg.click('#cjGo'); pg.wait_for_timeout(1500)
     pa = [x for x in DB['pl'] if x['user_id'] == A]
     if not pa: errs.append('iscrizione non salvata')

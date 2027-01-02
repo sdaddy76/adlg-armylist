@@ -6,7 +6,7 @@ from urllib.parse import urlparse
 b64 = lambda o: base64.urlsafe_b64encode(json.dumps(o).encode()).decode().rstrip('=')
 exp = int(time.time()) + 36000; A, B, CID = 'u-aaa', 'u-bbb', '11111111-2222-3333-4444-555555555555'
 U = [{"id": B, "name": "Bruno Bì", "club": "Club Uno"}, {"id": "u-ccc", "name": "Carla C", "club": "Club Due"}, {"id": "u-ddd", "name": "Dario D", "club": None}]
-CAMP = {"id": CID, "created_at": "2026-12-30T10:00:00Z", "created_by": A, "name": "Guerra di prova", "theme": "punic", "open": False, "has_pass": True, "budget": 400, "lists": [53, 55], "max_players": 4, "turn_hours": 48, "rules": {"armyMax": 200, "year": -216}, "status": "signup", "state": None, "ver": 0, "deadline": None, "winner": None}
+CAMP = {"id": CID, "created_at": "2026-12-30T10:00:00Z", "created_by": A, "name": "Guerra di prova", "theme": "roman", "open": False, "has_pass": True, "budget": 400, "lists": [43, 53, 55, 284], "max_players": 4, "turn_hours": 48, "rules": {"armyMax": 200, "year": -216}, "status": "signup", "state": None, "ver": 0, "deadline": None, "winner": None}
 INV = set(); JOIN = []; errs = []
 def sess(u): return {"access_token": b64({"alg": "HS256", "typ": "JWT"}) + "." + b64({"sub": u, "exp": exp, "role": "authenticated"}) + ".x", "refresh_token": "r", "expires_at": exp, "expires_in": 36000, "token_type": "bearer", "user": {"id": u, "email": u + "@example.com", "aud": "authenticated", "role": "authenticated"}}
 def handler(me):
@@ -49,6 +49,12 @@ with sync_playwright() as p:
         pb = page(b, B, w); pb.goto('http://localhost:8771/?test=1#home'); pb.reload(); pb.wait_for_selector('#cpInvBar', timeout=15000); print(pb.inner_text('#cpInvBar'))
         pb.click('#cpInvBar a'); pb.wait_for_selector('#cjL', timeout=15000); t = pb.inner_text('#sfidaBody')
         if pb.locator('#cjPass, .sftabs, #cpInvQ, #sfPass').count() or 'Sei invitato' not in t: errs.append('pagina dell\'invitato')
+        for l, cap in (('43', 'Alexandria'), ('53', 'Roma'), ('55', 'Carthago')):
+            pb.select_option('#cjL', l); pb.wait_for_timeout(200)
+            if cap not in pb.inner_text('#cjCap'): errs.append('capitale di %s' % l)
+        pb.select_option('#cjL', '284'); pb.wait_for_timeout(200); o = pb.locator('#cjC option').all_inner_texts()
+        if len(o) < 20 or {'Alexandria', 'Roma', 'Carthago'} & set(o): errs.append('capitali a scelta: %s' % o)
+        pb.select_option('#cjL', '43'); pb.wait_for_timeout(200)
         pb.screenshot(path=f'/tmp/inv_b{w}.png', full_page=True)
         if pb.evaluate("()=>document.documentElement.scrollWidth>innerWidth+1"): errs.append('pagina più larga dello schermo a %d' % w)
         pb.goto('http://localhost:8771/?test=1#sfida-camp'); pb.wait_for_selector('.vminv', timeout=10000)

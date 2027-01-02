@@ -20,3 +20,7 @@ npm i world-atlas@2 topojson-client d3-geo d3-delaunay
 node gen3.mjs /tmp/campaign-maps.js            # tutte
 node gen3.mjs /tmp/campaign-maps.js crociate   # solo quelle indicate
 ```
+
+## Capitali storiche
+
+`homes.mjs` contiene la sede di ogni lista e genera `js/campaign-homes.js`: chi si iscrive a una campagna parte dalla città della mappa più vicina alla sede della sua lista.

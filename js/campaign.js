@@ -1093,13 +1093,18 @@
 
   function renderJoin(box, c, meP, takenL, takenC, needPass, otherL) { const th = THEMES[c.theme]; const RU = c.rules || {}; const yr = RU.year != null ? RU.year : null;
     const lists = (c.lists || []).filter((id) => LISTS()[id]); const freeL = lists.filter((id) => !takenL.includes(id)); const freeC = cities(c.theme).filter((r) => !takenC.includes(r[0]));
-    if (!JOIN || JOIN.id !== c.id) JOIN = { id: c.id, list: meP ? meP.list_id : freeL[0], cap: meP ? meP.cap : (freeC[0] || [])[0], armies: meP ? clone(meP.armies) : [], pass: "" };
-    const J = JOIN; if (!freeL.includes(J.list)) { J.list = freeL[0]; J.armies = []; }
+    if (!JOIN || JOIN.id !== c.id) JOIN = { id: c.id, list: meP ? meP.list_id : freeL[0], cap: meP ? meP.cap : null, armies: meP ? clone(meP.armies) : [], pass: "" };
+    const J = JOIN; if (!freeL.includes(J.list)) { J.list = freeL[0]; J.armies = []; J.cap = null; }
+    // ogni lista parte dalla sua capitale storica; si sceglie solo se la sua terra non è su questa mappa
+    const own = {}; Object.values(th.factions).forEach((f) => f.lists.forEach((l) => (own[l] = own[l] || f.cap))); const HM = window.ADLG_CPHOMES(c.theme, lists, own), hm = HM[J.list] || {}; const kept = new Set(Object.entries(HM).filter(([l, h]) => h.near && +l !== J.list).map(([, h]) => h.id));
+    const isFree = (r) => freeC.some((x) => x[0] === r), open1 = freeC.filter((r) => !kept.has(r[0])), choice = open1.length ? open1 : freeC; const home = hm.id && isFree(hm.id) ? hm.id : (hm.next || []).find((r) => choice.some((x) => x[0] === r)) || (choice[0] || [])[0];
+    if (hm.near || !J.cap || !choice.some((r) => r[0] === J.cap)) J.cap = home; const R0 = Object.fromEntries(th.regions.map((r) => [r[0], r])), cName = (id) => (R0[id] ? esc(R0[id][8] || R0[id][1]) : "?");
     const used = J.armies.reduce((t, a) => t + a.points + (a.scout ? SCOUT_COST : 0), 0), left = c.budget - used; const mineL = (window.__CP_MINE || []).filter((m) => m.list_id === J.list && m.points <= left && m.points <= (RU.armyMax || 1000));
     const el = document.createElement("div"); el.className = "card cpjoin"; box.appendChild(el);
     el.innerHTML = `<h3>${meP ? "✏ " + T("cpEditJoin") : "✍ " + T("cpJoin")}</h3>
-      <div class="row wrapr"><label>${T("cpArmyList")} <select id="cjL">${lists.map((id) => `<option value="${id}"${id === J.list ? " selected" : ""}${takenL.includes(id) ? " disabled" : ""}>${esc(listLbl(id))}${takenL.includes(id) ? " — " + T("cpTaken") : ""}</option>`).join("")}</select></label>
-        <label>${T("cpCapital")} <select id="cjC">${cities(c.theme).map((r) => `<option value="${r[0]}"${r[0] === J.cap ? " selected" : ""}${takenC.includes(r[0]) ? " disabled" : ""}>${esc(r[8] || r[1])} (${esc(r[1])})${takenC.includes(r[0]) ? " — " + T("cpTaken") : ""}</option>`).join("")}</select></label></div>
+      <div class="row wrapr"><label>${T("cpArmyList")} <select id="cjL">${lists.map((id) => `<option value="${id}"${id === J.list ? " selected" : ""}${takenL.includes(id) ? " disabled" : ""}>${esc(listLbl(id))}${takenL.includes(id) ? " — " + T("cpTaken") : HM[id] && HM[id].near ? " · 👑 " + cName(HM[id].id) : ""}</option>`).join("")}</select></label>
+        ${hm.near ? `<span id="cjCap">👑 ${T("cpCapital")}: <b>${cName(J.cap)}</b></span>` : `<label>${T("cpCapital")} <select id="cjC">${choice.map((r) => `<option value="${r[0]}"${r[0] === J.cap ? " selected" : ""}>${cName(r[0])}</option>`).join("")}</select></label>`}</div>
+      <p class="small mut">${T(!hm.near ? "cpHomeFree" : J.cap === hm.id ? "cpHomeOwn" : "cpHomeTaken")}</p>${meP && meP.list_id === J.list && meP.cap !== J.cap ? `<p class="msg err">${T("cpHomeFix", { a: R0[meP.cap] ? R0[meP.cap][8] || R0[meP.cap][1] : meP.cap })}</p>` : ""}
       <p>${T("cpBuildLeft", { n: left, t: c.budget })}</p>
       <p class="small">📜 ${esc(rulesTxt(c))}</p>
       <div class="row wrapr"><label>${T("cpArmyPts")} <select id="cjP">${ARMY_SIZES.filter((p) => p <= left && p <= (RU.armyMax || 1000)).map((p) => `<option${p === 200 ? " selected" : ""}>${p}</option>`).join("")}</select></label>
@@ -1110,7 +1115,7 @@
       ${needPass ? `<label>🔒 ${T("cpPassL")} <input id="cjPass" type="password" autocomplete="off"></label>` : ""}
       <p><button type="button" class="pri" id="cjGo"${J.armies.length && J.list && J.cap ? "" : " disabled"}>✅ ${T(meP ? "cpJoinSave" : "cpJoinGo")}</button></p>`;
     const q = (s) => el.querySelector(s); const redraw = () => { el.remove(); renderJoin(box, c, meP, takenL, takenC, needPass); };
-    q("#cjL").onchange = (e) => { J.list = +e.target.value; J.armies = []; redraw(); }; q("#cjC").onchange = (e) => (J.cap = e.target.value);
+    q("#cjL").onchange = (e) => { J.list = +e.target.value; J.armies = []; J.cap = null; redraw(); }; if (q("#cjC")) q("#cjC").onchange = (e) => (J.cap = e.target.value);
     q("#cjAdd").onclick = async () => { const from = q("#cjF").value; let ar, pts;
       if (from) { const { data } = await sb().from("armylists").select("data,points,total,list_id").eq("id", from).maybeSingle(); if (!data) return; ar = clone(data.data.army || data.data); pts = ar.points || data.points;
         if (cost(ar) > ar.points) return AP().toast(T("cpTooMuch", { n: cost(ar), l: ar.points })); ar.year = yr;

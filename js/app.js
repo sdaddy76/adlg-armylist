@@ -59,7 +59,8 @@ function upName(n) {
   for (const [re, tr] of I.W.words) if (re.test(s)) { s = s.replace(re, tr[LANG]); done = true; }
   return done ? s : n;
 }
-function listName(L) { return LANG === "it" ? L.name : (L.name_en || L.name); }
+// nome dell'esercito nella lingua dell'utente: fr/es/de nel dizionario con chiave «#numero» (il francese è quello ufficiale)
+function listName(L) { if (LANG === "it") return L.name; const d = LANG !== "en" && LTX["#" + L.id]; return (d && d[LANG]) || L.name_en || L.name; }
 // testi delle liste (note, opzioni, alleati, strateghi, regole): dizionario data/lists_i18n.json, poi anni e frasi di data in automatico
 let LTX = {};
 const ERA_TXT = { en: ["BC", "AD"], fr: ["av. J.-C.", "apr. J.-C."], es: ["a.C.", "d.C."], de: ["v. Chr.", "n. Chr."] };
@@ -151,7 +152,7 @@ function optsOf(c) { return c.ally ? c.ally.options : army.options; }
 function allowedIds() { const t = tourOf(); return t ? ids.filter((i) => A.tournamentAllows(LISTS[i], t)) : ids; }
 function setupBuilder() {
   const ok = allowedIds();
-  $("selList").innerHTML = `<option value="">— ${T("chooseArmy")} —</option>` + ok.map((i) => `<option value="${i}">${i} – ${esc(listName(LISTS[i]))} (${esc(LISTS[i].dates)})</option>`).join("");
+  $("selList").innerHTML = `<option value="">— ${T("chooseArmy")} —</option>` + ok.map((i) => `<option value="${i}">${i} – ${esc(listName(LISTS[i]))} (${esc(TD(LISTS[i].dates))})</option>`).join("");
   $("selTour").innerHTML = `<option value="">${T("noTournament")}</option>` + TOURS.filter((t) => t.published || (profile && profile.is_admin) || (army && army.tournament === t.id)).map((t) => `<option value="${t.id}">${esc(t.name)}${t.published ? "" : " (" + T("draft") + ")"}${t.event_date ? " – " + tourDates(t) : ""}${t.location ? " – " + esc(t.location) : ""}</option>`).join("");
   $("selTour").value = (army && army.tournament) || "";
 }
@@ -238,7 +239,7 @@ function renderMain() {
     saveLocal(); return;
   }
   armyLook(L);
-  $("listInfo").innerHTML = `<b>#${L.id} ${esc(L.name)}</b>${L.name_en ? ` <i>(${esc(L.name_en)})</i>` : ""} · ${esc(TD(L.dates))}${subPeriod(L.id) ? ` · ${T(subPeriod(L.id)[0])}` : ""} · ${T("colTerr")}: ${esc(listTerr(L))} · ${T("command")} +${L.command}${L.commandAlt ? ` (+${L.commandAlt.value} ${esc(L.commandAlt.cond)})` : ""}` +
+  $("listInfo").innerHTML = `<b>#${L.id} ${esc(listName(L))}</b>${L.name_en && L.name_en !== listName(L) ? ` <i>(${esc(L.name_en)})</i>` : ""} · ${esc(TD(L.dates))}${subPeriod(L.id) ? ` · ${T(subPeriod(L.id)[0])}` : ""} · ${T("colTerr")}: ${esc(listTerr(L))} · ${T("command")} +${L.command}${L.commandAlt ? ` (+${L.commandAlt.value} ${esc(L.commandAlt.cond)})` : ""}` +
     (army.points !== 200 ? " " + T("cmdAt", { p: army.points, c: A.commandFor(L.command, army.points) }) : "") +
     (L.strategists.length ? ` · ${T("strategist")}: ${esc(L.strategists.map(TD).join(", "))}` : "");
   $("optBox").innerHTML = optionBoxes(L, army.options, "main");
@@ -256,7 +257,7 @@ function renderField() {
   renderDeploy(cost);
   $("field").innerHTML = `<div class="fhead">
       <div class="ftitle">${bannerOf(L.id, 92, "fbanner")}<div><h2>${esc(armyName || listName(L))}</h2>
-        <p>#${L.id} ${esc(L.name)}${L.name_en && LANG !== "it" ? "" : ""} · ${esc(TD(L.dates))} · ${esc(listTerr(L))}${tt ? ` · <span class="ftour">${esc(tt.name)}</span>` : ""}</p></div></div>
+        <p>#${L.id} ${esc(listName(L))} · ${esc(TD(L.dates))} · ${esc(listTerr(L))}${tt ? ` · <span class="ftour">${esc(tt.name)}</span>` : ""}</p></div></div>
       <div class="fpts ${over ? "over" : ""}"><b>${cost.total}</b><small>/ ${pts} pt</small><div class="pbar">${seg}</div>
         <div class="fcoh">${(() => { const k = A.cohesion(army, LISTS), m = A.commandInfo(army, LISTS); return `${k.units} ${T("unitsWord")} · ${T("armyBreak")}: <b>${k.breakPoint}</b> · ${T("cmdValue")}: <b>+${m.used}/+${m.max}</b> · ${T("initiative")}: <b>${A.initiative(army, LISTS).total}</b>`; })()}</div></div>
     </div>`;
@@ -1081,7 +1082,7 @@ function wireBuilder() {
   const qPick = (id) => { qHide(); if (id && LISTS[id]) { $("q").value = ""; $("q").blur(); openList(+id || id); window.scrollTo(0, 0); } };
   $("q").addEventListener("input", () => { const m = qMatches($("q").value);
     if (!$("q").value.trim()) return qHide();
-    $("qSug").innerHTML = m.length ? m.map((i, k) => `<button type="button" role="option" data-qpick="${i}"${k === 0 ? ' class="on"' : ""}><b>${i}</b> ${esc(listName(LISTS[i]))} <small>${esc(LISTS[i].dates || "")}</small></button>`).join("")
+    $("qSug").innerHTML = m.length ? m.map((i, k) => `<button type="button" role="option" data-qpick="${i}"${k === 0 ? ' class="on"' : ""}><b>${i}</b> ${esc(listName(LISTS[i]))} <small>${esc(TD(LISTS[i].dates) || "")}</small></button>`).join("")
       : `<div class="mut qnone">${esc(T("notFound", { q: $("q").value.trim() }))}</div>`;
     $("qSug").hidden = false; $("q").setAttribute("aria-expanded", "true"); });
   $("q").addEventListener("keydown", (e) => { const bs = [...$("qSug").querySelectorAll("[data-qpick]")]; const cur = bs.findIndex((b) => b.classList.contains("on"));
@@ -1662,7 +1663,7 @@ function renderFinder(arg) {
       <details class="fpick" ${FIND.open ? "open" : ""}><summary>${T("fdTypes")} (${types.length})</summary><input type="search" id="fdQ" placeholder="${esc(T("fdSearch"))}" value="${esc(FIND.q)}">
         <div class="ftypes">${["lh", "cv", "kn", "ch", "el", "hi", "mi", "sh", "li", "lv", "art", null].map((g) => { const gt = types.filter((x) => x.g === g); if (!gt.length) return "";
           return `<div class="fgrp"><b>${g ? T("ug_" + g) : T("fdOther")}</b>${gt.map((x) => `<label data-fq="${esc((x.n + " " + x.k).toLowerCase())}"><input type="checkbox" data-ftype="${esc(x.k)}" ${FIND.types.has(x.k) ? "checked" : ""}> ${esc(x.n)}</label>`).join("")}</div>`; }).join("")}</div></details></div>
-    ${sel.length ? `<div class="card"><h3>${T("fdResults", { n: res.length })}</h3>${res.length ? `<div class="flist">${res.map((r) => `<div class="fres">${bannerOf(r.L.id, 34)}<div class="fresb"><b>#${r.L.id} ${esc(listName(r.L))}</b> <span class="mut small">${esc(r.L.dates || "")}</span>
+    ${sel.length ? `<div class="card"><h3>${T("fdResults", { n: res.length })}</h3>${res.length ? `<div class="flist">${res.map((r) => `<div class="fres">${bannerOf(r.L.id, 34)}<div class="fresb"><b>#${r.L.id} ${esc(listName(r.L))}</b> <span class="mut small">${esc(TD(r.L.dates) || "")}</span>
         <div class="fchips">${r.per.map(chip).join("")}</div></div><button class="${t ? "pri" : ""}" data-fopen="${r.L.id}">${t ? T("createForT") : T("fdOpen")}</button></div>`).join("")}</div>` : `<p class="mut">${T("fdNone")}</p>`}
       <p class="mut small">${T("fdHow")}</p></div>` : ""}`;
   const again = () => renderFinder();
@@ -1894,7 +1895,7 @@ async function runSearch() {
     <th class="n" data-s="n">${T("colCode")}</th><th data-s="t">${T("colName")}</th><th class="n" data-s="n">${T("colDates")}</th><th data-s="n">${T("perType")}</th><th data-s="t">${T("colTerr")}</th>
     ${session ? `<th class="n" data-s="n">${T("colSaved")}</th><th class="n" data-s="n">${T("players")}</th><th class="n" data-s="n">${T("avgPts")}</th><th class="n" data-s="n">${T("pctValid")}</th>${used && Object.values(used).some((x) => x.last_saved) ? `<th class="n" data-s="t">${T("colLast")}</th>` : ""}` : ""}</tr></thead><tbody>` +
     hit.map((i) => { const L = LISTS[i], u = used && used[i], hasLast = used && Object.values(used).some((x) => x.last_saved);
-      return `<tr><td class="n">${i}</td><td data-v="${esc(listName(L))}"><a href="#stats-${i}">${esc(listName(L))}</a> <a href="#" data-goto="${i}" class="mut" title="${T("openInBuilder")}">→</a></td><td class="n" data-v="${L.years ? L.years[0] : ""}">${esc(L.dates || "")}</td><td data-v="${i}">${subPeriod(i) ? T(subPeriod(i)[0]) : ""}</td><td class="terr">${esc(listTerr(L))}</td>` +
+      return `<tr><td class="n">${i}</td><td data-v="${esc(listName(L))}"><a href="#stats-${i}">${esc(listName(L))}</a> <a href="#" data-goto="${i}" class="mut" title="${T("openInBuilder")}">→</a></td><td class="n" data-v="${L.years ? L.years[0] : ""}">${esc(TD(L.dates) || "")}</td><td data-v="${i}">${subPeriod(i) ? T(subPeriod(i)[0]) : ""}</td><td class="terr">${esc(listTerr(L))}</td>` +
         (session ? `<td class="n">${u ? u.n_lists : 0}</td><td class="n">${u ? u.n_players : dash}</td><td class="n">${u ? u.avg_total : dash}</td><td class="n" data-v="${u ? u.pct_valid : ""}">${u ? u.pct_valid + "%" : dash}</td>${hasLast ? `<td class="n" data-v="${u && u.last_saved || ""}">${u && u.last_saved ? new Date(u.last_saved + "T12:00:00").toLocaleDateString("it-IT", DNUM) : dash}</td>` : ""}` : "") + `</tr>`; }).join("") +
     `</tbody></table></div>` : `<p class="mut">${T("srchNone")}</p>`);
 }
@@ -4273,7 +4274,7 @@ function printArmy() {
     .kp{display:flex;gap:10px;margin:8px 0;flex-wrap:wrap}.kp div{border:1px solid #c9b48a;border-radius:6px;padding:4px 10px;text-align:center}.kp b{display:block;font-size:16pt}
     .pc{break-inside:avoid}.ok{color:#2f6b3a}.err{color:#b3261e}svg.glyph{vertical-align:middle}.foot{margin-top:12px;font-size:9pt;color:#666;display:flex;justify-content:space-between}
     .sig{margin-top:20px;display:flex;gap:40px}.sig div{flex:1;border-top:1px solid #999;padding-top:2px;font-size:9pt;color:#666}</style></head><body>${G.defs()}${window.BANNERS ? window.BANNERS.defs() : ""}
-    <header>${bannerOf(army.list, 110)}<div><h1>${esc(armyName || listName(L))}</h1><div>ADLG V4 · #${L.id} ${esc(L.name)}${L.name_en ? ` (${esc(L.name_en)})` : ""} · ${esc(TD(L.dates))}</div>
+    <header>${bannerOf(army.list, 110)}<div><h1>${esc(armyName || listName(L))}</h1><div>ADLG V4 · #${L.id} ${esc(listName(L))}${L.name_en && L.name_en !== listName(L) ? ` (${esc(L.name_en)})` : ""} · ${esc(TD(L.dates))}</div>
       <div>${tourOf() ? `${T("tournament")}: <b>${esc(tourOf().name)}</b> · ` : ""}${who ? `${T("player")}: <b>${esc(who)}</b>` : ""}</div>${opts.length ? `<div>${T("exportOpts")}: ${esc(opts.join(", "))}</div>` : ""}</div></header>
     <div class="kp"><div><b>${cost.total}/${army.points}</b>pt</div><div><b>${k.units}</b>${T("unitsWord")}</div><div><b>${k.breakPoint}</b>${T("armyBreak")}</div><div><b>${A.initiative(army, LISTS).total}</b>${T("initiative")}</div><div><b>+${m.used}/+${m.max}</b>${T("cmdValue")}</div><div><b>${esc(listTerr(L))}</b>${T("colTerr")}</div></div>
     ${corps}

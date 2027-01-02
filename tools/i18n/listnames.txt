@@ -1,0 +1,300 @@
+1|Sumer y Acad|Sumer und Akkad
+2|Sucesores sumerios|Sumerische Nachfolger
+3|Amorreos y montañeses|Amoriter und Bergvölker
+4|Elamitas|Elamiter
+5|Antiguos asirios y babilonios|Altassyrer und Altbabylonier
+6|Babilonios casitas|Kassitische Babylonier
+7|Asirios|Assyrer
+8|Neobabilonios|Neubabylonier
+9|Imperio asirio y sargónidas|Assyrisches Reich und Sargoniden
+10|Egipcios del Imperio Antiguo y Medio|Ägypter des Alten und Mittleren Reiches
+11|Nubios|Nubier
+12|Libios|Libyer
+13|Hicsos|Hyksos
+14|Egipcios del Imperio Nuevo|Ägypter des Neuen Reiches
+15|Egipcios libios|Libysche Ägypter
+16|Egipcios kushitas|Kuschitische Ägypter
+17|Antiguos beduinos|Frühe Beduinen
+18|Ciudades-Estado sirias|Syrische Stadtstaaten
+19|Omán y Estados del Golfo|Oman und Golfstaaten
+20|Hititas|Hethiter
+21|Hurritas y Mitani|Hurriter und Mittani
+22|Siria, Canaán y Ugarit|Syrien, Kanaan und Ugarit
+23|Antiguos hebreos|Frühe Hebräer
+24|Pueblos del Mar|Seevölker
+25|Filisteos|Philister
+26|Arameos y neohititas|Aramäer und Neo-Hethiter
+27|Urartu|Urartu
+28|Medos|Meder
+29|Frigios|Phryger
+30|Micénicos|Mykener
+31|Griegos geométricos|Griechen der geometrischen Zeit
+32|Fenicios de Chipre|Phönizier Zyperns
+33|Celtas|Kelten
+34|Valle del Indo|Industal
+35|Indios védicos|Vedische Inder
+36|Chinos Erlitou y Shang|Chinesen Erlitou und Shang
+37|Chinos Zhou y Primaveras y Otoños|Chinesen Zhou und Frühlings- und Herbstannalen
+38|Primeros macedonios|Frühe Makedonen
+39|Alejandro de Macedonia|Alexander von Makedonien
+40|Alejandro Magno|Alexander der Große
+41|Diádocos y sucesores|Diadochen und Nachfolger
+42|Seléucidas|Seleukiden
+43|Ptolemaicos|Ptolemäer
+44|Pirro|Pyrrhos
+45|Macedonios tardíos|Späte Makedonen
+46|Grecobactrianos y grecoindios|Gräko-Baktrier und Indo-Griechen
+47|Pueblos itálicos|Italische Völker
+48|Etruscos|Etrusker
+49|Romanos tulianos|Römer der Servianischen Ordnung
+50|Siracusa|Syrakus
+51|Campanos, lucanos, apulios y brucios|Kampaner, Lukaner, Apulier und Bruttier
+52|Romanos camilianos|Römer der Camillus-Zeit
+53|Romanos republicanos|Römer der Republik
+54|Primeros cartagineses|Frühe Karthager
+55|Cartagineses|Karthager
+56|Númidas|Numider
+57|Egipcios saítas|Saitische Ägypter
+58|Griegos cirenaicos|Griechen der Kyrenaika
+59|Kushitas meroíticos|Meroitische Kuschiten
+60|Griegos clásicos|Klassische Griechen
+61|Griegos helenísticos|Hellenistische Griechen
+62|Ilirios|Illyrer
+63|Tracios|Thraker
+64|Persas aqueménidas|Achämenidische Perser
+65|Lidios|Lyder
+66|Licios|Lykier
+67|Bitinios|Bithynier
+68|Persas aqueménidas tardíos|Späte achämenidische Perser
+69|Capadocios|Kappadokier
+70|Reino del Bósforo|Bosporanisches Reich
+71|Armenios|Armenier
+72|Gálatas|Galater
+73|Pérgamo|Pergamon
+74|Arameos helenísticos|Aramäische Reiche
+75|Primeros árabes|Frühe Araber
+76|Escitas|Skythen
+77|Sármatas|Sarmaten
+78|Vietnamitas|Vietnamesen
+79|Indios clásicos|Klassische Inder
+80|Reinos Combatientes|Streitende Reiche
+81|Qiang y Di|Qiang und Di
+82|Japoneses Yayoi|Japaner der Yayoi-Zeit
+83|Triunvirato romano|Römisches Triumvirat
+84|Guerras Serviles|Sklavenkriege
+85|Romanos del Alto Imperio|Römer der frühen Kaiserzeit
+86|Romanos del Medio Imperio|Römer der mittleren Kaiserzeit
+87|Romanos del Bajo Imperio|Römer der Spätantike
+88|Foederati romanos|Römische Foederati
+89|Galos|Gallier
+90|Antiguos hispanos|Alte Hispanier
+91|Germanos|Germanen
+92|Dacios y carpos|Daker und Karpen
+93|Visigodos|Westgoten
+94|Vándalos|Vandalen
+95|Ostrogodos|Ostgoten
+96|Gépidos, hérulos, taifales y esciros|Gepiden, Heruler, Taifalen und Skiren
+97|Francos, alamanes, burgundios y suevos|Franken, Alamannen, Burgunder und Sueben
+98|Antiguos britanos|Alte Britannier
+99|Caledonios, escotos y pictos|Kaledonier, Skoten und Pikten
+100|Sajones, anglos, frisones y jutos|Sachsen, Angeln, Friesen und Jüten
+101|Romano-britanos|Romano-Briten
+102|Partos|Parther
+103|Judíos de Judea|Juden in Judäa
+104|Comagene|Kommagene
+105|Mitrídates|Mithridates
+106|Palmira|Palmyra
+107|Kushán|Kuschan
+108|Alanos|Alanen
+109|Persas sasánidas|Sassanidische Perser
+110|Hunos|Hunnen
+111|Hunos heftalitas|Hephthalitische Hunnen
+112|Blemios y nobatas|Blemmyer und Nobaten
+113|Moros|Mauren
+114|Reino de Aksum|Reich von Aksum
+115|Xiongnu|Xiongnu
+116|Chinos Han|Chinesen der Han
+117|Xianbei|Xianbei
+118|Chinos de los Tres Reinos|Chinesen der Drei Reiche
+119|Dinastías chinas del Norte y del Sur|Chinesische Nördliche und Südliche Dynastien
+120|Indios tamiles|Tamilische Inder
+121|Coreanos de los Tres Reinos|Koreaner der Drei Reiche
+122|Japoneses Kofun-Nara|Japaner der Kofun- und Nara-Zeit
+123|Emishi|Emishi
+124|Bizantinos de Justiniano|Byzantiner Justinians
+125|Bizantinos de Mauricio|Byzantiner des Maurikios
+126|Bizantinos temáticos|Thematische Byzantiner
+127|Bizantinos de Nicéforo|Byzantiner des Nikephoros
+128|Principado de Armenia|Fürstentum Armenien
+129|Armenios bagrátidas|Bagratidische Armenier
+130|Conquista árabe|Arabische Eroberung
+131|Árabes omeyas|Umayyadische Araber
+132|Árabes del norte de África|Araber Nordafrikas
+133|Árabes andalusíes|Andalusische Araber
+134|Árabes abasíes|Abbasidische Araber
+135|Árabes en la India|Araber in Indien
+136|Jorasaníes|Chorasanier
+137|Egipcios tuluníes e ijshidíes|Ägypter der Tuluniden und Ichschididen
+138|Dinastías beduinas|Beduinendynastien
+139|Sogdianos y ciudades-Estado de Asia Central|Sogdier und Stadtstaaten Zentralasiens
+140|Turcos de Asia Central|Türken Zentralasiens
+141|Visigodos en Hispania|Westgoten in Spanien
+142|Vándalos en África|Vandalen in Afrika
+143|Lombardos|Langobarden
+144|Ostrogodos en Italia|Ostgoten in Italien
+145|Escoto-irlandeses tardíos|Späte Skoten und Iren
+146|Britania posromana|Nachrömisches Britannien
+147|Pictos tardíos|Späte Pikten
+148|Francos merovingios|Merowingische Franken
+149|Bretones de Armórica|Bretonen der Aremorica
+150|Galeses|Waliser
+151|Anglosajones|Angelsachsen
+152|Asturias, León y Navarra|Asturien, León und Navarra
+153|Francos carolingios|Karolingische Franken
+154|Francos tardíos|Späte Franken
+155|Vikingos y Leidang|Wikinger und Leidang
+156|Irlandeses|Iren
+157|Escoceses|Schotten
+158|Eslavos|Slawen
+159|Ávaros|Awaren
+160|Búlgaros|Bulgaren
+161|Jázaros|Chasaren
+162|Serbocroatas|Serben und Kroaten
+163|Magiares|Magyaren
+164|Pechenegos|Petschenegen
+165|Rus|Rus
+166|Nubios cristianos|Christliche Nubier
+167|Beja|Bedscha
+168|Birmanos|Birmanen
+169|Rebeldes vietnamitas|Vietnamesische Rebellen
+170|Indios hindúes|Hinduistische Inder
+171|Chinos Sui y Tang|Chinesen der Sui und Tang
+172|Tibetanos|Tibeter
+173|Imperio jemer y Champa|Khmer-Reich und Champa
+174|Nanzhao y Dali|Nanzhao und Dali
+175|Chinos Tang y de las Cinco Dinastías|Chinesen der Tang und der Fünf Dynastien
+176|Japoneses Heian|Japaner der Heian-Zeit
+177|Turcos shatuo|Shatuo-Türken
+178|Mongoles tribales|Mongolische Stämme
+179|Normandos|Normannen
+180|Anglodaneses|Anglo-Dänen
+181|Anglonormandos|Anglonormannen
+182|Franceses feudales|Feudale Franzosen
+183|Ingleses feudales|Feudale Engländer
+184|Escoceses feudales|Feudale Schotten
+185|Galeses feudales|Feudale Waliser
+186|Angloirlandeses feudales|Feudale Anglo-Iren
+187|Escoceses de las Islas y Highlanders|Inselschotten und Highlander
+188|Reino de Sicilia|Königreich Sizilien
+189|Comunas italianas|Italienische Kommunen
+190|Españoles feudales|Feudale Spanier
+191|Alemanes feudales|Feudale Deutsche
+192|Bizantinos constantinianos|Konstantinische Byzantiner
+193|Bizantinos Comnenos|Komnenische Byzantiner
+194|Armenios de Cilicia|Armenier Kilikiens
+195|Cruzados|Kreuzfahrer
+196|Cruzados tardíos|Späte Kreuzfahrer
+197|Francos de Chipre|Franken auf Zypern
+198|Imperio latino de Oriente|Lateinisches Kaiserreich
+199|Dinastías daylamíes|Dailamitische Dynastien
+200|Dinastías kurdas|Kurdische Dynastien
+201|Gaznávidas|Ghaznawiden
+202|Egipcios fatimíes|Fatimidische Ägypter
+203|Turcos selyúcidas|Seldschukische Türken
+204|Reinos de taifas|Taifa-Königreiche
+205|Sirios|Syrer
+206|Gúridas|Ghuriden
+207|Egipcios ayubíes|Ayyubidische Ägypter
+208|Corasmios|Choresmier
+209|Imperios sahelianos|Sahelreiche
+210|Tuaregs|Tuareg
+211|Bereberes|Berber
+212|Reinos africanos|Afrikanische Königreiche
+213|Polacos feudales|Feudale Polen
+214|Húngaros feudales|Feudale Ungarn
+215|Georgianos|Georgier
+216|Rusos feudales|Feudale Russen
+217|Cumanos|Kumanen
+218|Escandinavos feudales|Feudale Skandinavier
+219|Prusianos y estonios|Prußen und Esten
+220|Caballeros teutónicos|Deutscher Orden
+221|Samuráis|Samurai
+222|Kitán-Liao|Kitan-Liao
+223|Coreanos Goryeo|Koreaner der Goryeo
+224|Vietnamitas medievales|Mittelalterliche Vietnamesen
+225|Chinos Song|Chinesen der Song
+226|Xi Xia|Xi Xia
+227|Yurchen-Jin|Dschurdschen-Jin
+228|Kara-Kitai|Kara-Kitai
+229|Imperio mongol|Mongolisches Reich
+230|Reino de Granada|Königreich Granada
+231|Suizos|Schweizer
+232|Escoceses medievales|Mittelalterliche Schotten
+233|Irlandeses medievales|Mittelalterliche Iren
+234|Angloirlandeses medievales|Mittelalterliche Anglo-Iren
+235|Condotieros italianos|Italienische Condottieri
+236|Ingleses de la Guerra de los Cien Años|Engländer des Hundertjährigen Krieges
+237|Franceses de la Guerra de los Cien Años|Franzosen des Hundertjährigen Krieges
+238|Alemanes medievales|Mittelalterliche Deutsche
+239|Españoles medievales|Mittelalterliche Spanier
+240|Reino de Navarra|Königreich Navarra
+241|Compañías libres|Freie Kompanien
+242|Borgoñones|Burgunder
+243|Flamencos|Flamen
+244|Galeses medievales|Mittelalterliche Waliser
+245|Ordenanza francesa|Französische Ordonnanz
+246|Ordenanza borgoñona|Burgundische Ordonnanz
+247|Guerra de las Dos Rosas|Rosenkriege
+248|Lituanos|Litauer
+249|Húngaros medievales|Mittelalterliche Ungarn
+250|Rusos moscovitas|Moskowitische Russen
+251|Escandinavos medievales|Mittelalterliche Skandinavier
+252|Horda de Oro|Goldene Horde
+253|Teutónicos medievales|Mittelalterlicher Deutscher Orden
+254|Polacos medievales|Mittelalterliche Polen
+255|Husitas|Hussiten
+256|Imperio serbio|Serbisches Reich
+257|Segundo Imperio búlgaro|Zweites Bulgarisches Reich
+258|Bizantinos tardíos|Späte Byzantiner
+259|Mamelucos|Mamluken
+260|Turcomanos|Turkmenen
+261|Turcos otomanos|Osmanische Türken
+262|Compañía Catalana|Katalanische Kompanie
+263|Orden de San Juan|Johanniterorden
+264|Chipre medieval|Mittelalterliches Zypern
+265|Valacos y moldavos|Walachen und Moldauer
+266|Albaneses|Albaner
+267|Imperio otomano|Osmanisches Reich
+268|Bizantinos asediados|Belagerte Byzantiner
+269|Persas islámicos|Islamische Perser
+270|Mongoles iljánidas|Ilchanidische Mongolen
+271|Mongoles de las estepas|Steppenmongolen
+272|Yalayeríes|Dschalairiden
+273|Timúridas|Timuriden
+274|Turcomanos Carnero Negro y Carnero Blanco|Turkmenen der Schwarzen und Weißen Hammel
+275|Sultanato de Delhi|Sultanat von Delhi
+276|Reino de Vijayanagara|Reich Vijayanagara
+277|Indonesios y malayos|Indonesier und Malaien
+278|Siam|Siam
+279|Chinos Yuan|Chinesen der Yuan
+280|Samuráis tardíos|Späte Samurai
+281|Chinos Ming|Chinesen der Ming
+282|Coreanos Yi|Koreaner der Yi
+283|Olmecas|Olmeken
+284|Mayas|Maya
+285|Zapotecas y mixtecas|Zapoteken und Mixteken
+286|Toltecas|Tolteken
+287|Chinantecos|Chinanteken
+288|Tarascos|Tarasken
+289|Aztecas|Azteken
+290|Tlaxcala|Tlaxcala
+291|Incas|Inka
+292|Chancas|Chanca
+293|Moche y chimú|Moche und Chimú
+294|Tupí|Tupi
+295|Mapuches|Mapuche
+296|Chichimecas|Chichimeken
+297|Pueblo|Pueblo
+298|Nativos norteamericanos|Ureinwohner Nordamerikas
+299|Nativos del Misisipi|Mississippi-Kulturen
+300|Polinesios y melanesios|Polynesier und Melanesier

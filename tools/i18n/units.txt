@@ -1,0 +1,1583 @@
+0|1re classe|1.ª clase|1. Klasse
+1|2e et 3e classes|2.ª y 3.ª clases|2. und 3. Klasse
+2|4e classe|4.ª clase|4. Klasse
+3|5e classe|5.ª clase|5. Klasse
+5|À partir de 1495 (H)|Desde 1495 (H)|Ab 1495 (H)
+6|À partir de 275 av. J.-C., remplacer tous les hoplites|Desde 275 a. C., sustituir a todos los hoplitas|Ab 275 v. Chr. alle Hopliten ersetzen
+7|À partir de 337 av. J.-C., remplacer certains guerriers|Desde 337 a. C., sustituir a algunos guerreros|Ab 337 v. Chr. einige Krieger ersetzen
+8|Tirailleurs aamu et libyens|Hostigadores aamu y libios|Aamu- und libysche Plänkler
+9|Abbassides (Tunisie 795-818)|Abasíes (Túnez 795-818)|Abbasiden (Tunesien 795–818)
+10|=
+11|Abid al-shira avec masse à 2 mains|Abid al-shira con maza a dos manos|Abid al-shira mit Zweihandkeule
+12|Abid soudanais|Abid sudaneses|Sudanesische Abid
+13|=
+14|=
+15|Afghans|Afganos|Afghanen
+16|Afghans|Afganos|Afghanen
+17|Lanciers afghans ou montagnards|Lanceros afganos o montañeses|Afghanische Speerträger oder Bergbewohner
+18|=
+19|Agulani|Agulani|Agulani
+20|=
+21|Hallebardiers|Alabarderos|Hellebardiere
+22|Hallebardiers chinois|Alabarderos chinos|Chinesische Hellebardiere
+23|Hallebardiers et fléaux lourds|Alabarderos y mayales pesados|Hellebardiere und schwere Flegel
+24|Hallebardiers et épéistes|Alabarderos y espadachines|Hellebardiere und Schwertkämpfer
+25|Hallebardiers et épéistes chinois|Alabarderos y espadachines chinos|Chinesische Hellebardiere und Schwertkämpfer
+26|Hallebardiers italiens|Alabarderos italianos|Italienische Hellebardiere
+27|Hallebardiers suisses|Alabarderos suizos|Schweizer Hellebardiere
+28|Alains|Alanos|Alanen
+29|Alains, Coumans ou Petchénègues|Alanos, cumanos o pechenegos|Alanen, Kumanen oder Petschenegen
+30|Albanais|Albaneses|Albaner
+31|Alliés italiens : Extraordinarii|Aliados itálicos: Extraordinarii|Italische Verbündete: Extraordinarii
+32|Troupes nomades|Tropas nómadas|Nomadentruppen
+33|Almogavares|Almogávares|Almogavaren
+34|Autres cavaliers|Otros jinetes|Andere Reiter
+35|Autres cavaliers avec arc|Otros jinetes con arco|Andere Reiter mit Bogen
+36|Autres cavaliers avec longue lance|Otros jinetes con lanza larga|Andere Reiter mit langem Speer
+37|Autres cavaliers|Otros jinetes|Andere Reiter
+38|Autres tribus germaniques|Otras tribus germánicas|Andere germanische Stämme
+39|Mamelouks des émirs|Mamelucos de los emires|Mamluken der Emire
+40|Autres alliés italiens|Otros aliados itálicos|Andere italische Verbündete
+41|Autres chars mycéniens|Otros carros micénicos|Andere mykenische Streitwagen
+42|Autres guerriers|Otros guerreros|Andere Krieger
+43|Autres kerns|Otros kerns|Andere Kerns
+44|Autres lanciers|Otros lanceros|Andere Speerträger
+45|Autres hoplites|Otros hoplitas|Andere Hopliten
+46|Anatoliens|Anatolios|Anatolier
+47|Anglo-Saxons|Anglosajones|Angelsachsen
+48|Arabes et Bédouins|Árabes y beduinos|Araber und Beduinen
+49|Arabes et Berbères|Árabes y bereberes|Araber und Berber
+50|Arabes ou Scythes|Árabes o escitas|Araber oder Skythen
+51|Arachosiens|Aracosios|Arachosier
+52|Arachosiens et Paropamisades|Aracosios y paropamisadas|Arachosier und Paropamisaden
+53|Araméens|Arameos|Aramäer
+54|Araméens et montagnards|Arameos y montañeses|Aramäer und Bergbewohner
+55|Arche d'alliance|Arca de la Alianza|Bundeslade
+56|Arquebusiers|Arcabuceros|Handbüchsenschützen
+57|Arquebusiers (Y, T, YP, H)|Arcabuceros (Y, T, YP, H)|Handbüchsenschützen (Y, T, YP, H)
+58|Arquebusiers azabs|Arcabuceros azab|Azab-Handbüchsenschützen
+59|Arquebusiers à cheval|Arcabuceros a caballo|Berittene Handbüchsenschützen
+60|Arquebusiers d'ordonnance|Arcabuceros de ordenanza|Ordonnanz-Handbüchsenschützen
+61|Arquebusiers italiens|Arcabuceros italianos|Italienische Handbüchsenschützen
+62|Arquebusiers mercenaires|Arcabuceros mercenarios|Söldner-Handbüchsenschützen
+63|Archers|Arqueros|Bogenschützen
+64|Archers « au nez camus »|Arqueros «de nariz chata»|„Stupsnasige“ Bogenschützen
+65|Archers abid al-shira|Arqueros abid al-shira|Abid-al-shira-Bogenschützen
+66|Archers des Highlands|Arqueros de las Highlands|Highlander-Bogenschützen
+67|Archers hupshu|Arqueros hupshu|Hupshu-Bogenschützen
+68|Archers picards|Arqueros picardos|Pikardische Bogenschützen
+69|Archers à cheval|Arqueros a caballo|Berittene Bogenschützen
+70|Archers à cheval (après les Mauryas)|Arqueros a caballo (después de los Maurya)|Berittene Bogenschützen (nach den Maurya)
+71|Archers à cheval (sauf Morée)|Arqueros a caballo (excepto Morea)|Berittene Bogenschützen (außer Morea)
+72|Archers à cheval (sauf Ouïghours)|Arqueros a caballo (excepto uigures)|Berittene Bogenschützen (außer Uiguren)
+73|Archers à cheval akinci|Arqueros a caballo akinci|Berittene Akinci-Bogenschützen
+74|Archers à cheval emishi|Arqueros a caballo emishi|Berittene Emishi-Bogenschützen
+75|Archers à cheval andalous|Arqueros a caballo andalusíes|Andalusische berittene Bogenschützen
+76|Archers à cheval avec lance|Arqueros a caballo con lanza|Berittene Bogenschützen mit Lanze
+77|Archers à cheval orientaux|Arqueros a caballo orientales|Östliche berittene Bogenschützen
+78|Archers à cheval syriens|Arqueros a caballo sirios|Syrische berittene Bogenschützen
+79|Archers à cheval|Arqueros a caballo|Berittene Bogenschützen
+80|Archers amazoniens ou bracamoros|Arqueros amazónicos o bracamoros|Amazonas- oder Bracamoros-Bogenschützen
+81|Archers à pied|Arqueros a pie|Bogenschützen zu Fuß
+82|Archers arméniens|Arqueros armenios|Armenische Bogenschützen
+83|Archers asiatiques|Arqueros asiáticos|Asiatische Bogenschützen
+84|Archers auxiliaires|Arqueros auxiliares|Hilfsbogenschützen
+85|Archers babyloniens et mardes|Arqueros babilonios y mardos|Babylonische und mardische Bogenschützen
+86|Archers bulgares|Arqueros búlgaros|Bulgarische Bogenschützen
+87|Archers avec lance et bouclier|Arqueros con lanza y escudo|Bogenschützen mit Speer und Schild
+88|Archers avec lance légère et pavois|Arqueros con lanza ligera y pavés|Bogenschützen mit leichtem Speer und Setzschild
+89|Archers avec chausse-trapes|Arqueros con abrojos|Bogenschützen mit Krähenfüßen
+90|Archers crétois|Arqueros cretenses|Kretische Bogenschützen
+91|Archers crétois (sauf Lysimaque)|Arqueros cretenses (excepto Lisímaco)|Kretische Bogenschützen (außer Lysimachos)
+92|Archers curteni|Arqueros curteni|Curteni-Bogenschützen
+93|Archers d'ordonnance|Arqueros de ordenanza|Ordonnanzbogenschützen
+94|Archers de garnison|Arqueros de guarnición|Garnisonsbogenschützen
+95|Archers de la levée|Arqueros de leva|Aufgebotsbogenschützen
+96|Archers indiens de la levée|Arqueros indios de leva|Indische Aufgebotsbogenschützen
+97|Archers et arbalétriers chinois|Arqueros y ballesteros chinos|Chinesische Bogen- und Armbrustschützen
+98|Archers et porteurs de boucliers|Arqueros y portaescudos|Bogenschützen und Schildträger
+99|Archers égyptiens|Arqueros egipcios|Ägyptische Bogenschützen
+100|Francs-archers|Francoarqueros|Freischützen (francs-archers)
+101|Archers gallois|Arqueros galeses|Walisische Bogenschützen
+102|Archers gallois (L, T)|Arqueros galeses (L, T)|Walisische Bogenschützen (L, T)
+103|Archers ghaznévides|Arqueros gaznávidas|Ghaznawidische Bogenschützen
+104|Archers grecs|Arqueros griegos|Griechische Bogenschützen
+105|Archers en formation mixte|Arqueros en formación mixta|Bogenschützen in gemischter Formation
+106|Archers indiens|Arqueros indios|Indische Bogenschützen
+107|Archers indiens ou afghans|Arqueros indios o afganos|Indische oder afghanische Bogenschützen
+108|Archers anglais|Arqueros ingleses|Englische Bogenschützen
+109|Archers anglais et gallois|Arqueros ingleses y galeses|Englische und walisische Bogenschützen
+110|Archers anglais en 1479|Arqueros ingleses en 1479|Englische Bogenschützen 1479
+111|Archers koushites|Arqueros kushitas|Kuschitische Bogenschützen
+112|Archers légers|Arqueros ligeros|Leichte Bogenschützen
+113|Archers méroïtiques|Arqueros meroíticos|Meroitische Bogenschützen
+114|Archers maures|Arqueros moros|Maurische Bogenschützen
+115|Archers musulmans|Arqueros musulmanes|Muslimische Bogenschützen
+116|Archers orientaux|Arqueros orientales|Östliche Bogenschützen
+117|Archers perses|Arqueros persas|Persische Bogenschützen
+118|Archers perses et afghans|Arqueros persas y afganos|Persische und afghanische Bogenschützen
+119|Archers abrités derrière des dromadaires entravés|Arqueros protegidos tras camellos trabados|Bogenschützen hinter angebundenen Kamelen
+120|Archers sarrasins|Arqueros sarracenos|Sarazenische Bogenschützen
+121|Archers sardes|Arqueros sardos|Sardische Bogenschützen
+122|Archers saxons ou gallois|Arqueros sajones o galeses|Sächsische oder walisische Bogenschützen
+123|Archers soudanais|Arqueros sudaneses|Sudanesische Bogenschützen
+124|Archers tribaux|Arqueros tribales|Stammesbogenschützen
+125|Argyraspides|Argiráspides|Argyraspiden
+126|=
+127|Arméniens|Armenios|Armenier
+128|Arméniens et Géorgiens|Armenios y georgianos|Armenier und Georgier
+129|Arméniens ou Slaves|Armenios o eslavos|Armenier oder Slawen
+130|Arméniens ou Thraces|Armenios o tracios|Armenier oder Thraker
+131|Arméniens ou musulmans|Armenios o musulmanes|Armenier oder Muslime
+132|Artillerie capturée|Artillería capturada|Erbeutete Artillerie
+133|Artillerie romaine|Artillería romana|Römische Artillerie
+134|Artillerie romaine capturée|Artillería romana capturada|Erbeutete römische Artillerie
+135|Artillerie syracusaine|Artillería siracusana|Syrakusanische Artillerie
+136|Asawira (ex-Sassanides)|Asawira (ex sasánidas)|Asawira (ehemalige Sassaniden)
+137|Ashigaru avec yari ou naginata|Ashigaru con yari o naginata|Ashigaru mit Yari oder Naginata
+138|Assyriens et Chaldéens|Asirios y caldeos|Assyrer und Chaldäer
+139|Auxiliaires (si Koguryo ou Silla)|Auxiliares (si Koguryo o Silla)|Hilfstruppen (bei Koguryo oder Silla)
+140|Auxiliaires qiang|Auxiliares qiang|Qiang-Hilfstruppen
+141|Auxiliaires des steppes|Auxiliares de las estepas|Steppen-Hilfstruppen
+142|Auxiliaires des steppes (Wei, Jin)|Auxiliares de las estepas (Wei, Jin)|Steppen-Hilfstruppen (Wei, Jin)
+143|Auxiliaires romains|Auxiliares romanos|Römische Hilfstruppen
+144|Auxiliaires tribaux|Auxiliares tribales|Stammes-Hilfstruppen
+145|Auxiliaires tribaux (Tang, R&D du Sud)|Auxiliares tribales (Tang, R&D del Sur)|Stammes-Hilfstruppen (Tang, K&D Süd)
+146|Auxiliaires tribaux (Wu, Shu Han)|Auxiliares tribales (Wu, Shu Han)|Stammes-Hilfstruppen (Wu, Shu Han)
+147|*Auxilia Palatina
+148|*Auxilia Pseudocomitatenses
+149|*Auxilia Palatina
+150|Auxiliaires|Auxiliares|Auxiliarii
+151|*Auxiliarii Sagittarii
+152|*Auxiliarii Sagittarii
+153|Aventuriers|Aventureros|Aventuriers
+154|*Aweluti qashati
+155|Azabs|Azabs|Azaps
+156|Arbalétriers|Ballesteros|Armbrustschützen
+157|Arbalétriers à cheval|Ballesteros a caballo|Berittene Armbrustschützen
+158|Arbalétriers|Ballesteros|Armbrustschützen
+159|Arbalétriers à cheval|Ballesteros a caballo|Berittene Armbrustschützen
+160|Arbalétriers à cheval (Skyttar)|Ballesteros a caballo (Skyttar)|Berittene Armbrustschützen (Skyttar)
+161|Arbalétriers aragonais|Ballesteros aragoneses|Aragonesische Armbrustschützen
+162|Arbalétriers chinois|Ballesteros chinos|Chinesische Armbrustschützen
+163|Arbalétriers communaux|Ballesteros comunales|Kommunale Armbrustschützen
+164|Arbalétriers chrétiens|Ballesteros cristianos|Christliche Armbrustschützen
+165|Arbalétriers croisés|Ballesteros cruzados|Kreuzfahrer-Armbrustschützen
+166|Arbalétriers d'ordonnance|Ballesteros de ordenanza|Ordonnanz-Armbrustschützen
+167|Arbalétriers français|Ballesteros franceses|Französische Armbrustschützen
+168|Arbalétriers français et espagnols|Ballesteros franceses y españoles|Französische und spanische Armbrustschützen
+169|Arbalétriers francs|Ballesteros francos|Fränkische Armbrustschützen
+170|Arbalétriers génois|Ballesteros genoveses|Genuesische Armbrustschützen
+171|Arbalétriers gascons|Ballesteros gascones|Gascognische Armbrustschützen
+172|Arbalétriers italiens|Ballesteros italianos|Italienische Armbrustschützen
+173|Arbalétriers mercenaires|Ballesteros mercenarios|Söldner-Armbrustschützen
+174|Arbalétriers siciliens|Ballesteros sicilianos|Sizilianische Armbrustschützen
+175|Arbalétriers spécialistes|Ballesteros especialistas|Spezialisierte Armbrustschützen
+176|Balistes légères|Balistas ligeras|Leichte Ballisten
+177|Sujets baltes et livoniens|Súbditos bálticos y livonios|Baltische und livländische Untertanen
+178|Bataillon sacré|Batallón Sagrado|Heilige Schar
+179|Bandits|Bandidos|Banditen
+180|Fédérés barbares|Foederati bárbaros|Barbarische Foederati
+181|Fédérés à cheval|Foederati a caballo|Berittene Foederati
+182|Fédérés à pied|Foederati a pie|Foederati zu Fuß
+183|Basques|Vascos|Basken
+184|Basques ou Berbères|Vascos o bereberes|Basken oder Berber
+185|Basques ou Gascons|Vascos o gascones|Basken oder Gascogner
+186|Bastarnes|Bastarnos|Bastarnen
+187|Bataves ou Chérusques|Bátavos o queruscos|Bataver oder Cherusker
+188|Bactriens|Bactrianos|Baktrier
+189|Bédouins|Beduinos|Beduinen
+190|Bédouins (sauf en Sicile)|Beduinos (excepto en Sicilia)|Beduinen (außer in Sizilien)
+191|Bédouins et Palestiniens|Beduinos y palestinos|Beduinen und Palästinenser
+192|Bédouins ou delis|Beduinos o delis|Beduinen oder Delis
+193|Bédouins ou Arabes|Beduinos o árabes|Beduinen oder Araber
+194|Bédouins à dromadaire|Beduinos en camello|Beduinen auf Kamelen
+195|Berbères|Bereberes|Berber
+196|Berbères et Maronites|Bereberes y maronitas|Berber und Maroniten
+197|Berserkers|Berserkers|Berserker
+198|Bidets et Bretons|Bidets y bretones|Bidets und Bretonen
+199|Bidets gascons|Bidets gascones|Gascognische Bidets
+200|=
+201|Bithyniens et Paphlagoniens|Bitinios y paflagonios|Bithynier und Paphlagonier
+202|Bithyniens ou Thraces|Bitinios o tracios|Bithynier oder Thraker
+203|Boyards et suivants|Boyardos y seguidores|Bojaren und Gefolge
+204|Bombarde|Bombarda|Bombarde
+205|Bombarde ou canon|Bombarda o cañón|Bombarde oder Kanone
+206|Bombardes et trébuchets|Bombardas y trabuquetes|Bombarden und Bliden
+207|Bondi|Bondi|Bauernkrieger (Bondi)
+208|Hommes d'armes bourgeois|Hombres de armas burgueses|Bürgerliche Gewappnete
+209|=
+210|Brabançons et sergents|Brabanzones y sargentos|Brabanzonen und Sergeanten
+211|Bretons|Bretones|Bretonen
+212|Bretons (T)|Bretones (T)|Bretonen (T)
+213|Bretons ou Basques|Bretones o vascos|Bretonen oder Basken
+214|Bidets bretons ou gascons|Bidets bretones o gascones|Bretonische oder gascognische Bidets
+215|Bretons ou bidets|Bretones o bidets|Bretonen oder Bidets
+216|Brigands|Brigantes|Briganten
+217|Brigands gascons|Brigantes gascones|Gascognische Briganten
+218|Bucellarii (nobles)|Bucellarii (nobles)|Bucellarii (Adlige)
+219|Bulgares|Búlgaros|Bulgaren
+220|Bulgares, Alains et Magyars|Búlgaros, alanos y magiares|Bulgaren, Alanen und Magyaren
+221|Bulgares, Valaques et Tatars|Búlgaros, valacos y tártaros|Bulgaren, Walachen und Tataren
+222|=
+223|=
+224|Tueurs d'éléphants|Cazadores de elefantes|Elefantenjäger
+225|=
+226|Chaldéens|Caldeos|Chaldäer
+227|Chaldéens et Araméens|Caldeos y arameos|Chaldäer und Aramäer
+228|Chalybes|Cálibes|Chalyber
+229|Cavalerie alaine|Caballería alana|Alanische Reiterei
+230|Remplacer tous les chars|Sustituir todos los carros|Alle Streitwagen ersetzen
+231|Campaniens et Italiens|Campanos e itálicos|Kampaner und Italiker
+232|Campaniens, Bruttiens ou Lucaniens|Campanos, brucios o lucanos|Kampaner, Bruttier oder Lukaner
+233|Syro-Cananéens|Sirio-cananeos|Syro-Kanaaniter
+234|Syro-Cananéens et Bédouins|Sirio-cananeos y beduinos|Syro-Kanaaniter und Beduinen
+235|Canons|Cañones|Kanonen
+236|Canon léger|Cañón ligero|Leichtes Geschütz
+237|Orgue (ribaudequin)|Órgano (ribadoquín)|Orgelgeschütz
+238|Canons|Cañones|Kanonen
+239|Canons légers|Cañones ligeros|Leichte Geschütze
+240|Canons légers et lance-fusées|Cañones ligeros y lanzacohetes|Leichte Geschütze und Raketenwerfer
+241|Remplacer les canons légers et lance-fusées par des canons|Sustituir los cañones ligeros y lanzacohetes por cañones|Leichte Geschütze und Raketenwerfer durch Kanonen ersetzen
+242|Canons légers déployés hors des chariots|Cañones ligeros desplegados fuera de las carretas|Außerhalb der Wagen aufgestellte leichte Geschütze
+243|Chefs tribaux|Jefes tribales|Stammesführer
+244|Chef sur litière|Jefe en litera|Anführer in der Sänfte
+245|Cappadociens|Capadocios|Kappadokier
+246|Cardaces, Cariens et Égyptiens|Cardaces, carios y egipcios|Kardaker, Karer und Ägypter
+247|Escorte de caravanes|Escolta de caravanas|Karawanenwachen
+248|Chariots anti-éléphants|Carretas antielefantes|Anti-Elefanten-Wagen
+249|Chars|Carros|Streitwagen
+250|Chars hittites|Carros hititas|Hethitische Streitwagen
+251|Chars khmers|Carros jemeres|Khmer-Streitwagen
+252|Chars à 2 chevaux|Carros de 2 caballos|Zweispännige Streitwagen
+253|Chars à 2 ou 4 chevaux|Carros de 2 o 4 caballos|Zwei- oder vierspännige Streitwagen
+254|Chars à 4 chevaux|Carros de 4 caballos|Vierspännige Streitwagen
+255|Chars à deux chevaux|Carros de dos caballos|Zweispännige Streitwagen
+256|Chars à quatre chevaux|Carros de cuatro caballos|Vierspännige Streitwagen
+257|Chars à trois chevaux|Carros de tres caballos|Dreispännige Streitwagen
+258|Chars syro-cananéens|Carros sirio-cananeos|Syro-kanaanitische Streitwagen
+259|Chars carthaginois|Carros cartagineses|Karthagische Streitwagen
+260|Chars à 2 chevaux|Carros de 2 caballos|Zweispännige Streitwagen
+261|Chars avec armure de Dendra et longue lance|Carros con armadura de Dendra y lanza larga|Streitwagen mit Dendra-Rüstung und langem Speer
+262|Chariots incendiaires|Carretas incendiarias|Brennende Karren
+263|Chars libyens|Carros libios|Libysche Streitwagen
+264|Chars lydiens|Carros lidios|Lydische Streitwagen
+265|Chars nobles|Carros nobles|Streitwagen des Adels
+266|Chariots ou abris en bois|Carretas o parapetos de madera|Wagen oder Holzdeckungen
+267|Chars pyliens de Nestor|Carros pilios de Néstor|Nestors pylische Streitwagen
+268|Chars d'Ougarit|Carros de Ugarit|Ugaritische Streitwagen
+269|Chariots hussites|Carretas husitas|Hussitenwagen
+270|Chars de bataille à 4 roues|Carros de guerra de 4 ruedas|Vierrädrige Kampfwagen
+271|Chars à 2 chevaux|Carros de 2 caballos|Zweispännige Streitwagen
+272|Chars babyloniens à 4 chevaux|Carros babilonios de 4 caballos|Babylonische vierspännige Streitwagen
+273|Chars à 4 chevaux|Carros de 4 caballos|Vierspännige Streitwagen
+274|Chariot du khagan|Carro del kagan|Wagen des Khagans
+275|Carroccio|Carroccio|Carroccio (Fahnenwagen)
+276|Maison royale|Casa Real|Königliches Gefolge
+277|Catafractarii ou Clibanarii|Catafractarii o Clibanarii|Catafractarii oder Clibanarii
+278|*Catafractarii/Clibanarii
+279|Cataphractes|Catafractos|Kataphrakte
+280|Cataphractes à dromadaire|Catafractos en camello|Kataphrakte auf Kamelen
+281|Chattes|Catos|Chatten
+282|Chevaliers|Caballeros|Ritter
+283|Cavaliers tarentins ou asiatiques|Jinetes tarentinos o asiáticos|Tarentinische oder asiatische Reiter
+284|Cavaliers berbères|Jinetes bereberes|Berberreiter
+285|Cavalerie bithynienne|Caballería bitinia|Bithynische Reiterei
+286|Chevaliers bohémiens et allemands|Caballeros bohemios y alemanes|Böhmische und deutsche Ritter
+287|Chevaliers bourguignons|Caballeros borgoñones|Burgundische Ritter
+288|Chevaliers chrétiens (sauf Mérinides et Abdalwadides)|Caballeros cristianos (excepto benimerines y abdalwadíes)|Christliche Ritter (außer Meriniden und Abdalwadiden)
+289|Chevaliers dalmates|Caballeros dálmatas|Dalmatinische Ritter
+290|Chevaliers des ordres militaires|Caballeros de las órdenes militares|Ritter der Militärorden
+291|Chevaliers lorrains|Caballeros loreneses|Lothringische Ritter
+292|Chevaliers et sergents|Caballeros y sargentos|Ritter und Sergeanten
+293|Chevaliers féodaux|Caballeros feudales|Feudalritter
+294|Chevaliers français|Caballeros franceses|Französische Ritter
+295|Chevaliers français (sauf en Grèce)|Caballeros franceses (excepto en Grecia)|Französische Ritter (außer in Griechenland)
+296|Chevaliers francs|Caballeros francos|Fränkische Ritter
+297|Chevaliers francs et allemands|Caballeros francos y alemanes|Fränkische und deutsche Ritter
+298|Chevaliers gallois|Caballeros galeses|Walisische Ritter
+299|Chevaliers grenadins|Caballeros granadinos|Granadinische Ritter
+300|Cavaliers grecs et campaniens|Jinetes griegos y campanos|Griechische und kampanische Reiter
+301|Chevaliers impériaux|Caballeros imperiales|Kaiserliche Ritter
+302|Cavaliers indiens|Jinetes indios|Indische Reiter
+303|Chevaliers anglais|Caballeros ingleses|Englische Ritter
+304|Cavaliers irlandais|Jinetes irlandeses|Irische Reiter
+305|Chevaliers italiens|Caballeros italianos|Italienische Ritter
+306|Chevaliers italiens et espagnols|Caballeros italianos y españoles|Italienische und spanische Ritter
+307|Chevaliers mercenaires|Caballeros mercenarios|Söldnerritter
+308|Chevaliers navarrais et gascons|Caballeros navarros y gascones|Navarresische und gascognische Ritter
+309|Chevaliers normands|Caballeros normandos|Normannische Ritter
+310|Chevaliers polonais|Caballeros polacos|Polnische Ritter
+311|Chevaliers serbes|Caballeros serbios|Serbische Ritter
+312|Chevaliers allemands|Caballeros alemanes|Deutsche Ritter
+313|Chevaliers teutoniques|Caballeros teutónicos|Deutschordensritter
+314|*Cavalls alforrats
+315|Cavalerie de la garde|Caballería de la guardia|Gardereiterei
+316|Cavaliers|Jinetes|Reiter
+317|Cavaliers (tous du même type)|Jinetes (todos iguales)|Reiter (alle vom gleichen Typ)
+318|Cavalerie al-Shahba, seulement pour les Lakhmides|Caballería al-Shahba, solo para los lájmidas|Al-Shahba-Reiterei, nur für die Lachmiden
+319|Cavalerie guaizi ma|Caballería guaizi ma|Guaizi-Ma-Reiterei
+320|Cavaliers hindous|Jinetes hindúes|Hindu-Reiter
+321|Cavalerie jund|Caballería yund|Dschund-Reiterei
+322|Cavalerie pethalle|Caballería pethalle|Pethalle-Reiterei
+323|Cavaliers rajpoutes|Jinetes rajput|Rajputen-Reiter
+324|Cavaliers sarmates|Jinetes sármatas|Sarmatische Reiter
+325|Cavalerie entraînée par les Byzantins|Caballería entrenada por los bizantinos|Byzantinisch ausgebildete Reiterei
+326|Cavaliers afghans|Jinetes afganos|Afghanische Reiter
+327|Cavaliers albanais|Jinetes albaneses|Albanische Reiter
+328|Cavalerie anglo-irlandaise|Caballería angloirlandesa|Anglo-irische Reiterei
+329|Cavaliers arabes|Jinetes árabes|Arabische Reiter
+330|Cavaliers arabes (sauf Murcie)|Jinetes árabes (excepto Murcia)|Arabische Reiter (außer Murcia)
+331|Cavalerie arménienne|Caballería armenia|Armenische Reiterei
+332|Cavaliers asiatiques|Jinetes asiáticos|Asiatische Reiter
+333|Cavalerie bastarne|Caballería bastarna|Bastarnische Reiterei
+334|Cavaliers bédouins|Jinetes beduinos|Beduinenreiter
+335|Cavaliers berbères|Jinetes bereberes|Berberreiter
+336|Cavalerie byzantine|Caballería bizantina|Byzantinische Reiterei
+337|Cavaliers bretons|Jinetes bretones|Bretonische Reiter
+338|Cavaliers britanniques|Jinetes britanos|Britannische Reiter
+339|Cavaliers bulgares|Jinetes búlgaros|Bulgarische Reiter
+340|Cavaliers chinois|Jinetes chinos|Chinesische Reiter
+341|Cavalerie des cités|Caballería ciudadana|Städtische Reiterei
+342|Chevaliers communaux|Caballeros comunales|Kommunale Ritter
+343|Cavaliers avec lance|Jinetes con lanza|Reiter mit Speer
+344|Cavaliers coumans|Jinetes cumanos|Kumanische Reiter
+345|Cavaliers kurdes|Jinetes kurdos|Kurdische Reiter
+346|Cavalerie de choc|Caballería de choque|Stoßreiterei
+347|Cavalerie de choc mongole|Caballería de choque mongola|Mongolische Stoßreiterei
+348|Cavaliers daces|Jinetes dacios|Dakische Reiter
+349|Cavaliers mèdes|Jinetes medos|Medische Reiter
+350|Cavaliers pontiques|Jinetes pónticos|Pontische Reiter
+351|Cavalerie de la garde|Caballería de la guardia|Gardereiterei
+352|Cavalerie de la garde|Caballería de la guardia|Gardereiterei
+353|Cavaliers des steppes|Jinetes de las estepas|Steppenreiter
+354|Cavaliers de Pergame|Jinetes de Pérgamo|Pergamenische Reiter
+355|Cavaliers du palais|Jinetes de palacio|Palastreiter
+356|Cavaliers équipés à la romaine|Jinetes equipados a la romana|Römisch ausgerüstete Reiter
+357|Chevaliers féodaux|Caballeros feudales|Feudalritter
+358|Cavaliers galates|Jinetes gálatas|Galatische Reiter
+359|Cavaliers gallois|Jinetes galeses|Walisische Reiter
+360|Cavaliers gaulois et germains|Jinetes galos y germanos|Gallische und germanische Reiter
+361|Cavaliers gaulois et germains|Jinetes galos y germanos|Gallische und germanische Reiter
+362|Cavalerie gépide, hérule ou gothe|Caballería gépida, hérula o goda|Gepidische, herulische oder gotische Reiterei
+363|Cavaliers germains|Jinetes germanos|Germanische Reiter
+364|Cavaliers germains|Jinetes germanos|Germanische Reiter
+365|Cavaliers gètes|Jinetes getas|Getische Reiter
+366|Cavalerie grecque|Caballería griega|Griechische Reiterei
+367|Cavalerie ibérique|Caballería hispana|Iberische Reiterei
+368|Cavaliers indiens|Jinetes indios|Indische Reiter
+369|Cavaliers irlandais|Jinetes irlandeses|Irische Reiter
+370|Cavaliers khitans|Jinetes kitán|Kitan-Reiter
+371|Cavaliers khitans et suivants|Jinetes kitán y seguidores|Kitan-Reiter und Gefolge
+372|Cavaliers koushites|Jinetes kushitas|Kuschitische Reiter
+373|Cavalerie légère|Caballería ligera|Leichte Reiterei
+374|Cavaliers légers sur poneys|Jinetes ligeros en poni|Leichte Reiter auf Ponys
+375|Cavaliers lituaniens|Jinetes lituanos|Litauische Reiter
+376|Cavaliers méroïtiques|Jinetes meroíticos|Meroitische Reiter
+377|Cavaliers mongols|Jinetes mongoles|Mongolische Reiter
+378|Cavaliers nobles|Jinetes nobles|Adlige Reiter
+379|Chevaliers normands|Caballeros normandos|Normannische Ritter
+380|Cavaliers nubiens|Jinetes nubios|Nubische Reiter
+381|Cavaliers numides ou illyriens|Jinetes númidas o ilirios|Numidische oder illyrische Reiter
+382|Cavaliers ostrogoths|Jinetes ostrogodos|Ostgotische Reiter
+383|Cavalerie perse|Caballería persa|Persische Reiterei
+384|Cavaliers perses, mèdes, indiens, arméniens et cappadociens|Jinetes persas, medos, indios, armenios y capadocios|Persische, medische, indische, armenische und kappadokische Reiter
+385|Cavalerie lourde|Caballería pesada|Schwere Reiterei
+386|Cavaliers pictes|Jinetes pictos|Piktische Reiter
+387|Cavaliers puniques|Jinetes púnicos|Punische Reiter
+388|Cavalerie punique, gauloise ou ibérique|Caballería púnica, gala o hispana|Punische, gallische oder iberische Reiterei
+389|Cavaliers réguliers|Jinetes regulares|Reguläre Reiter
+390|Cavalerie romaine|Caballería romana|Römische Reiterei
+391|Cavaliers romains, gaulois, grecs ou ibériques|Jinetes romanos, galos, griegos o hispanos|Römische, gallische, griechische oder iberische Reiter
+392|Cavalerie russe|Caballería rusa|Russische Reiterei
+393|Samouraïs à cheval|Samuráis a caballo|Berittene Samurai
+394|Cavalerie sassanide|Caballería sasánida|Sassanidische Reiterei
+395|Cavaliers slaves|Jinetes eslavos|Slawische Reiter
+396|Cavaliers démontés|Jinetes desmontados|Abgesessene Reiter
+397|Cavaliers espagnols|Jinetes españoles|Spanische Reiter
+398|Cavalerie tagmatique|Caballería tagmática|Tagmatische Reiterei
+399|Cavaliers tangoutes|Jinetes tangut|Tangutische Reiter
+400|Cavaliers tarentins|Jinetes tarentinos|Tarentinische Reiter
+401|Cavalerie thématique|Caballería temática|Thematische Reiterei
+402|Cavalerie thessalienne|Caballería tesalia|Thessalische Reiterei
+403|Cavaliers thraces|Jinetes tracios|Thrakische Reiter
+404|Cavaliers tribaux|Jinetes tribales|Stammesreiter
+405|Cavalerie turque (Tang, R&D du Nord)|Caballería turca (Tang, R&D del Norte)|Türkische Reiterei (Tang, K&D Nord)
+406|Cavaliers turcomans|Jinetes turcomanos|Turkmenische Reiter
+407|Cavaliers huns|Jinetes hunos|Hunnische Reiter
+408|Cavaliers hussites|Jinetes husitas|Hussitische Reiter
+409|Cavaliers vandales|Jinetes vándalos|Vandalische Reiter
+410|*Cavalls alforrats
+411|Cavaliers|Jinetes|Reiter
+412|Cavalerie de la garde|Caballería de la guardia|Gardereiterei
+413|Chernye Klobuki (Petchénègues, Coumans, Hongrois et Turcs)|Chernye Klobuki (pechenegos, cumanos, húngaros y turcos)|Tschernyje Klobuki (Petschenegen, Kumanen, Ungarn und Türken)
+414|Cimmériens|Cimerios|Kimmerier
+415|Colons archers|Colonos arqueros|Siedler-Bogenschützen
+416|Colons et peltastes|Colonos y peltastas|Siedler und Peltasten
+417|Colons et sergents|Colonos y sargentos|Siedler und Sergeanten
+418|Couleuvrines|Culebrinas|Feldschlangen
+419|Couleuvrines et bombardes|Culebrinas y bombardas|Feldschlangen und Bombarden
+420|Général sur litière|General en litera|Feldherr in der Sänfte
+421|Compagnons|Compañeros (hetairoi)|Hetairoi
+422|Compagnons et Agéma|Compañeros y Ágema|Hetairoi und Agema
+423|Compagnons perses|Compañeros persas|Persische Hetairoi
+424|Avec Yue Fei, remplacer les troupes régulières par des lanciers|Con Yue Fei, sustituir las tropas regulares por lanceros|Mit Yue Fei reguläre Truppen durch Speerträger ersetzen
+425|Avec rhomphaia|Con romfea|Mit Rhomphaia
+426|Conchis ou Collas avec bolas|Conchis o collas con boleadoras|Conchi oder Colla mit Bolas
+427|Frères chevaliers|Hermanos caballeros|Ritterbrüder
+428|Frères servants|Hermanos sirvientes|Dienende Brüder
+429|Conquistadors à cheval|Conquistadores a caballo|Berittene Konquistadoren
+430|Conquistadors à pied|Conquistadores a pie|Konquistadoren zu Fuß
+431|Conquistadors arquebusiers|Conquistadores arcabuceros|Konquistadoren mit Handbüchse
+432|Conquistadors arbalétriers|Conquistadores ballesteros|Konquistadoren mit Armbrust
+433|Paysans|Campesinos|Bauern
+434|Paysans avec arc|Campesinos con arco|Bauern mit Bogen
+435|Paysans avec hache lourde|Campesinos con hacha pesada|Bauern mit schwerer Axt
+436|Paysans avec arbalète|Campesinos con ballesta|Bauern mit Armbrust
+437|Paysans avec fronde|Campesinos con honda|Bauern mit Schleuder
+438|Paysans fanatiques|Campesinos fanáticos|Fanatische Bauern
+439|Paysans croisés|Campesinos cruzados|Kreuzfahrende Bauern
+440|Paysans révoltés|Campesinos rebeldes|Aufständische Bauern
+441|Ribauds et paysans|Ribaldos y campesinos|Ribauds und Bauern
+442|Paysans révoltés|Campesinos rebeldes|Aufständische Bauern
+443|Cosaques à pied|Cosacos a pie|Kosaken zu Fuß
+444|Conscrits|Reclutas|Ausgehobene
+445|Conscrits nimbei ou banria|Reclutas nimbei o banria|Ausgehobene Nimbei oder Banria
+446|Conscrits démoralisés|Reclutas de leva desmoralizados|Unzufriedene ausgehobene Infanterie
+447|Levée ou otages|Leva o rehenes|Aufgebot oder Geiseln
+448|Constantin XI et sa garde|Constantino XI y su guardia|Konstantin XI. und seine Leibwache
+449|Croates avec haches|Croatas con hachas|Kroaten mit Äxten
+450|Croisés|Cruzados|Kreuzfahrer
+451|Croisés et Templiers|Cruzados y templarios|Kreuzfahrer und Templer
+452|Croisés et vassaux|Cruzados y vasallos|Kreuzfahrer und Vasallen
+453|Coumans ou Petchénègues|Cumanos o pechenegos|Kumanen oder Petschenegen
+454|Coumans, Alains ou Circassiens|Cumanos, alanos o circasianos|Kumanen, Alanen oder Tscherkessen
+455|Coumans, Alains ou Turcs|Cumanos, alanos o turcos|Kumanen, Alanen oder Türken
+456|Kurdes|Kurdos|Kurden
+457|Coureurs|Currours|Currours
+458|=
+459|Infanterie daïlamite|Infantería daylamí|Dailamitische Infanterie
+460|De 431 à 422 av. J.-C. avec Brasidas, remplacer certains hoplites|De 431 a 422 a. C. con Brásidas, sustituir a algunos hoplitas|431 bis 422 v. Chr. mit Brasidas einige Hopliten ersetzen
+461|Danois ou Saxons|Daneses o sajones|Dänen oder Sachsen
+462|=
+463|Demi-lances et coutiliers|Demi-lances y coustilliers|Demi-Lances und Coustilliers
+464|Déserteurs byzantins|Desertores bizantinos|Byzantinische Überläufer
+465|Déserteurs du califat|Desertores del Califato|Überläufer des Kalifats
+466|Déserteurs mongols|Desertores mongoles|Mongolische Überläufer
+467|Femmes et enfants|Mujeres y niños|Frauen und Kinder
+468|Femmes, enfants et esclaves|Mujeres, niños y esclavos|Frauen, Kinder und Sklaven
+469|Dromadaires déguisés|Camellos disfrazados|Verkleidete Kamele
+470|Dromadaires improvisés|Camellería improvisada|Behelfsmäßige Kamelreiter
+471|Dromadaires déguisés en éléphants avec Sémiramis|Camellos disfrazados de elefantes con Semíramis|Als Elefanten verkleidete Kamele mit Semiramis
+472|=
+473|Druides et femmes vouées au sacrifice|Druidas y mujeres sacrificadas|Druiden und geopferte Frauen
+474|Droujina|Druzhina|Druschina
+475|Égyptiens et Koushites|Egipcios y kushitas|Ägypter und Kuschiten
+476|Éléphant de guerre|Elefante de guerra|Kriegselefant
+477|Éléphant de guerre avec escorte|Elefante de guerra con escolta|Kriegselefant mit Begleitschutz
+478|Éléphants|Elefantes|Elefanten
+479|Éléphants africains|Elefantes africanos|Afrikanische Elefanten
+480|Éléphants africains|Elefantes africanos|Afrikanische Elefanten
+481|Éléphants asiatiques|Elefantes asiáticos|Asiatische Elefanten
+482|Éléphants avec escorte|Elefantes con escolta|Elefanten mit Begleitschutz
+483|Éléphants de guerre|Elefantes de guerra|Kriegselefanten
+484|Éléphants de guerre avec escorte|Elefantes de guerra con escolta|Kriegselefanten mit Begleitschutz
+485|Éléphants d'Eudamos|Elefantes de Eudamo|Elefanten des Eudamos
+486|Éléphants indiens|Elefantes indios|Indische Elefanten
+487|Éléphants indiens avec escorte|Elefantes indios con escolta|Indische Elefanten mit Begleitschutz
+488|Elmeti italiens|Elmeti italianos|Italienische Elmeti
+489|=
+490|Épirotes et Macédoniens|Epirotas y macedonios|Epiroten und Makedonen
+491|Équiper de pilums une partie des 2e et 3e classes|Equipar con pilum a parte de la 2.ª y 3.ª clases|Einen Teil der 2. und 3. Klasse mit Pilum ausrüsten
+492|=
+493|=
+494|Equites Alares et Cohortales|Equites Alares y Cohortales|Equites Alares und Cohortales
+495|=
+496|Equites Catafractarii et Scires|Equites Catafractarii y esciros|Equites Catafractarii und Skiren
+497|Equites Catafractarii ou Clibanarii|Equites Catafractarii o Clibanarii|Equites Catafractarii oder Clibanarii
+498|*Equites Illyriciani
+499|*Equites Indigenae
+500|=
+501|=
+502|*Equites Scutarii Aureliaci
+503|Equites, Catafractarii ou Clibanarii|Equites, Catafractarii o Clibanarii|Equites, Catafractarii oder Clibanarii
+504|Cúchulainn, héros légendaire|Cúchulainn, héroe legendario|Der sagenhafte Held Cú Chulainn
+505|Hérules et Scires|Hérulos y esciros|Heruler und Skiren
+506|Éclaireurs|Exploradores|Kundschafter
+507|Éclaireurs almogavares|Exploradores almogávares|Almogavaren-Kundschafter
+508|Éclaireurs montés|Exploradores a caballo|Berittene Kundschafter
+509|Éclaireurs almogavares|Exploradores almogávares|Almogavaren-Kundschafter
+510|Éclaireurs bretons|Exploradores bretones|Bretonische Kundschafter
+511|Cavaliers de la frontière nord (L, R3, H)|Jinetes de la frontera norte (L, R3, H)|Reiter der Nordgrenze (L, R3, H)
+512|Éclaireurs gascons|Exploradores gascones|Gascognische Kundschafter
+513|Éclaireurs koushites|Exploradores kushitas|Kuschitische Kundschafter
+514|Éclaireurs à dromadaire|Exploradores en camello|Kundschafter auf Kamelen
+515|Éclaireurs à dromadaire|Exploradores en camello|Kundschafter auf Kamelen
+516|Éclaireurs sur poneys|Exploradores en poni|Kundschafter auf Ponys
+517|Éclaireurs à dromadaire|Exploradores en camello|Kundschafter auf Kamelen
+518|Étoliens, Péoniens ou Thraces|Etolios, peonios o tracios|Ätoler, Paionier oder Thraker
+519|Anciens Equites Sagittarii|Antiguos Equites Sagittarii|Ehemalige Equites Sagittarii
+520|Anciens Gréco-Bactriens|Antiguos grecobactrianos|Ehemalige Gräko-Baktrier
+521|Anciens auxiliaires romains|Antiguos auxiliares romanos|Ehemalige römische Hilfstruppen
+522|Anciens auxiliaires romains, 81-406 apr. J.-C.|Antiguos auxiliares romanos, 81-406 d. C.|Ehemalige römische Hilfstruppen, 81–406 n. Chr.
+523|Anciens equites|Antiguos equites|Ehemalige Equites
+524|Anciens légionnaires et auxiliaires|Antiguos legionarios y auxiliares|Ehemalige Legionäre und Hilfstruppen
+525|Anciens esclaves de la taïfa de Valence|Antiguos esclavos de la taifa de Valencia|Ehemalige Sklaven der Taifa von Valencia
+526|=
+527|Phalangites|Falangitas|Phalangiten
+528|Phalangites égyptiens|Falangitas egipcios|Ägyptische Phalangiten
+529|Phalangites macédoniens|Falangitas macedonios|Makedonische Phalangiten
+530|Bataillon sacré|Batallón Sagrado|Heilige Schar
+531|Phalangites|Falangitas|Phalangiten
+532|Phalangites grecs|Falangitas griegos|Griechische Phalangiten
+533|Phalangites grecs et macédoniens|Falangitas griegos y macedonios|Griechische und makedonische Phalangiten
+534|Phalangites macédoniens|Falangitas macedonios|Makedonische Phalangiten
+535|Phalangites séleucides|Falangitas seléucidas|Seleukidische Phalangiten
+536|Fanatiques ikkō-ikki|Fanáticos ikkō-ikki|Ikkō-ikki-Fanatiker
+537|Fanatiques juifs en 614-615 apr. J.-C.|Fanáticos judíos en 614-615 d. C.|Jüdische Fanatiker 614–615 n. Chr.
+538|Fanatiques iayalars|Fanáticos iayalares|Iayalar-Fanatiker
+539|Fanatiques manichéens ou pauliciens|Fanáticos maniqueos o paulicianos|Manichäische oder paulikianische Fanatiker
+540|Fanatiques religieux|Fanáticos religiosos|Religiöse Fanatiker
+541|Infanterie|Infantería|Infanterie
+542|Infanterie abid al-shira|Infantería abid al-shira|Abid-al-shira-Infanterie
+543|Infanterie indienne|Infantería india|Indische Infanterie
+544|Infanterie qiang et di|Infantería qiang y di|Qiang- und Di-Infanterie
+545|Infanterie entraînée à la romaine|Infantería entrenada a la romana|Römisch ausgebildete Infanterie
+546|Infanterie arabe|Infantería árabe|Arabische Infanterie
+547|Infanterie bédouine|Infantería beduina|Beduineninfanterie
+548|Infanterie chinoise|Infantería china|Chinesische Infanterie
+549|Infanterie avec lances et hallebardes|Infantería con lanzas y alabardas|Infanterie mit Speeren und Hellebarden
+550|Infanterie daïlamite|Infantería daylamí|Dailamitische Infanterie
+551|Infanterie de la garde|Infantería de la guardia|Gardeinfanterie
+552|Infanterie de ligne|Infantería de línea|Linieninfanterie
+553|Infanterie galate|Infantería gálata|Galatische Infanterie
+554|Infanterie ghaznévide|Infantería gaznávida|Ghaznawidische Infanterie
+555|Infanterie royale et provinciale|Infantería real y provincial|Königliche und provinziale Infanterie
+556|Infanterie tribale|Infantería tribal|Stammesinfanterie
+557|Hommes à l'épée et au bouclier|Infantes de espada y escudo|Schwert- und Schildkämpfer
+558|Infanterie de la garde|Infantería de la guardia|Gardeinfanterie
+559|Pharaon sur litière|Faraón en litera|Pharao in der Sänfte
+560|Finnois|Fineses|Finnen
+561|Foule en émeute|Turba amotinada|Aufrührerische Menge
+562|Forestiers avec haches à deux mains|Leñadores con hachas a dos manos|Waldleute mit Zweihandäxten
+563|Sujets sumériens et akkadiens|Súbditos sumerios y acadios|Sumerische und akkadische Untertanen
+564|Fossés|Fosos|Gräben
+565|Fossés remplis d'eau|Fosos con agua|Wassergräben
+566|Français ou Gascons|Franceses o gascones|Franzosen oder Gascogner
+567|Francs, Burgondes ou Goths|Francos, burgundios o godos|Franken, Burgunder oder Goten
+568|Phrygiens ou Paphlagoniens|Frigios o paflagonios|Phryger oder Paphlagonier
+569|Frondeurs|Honderos|Schleuderer
+570|Frondeurs (sauf Maoris)|Honderos (excepto maoríes)|Schleuderer (außer Maori)
+571|Frondeurs baléares|Honderos baleares|Balearische Schleuderer
+572|Frondeurs de Sherwood|Honderos de Sherwood|Schleuderer aus Sherwood
+573|Frondeurs navarrais|Honderos navarros|Navarresische Schleuderer
+574|Frondeurs rhodiens|Honderos rodios|Rhodische Schleuderer
+575|Frondeurs syracusains|Honderos siracusanos|Syrakusanische Schleuderer
+576|Siphons à feu grégeois|Sifones de fuego griego|Siphons mit Griechischem Feuer
+577|Fyrd d'élite|Fyrd selecto|Ausgewählter Fyrd
+578|Galates|Gálatas|Galater
+579|Gallois|Galeses|Waliser
+580|Gallois ou hobelars|Galeses u hobilars|Waliser oder Hobelars
+581|Guerriers gaulois|Guerreros galos|Gallische Krieger
+582|Guerriers gaulois (sauf en Espagne)|Guerreros galos (excepto en Hispania)|Gallische Krieger (außer in Spanien)
+583|Cavalerie gallo-romaine ou bretonne|Caballería galorromana o bretona|Gallorömische oder bretonische Reiterei
+584|Galloglaigh|Galloglaich|Galloglass
+585|Gardingi (suivants)|Gardingos (séquito de palacio)|Gardingi (Palastgefolge)
+586|Gendarmes d'ordonnance|Gendarmes de ordenanza|Ordonnanz-Gendarmen
+587|Hommes d'armes de l'hôtel ducal|Hombres de armas de la casa ducal|Gewappnete des herzoglichen Hauses
+588|Général Giovanni Giustiniani|General Giovanni Giustiniani|General Giovanni Giustiniani
+589|Génétaires ou stradiotes|Jinetes ligeros o estradiotes|Genetaires oder Stradioten
+590|Gens du commun|Gente común|Einfaches Volk
+591|Géorgiens|Georgianos|Georgier
+592|Géorgiens ou Arméniens|Georgianos o armenios|Georgier oder Armenier
+593|Géorgiens ou Albanais|Georgianos o albaneses|Georgier oder Albaner
+594|Gépides|Gépidos|Gepiden
+595|Gépides, Hérules ou Goths|Gépidos, hérulos o godos|Gepiden, Heruler oder Goten
+596|Germains ou Celtes|Germanos o celtas|Germanen oder Kelten
+597|Germains, Grecs ou Numides|Germanos, griegos o númidas|Germanen, Griechen oder Numider
+598|Gésates|Gesatas|Gaesaten
+599|Ghazis|Gazis|Ghazis
+600|Ghulams turcs|Gulams turcos|Türkische Ghulams
+601|Janissaires|Jenízaros|Janitscharen
+602|Janissaires avec arbalète|Jenízaros con ballesta|Janitscharen mit Armbrust
+603|Javeliniers|Jabalineros|Speerwerfer
+604|Javeliniers berbères|Jabalineros bereberes|Berberische Speerwerfer
+605|Javeliniers gascons ou bretons|Jabalineros gascones o bretones|Gascognische oder bretonische Speerwerfer
+606|Javeliniers|Jabalineros|Speerwerfer
+607|Javeliniers apiru|Jabalineros apiru|Apiru-Speerwerfer
+608|Javeliniers huna-lewa|Jabalineros huna-lewa|Huna-lewa-Speerwerfer
+609|Javeliniers agrianes ou thraces|Jabalineros agrianos o tracios|Agrianische oder thrakische Speerwerfer
+610|Javeliniers gallois|Jabalineros galeses|Walisische Speerwerfer
+611|Javeliniers grecs|Jabalineros griegos|Griechische Speerwerfer
+612|Javeliniers indiens|Jabalineros indios|Indische Speerwerfer
+613|Javeliniers navarrais|Jabalineros navarros|Navarresische Speerwerfer
+614|Javeliniers slaves|Jabalineros eslavos|Slawische Speerwerfer
+615|Genétaires (jinetes)|Jinetes ligeros (a la jineta)|Jinetes
+616|Gladiateurs|Gladiadores|Gladiatoren
+617|Gladiateurs équipés à la romaine|Gladiadores equipados a la romana|Römisch ausgerüstete Gladiatoren
+618|Grand Fyrd|Gran Fyrd|Großer Fyrd
+619|Grecs|Griegos|Griechen
+620|Cavalerie grecque et thessalienne|Caballería griega y tesalia|Griechische und thessalische Reiterei
+621|Grecs et montagnards|Griegos y montañeses|Griechen und Bergbewohner
+622|Grecs ou Campaniens|Griegos o campanos|Griechen oder Kampaner
+623|Grecs, Albanais ou Valaques|Griegos, albaneses o valacos|Griechen, Albaner oder Walachen
+624|Grecs, Bulgares et Valaques|Griegos, búlgaros y valacos|Griechen, Bulgaren und Walachen
+625|Grecs, Ligures ou Sardes|Griegos, ligures o sardos|Griechen, Ligurer oder Sarden
+626|Grecs, Nubiens ou Galates|Griegos, nubios o gálatas|Griechen, Nubier oder Galater
+627|Grecs, Numides ou Gaulois|Griegos, númidas o galos|Griechen, Numider oder Gallier
+628|Grecs, Thraces ou Perses|Griegos, tracios o persas|Griechen, Thraker oder Perser
+629|Griffons grecs|Grifones griegos|Griechische Greifen (Griffons)
+630|Lanciers de la garde|Lanceros de la guardia|Garde-Speerträger
+631|Garde abid al-shira|Guardia abid al-shira|Abid-al-shira-Garde
+632|Garde maghariba|Guardia maghariba|Maghariba-Garde
+633|Garde noire|Guardia Negra|Schwarze Garde
+634|Garde noire ou garde d'esclaves|Guardia Negra o guardia de esclavos|Schwarze Garde oder Sklavengarde
+635|Garde yugei|Guardia yugei|Yugei-Garde
+636|Garde à cheval|Guardia a caballo|Gardereiterei
+637|Garde à pied (mélophores)|Guardia a pie (meloforoi)|Fußgarde (Melophoroi)
+638|Garde d'Antiochos|Guardia de Antíoco|Garde des Antiochos
+639|Garde gauloise et ibérique|Guardia gala e hispana|Gallische und iberische Garde
+640|Garde macédonienne|Guardia macedonia|Makedonische Garde
+641|Garde mamelouke|Guardia mameluca|Mamlukengarde
+642|Garde mercenaire|Guardia mercenaria|Söldnergarde
+643|Garde pontificale|Guardia papal|Päpstliche Garde
+644|Garde perse|Guardia persa|Persische Garde
+645|Garde royale|Guardia real|Königliche Garde
+646|Garde royale (L, R3, T, Y, YP, H)|Guardia real (L, R3, T, Y, YP, H)|Königliche Garde (L, R3, T, Y, YP, H)
+647|Garde royale et Mamelouks|Guardia real y mamelucos|Königliche Garde und Mamluken
+648|Garde royale, sergents d'armes|Guardia real, sergents massiers|Königliche Garde, Sergents massiers
+649|Garde varègue|Guardia varega|Warägergarde
+650|Garde varègue|Guardia varega|Warägergarde
+651|Gardes|Guardias|Gardisten
+652|Gardes (Tang)|Guardias (Tang)|Gardisten (Tang)
+653|Gardes (à partir des Mauryas)|Guardias (desde los Maurya)|Gardisten (ab den Maurya)
+654|Gardes aghlabides (Sicile 800-909)|Guardias aglabíes (Sicilia 800-909)|Aghlabidische Gardisten (Sizilien 800–909)
+655|Gardes cañaris|Guardias cañaris|Cañari-Gardisten
+656|Gardes gianitzaroi|Guardias gianitzaroi|Gianitzaroi-Gardisten
+657|Gardes qurbuti|Guardias qurbuti|Qurbuti-Gardisten
+658|Gardes shardanes|Guardias shardana|Schardana-Gardisten
+659|Gardes tigres|Guardias tigre|Tigergarde
+660|Gardes tzakones|Guardias tzakones|Tzakonische Gardisten
+661|Gardes à pied|Guardias a pie|Gardisten zu Fuß
+662|Gardes du corps abyssins|Guardias abisinios|Abessinische Leibwächter
+663|Gardes à pied|Guardias a pie|Gardisten zu Fuß
+664|Gardes bédouins (Toulounides)|Guardias beduinos (tuluníes)|Beduinengardisten (Tuluniden)
+665|Gardes chinois|Guardias chinos|Chinesische Gardisten
+666|Gardes avec haches|Guardias con hachas|Gardisten mit Äxten
+667|Gardes avec épées|Guardias con espadas|Gardisten mit Schwertern
+668|Gardes daïlamites|Guardias daylamíes|Dailamitische Gardisten
+669|Gardes du khan|Guardias del kan|Garde des Khans
+670|Gardes du corps|Guardias de corps|Leibwächter
+671|Gardes du corps et Shardanes|Guardias de corps y shardana|Leibwächter und Schardana
+672|Gardes du khan|Guardias del kan|Garde des Khans
+673|Gardes de la Famiglia Ducale|Guardias de la Famiglia Ducale|Garde der Famiglia Ducale
+674|Gardes-frontières|Guardias fronterizos|Grenzwächter
+675|Gardes du palais|Guardias de palacio|Palastwache
+676|Gardes égyptiens|Guardias egipcios|Ägyptische Gardisten
+677|Gardes incas|Guardias incas|Inka-Gardisten
+678|Gardes pontificaux|Guardias papales|Päpstliche Gardisten
+679|Gardes royaux|Guardias reales|Königliche Gardisten
+680|Gardes royaux avec longue lance|Guardias reales con lanza larga|Königliche Gardisten mit langem Speer
+681|Gardes soudanais|Guardias sudaneses|Sudanesische Gardisten
+682|Gardes tzakones ou catalans|Guardias tzakones o catalanes|Tzakonische oder katalanische Gardisten
+683|Gardes vardariotes|Guardias vardariotas|Vardariotische Gardisten
+684|Garnison et paysans|Guarnición y campesinos|Garnison und Bauern
+685|Garnison macédonienne|Guarnición macedonia|Makedonische Garnison
+686|Gascons|Gascones|Gascogner
+687|Guerriers avec épée|Guerreros con espada|Krieger mit Schwert
+688|Guerriers des îles|Guerreros de las islas|Inselkrieger
+689|Guerriers fanatiques|Guerreros fanáticos|Fanatische Krieger
+690|Guerriers|Guerreros|Krieger
+691|Guerriers (tous du même type)|Guerreros (todos iguales)|Krieger (alle vom gleichen Typ)
+692|Guerriers asharittu|Guerreros asharittu|Ascharittu-Krieger
+693|Guerriers attacottes|Guerreros atacotos|Attacotti-Krieger
+694|Guerriers blemmyes|Guerreros blemios|Blemmyer-Krieger
+695|Guerriers fianna ou diberga|Guerreros fianna o díberga|Fianna- oder Díberga-Krieger
+696|Guerriers gibborim|Guerreros gibborim|Gibborim-Krieger
+697|Guerriers hupshu|Guerreros hupshu|Hupshu-Krieger
+698|Guerriers jung|Guerreros jung|Jung-Krieger
+699|Guerriers libou|Guerreros libu|Libu-Krieger
+700|Guerriers lukka de Sarpédon|Guerreros lukka de Sarpedón|Sarpedons Lukka-Krieger
+701|Guerriers môn|Guerreros mon|Mon-Krieger
+702|Guerriers quechuas|Guerreros quechuas|Quechua-Krieger
+703|Guerriers shan|Guerreros shan|Shan-Krieger
+704|Guerriers shardanes|Guerreros shardana|Schardana-Krieger
+705|Guerriers à pied|Guerreros a pie|Krieger zu Fuß
+706|Guerriers africains|Guerreros africanos|Afrikanische Krieger
+707|Guerriers africains (Zanj)|Guerreros africanos (zanj)|Afrikanische Krieger (Zandsch)
+708|Guerriers cananéens et amorrites|Guerreros cananeos y amorreos|Kanaanitische und amoritische Krieger
+709|Guerriers à pied|Guerreros a pie|Krieger zu Fuß
+710|Guerriers arabes|Guerreros árabes|Arabische Krieger
+711|Guerriers attacottes|Guerreros atacotos|Attacotti-Krieger
+712|Guerriers bastarnes|Guerreros bastarnos|Bastarnische Krieger
+713|Guerriers bédouins|Guerreros beduinos|Beduinenkrieger
+714|Guerriers birmans|Guerreros birmanos|Birmanische Krieger
+715|Guerriers calédoniens|Guerreros caledonios|Kaledonische Krieger
+716|Guerriers celtes|Guerreros celtas|Keltische Krieger
+717|Guerriers avec arc|Guerreros con arco|Krieger mit Bogen
+718|Guerriers avec arc et masse|Guerreros con arco y maza|Krieger mit Bogen und Keule
+719|Guerriers avec arc et/ou tomahawk|Guerreros con arco y/o tomahawk|Krieger mit Bogen und/oder Tomahawk
+720|Guerriers avec haches à deux mains|Guerreros con hachas a dos manos|Krieger mit Zweihandäxten
+721|Guerriers avec hache|Guerreros con hacha|Krieger mit Axt
+722|Guerriers avec haches à deux mains|Guerreros con hachas a dos manos|Krieger mit Zweihandäxten
+723|Guerriers avec hache-poignard (ge)|Guerreros con hacha-daga (ge)|Krieger mit Dolchaxt (Ge)
+724|Guerriers avec drépanon|Guerreros con drépanon|Krieger mit Drepanon
+725|Guerriers avec javelot|Guerreros con jabalina|Krieger mit Wurfspeer
+726|Guerriers avec longues lances|Guerreros con lanzas largas|Krieger mit langen Speeren
+727|Guerriers avec lance|Guerreros con lanza|Krieger mit Speer
+728|Guerriers avec longues lances|Guerreros con lanza larga|Krieger mit langem Speer
+729|Guerriers avec masse|Guerreros con maza|Krieger mit Keule
+730|Guerriers avec masse à deux mains|Guerreros con maza a dos manos|Krieger mit Zweihandkeule
+731|Guerriers avec masses lourdes|Guerreros con mazas pesadas|Krieger mit schweren Keulen
+732|Guerriers avec rhomphaia (tous du même type)|Guerreros con romfea (todos iguales)|Krieger mit Rhomphaia (alle vom gleichen Typ)
+733|Guerriers avec épée|Guerreros con espada|Krieger mit Schwert
+734|Guerriers avec épées|Guerreros con espadas|Krieger mit Schwertern
+735|Guerriers avec épées à deux mains|Guerreros con espadas a dos manos|Krieger mit Zweihandschwertern
+736|Braves|Guerreros valientes|Tapfere Krieger
+737|Guerriers d'élite|Guerreros de élite|Elitekrieger
+738|Guerriers daces|Guerreros dacios|Dakische Krieger
+739|Guerriers des ordres militaires|Guerreros de las órdenes militares|Krieger der Militärorden
+740|Guerriers des îles|Guerreros de las islas|Inselkrieger
+741|Guerriers de Teotihuacan (classique)|Guerreros de Teotihuacán (clásico)|Krieger aus Teotihuacán (klassisch)
+742|Guerriers et troupes de garnison|Guerreros y guarniciones|Krieger und Garnisonstruppen
+743|Guerriers et milice|Guerreros y milicia|Krieger und Miliz
+744|Guerriers et peltastes|Guerreros y peltastas|Krieger und Peltasten
+745|Guerriers juifs|Guerreros judíos|Jüdische Krieger
+746|Guerriers égyptiens|Guerreros egipcios|Ägyptische Krieger
+747|Guerriers fanatiques|Guerreros fanáticos|Fanatische Krieger
+748|Guerriers du Galloway|Guerreros de Galloway|Krieger aus Galloway
+749|Guerriers gallois|Guerreros galeses|Walisische Krieger
+750|Guerriers gaulois|Guerreros galos|Gallische Krieger
+751|Guerriers germains|Guerreros germanos|Germanische Krieger
+752|Guerriers germains|Guerreros germanos|Germanische Krieger
+753|Guerriers goths|Guerreros godos|Gotische Krieger
+754|Guerriers en embuscade|Guerreros emboscados|Krieger im Hinterhalt
+755|Guerriers indiens|Guerreros indios|Indische Krieger
+756|Guerriers irlandais|Guerreros irlandeses|Irische Krieger
+757|Guerriers irlandais avec haches|Guerreros irlandeses con hacha|Irische Krieger mit Äxten
+758|Guerriers hittites|Guerreros hititas|Hethitische Krieger
+759|Guerriers koushites|Guerreros kushitas|Kuschitische Krieger
+760|Guerriers libyens|Guerreros libios|Libysche Krieger
+761|Guerriers libyens mâchaouach|Guerreros libios meshwesh|Libysche Maschwesch-Krieger
+762|Guerriers ligures|Guerreros ligures|Ligurische Krieger
+763|Guerriers mal équipés|Guerreros mal armados|Schlecht ausgerüstete Krieger
+764|Guerriers nomades à dromadaire|Guerreros nómadas en camello|Nomadenkrieger auf Kamelen
+765|Guerriers nubiens|Guerreros nubios|Nubische Krieger
+766|Guerriers pictes|Guerreros pictos|Piktische Krieger
+767|Guerriers scots|Guerreros escotos|Skotische Krieger
+768|Guerriers slaves|Guerreros eslavos|Slawische Krieger
+769|Guerriers slaves mal équipés|Guerreros eslavos mal armados|Schlecht ausgerüstete slawische Krieger
+770|Guerriers sur chars|Guerreros en carros|Krieger auf Streitwagen
+771|Guerriers à dromadaire|Guerreros en camello|Krieger auf Kamelen
+772|Guerriers à dromadaire|Guerreros en camello|Krieger auf Kamelen
+773|Guerriers à dromadaire|Guerreros en camello|Krieger auf Kamelen
+774|Guerriers telpochcalli|Guerreros telpochcalli|Telpochcalli-Krieger
+775|Guerriers thraces|Guerreros tracios|Thrakische Krieger
+776|Guerriers tribaux|Guerreros tribales|Stammeskrieger
+777|Guerriers tribaux avec épées ou haches|Guerreros tribales con espada o hacha|Stammeskrieger mit Schwert oder Axt
+778|Guerriers vikings|Guerreros vikingos|Wikingerkrieger
+779|Guérilleros, montagnards et bandits|Guerrilleros, montañeses y bandidos|Freischärler, Bergbewohner und Banditen
+780|Goulaï-gorod|Guliái-górod|Guljai-Gorod
+781|Génétaires|Jinetes ligeros (a la jineta)|Genetaires
+782|Halqa|Halqa|Halqa
+783|=
+784|Hastati et Principes|Hastati y Principes|Hastati und Principes
+785|=
+786|Archers hindous|Arqueros hindúes|Hindu-Bogenschützen
+787|Javeliniers hindous|Jabalineros hindúes|Hindu-Speerwerfer
+788|Hindous avec épée|Hindúes con espada|Hindu-Krieger mit Schwert
+789|=
+790|Hobelars|Hobilars|Hobelars
+791|Huscarls|Huscarles|Huskarle
+792|Huscarls à cheval|Huscarles a caballo|Berittene Huskarle
+793|Illyriens|Ilirios|Illyrer
+794|Illyriens ou Thraces|Ilirios o tracios|Illyrer oder Thraker
+795|Imitations de légionnaires|Imitación de legionarios|Nachgeahmte Legionäre
+796|Immortels, en formation mixte|Inmortales, en formación mixta|Unsterbliche, in gemischter Formation
+797|Inca sur litière|Inca en litera|Inka in der Sänfte
+798|Indiens|Indios|Inder
+799|Indiens avec épées|Indios con espada|Inder mit Schwertern
+800|Anglais et Gascons montés|Ingleses y gascones a caballo|Berittene Engländer und Gascogner
+801|Anglais, Français ou Navarrais|Ingleses, franceses o navarros|Engländer, Franzosen oder Navarresen
+802|Hypaspistes|Hipaspistas|Hypaspisten
+803|Hypaspistes ou gardes|Hipaspistas o guardias|Hypaspisten oder Gardisten
+804|Iraniens et Perses|Iranios y persas|Iraner und Perser
+805|Isauriens|Isaurios|Isaurier
+806|Italiens|Italianos|Italiener
+807|Hommes d'armes italiens ou savoyards|Hombres de armas italianos o saboyanos|Italienische oder savoyische Gewappnete
+808|Jagirs|Jagirs|Dschagirs
+809|=
+810|=
+811|Kataphraktoi ou mercenaires|Kataphraktoi o mercenarios|Kataphraktoi oder Söldner
+812|=
+813|Kavallarioi tagmatiques|Kavallarioi tagmáticos|Tagmatische Kavallarioi
+814|Kavallarioi thématiques|Kavallarioi temáticos|Thematische Kavallarioi
+815|*Kavallarioi
+816|Kerns|Kerns|Kerns
+817|Kerns bien armés|Kerns bien armados|Gut bewaffnete Kerns
+818|Kerns avec javelot|Kerns con jabalina|Kerns mit Wurfspeer
+819|Kerns de la levée|Kerns de leva|Aufgebotene Kerns
+820|Kerns irlandais|Kerns irlandeses|Irische Kerns
+821|Kerns irlandais (L, YP)|Kerns irlandeses (L, YP)|Irische Kerns (L, YP)
+822|Kerns, Bretons ou bidets|Kerns, bretones o bidets|Kerns, Bretonen oder Bidets
+823|Kharidjites|Jariyíes|Charidschiten
+824|Khorassaniens|Jorasaníes|Chorasanier
+825|Khitans ou Jurchens|Kitán o yurchen|Kitan oder Dschurdschen
+826|=
+827|Kumajis|Kumajis|Kumaji
+828|Lamtouna et Garde noire|Lamtuna y Guardia Negra|Lamtuna und Schwarze Garde
+829|Lance-flammes au naphte|Lanzallamas de nafta|Naphtha-Flammenwerfer
+830|Lanceurs de fusées|Lanzacohetes|Raketenschützen
+831|=
+832|Lanceurs de feu chinois|Lanzadores de fuego chinos|Chinesische Flammenwerfer
+833|Lanceurs de grenades|Lanzadores de granadas|Granatenwerfer
+834|Lanciers|Lanceros|Speerträger
+835|Lanciers (tous du même type)|Lanceros (todos iguales)|Speerträger (alle vom gleichen Typ)
+836|Lanciers indiens|Lanceros indios|Indische Speerträger
+837|Lanciers rus'|Lanceros rus|Speerträger der Rus
+838|Lanciers lourds à cheval|Lanceros pesados a caballo|Schwere Lanzenreiter
+839|Lanciers africains|Lanceros africanos|Afrikanische Speerträger
+840|Lanciers africains et arabes|Lanceros africanos y árabes|Afrikanische und arabische Speerträger
+841|Lanciers andalous (en Espagne)|Lanceros andalusíes (en España)|Andalusische Speerträger (in Spanien)
+842|Lanciers arabes|Lanceros árabes|Arabische Speerträger
+843|Lanciers à cheval arabes et syriens|Lanceros a caballo árabes y sirios|Arabische und syrische Lanzenreiter
+844|Lanciers araméens|Lanceros arameos|Aramäische Speerträger
+845|Lanciers arméniens|Lanceros armenios|Armenische Speerträger
+846|Lanciers berbères|Lanceros bereberes|Berberische Speerträger
+847|Lanciers berbères et andalous|Lanceros bereberes y andalusíes|Berberische und andalusische Speerträger
+848|Lanciers berbères ou andalous|Lanceros bereberes o andalusíes|Berberische oder andalusische Speerträger
+849|Lanciers slaves et bulgares|Lanceros eslavos y búlgaros|Slawische und bulgarische Speerträger
+850|Lanciers chrétiens|Lanceros cristianos|Christliche Speerträger
+851|Lanciers croates|Lanceros croatas|Kroatische Speerträger
+852|Lanciers kurdes|Lanceros kurdos|Kurdische Speerträger
+853|Lanciers à cheval kurdes et syriens|Lanceros a caballo kurdos y sirios|Kurdische und syrische Lanzenreiter
+854|Lanciers koushites|Lanceros kushitas|Kuschitische Speerträger
+855|Lanciers de la garde|Lanceros de la guardia|Garde-Speerträger
+856|Lanciers de garnison|Lanceros de guarnición|Garnisons-Speerträger
+857|Lanciers et hallebardiers|Lanceros y alabarderos|Speerträger und Hellebardiere
+858|Lanciers et archers (fubing)|Lanceros y arqueros (fubing)|Speerträger und Bogenschützen (Fubing)
+859|Lanciers et piquiers|Lanceros y piqueros|Speerträger und Pikeniere
+860|Lanciers et hallebardiers|Lanceros y alabarderos|Speerträger und Hellebardiere
+861|Lanciers francs|Lanceros francos|Fränkische Speerträger
+862|Lanciers gallois|Lanceros galeses|Walisische Speerträger
+863|Lanciers gallois (L, Y, T)|Lanceros galeses (L, Y, T)|Walisische Speerträger (L, Y, T)
+864|Lanciers gallo-romains|Lanceros galorromanos|Gallorömische Speerträger
+865|Lanciers ghorides|Lanceros gúridas|Ghuridische Speerträger
+866|Lanciers grenadins|Lanceros granadinos|Granadinische Speerträger
+867|Lanciers gascons|Lanceros gascones|Gascognische Speerträger
+868|Lanciers gascons (sauf en Grèce)|Lanceros gascones (excepto en Grecia)|Gascognische Speerträger (außer in Griechenland)
+869|Lanciers à cheval iraniens|Lanceros a caballo iranios|Iranische Lanzenreiter
+870|Lanciers lydiens|Lanceros lidios|Lydische Speerträger
+871|Lanciers lituaniens|Lanceros lituanos|Litauische Speerträger
+872|Lanciers ou guerriers|Lanceros o guerreros|Speerträger oder Krieger
+873|Lanciers pyliens de Nestor|Lanceros pilios de Néstor|Nestors pylische Speerträger
+874|Lanciers siciliens|Lanceros sicilianos|Sizilianische Speerträger
+875|Lanciers slaves|Lanceros eslavos|Slawische Speerträger
+876|Lanciers tribaux|Lanceros tribales|Stammes-Speerträger
+877|Lanciers hongrois|Lanceros húngaros|Ungarische Speerträger
+878|Lansquenets|Lansquenetes|Landsknechte
+879|Lansquenets allemands|Lansquenetes alemanes|Deutsche Landsknechte
+880|=
+881|Lazes, Tzanes|Lazos, tzanos|Lasen, Tzanen
+882|Légionnaires|Legionarios|Legionäre
+883|Légionnaires et prétoriens|Legionarios y pretorianos|Legionäre und Prätorianer
+884|Légionnaires et prétoriens|Legionarios y pretorianos|Legionäre und Prätorianer
+885|Légionnaires ou Auxilia Palatina|Legionarios o Auxilia Palatina|Legionäre oder Auxilia Palatina
+886|Légionnaires romains|Legionarios romanos|Römische Legionäre
+887|Légionnaires vétérans|Legionarios veteranos|Veteranen-Legionäre
+888|Leidang (milice)|Leidang (milicia)|Leidang (Miliz)
+889|Levée provinciale|Leva provincial|Provinzaufgebot
+890|Leves|Leves|Leves
+891|Levée tadjike (Djaghataï avant 1363)|Leva tayika (Chagatai antes de 1363)|Tadschikisches Aufgebot (Tschagatai vor 1363)
+892|Levée arabe|Leva árabe|Arabisches Aufgebot
+893|Archers et arbalétriers de la levée|Arqueros y ballesteros de leva|Aufgebotene Bogen- und Armbrustschützen
+894|Levée paysanne|Leva campesina|Bauernaufgebot
+895|Levée chinantèque|Leva chinanteca|Chinantekisches Aufgebot
+896|Levée totonaque|Leva totonaca|Totonakisches Aufgebot
+897|Archers de la levée|Arqueros de leva|Aufgebotsbogenschützen
+898|Lanciers et hallebardiers de la levée|Lanceros y alabarderos de leva|Aufgebotene Speerträger und Hellebardiere
+899|Levée égyptienne|Leva egipcia|Ägyptisches Aufgebot
+900|Levée indienne|Leva india|Indisches Aufgebot
+901|Levée punique|Leva púnica|Punisches Aufgebot
+902|Levée sassanide (paighan)|Leva sasánida (paighan)|Sassanidisches Aufgebot (Paighan)
+903|Libyens|Libios|Libyer
+904|Libyens et Égyptiens|Libios y egipcios|Libyer und Ägypter
+905|Libyens, Colchidiens|Libios, colcos|Libyer, Kolcher
+906|Libyens, Maures ou Ibères|Libios, moros o iberos|Libyer, Mauren oder Iberer
+907|Lyciens et Pamphyliens|Licios y panfilios|Lykier und Pamphylier
+908|Lyciens et Pamphyliens|Licios y panfilios|Lykier und Pamphylier
+909|Lydiens, Phrygiens et Mysiens|Lidios, frigios y misios|Lyder, Phryger und Myser
+910|Ligures|Ligures|Ligurer
+911|Ligures, Sardes ou Samnites|Ligures, sardos o samnitas|Ligurer, Sarden oder Samniten
+912|=
+913|Limitanei ou Pseudocomitatenses|Limitanei o Pseudocomitatenses|Limitanei oder Pseudocomitatenses
+914|Lituaniens|Lituanos|Litauer
+915|Phalangites macédoniens|Falangitas macedonios|Makedonische Phalangiten
+916|Macédoniens, Grecs, Thessaliens, Galates ou Thraces|Macedonios, griegos, tesalios, gálatas o tracios|Makedonen, Griechen, Thessalier, Galater oder Thraker
+917|Magyars|Magiares|Magyaren
+918|Cochons enflammés (voir notes)|Cerdos incendiarios (véanse las notas)|Brennende Schweine (siehe Anmerkungen)
+919|Mamelouks|Mamelucos|Mamluken
+920|Mamelouks et Halqa|Mamelucos y Halqa|Mamluken und Halqa
+921|Mamelouks royaux|Mamelucos reales|Königliche Mamluken
+922|Bétail en furie|Estampida de ganado|Durchgehende Viehherde
+923|=
+924|Soldats de marine|Infantes de marina|Seesoldaten
+925|Marins de la Hanse|Marinos de la Hansa|Seeleute der Hanse
+926|Soldats de marine égyptiens ou phéniciens|Infantes de marina egipcios o fenicios|Ägyptische oder phönizische Seesoldaten
+927|Soldats de marine déployés en légionnaires|Infantes de marina desplegados como legionarios|Als Legionäre aufgestellte Seesoldaten
+928|Maronites et Syriens|Maronitas y sirios|Maroniten und Syrer
+929|Maronites et Syriens|Maronitas y sirios|Maroniten und Syrer
+930|Mèdes et Perses|Medos y persas|Meder und Perser
+931|=
+932|Menfat égyptiens|Menfat egipcios|Ägyptische Menfat
+933|Mercenaires|Mercenarios|Söldner
+934|Mercenaires brabançons|Mercenarios brabanzones|Brabanzonen-Söldner
+935|Mercenaires conchocos (Chimú)|Mercenarios conchucos (chimú)|Conchuco-Söldner (Chimú)
+936|Mercenaires emishi|Mercenarios emishi|Emishi-Söldner
+937|Mercenaires emishi ou éclaireurs|Mercenarios emishi o exploradores|Emishi-Söldner oder Kundschafter
+938|Mercenaires ghuzz|Mercenarios ghuzz|Ghuzz-Söldner
+939|Mercenaires gibborim|Mercenarios gibborim|Gibborim-Söldner
+940|Mercenaires normands|Mercenarios normandos|Normannische Söldner
+941|Mercenaires rus'|Mercenarios rus|Söldner der Rus
+942|Mercenaires rus' ou varègues|Mercenarios rus o varegos|Söldner der Rus oder Waräger
+943|Mercenaires amorrites|Mercenarios amorreos|Amoritische Söldner
+944|Mercenaires aragonais|Mercenarios aragoneses|Aragonesische Söldner
+945|Mercenaires arméniens|Mercenarios armenios|Armenische Söldner
+946|Mercenaires bengalis|Mercenarios bengalíes|Bengalische Söldner
+947|Mercenaires bruttiens, samnites ou lucaniens|Mercenarios brucios, samnitas o lucanos|Bruttische, samnitische oder lukanische Söldner
+948|Mercenaires bulgares|Mercenarios búlgaros|Bulgarische Söldner
+949|Mercenaires cariens ou ioniens|Mercenarios carios o jonios|Karische oder ionische Söldner
+950|Mercenaires catalans|Mercenarios catalanes|Katalanische Söldner
+951|Mercenaires chinois|Mercenarios chinos|Chinesische Söldner
+952|Mercenaires chrétiens|Mercenarios cristianos|Christliche Söldner
+953|Mercenaires de Magan|Mercenarios de Magan|Söldner aus Magan
+954|Mercenaires de Meluhha|Mercenarios de Meluhha|Söldner aus Meluhha
+955|Mercenaires élamites|Mercenarios elamitas|Elamische Söldner
+956|Mercenaires philistins|Mercenarios filisteos|Philistersöldner
+957|Mercenaires français|Mercenarios franceses|Französische Söldner
+958|Mercenaires français (L, T)|Mercenarios franceses (L, T)|Französische Söldner (L, T)
+959|Mercenaires francs|Mercenarios francos|Fränkische Söldner
+960|Mercenaires galates|Mercenarios gálatas|Galatische Söldner
+961|Mercenaires gaulois|Mercenarios galos|Gallische Söldner
+962|Mercenaires gaulois et ibères de Syracuse|Mercenarios galos e iberos de Siracusa|Gallische und iberische Söldner aus Syrakus
+963|Mercenaires génois|Mercenarios genoveses|Genuesische Söldner
+964|Mercenaires génois et vénitiens|Mercenarios genoveses y venecianos|Genuesische und venezianische Söldner
+965|Mercenaires grecs|Mercenarios griegos|Griechische Söldner
+966|Mercenaires grecs ou ioniens|Mercenarios griegos o jonios|Griechische oder ionische Söldner
+967|Mercenaires grecs si pas d'allié grec|Mercenarios griegos si no hay aliado griego|Griechische Söldner, wenn kein griechischer Verbündeter
+968|Mercenaires holcan|Mercenarios holcanes|Holcan-Söldner
+969|Mercenaires ibères|Mercenarios iberos|Iberische Söldner
+970|Mercenaires ibères et sardes|Mercenarios iberos y sardos|Iberische und sardische Söldner
+971|Mercenaires illyriens|Mercenarios ilirios|Illyrische Söldner
+972|Mercenaires irlandais|Mercenarios irlandeses|Irische Söldner
+973|Mercenaires italiens|Mercenarios italianos|Italienische Söldner
+974|Mercenaires italiens ou allemands|Mercenarios italianos o alemanes|Italienische oder deutsche Söldner
+975|Mercenaires khorassaniens|Mercenarios jorasaníes|Chorasanische Söldner
+976|Mercenaires magyars|Mercenarios magiares|Magyarische Söldner
+977|Mercenaires magyars, bulgares ou petchénègues|Mercenarios magiares, búlgaros o pechenegos|Magyarische, bulgarische oder petschenegische Söldner
+978|Mercenaires musulmans|Mercenarios musulmanes|Muslimische Söldner
+979|Mercenaires ou Hospitaliers|Mercenarios u hospitalarios|Söldner oder Hospitaliter
+980|Hoplites mercenaires|Hoplitas mercenarios|Söldnerhopliten
+981|Mercenaires otomis|Mercenarios otomíes|Otomi-Söldner
+982|Mercenaires pisidiens ou grecs|Mercenarios pisidios o griegos|Pisidische oder griechische Söldner
+983|Mercenaires russes|Mercenarios rusos|Russische Söldner
+984|Mercenaires saxons|Mercenarios sajones|Sächsische Söldner
+985|Mercenaires saxons ou danois|Mercenarios sajones o daneses|Sächsische oder dänische Söldner
+986|Mercenaires saxons, 629-709 apr. J.-C.|Mercenarios sajones, 629-709 d. C.|Sächsische Söldner, 629–709 n. Chr.
+987|Mercenaires scythes|Mercenarios escitas|Skythische Söldner
+988|Mercenaires souabes|Mercenarios suabos|Schwäbische Söldner
+989|Mercenaires suisses|Mercenarios suizos|Schweizer Söldner
+990|Mercenaires tarasques|Mercenarios tarascos|Taraskische Söldner
+991|Mercenaires allemands|Mercenarios alemanes|Deutsche Söldner
+992|Mercenaires toltèques|Mercenarios toltecas|Toltekische Söldner
+993|Mercenaires thraces|Mercenarios tracios|Thrakische Söldner
+994|Mercenaires thraces ou celtes|Mercenarios tracios o celtas|Thrakische oder keltische Söldner
+995|Mercenaires thraces ou illyriens|Mercenarios tracios o ilirios|Thrakische oder illyrische Söldner
+996|Mercenaires turcs|Mercenarios turcos|Türkische Söldner
+997|Thuréophores mercenaires|Tureóforos mercenarios|Söldner-Thureophoroi
+998|Mercenaires varègues|Mercenarios varegos|Warägersöldner
+999|=
+1000|Milice|Milicia|Miliz
+1001|Milice (seulement en Afrique)|Milicia (solo en África)|Miliz (nur in Afrika)
+1002|Milice ahdath|Milicia ahdath|Ahdath-Miliz
+1003|Milice heishi|Milicia heishi|Heishi-Miliz
+1004|Milice bretonne|Milicia bretona|Bretonische Miliz
+1005|Milice chinoise Kan-t'ao-lu|Milicia china Kan-t'ao-lu|Chinesische Kan-t'ao-lu-Miliz
+1006|Milice chinoise en formation mixte|Milicia china en formación mixta|Chinesische Miliz in gemischter Formation
+1007|Milice urbaine|Milicia ciudadana|Stadtmiliz
+1008|Milice urbaine (polk)|Milicia ciudadana (polk)|Stadtmiliz (Polk)
+1009|Milice urbaine à cheval (polk)|Milicia ciudadana a caballo (polk)|Berittene Stadtmiliz (Polk)
+1010|Milice urbaine italienne|Milicia ciudadana italiana|Italienische Stadtmiliz
+1011|Milice communale|Milicia comunal|Kommunalmiliz
+1012|Milice avec hallebardes|Milicia con alabarda|Miliz mit Hellebarde
+1013|Milice avec haches lourdes|Milicia con hacha pesada|Miliz mit schwerer Axt
+1014|Milice paysanne (smerdy)|Milicia campesina (smerdy)|Bauernmiliz (Smerdy)
+1015|Milice urbaine ou rurale|Milicia urbana o rural|Stadt- oder Landmiliz
+1016|Milice des cantons|Milicia de los cantones|Miliz der Kantone
+1017|Milice de Machiavel|Milicia de Maquiavelo|Machiavellis Miliz
+1018|Milice de Prague|Milicia de Praga|Prager Miliz
+1019|Lanciers de la milice (à partir de 860)|Milicia de lanceros (desde 860)|Speerträgermiliz (ab 860)
+1020|Milice et mercenaires|Milicia y mercenarios|Miliz und Söldner
+1021|Milice et troupes régionales|Milicia y tropas regionales|Miliz und Regionaltruppen
+1022|Milice féodale ou communale|Milicia feudal o comunal|Feudal- oder Kommunalmiliz
+1023|Milice grecque|Milicia griega|Griechische Miliz
+1024|Milice en formation mixte|Milicia en formación mixta|Miliz in gemischter Formation
+1025|Milice italienne|Milicia italiana|Italienische Miliz
+1026|Milice ou mercenaires|Milicia o mercenarios|Miliz oder Söldner
+1027|Milice paysanne|Milicia campesina|Bauernmiliz
+1028|Milice romaine|Milicia romana|Römische Miliz
+1029|Milice tribale|Milicia tribal|Stammesmiliz
+1030|Milice urbaine|Milicia urbana|Stadtmiliz
+1031|Miliciens|Milicianos|Milizionäre
+1032|Milice quechua et aymara|Milicianos quechuas y aimaras|Quechua- und Aymara-Miliz
+1033|Milice à cheval|Milicianos a caballo|Berittene Miliz
+1034|Milice d'arbalétriers|Milicia de ballesteros|Armbrustmiliz
+1035|Milice avec arc|Milicianos con arco|Miliz mit Bogen
+1036|Milice avec hache-poignard (ge)|Milicianos con hacha-daga (ge)|Miliz mit Dolchaxt (Ge)
+1037|Milice dalmate|Milicianos dálmatas|Dalmatinische Miliz
+1038|Levée des comtés (L, Y, R3, T, H)|Leva de los condados (L, Y, R3, T, H)|Grafschaftsaufgebot (L, Y, R3, T, H)
+1039|Milice grecque|Milicianos griegos|Griechische Miliz
+1040|Lanciers de la milice|Milicianos lanceros|Milizspeerträger
+1041|Milice ou colons allemands|Milicianos o colonos alemanes|Miliz oder deutsche Siedler
+1042|Milice ou guerriers tribaux|Milicianos o guerreros tribales|Miliz oder Stammeskrieger
+1043|Milice ou mercenaires|Milicianos o mercenarios|Miliz oder Söldner
+1044|Myrmidons d'Achille|Mirmidones de Aquiles|Achilles' Myrmidonen
+1045|Mysiens et peltastes|Misios y peltastas|Myser und Peltasten
+1046|Mysiens, Lydiens|Misios, lidios|Myser, Lyder
+1047|Moines mal armés|Monjes mal armados|Schlecht bewaffnete Mönche
+1048|Moines martyrs|Monjes mártires|Märtyrermönche
+1049|Moines guerriers (sōhei)|Monjes guerreros (sōhei)|Kriegermönche (Sōhei)
+1050|Moines guerriers à cheval|Monjes guerreros a caballo|Berittene Kriegermönche
+1051|Moines guerriers à pied|Monjes guerreros a pie|Kriegermönche zu Fuß
+1052|Mongols|Mongoles|Mongolen
+1053|Montagnards|Montañeses|Bergbewohner
+1054|Montagnards (sauf Trébizonde)|Montañeses (excepto Trebisonda)|Bergbewohner (außer Trapezunt)
+1055|Montagnards kurdes|Montañeses kurdos|Kurdische Bergbewohner
+1056|Montagnards mannéens|Montañeses maneos|Mannäische Bergbewohner
+1057|Montagnards du Zagros|Montañeses de los Zagros|Bergbewohner des Zagros
+1058|Maures|Moros|Mauren
+1059|=
+1060|Navarrais ou Catalans|Navarros o catalanes|Navarresen oder Katalanen
+1061|En 48-47 av. J.-C., nomades arabes|En 48-47 a. C., nómadas árabes|48–47 v. Chr. arabische Nomaden
+1062|En 590, Saxons déguisés en Bretons|En 590, sajones disfrazados de bretones|590 als Bretonen verkleidete Sachsen
+1063|Nobles|Nobles|Adlige
+1064|Nobles (dvor)|Nobles (dvor)|Adlige (Dwor)
+1065|Nobles (rycerz)|Nobles (rycerz)|Adlige (Rycerz)
+1066|Nobles (Serbes ou Croates)|Nobles (serbios o croatas)|Adlige (Serben oder Kroaten)
+1067|Nobles (toute période)|Nobles (cualquier periodo)|Adlige (jede Periode)
+1068|Nobles (Croates seulement)|Nobles (solo croatas)|Adlige (nur Kroaten)
+1069|Nobles (seulement avant 803)|Nobles (solo antes de 803)|Adlige (nur vor 803)
+1070|Nobles (tous du même type)|Nobles (todos iguales)|Adlige (alle vom gleichen Typ)
+1071|Nobles - Hird|Nobles - Hird|Adlige – Hird
+1072|Noblesse emishi|Nobles emishi|Emishi-Adlige
+1073|Nobles khorassaniens|Nobles jorasaníes|Chorasanische Adlige
+1074|Nobles numides|Nobles númidas|Numidische Adlige
+1075|Nobles uji|Nobles uji|Uji-Adlige
+1076|Nobles à cheval|Nobles a caballo|Berittene Adlige
+1077|Nobles à pied|Nobles a pie|Adlige zu Fuß
+1078|Nobles alains|Nobles alanos|Alanische Adlige
+1079|Nobles à pied|Nobles a pie|Adlige zu Fuß
+1080|Nobles à pied ou montés|Nobles a pie o a caballo|Adlige zu Fuß oder beritten
+1081|Nobles arméniens|Nobles armenios|Armenische Adlige
+1082|Nobles bédouins et kurdes|Nobles beduinos y kurdos|Beduinische und kurdische Adlige
+1083|Nobles berbères|Nobles bereberes|Berberische Adlige
+1084|Nobles bohémiens|Nobles bohemios|Böhmische Adlige
+1085|Nobles bourgeois|Nobles burgueses|Bürgerliche Adlige
+1086|Nobles bretons|Nobles bretones|Bretonische Adlige
+1087|Nobles bulgares|Nobles búlgaros|Bulgarische Adlige
+1088|Nobles avec falx (tous du même type)|Nobles con falx (todos iguales)|Adlige mit Falx (alle vom gleichen Typ)
+1089|Nobles avec lance ou arc|Nobles con lanza o arco|Adlige mit Speer oder Bogen
+1090|Nobles croates|Nobles croatas|Kroatische Adlige
+1091|Nobles coumans|Nobles cumanos|Kumanische Adlige
+1092|Nobles et ghulams|Nobles y gulams|Adlige und Ghulams
+1093|Nobles et guerriers|Nobles y guerreros|Adlige und Krieger
+1094|Nobles et mercenaires|Nobles y mercenarios|Adlige und Söldner
+1095|Nobles et ministériaux|Nobles y ministeriales|Adlige und Ministeriale
+1096|Nobles et suivants|Nobles y seguidores|Adlige und Gefolge
+1097|Nobles et hommes d'armes|Nobles y hombres de armas|Adlige und Gewappnete
+1098|Nobles irlandais|Nobles irlandeses|Irische Adlige
+1099|Nobles jurchens|Nobles yurchen|Dschurdschen-Adlige
+1100|Nobles khazars|Nobles jázaros|Chasarische Adlige
+1101|Nobles lydiens (tous du même type)|Nobles lidios (todos iguales)|Lydische Adlige (alle vom gleichen Typ)
+1102|Nobles lituaniens|Nobles lituanos|Litauische Adlige
+1103|Nobles maures|Nobles moros|Maurische Adlige
+1104|Nobles nubiens|Nobles nubios|Nubische Adlige
+1105|Nobles perses|Nobles persas|Persische Adlige
+1106|Nobles scythes|Nobles escitas|Skythische Adlige
+1107|Nobles écossais|Nobles escoceses|Schottische Adlige
+1108|Nobles serbes|Nobles serbios|Serbische Adlige
+1109|Nobles sur chars|Nobles en carros|Adlige auf Streitwagen
+1110|Nobles timourides|Nobles timúridas|Timuridische Adlige
+1111|Nobles tribaux|Nobles tribales|Stammesadlige
+1112|Nobles turcomans|Nobles turcomanos|Turkmenische Adlige
+1113|Nobles hongrois|Nobles húngaros|Ungarische Adlige
+1114|Nobles huns|Nobles hunos|Hunnische Adlige
+1115|Nobles valaques ou moldaves|Nobles valacos o moldavos|Walachische oder moldauische Adlige
+1116|Nobles - Hird|Nobles - Hird|Adlige – Hird
+1117|Nobles arméniens|Nobles armenios|Armenische Adlige
+1118|Nomades|Nómadas|Nomaden
+1119|Nomades des steppes|Nómadas de las estepas|Steppennomaden
+1120|Nomades et Bédouins|Nómadas y beduinos|Nomaden und Beduinen
+1121|Impossible avec un allié numide|No permitido con aliado númida|Nicht möglich mit numidischem Verbündeten
+1122|Normands|Normandos|Normannen
+1123|Nubiens|Nubios|Nubier
+1124|Nubiens (tous du même type)|Nubios (todos iguales)|Nubier (alle vom gleichen Typ)
+1125|Nubiens et Libyens|Nubios y libios|Nubier und Libyer
+1126|Nubiens ou Tarentins|Nubios o tarentinos|Nubier oder Tarentiner
+1127|Numides|Númidas|Numider
+1128|Numides ou Ibères|Númidas o iberos|Numider oder Iberer
+1129|Numides ou Maures|Númidas o moros|Numider oder Mauren
+1130|Numides, Illyriens ou Ibères|Númidas, ilirios o iberos|Numider, Illyrer oder Iberer
+1131|Numides, Libyens ou Ibères|Númidas, libios o iberos|Numider, Libyer oder Iberer
+1132|Ou par des unités mixtes (max. 4)|O con unidades mixtas (máx. 4)|Oder mit gemischten Einheiten (max. 4)
+1133|Obudshaer avec hallebardes|Obudshaer con alabardas|Obudshaer mit Hellebarden
+1134|Obudshaer avec arbalètes|Obudshaer con ballestas|Obudshaer mit Armbrüsten
+1135|Hoplites|Hoplitas|Hopliten
+1136|Hoplites de 1re classe|Hoplitas de 1.ª clase|Hopliten der 1. Klasse
+1137|Hoplites de 2e et 3e classes|Hoplitas de 2.ª y 3.ª clases|Hopliten der 2. und 3. Klasse
+1138|Hoplites et mercenaires|Hoplitas y mercenarios|Hopliten und Söldner
+1139|Hoplites et peltastes grecs|Hoplitas y peltastas griegos|Griechische Hopliten und Peltasten
+1140|Hoplites grecs|Hoplitas griegos|Griechische Hopliten
+1141|Hoplites grecs alliés|Hoplitas griegos aliados|Verbündete griechische Hopliten
+1142|Hoplites mercenaires grecs|Hoplitas mercenarios griegos|Griechische Söldnerhopliten
+1143|Hoplites illyriens|Hoplitas ilirios|Illyrische Hopliten
+1144|Hoplites lydiens ou ioniens|Hoplitas lidios o jonios|Lydische oder ionische Hopliten
+1145|Hoplites macédoniens|Hoplitas macedonios|Makedonische Hopliten
+1146|Hoplites mercenaires|Hoplitas mercenarios|Söldnerhopliten
+1147|Hoplites ou thuréophores grecs|Hoplitas o tureóforos griegos|Griechische Hopliten oder Thureophoroi
+1148|Hoplites syracusains|Hoplitas siracusanos|Syrakusanische Hopliten
+1149|=
+1150|Ordres militaires|Órdenes militares|Militärorden
+1151|Hospitaliers|Hospitalarios|Hospitaliter
+1152|Otages (seulement avec Tamerlan)|Rehenes (solo con Tamerlán)|Geiseln (nur mit Tamerlan)
+1153|Otages et prisonniers de guerre|Rehenes y prisioneros de guerra|Geiseln und Kriegsgefangene
+1154|=
+1155|Ostrogoths|Ostrogodos|Ostgoten
+1156|=
+1157|Paysans révoltés|Campesinos rebeldes|Aufständische Bauern
+1158|Paphlagoniens|Paflagonios|Paphlagonier
+1159|Paphlagoniens et Thraces|Paflagonios y tracios|Paphlagonier und Thraker
+1160|Pagodes de fer|Pagodas de Hierro|Eiserne Pagoden
+1161|Pavesiers|Paveseros|Pavesenträger
+1162|Pape sur son trône|El papa en su trono|Papst auf seinem Thron
+1163|Parapets de pierre ou fossés|Parapetos de piedra o fosos|Steinbrüstungen oder Gräben
+1164|Parthes, Scythes|Partos, escitas|Parther, Skythen
+1165|Bergers|Pastores|Hirten
+1166|Bergers et paysans|Pastores y campesinos|Hirten und Bauern
+1167|Panzenars allemands|Panzenar alemanes|Deutsche Panzenare
+1168|Petchénègues|Pechenegos|Petschenegen
+1169|Pèlerins|Peregrinos|Pilger
+1170|Pèlerins (tous du même type)|Peregrinos (todos del mismo tipo)|Pilger (alle vom gleichen Typ)
+1171|Pèlerins fanatiques|Peregrinos fanáticos|Fanatische Pilger
+1172|Peltastes|Peltastas|Peltasten
+1173|Peltastes grecs|Peltastas griegos|Griechische Peltasten
+1174|Peltastes mercenaires|Peltastas mercenarios|Söldnerpeltasten
+1175|Peltastes perses - Takabara|Peltastas persas - Takabara|Persische Peltasten – Takabara
+1176|Peltastes thraces|Peltastas tracios|Thrakische Peltasten
+1177|Perses|Persas|Perser
+1178|Perses khorassaniens|Persas jorasaníes|Chorasanische Perser
+1179|Perses sassanides exilés|Persas sasánidas exiliados|Exilierte sassanidische Perser
+1180|Perses et Mèdes|Persas y medos|Perser und Meder
+1181|Perses ou Géorgiens|Persas o georgianos|Perser oder Georgier
+1182|Piquiers|Piqueros|Pikeniere
+1183|Piquiers d'ordonnance|Piqueros de ordenanza|Ordonnanzpikeniere
+1184|Piquiers flamands|Piqueros flamencos|Flämische Pikeniere
+1185|Piquiers mercenaires (T, YP, H)|Piqueros mercenarios (T, YP, H)|Söldnerpikeniere (T, YP, H)
+1186|Piquiers séleucides|Piqueros seléucidas|Seleukidische Pikeniere
+1187|Piquiers séleucides capturés|Piqueros seléucidas capturados|Gefangene seleukidische Pikeniere
+1188|Piquiers suisses|Piqueros suizos|Schweizer Pikeniere
+1189|Piquiers allemands et flamands|Piqueros alemanes y flamencos|Deutsche und flämische Pikeniere
+1190|Piquiers allemands et lorrains|Piqueros alemanes y loreneses|Deutsche und lothringische Pikeniere
+1191|Pirates et brigands|Piratas y bandidos|Piraten und Räuber
+1192|=
+1193|Polonais|Polacos|Polen
+1194|Peuples des montagnes|Pueblos de las montañas|Bergvölker
+1195|Porteurs de dembus|Portadores de dembus|Dembus-Träger
+1196|Porteurs et serviteurs|Porteadores y sirvientes|Träger und Diener
+1197|Avant 1200, remplacer certains nobles|Antes de 1200, sustituir a algunos nobles|Vor 1200 einige Adlige ersetzen
+1198|Avant 320 av. J.-C., palanquin divin|Antes de 320 a. C., palanquín divino|Vor 320 v. Chr. göttliche Sänfte
+1199|Avant 900, Gardingi (sauf Navarre)|Antes de 900, gardingos (excepto Navarra)|Vor 900 Gardingi (außer Navarra)
+1200|Prêtres et autel sacré|Sacerdotes y altar sagrado|Priester und heiliger Altar
+1201|Prisonniers de guerre|Prisioneros de guerra|Kriegsgefangene
+1202|Avant 200 apr. J.-C. (préclassique)|Antes de 200 d. C. (preclásico)|Vor 200 n. Chr. (vorklassisch)
+1203|Avant 950 (sauf Navarre)|Antes de 950 (excepto Navarra)|Vor 950 (außer Navarra)
+1204|=
+1205|=
+1206|=
+1207|=
+1208|Proto-cavalerie|Protocaballería|Proto-Kavallerie
+1209|Proto-cavalerie|Protocaballería|Proto-Kavallerie
+1210|=
+1211|Qanglis ou Turcomans|Kanglis o turcomanos|Kangli oder Turkmenen
+1212|Rameurs déguisés en hoplites|Remeros disfrazados de hoplitas|Als Hopliten verkleidete Ruderer
+1213|Ribauds et paysans|Ribaldos y campesinos|Ribauds und Bauern
+1214|Protéger certains guerriers par une barricade de dromadaires|Proteger a algunos guerreros con una barricada de camellos|Einige Krieger mit einer Kamelbarrikade schützen
+1215|Réserves|Reservas|Reserven
+1216|=
+1217|Russes de 1027 à 1213|Rusos de 1027 a 1213|Russen 1027 bis 1213
+1218|=
+1219|Prêtres, trompes et grand étendard|Sacerdotes, trompetas y gran estandarte|Priester, Trompeten und großes Banner
+1220|*Sagittarii Pseudocomitatenses
+1221|Samouraïs à cheval|Samuráis a caballo|Berittene Samurai
+1222|Samouraïs à pied|Samuráis a pie|Samurai zu Fuß
+1223|Samouraïs à pied avec arc et katana|Samuráis a pie con arco y katana|Samurai zu Fuß mit Bogen und Katana
+1224|Samouraïs à pied avec katana|Samuráis a pie con katana|Samurai zu Fuß mit Katana
+1225|Samouraïs à cheval|Samuráis a caballo|Berittene Samurai
+1226|Sainte Croix|Santa Cruz|Heiliges Kreuz
+1227|Saints et moines|Santos y monjes|Heilige und Mönche
+1228|Sarrasins|Sarracenos|Sarazenen
+1229|Sarmates|Sármatas|Sarmaten
+1230|Sarmates (sauf en Bretagne)|Sármatas (excepto en Britania)|Sarmaten (außer in Britannien)
+1231|Saxons et Suèves|Sajones y suevos|Sachsen und Sueben
+1232|Savaran avec arc|Savaran con arco|Savaran mit Bogen
+1233|Savaran avec lance|Savaran con lanza|Savaran mit Lanze
+1234|Esclaves armés|Esclavos armados|Bewaffnete Sklaven
+1235|Esclaves affranchis (seulement en 146 av. J.-C.)|Esclavos liberados (solo en 146 a. C.)|Freigelassene Sklaven (nur 146 v. Chr.)
+1236|Esclaves mal armés|Esclavos mal armados|Schlecht bewaffnete Sklaven
+1237|Déployer certains archers et arbalétriers chinois en formation mixte|Desplegar a algunos arqueros y ballesteros chinos en formación mixta|Einige chinesische Bogen- und Armbrustschützen in gemischter Formation aufstellen
+1238|Déployer certains archers et/ou guerriers en unités mixtes|Desplegar a algunos arqueros y/o guerreros como unidades mixtas|Einige Bogenschützen und/oder Krieger als gemischte Einheiten aufstellen
+1239|Déployer en formation mixte|Desplegar en formación mixta|In gemischter Formation aufstellen
+1240|Schiltrons écossais (tous du même type)|Schiltrons escoceses (todos iguales)|Schottische Schiltrons (alle vom gleichen Typ)
+1241|Scythes|Escitas|Skythen
+1242|Scythes et Bactriens|Escitas y bactrianos|Skythen und Baktrier
+1243|Scythes et Parthes|Escitas y partos|Skythen und Parther
+1244|Scutarii celtibères|Scutarii celtíberos|Keltiberische Scutarii
+1245|Scutarii ibères et lusitaniens|Scutarii iberos y lusitanos|Iberische und lusitanische Scutarii
+1246|Scutarii celtibères|Scutarii celtíberos|Keltiberische Scutarii
+1247|Scutarii ibères|Scutarii iberos|Iberische Scutarii
+1248|Si Koguryo|Si Koguryo|Bei Koguryo
+1249|Si commandés par le Cid|Si los manda el Cid|Unter dem Befehl des Cid
+1250|Suivants|Seguidores|Gefolgsleute
+1251|Suivants (strzelcy)|Seguidores (strzelcy)|Gefolgsleute (Strzelcy)
+1252|Suivants avec arc|Seguidores con arco|Gefolgsleute mit Bogen
+1253|Suivants avec naginata|Seguidores con naginata|Gefolgsleute mit Naginata
+1254|Suivants khitans|Seguidores kitán|Kitan-Gefolgsleute
+1255|Suivants polonais|Seguidores polacos|Polnische Gefolgsleute
+1256|Serbes, Croates ou Bosniaques|Serbios, croatas o bosnios|Serben, Kroaten oder Bosnier
+1257|Sergents|Sargentos|Sergeanten
+1258|Sergents à cheval|Sargentos a caballo|Berittene Sergeanten
+1259|Sergents avec arbalète|Sargentos con ballesta|Sergeanten mit Armbrust
+1260|Sergents des ordres militaires|Sargentos de las órdenes militares|Sergeanten der Militärorden
+1261|Sergents à pied ou Fußknechte|Sargentos a pie o Fußknechte|Fußsergeanten oder Fußknechte
+1262|Shardanes et autres mercenaires|Shardana y otros mercenarios|Schardana und andere Söldner
+1263|=
+1264|Sibériens|Siberianos|Sibirier
+1265|Siméonites, Éphraïmites|Simeonitas, efraimitas|Simeoniten, Ephraimiten
+1266|*Symmachiarii
+1267|Symmachiarii germains|Symmachiarii germanos|Germanische Symmachiarii
+1268|Symmachiarii maures ou palmyréniens|Symmachiarii moros o palmirenos|Maurische oder palmyrenische Symmachiarii
+1269|Sindes et Méotes|Sindos y meotas|Sinder und Maioten
+1270|Sipahis|Sipahis|Sipahi
+1271|Syriens et Kurdes|Sirios y kurdos|Syrer und Kurden
+1272|Syriens, Kurdes et Arméniens|Sirios, kurdos y armenios|Syrer, Kurden und Armenier
+1273|=
+1274|Skythikon et Vardariotai|Skythikon y Vardariotai|Skythikon und Vardariotai
+1275|Slaves|Eslavos|Slawen
+1276|Slaves, Serbes ou Valaques|Eslavos, serbios o valacos|Slawen, Serben oder Walachen
+1277|Remplacer certains arbalétriers|Sustituir a algunos ballesteros|Einige Armbrustschützen ersetzen
+1278|Sogdiens, Scythes ou Bactriens|Sogdianos, escitas o bactrianos|Sogdier, Skythen oder Baktrier
+1279|=
+1280|Seulement|Solo|Nur
+1281|Seulement Danemark|Solo Dinamarca|Nur Dänemark
+1282|Seulement Français ou Navarrais|Solo franceses o navarros|Nur Franzosen oder Navarresen
+1283|Seulement Han du Sud 907-971|Solo Han del Sur 907-971|Nur Südliche Han 907–971
+1284|Seulement Anglais|Solo ingleses|Nur Engländer
+1285|Seulement Koguryo|Solo Koguryo|Nur Koguryo
+1286|Seulement Norvège et Suède|Solo Noruega y Suecia|Nur Norwegen und Schweden
+1287|Seulement Tang du Sud 937-975, gardes avec épée à deux mains|Solo Tang del Sur 937-975, guardias con espada a dos manos|Nur Südliche Tang 937–975, Gardisten mit Zweihandschwert
+1288|Seulement Tenctères|Solo téncteros|Nur Tenkterer
+1289|Croates seulement : remplacer une partie des guerriers par des guerriers avec hache|Solo croatas: sustituir a parte de los guerreros por guerreros con hacha|Nur Kroaten: einen Teil der Krieger durch Krieger mit Axt ersetzen
+1290|Seulement les Serbes|Solo serbios|Nur Serben
+1291|Seulement en Écosse|Solo en Escocia|Nur in Schottland
+1292|Seulement en 1210|Solo en 1210|Nur 1210
+1293|Limigantes seulement : remplacer tous les nobles|Solo limigantes: sustituir a todos los nobles|Nur Limiganten: alle Adligen ersetzen
+1294|Seulement s'il n'y a pas de chariots de guerre|Solo si no hay carretas de guerra|Nur wenn keine Kriegswagen vorhanden sind
+1295|Remplacer tous les francs-archers|Sustituir a todos los francoarqueros|Alle Freischützen (francs-archers) ersetzen
+1296|Remplacer les Compagnons et l'Agéma|Sustituir a los Compañeros y al Ágema|Hetairoi und Agema ersetzen
+1297|Remplacer les phalangites grecs et macédoniens par des phalangites perses (pantodapoi)|Sustituir a los falangitas griegos y macedonios por falangitas persas (pantodapoi)|Griechische und makedonische Phalangiten durch persische (Pantodapoi) ersetzen
+1298|Remplacer les huscarls par des huscarls légers (tous ou aucun)|Sustituir a los huscarles por huscarles ligeros (todos o ninguno)|Huskarle durch leichte Huskarle ersetzen (alle oder keine)
+1299|Remplacer certains cavaliers|Sustituir a algunos jinetes|Einige Reiter ersetzen
+1300|Remplacer certains cavaliers lituaniens|Sustituir a algunos jinetes lituanos|Einige litauische Reiter ersetzen
+1301|Remplacer une partie de la levée par des paysans révoltés – Guerre des Remences 1462|Sustituir parte de la leva por campesinos rebeldes – Guerra de los Remensas 1462|Einen Teil des Aufgebots durch aufständische Bauern ersetzen – Remensa-Krieg 1462
+1302|Remplacer une partie de la milice communale|Sustituir parte de la milicia comunal|Einen Teil der Kommunalmiliz ersetzen
+1303|Remplacer une partie de la milice par des hallebardiers mercenaires|Sustituir parte de la milicia por alabarderos mercenarios|Einen Teil der Miliz durch Söldner-Hellebardiere ersetzen
+1304|Remplacer une partie de la milice par des piquiers|Sustituir parte de la milicia por piqueros|Einen Teil der Miliz durch Pikeniere ersetzen
+1305|Remplacer une partie de la milice par des unités mixtes|Sustituir parte de la milicia por unidades mixtas|Einen Teil der Miliz durch gemischte Einheiten ersetzen
+1306|Remplacer certaines troupes régulières par des unités mixtes|Sustituir algunas tropas regulares por unidades mixtas|Einige reguläre Truppen durch gemischte Einheiten ersetzen
+1307|Remplacer certains Ahl Khorasan par des Khorassaniens|Sustituir a algunos Ahl Khorasan por jorasaníes|Einige Ahl Khorasan durch Chorasanier ersetzen
+1308|Remplacer certains Ahl Khorasan par des ghulams turcs|Sustituir a algunos Ahl Khorasan por gulams turcos|Einige Ahl Khorasan durch türkische Ghulams ersetzen
+1309|Remplacer certains Caballarii|Sustituir a algunos Caballarii|Einige Caballarii ersetzen
+1310|Remplacer certains cataphractes|Sustituir a algunos catafractos|Einige Kataphrakte ersetzen
+1311|Remplacer certains Cosaques à pied|Sustituir a algunos cosacos a pie|Einige Kosaken zu Fuß ersetzen
+1312|Remplacer certains Equites par des archers à cheval|Sustituir a algunos Equites por arqueros a caballo|Einige Equites durch berittene Bogenschützen ersetzen
+1313|Remplacer certains Hastati|Sustituir a algunos Hastati|Einige Hastati ersetzen
+1314|Remplacer certains Hastati et Principes|Sustituir a algunos Hastati y Principes|Einige Hastati und Principes ersetzen
+1315|Remplacer certains Leidang par des Allmoge|Sustituir parte del Leidang por Allmoge|Einen Teil des Leidang durch Allmoge ersetzen
+1316|Remplacer certains Leidang par des Landevaernet|Sustituir parte del Leidang por Landevaernet|Einen Teil des Leidang durch Landevaernet ersetzen
+1317|Remplacer certains Obudshaer par une formation mixte|Sustituir a algunos Obudshaer por una formación mixta|Einige Obudshaer durch eine gemischte Formation ersetzen
+1318|Remplacer certains Principes|Sustituir a algunos Principes|Einige Principes ersetzen
+1319|Remplacer certains Scutarii lusitaniens|Sustituir a algunos Scutarii lusitanos|Einige lusitanische Scutarii ersetzen
+1320|Remplacer certains Shukituhli et Aweluti qashati par des Alik ilki en formation mixte|Sustituir a algunos Shukituhli y Aweluti qashati por Alik ilki en formación mixta|Einige Shukituhli und Aweluti qashati durch Alik ilki in gemischter Formation ersetzen
+1321|Remplacer certains Sparabara par des archers avec bouclier|Sustituir a algunos Sparabara por arqueros con escudo|Einige Sparabara durch Bogenschützen mit Schild ersetzen
+1322|Remplacer certains Sparabara par des peltastes Takabara|Sustituir a algunos Sparabara por peltastas Takabara|Einige Sparabara durch Takabara-Peltasten ersetzen
+1323|Remplacer certains thuréophores|Sustituir a algunos tureóforos|Einige Thureophoroi ersetzen
+1324|Remplacer certains Triarii|Sustituir a algunos Triarii|Einige Triarii ersetzen
+1325|Remplacer certains hommes d'armes et mercenaires par des chevaliers féodaux|Sustituir a algunos hombres de armas y mercenarios por caballeros feudales|Einige Gewappnete und Söldner durch Feudalritter ersetzen
+1326|Remplacer certains Voynuks|Sustituir a algunos voynuks|Einige Voynuks ersetzen
+1327|Remplacer certains vélites|Sustituir a algunos vélites|Einige Velites ersetzen
+1328|Remplacer certains hallebardiers et/ou arbalétriers par une formation mixte|Sustituir a algunos alabarderos y/o ballesteros por una formación mixta|Einige Hellebardiere und/oder Armbrustschützen durch eine gemischte Formation ersetzen
+1329|Remplacer certains archers à cheval|Sustituir a algunos arqueros a caballo|Einige berittene Bogenschützen ersetzen
+1330|Remplacer certains archers à cheval par des Khorassaniens|Sustituir a algunos arqueros a caballo por jorasaníes|Einige berittene Bogenschützen durch Chorasanier ersetzen
+1331|Remplacer certains archers par des formations mixtes avec porteurs de boucliers|Sustituir a algunos arqueros por formaciones mixtas con portaescudos|Einige Bogenschützen durch gemischte Formationen mit Schildträgern ersetzen
+1332|Remplacer certains archers d'ordonnance|Sustituir a algunos arqueros de ordenanza|Einige Ordonnanzbogenschützen ersetzen
+1333|Remplacer certains archers et piquiers d'ordonnance par des unités mixtes|Sustituir a algunos arqueros y piqueros de ordenanza por unidades mixtas|Einige Ordonnanzbogenschützen und -pikeniere durch gemischte Einheiten ersetzen
+1334|Remplacer certains archers indiens par une formation mixte|Sustituir a algunos arqueros indios por una formación mixta|Einige indische Bogenschützen durch eine gemischte Formation ersetzen
+1335|Remplacer certains archers ou arbalétriers|Sustituir a algunos arqueros o ballesteros|Einige Bogen- oder Armbrustschützen ersetzen
+1336|Remplacer certains ashigaru|Sustituir a algunos ashigaru|Einige Ashigaru ersetzen
+1337|Remplacer certains arbalétriers|Sustituir a algunos ballesteros|Einige Armbrustschützen ersetzen
+1338|Remplacer certains arbalétriers|Sustituir a algunos ballesteros|Einige Armbrustschützen ersetzen
+1339|Remplacer certains arbalétriers à cheval par des arquebusiers à cheval|Sustituir a algunos ballesteros a caballo por arcabuceros a caballo|Einige berittene Armbrustschützen durch berittene Handbüchsenschützen ersetzen
+1340|Remplacer certains arbalétriers à cheval|Sustituir a algunos ballesteros a caballo|Einige berittene Armbrustschützen ersetzen
+1341|Remplacer certains arbalétriers par des arquebusiers|Sustituir a algunos ballesteros por arcabuceros|Einige Armbrustschützen durch Handbüchsenschützen ersetzen
+1342|Remplacer certains arbalétriers par des chariots de guerre improvisés|Sustituir a algunos ballesteros por carretas de guerra improvisadas|Einige Armbrustschützen durch behelfsmäßige Kriegswagen ersetzen
+1343|Remplacer certains arbalétriers par des unités mixtes|Sustituir a algunos ballesteros por unidades mixtas|Einige Armbrustschützen durch gemischte Einheiten ersetzen
+1344|Remplacer certains chars à 2 chevaux|Sustituir algunos carros de 2 caballos|Einige zweispännige Streitwagen ersetzen
+1345|Remplacer certains chars à 2 chevaux par des chars à 4 chevaux|Sustituir algunos carros de 2 caballos por carros de 4 caballos|Einige zweispännige Streitwagen durch vierspännige ersetzen
+1346|Remplacer certains chars par des chars à 3 chevaux|Sustituir algunos carros por carros de 3 caballos|Einige Streitwagen durch dreispännige ersetzen
+1347|Remplacer certains chars hittites|Sustituir algunos carros hititas|Einige hethitische Streitwagen ersetzen
+1348|Remplacer certains Croisés|Sustituir a algunos cruzados|Einige Kreuzfahrer ersetzen
+1349|Remplacer certains archers par la milice heishi|Sustituir a algunos arqueros por milicia heishi|Einige Bogenschützen durch Heishi-Miliz ersetzen
+1350|Remplacer certains éléphants par des rathamusala (avant les Mauryas)|Sustituir algunos elefantes por rathamusala (antes de los Maurya)|Einige Elefanten durch Rathamusala ersetzen (vor den Maurya)
+1351|Remplacer certains éléphants de guerre par des éléphants équipés de balistes|Sustituir algunos elefantes de guerra por elefantes con balistas|Einige Kriegselefanten durch Elefanten mit Ballisten ersetzen
+1352|Remplacer certains phalangites|Sustituir a algunos falangitas|Einige Phalangiten ersetzen
+1353|Remplacer certains phalangites par des phalangites perses (pantodapoi)|Sustituir a algunos falangitas por falangitas persas (pantodapoi)|Einige Phalangiten durch persische Phalangiten (Pantodapoi) ersetzen
+1354|Remplacer certains fédérés à pied par des Isauriens|Sustituir a algunos foederati a pie por isaurios|Einige Foederati zu Fuß durch Isaurier ersetzen
+1355|Remplacer certains guerriers|Sustituir a algunos guerreros|Einige Krieger ersetzen
+1356|Remplacer certains guerriers par des lanciers|Sustituir a algunos guerreros por lanceros|Einige Krieger durch Speerträger ersetzen
+1357|Remplacer certains guerriers par des hoplites|Sustituir a algunos guerreros por hoplitas|Einige Krieger durch Hopliten ersetzen
+1358|Remplacer certains guerriers par des piquiers papa-kawa|Sustituir a algunos guerreros por piqueros papa-kawa|Einige Krieger durch Papa-kawa-Pikeniere ersetzen
+1359|Remplacer certains guerriers par des thuréophores|Sustituir a algunos guerreros por tureóforos|Einige Krieger durch Thureophoroi ersetzen
+1360|Remplacer certains huscarls|Sustituir a algunos huscarles|Einige Huskarle ersetzen
+1361|Remplacer certains lanciers et archers par des Abid soudanais|Sustituir a algunos lanceros y arqueros por abid sudaneses|Einige Speerträger und Bogenschützen durch sudanesische Abid ersetzen
+1362|Remplacer certains lanciers/hallebardiers|Sustituir a algunos lanceros/alabarderos|Einige Speerträger/Hellebardiere ersetzen
+1363|Remplacer certains milites par des Souabes, Bavarois ou Thuringiens|Sustituir a algunos milites por suabos, bávaros o turingios|Einige Milites durch Schwaben, Bayern oder Thüringer ersetzen
+1364|Remplacer certains nobles|Sustituir a algunos nobles|Einige Adlige ersetzen
+1365|Remplacer certains nobles|Sustituir a algunos nobles|Einige Adlige ersetzen
+1366|Remplacer certains nobles et ministériaux|Sustituir a algunos nobles y ministeriales|Einige Adlige und Ministeriale ersetzen
+1367|Remplacer certains hoplites|Sustituir a algunos hoplitas|Einige Hopliten ersetzen
+1368|Remplacer certains hoplites grecs par des thuréophores|Sustituir a algunos hoplitas griegos por tureóforos|Einige griechische Hopliten durch Thureophoroi ersetzen
+1369|Remplacer certains peltastes grecs par des thuréophores|Sustituir a algunos peltastas griegos por tureóforos|Einige griechische Peltasten durch Thureophoroi ersetzen
+1370|Remplacer certains suivants|Sustituir a algunos seguidores|Einige Gefolgsleute ersetzen
+1371|Remplacer certains thuréophores|Sustituir a algunos tureóforos|Einige Thureophoroi ersetzen
+1372|Remplacer certains thuréophores par des imitations de légionnaires|Sustituir a algunos tureóforos por imitación de legionarios|Einige Thureophoroi durch nachgeahmte Legionäre ersetzen
+1373|Remplacer certains hommes d'armes et mercenaires par des lanciers légers|Sustituir a algunos hombres de armas y mercenarios por lanceros ligeros|Einige Gewappnete und Söldner durch leichte Lanzenreiter ersetzen
+1374|Remplacer au moins la moitié des thuréophores|Sustituir al menos a la mitad de los tureóforos|Mindestens die Hälfte der Thureophoroi ersetzen
+1375|Remplacer de 1/3 à 2/3 des Normands|Sustituir de 1/3 a 2/3 de los normandos|1/3 bis 2/3 der Normannen ersetzen
+1376|Remplacer jusqu'à la moitié des guerriers|Sustituir hasta la mitad de los guerreros|Bis zur Hälfte der Krieger ersetzen
+1377|Remplacer les Stratiotai (certains après 1360 ou tous après 1400)|Sustituir a los Stratiotai (algunos después de 1360 o todos después de 1400)|Stratiotai ersetzen (einige nach 1360 oder alle nach 1400)
+1378|Remplacer les Basques ou Berbères|Sustituir a los vascos o bereberes|Basken oder Berber ersetzen
+1379|Remplacer les Basques ou Berbères|Sustituir a los vascos o bereberes|Basken oder Berber ersetzen
+1380|Remplacer les Savaran avec arc|Sustituir a los Savaran con arco|Savaran mit Bogen ersetzen
+1381|Remplacer les Savaran avec lance|Sustituir a los Savaran con lanza|Savaran mit Lanze ersetzen
+1382|Remplacer les arbalétriers|Sustituir a los ballesteros|Armbrustschützen ersetzen
+1383|Remplacer les arbalétriers à cheval|Sustituir a los ballesteros a caballo|Berittene Armbrustschützen ersetzen
+1384|Remplacer les arbalétriers à pied|Sustituir a los ballesteros a pie|Armbrustschützen zu Fuß ersetzen
+1385|Remplacer les chevaliers bourguignons par des valets d'armes|Sustituir a los caballeros borgoñones por valets d'armes|Burgundische Ritter durch Valets d'armes ersetzen
+1386|Remplacer les javeliniers|Sustituir a los jabalineros|Speerwerfer ersetzen
+1387|Remplacer les guerriers à pied par des guerriers à dromadaire|Sustituir a los guerreros a pie por guerreros en camello|Krieger zu Fuß durch Krieger auf Kamelen ersetzen
+1388|Remplacer les guerriers par des imitations de légionnaires|Sustituir a los guerreros por imitación de legionarios|Krieger durch nachgeahmte Legionäre ersetzen
+1389|Remplacer les lanciers par des sergents hospitaliers|Sustituir a los lanceros por sargentos hospitalarios|Speerträger durch Hospitaliter-Sergeanten ersetzen
+1390|Remplacer les lanciers et arbalétriers siciliens|Sustituir a los lanceros y ballesteros sicilianos|Sizilianische Speerträger und Armbrustschützen ersetzen
+1391|Remplacer les sergents avec arbalète par des unités mixtes|Sustituir a los sargentos con ballesta por unidades mixtas|Sergeanten mit Armbrust durch gemischte Einheiten ersetzen
+1392|Remplacer l'artillerie légère|Sustituir la artillería ligera|Leichte Artillerie ersetzen
+1393|Remplacer la cavalerie afghane par des ghulams turcs|Sustituir la caballería afgana por gulams turcos|Afghanische Reiterei durch türkische Ghulams ersetzen
+1394|Remplacer la cavalerie mongole|Sustituir la caballería mongola|Mongolische Reiterei ersetzen
+1395|Remplacer la garde royale par des gardes medjergelem|Sustituir la guardia real por guardias medjergelem|Königliche Garde durch Medjergelem-Gardisten ersetzen
+1396|Remplacer la milice par des piquiers et lansquenets (max. 2 jusqu'en 1495)|Sustituir la milicia por piqueros y lansquenetes (máx. 2 hasta 1495)|Miliz durch Pikeniere und Landsknechte ersetzen (max. 2 bis 1495)
+1397|Remplacer la moitié des Épirotes et Macédoniens par des phalangites tarentins|Sustituir a la mitad de los epirotas y macedonios por falangitas tarentinos|Die Hälfte der Epiroten und Makedonen durch tarentinische Phalangiten ersetzen
+1398|Remplacer une partie de la cavalerie|Sustituir parte de la caballería|Einen Teil der Reiterei ersetzen
+1399|Remplacer une partie de la cavalerie arabe par des Khorassaniens ou des ghulams|Sustituir parte de la caballería árabe por jorasaníes o gulams|Einen Teil der arabischen Reiterei durch Chorasanier oder Ghulams ersetzen
+1400|Remplacer une partie de la cavalerie hunnique par des guerriers à pied|Sustituir parte de la caballería huna por guerreros a pie|Einen Teil der hunnischen Reiterei durch Krieger zu Fuß ersetzen
+1401|Remplacer tous les chevaliers féodaux|Sustituir a todos los caballeros feudales|Alle Feudalritter ersetzen
+1402|Remplacer toute la milice d'arbalétriers par des unités mixtes|Sustituir a toda la milicia de ballesteros por unidades mixtas|Die gesamte Armbrustmiliz durch gemischte Einheiten ersetzen
+1403|Remplacer toute la cavalerie guaizi ma|Sustituir toda la caballería guaizi ma|Die gesamte Guaizi-Ma-Reiterei ersetzen
+1404|Remplacer toute la cavalerie|Sustituir toda la caballería|Die gesamte Reiterei ersetzen
+1405|Remplacer toute la cavalerie chinoise et de la garde|Sustituir toda la caballería china y de la guardia|Die gesamte chinesische Reiterei und Gardereiterei ersetzen
+1406|Remplacer toute la cavalerie noble|Sustituir toda la caballería noble|Die gesamte adlige Reiterei ersetzen
+1407|Remplacer toute l'infanterie avec lances et hallebardes|Sustituir toda la infantería con lanzas y alabardas|Die gesamte Infanterie mit Speeren und Hellebarden ersetzen
+1408|Remplacer toute l'infanterie et le camp fortifié|Sustituir toda la infantería y el campamento fortificado|Die gesamte Infanterie und das befestigte Lager ersetzen
+1409|Remplacer toute la milice bretonne|Sustituir toda la milicia bretona|Die gesamte bretonische Miliz ersetzen
+1410|Remplacer toute la proto-cavalerie|Sustituir toda la protocaballería|Die gesamte Proto-Kavallerie ersetzen
+1411|Remplacer toute l'artillerie|Sustituir toda la artillería|Die gesamte Artillerie ersetzen
+1412|Remplacer tous les gardes|Sustituir a todos los guardias|Alle Gardisten ersetzen
+1413|Remplacer tous les archers d'ordonnance|Sustituir a todos los arqueros de ordenanza|Alle Ordonnanzbogenschützen ersetzen
+1414|Remplacer tous les Skoutatoi|Sustituir a todos los Skoutatoi|Alle Skoutatoi ersetzen
+1415|Remplacer tous les Xystophoroi|Sustituir a todos los Xystophoroi|Alle Xystophoroi ersetzen
+1416|Remplacer tous les hallebardiers|Sustituir a todos los alabarderos|Alle Hellebardiere ersetzen
+1417|Remplacer tous les autres guerriers|Sustituir a todos los demás guerreros|Alle anderen Krieger ersetzen
+1418|Remplacer tous les archers|Sustituir a todos los arqueros|Alle Bogenschützen ersetzen
+1419|Remplacer tous les archers à cheval|Sustituir a todos los arqueros a caballo|Alle berittenen Bogenschützen ersetzen
+1420|Remplacer tous les archers à cheval par de la cavalerie thrace|Sustituir a todos los arqueros a caballo por caballería tracia|Alle berittenen Bogenschützen durch thrakische Reiterei ersetzen
+1421|Remplacer tous les francs-archers|Sustituir a todos los francoarqueros|Alle Freischützen (francs-archers) ersetzen
+1422|Remplacer tous les argyraspides|Sustituir a todos los argiráspides|Alle Argyraspiden ersetzen
+1423|Remplacer tous les éléphants|Sustituir todos los elefantes|Alle Elefanten ersetzen
+1424|Remplacer tous les éclaireurs|Sustituir a todos los exploradores|Alle Kundschafter ersetzen
+1425|Remplacer tous les hypaspistes par des gardes perses|Sustituir a todos los hipaspistas por guardias persas|Alle Hypaspisten durch persische Gardisten ersetzen
+1426|Remplacer tous les hoplites|Sustituir a todos los hoplitas|Alle Hopliten ersetzen
+1427|Remplacer tous les hoplites par des imitations de légionnaires|Sustituir a todos los hoplitas por imitación de legionarios|Alle Hopliten durch nachgeahmte Legionäre ersetzen
+1428|Remplacer tous les Gaulois|Sustituir a todos los galos|Alle Gallier ersetzen
+1429|Remplacer tous les Gépides, Hérules et Goths par les Vandali Iustiniani|Sustituir a todos los gépidos, hérulos y godos por los Vandali Iustiniani|Alle Gepiden, Heruler und Goten durch Vandali Iustiniani ersetzen
+1430|Remplacer tous les ghulams par des Khorassaniens|Sustituir a todos los gulams por jorasaníes|Alle Ghulams durch Chorasanier ersetzen
+1431|Remplacer tous les Lituaniens|Sustituir a todos los lituanos|Alle Litauer ersetzen
+1432|Remplacer tous les Savaran avec arc|Sustituir a todos los Savaran con arco|Alle Savaran mit Bogen ersetzen
+1433|Remplacer tous les arbalétriers|Sustituir a todos los ballesteros|Alle Armbrustschützen ersetzen
+1434|Remplacer tous les brigands|Sustituir a todos los brigantes|Alle Briganten ersetzen
+1435|Remplacer tous les chars|Sustituir todos los carros|Alle Streitwagen ersetzen
+1436|Remplacer tous les chars à 2 chevaux|Sustituir todos los carros de 2 caballos|Alle zweispännigen Streitwagen ersetzen
+1437|Remplacer tous les chars à 4 chevaux|Sustituir todos los carros de 4 caballos|Alle vierspännigen Streitwagen ersetzen
+1438|Remplacer tous les chars de bataille par des chars à 2 chevaux|Sustituir todos los carros de guerra de 4 ruedas por carros de 2 caballos|Alle Kampfwagen durch zweispännige Streitwagen ersetzen
+1439|Remplacer tous les chevaliers|Sustituir a todos los caballeros|Alle Ritter ersetzen
+1440|Remplacer tous les chevaliers chrétiens|Sustituir a todos los caballeros cristianos|Alle christlichen Ritter ersetzen
+1441|Remplacer tous les Daïlamites|Sustituir a todos los daylamíes|Alle Dailamiten ersetzen
+1442|Remplacer tous les phalangites grecs et macédoniens|Sustituir a todos los falangitas griegos y macedonios|Alle griechischen und makedonischen Phalangiten ersetzen
+1443|Remplacer tous les frondeurs|Sustituir a todos los honderos|Alle Schleuderer ersetzen
+1444|Remplacer tous les ghulams turcs|Sustituir a todos los gulams turcos|Alle türkischen Ghulams ersetzen
+1445|Remplacer tous les javeliniers|Sustituir a todos los jabalineros|Alle Speerwerfer ersetzen
+1446|Remplacer tous les guerriers|Sustituir a todos los guerreros|Alle Krieger ersetzen
+1447|Remplacer tous les guerriers môn et shan par des mercenaires bengalis|Sustituir a todos los guerreros mon y shan por mercenarios bengalíes|Alle Mon- und Shan-Krieger durch bengalische Söldner ersetzen
+1448|Remplacer tous les guerriers avec arc et avec masse|Sustituir a todos los guerreros con arco y con maza|Alle Krieger mit Bogen und mit Keule ersetzen
+1449|Remplacer tous les guerriers avec hache-poignard|Sustituir a todos los guerreros con hacha-daga|Alle Krieger mit Dolchaxt ersetzen
+1450|Remplacer tous les guerriers fanatiques|Sustituir a todos los guerreros fanáticos|Alle fanatischen Krieger ersetzen
+1451|Remplacer tous les guerriers slaves|Sustituir a todos los guerreros eslavos|Alle slawischen Krieger ersetzen
+1452|Remplacer tous les goulaï-gorod et le camp fortifié|Sustituir todos los guliái-górod y el campamento fortificado|Alle Guljai-Gorod und das befestigte Lager ersetzen
+1453|Remplacer tous les Kontaroi|Sustituir a todos los Kontaroi|Alle Kontaroi ersetzen
+1454|Remplacer tous les lanciers|Sustituir a todos los lanceros|Alle Speerträger ersetzen
+1455|Remplacer tous les lanciers africains|Sustituir a todos los lanceros africanos|Alle afrikanischen Speerträger ersetzen
+1456|Remplacer tous les lanciers chrétiens|Sustituir a todos los lanceros cristianos|Alle christlichen Speerträger ersetzen
+1457|Remplacer tous les lanciers et hallebardiers par des miliciens avec piques|Sustituir a todos los lanceros y alabarderos por milicianos con picas|Alle Speerträger und Hellebardiere durch Miliz mit Piken ersetzen
+1458|Remplacer tous les lanciers hongrois par des Clipeati|Sustituir a todos los lanceros húngaros por Clipeati|Alle ungarischen Speerträger durch Clipeati ersetzen
+1459|Remplacer tous les lanciers, vougiers et francs-archers par des lansquenets|Sustituir a todos los lanceros, vougiers y francoarqueros por lansquenetes|Alle Speerträger, Vougiers und Freischützen durch Landsknechte ersetzen
+1460|Remplacer tous les mercenaires|Sustituir a todos los mercenarios|Alle Söldner ersetzen
+1461|Remplacer tous les miliciens|Sustituir a todos los milicianos|Die gesamte Miliz ersetzen
+1462|Remplacer toute la milice grecque|Sustituir a todos los milicianos griegos|Die gesamte griechische Miliz ersetzen
+1463|Remplacer tous les nobles|Sustituir a todos los nobles|Alle Adligen ersetzen
+1464|Remplacer tous les nobles serbes|Sustituir a todos los nobles serbios|Alle serbischen Adligen ersetzen
+1465|Remplacer tous les nobles hongrois|Sustituir a todos los nobles húngaros|Alle ungarischen Adligen ersetzen
+1466|Remplacer tous les peltastes|Sustituir a todos los peltastas|Alle Peltasten ersetzen
+1467|Remplacer tous les piquiers|Sustituir a todos los piqueros|Alle Pikeniere ersetzen
+1468|Remplacer tous les ribauds et paysans|Sustituir a todos los ribaldos y campesinos|Alle Ribauds und Bauern ersetzen
+1469|Remplacer tous les thuréophores|Sustituir a todos los tureóforos|Alle Thureophoroi ersetzen
+1470|Remplacer une partie des dromadaires par de la cavalerie|Sustituir parte de los camellos por caballería|Einen Teil der Kamele durch Reiterei ersetzen
+1471|Remplacer une partie de la milice|Sustituir a parte de los milicianos|Einen Teil der Miliz ersetzen
+1472|Épéistes et hallebardiers|Espadachines y alabarderos|Schwertkämpfer und Hellebardiere
+1473|Sparabara, en formation mixte|Sparabara, en formación mixta|Sparabara, in gemischter Formation
+1474|Bannières rouges de Silla|Estandartes rojos de Silla|Rote Banner von Silla
+1475|Stradiotes|Estradiotes|Stradioten
+1476|Stradiotes italiens|Estradiotes italianos|Italienische Stradioten
+1477|=
+1478|Sujets chancas|Súbditos chancas|Chanca-Untertanen
+1479|Sujets chimús|Súbditos chimúes|Chimú-Untertanen
+1480|Sujets chiribayas|Súbditos chiribayas|Chiribaya-Untertanen
+1481|Suèves après 25 av. J.-C., Sarmates|Suevos después de 25 a. C., sármatas|Sueben nach 25 v. Chr., Sarmaten
+1482|Souabes ou Francs|Suabos o francos|Schwaben oder Franken
+1483|Souabes, Bavarois ou Thuringiens|Suabos, bávaros o turingios|Schwaben, Bayern oder Thüringer
+1484|Sicules|Sículos (székely)|Szekler
+1485|Sicules ou Tatars|Sículos (székely) o tártaros|Szekler oder Tataren
+1486|Tarentins|Tarentinos|Tarentiner
+1487|Tarentins ou Étoliens|Tarentinos o etolios|Tarentiner oder Ätoler
+1488|Tatars|Tártaros|Tataren
+1489|Tatars et Cosaques|Tártaros y cosacos|Tataren und Kosaken
+1490|Allemands|Alemanes|Deutsche
+1491|Allemands ou Bohémiens|Alemanes o bohemios|Deutsche oder Böhmen
+1492|Templiers et Hospitaliers|Templarios y hospitalarios|Templer und Hospitaliter
+1493|Tente du prophète|Tienda del profeta|Zelt des Propheten
+1494|Thegns (tous du même type)|Thegns (todos iguales)|Thegns (alle vom gleichen Typ)
+1495|Thorakites|Toracitas|Thorakitai
+1496|Thuréophores|Tureóforos|Thureophoroi
+1497|Thuréophores|Tureóforos|Thureophoroi
+1498|Thuréophores et lanciers|Tureóforos y lanceros|Thureophoroi und Speerträger
+1499|Thuréophores grecs|Tureóforos griegos|Griechische Thureophoroi
+1500|Thuréophores grecs ou illyriens|Tureóforos griegos o ilirios|Griechische oder illyrische Thureophoroi
+1501|Thuréophores ou thorakites|Tureóforos o toracitas|Thureophoroi oder Thorakitai
+1502|Thuréophores ou thorakites|Tureóforos o toracitas|Thureophoroi oder Thorakitai
+1503|Tirailleurs quechuas et aymaras|Hostigadores quechuas y aimaras|Quechua- und Aymara-Plänkler
+1504|Tirailleurs avec arc|Hostigadores con arco|Plänkler mit Bogen
+1505|Tirailleurs avec arc ou fronde|Hostigadores con arco u honda|Plänkler mit Bogen oder Schleuder
+1506|Tirailleurs avec javelot ou bolas|Hostigadores con jabalina o boleadoras|Plänkler mit Wurfspeer oder Bolas
+1507|Tirailleurs suisses|Hostigadores suizos|Schweizer Plänkler
+1508|Tours mobiles|Torres móviles|Bewegliche Türme
+1509|De 145 à 125 av. J.-C.|De 145 a 125 a. C.|145 bis 125 v. Chr.
+1510|De 148 à 64 av. J.-C., remplacer certains thuréophores|De 148 a 64 a. C., sustituir a algunos tureóforos|148 bis 64 v. Chr. einige Thureophoroi ersetzen
+1511|Trébuchet|Trabuquete|Blide
+1512|Thraces|Tracios|Thraker
+1513|Thraces des montagnes sans allié thrace (tous du même type)|Tracios de las montañas sin aliado tracio (todos iguales)|Bergthraker ohne thrakischen Verbündeten (alle vom gleichen Typ)
+1514|Thraces et Grecs|Tracios y griegos|Thraker und Griechen
+1515|Thraces et Péoniens|Tracios y peonios|Thraker und Paionier
+1516|Thraces ou Illyriens|Tracios o ilirios|Thraker oder Illyrer
+1517|Thraces ou Ligures|Tracios o ligures|Thraker oder Ligurer
+1518|Thraces, Péoniens, Arachosiens ou Pisidiens|Tracios, peonios, aracosios o pisidios|Thraker, Paionier, Arachosier oder Pisidier
+1519|=
+1520|Triarii (voir notes)|Triarii (véanse las notas)|Triarii (siehe Anmerkungen)
+1521|Tribus des montagnes|Tribus de las montañas|Bergstämme
+1522|Troupes chichimèques|Tropas chichimecas|Chichimekische Truppen
+1523|Troupes chinoises|Tropas chinas|Chinesische Truppen
+1524|Troupes de choc cuachic|Tropas de choque cuachic|Cuachic-Stoßtruppen
+1525|Troupes irrégulières|Tropas irregulares|Irreguläre Truppen
+1526|Troupes légères|Tropas ligeras|Leichte Truppen
+1527|Troupes permanentes|Tropas permanentes|Stehende Truppen
+1528|Troupes provinciales|Tropas provinciales|Provinztruppen
+1529|Troupes régulières|Tropas regulares|Reguläre Truppen
+1530|Touaregs|Tuaregs|Tuareg
+1531|Turcs|Turcos|Türken
+1532|Turcs et Alains|Turcos y alanos|Türken und Alanen
+1533|Turcs et nomades|Turcos y nómadas|Türken und Nomaden
+1534|Turcs et nomades mohe|Turcos y nómadas mohe|Türken und Mohe-Nomaden
+1535|Turcs ex-Ghorides|Turcos ex gúridas|Ehemals ghuridische Türken
+1536|Turcs ou Bulgares|Turcos o búlgaros|Türken oder Bulgaren
+1537|Turcomans|Turcomanos|Turkmenen
+1538|Turcomans ou Tatars|Turcomanos o tártaros|Turkmenen oder Tataren
+1539|Turcopoles|Turcópolos|Turkopolen
+1540|Turcopoles, Alains et Bulgares|Turcópolos, alanos y búlgaros|Turkopolen, Alanen und Bulgaren
+1541|Thuréophores|Tureóforos|Thureophoroi
+1542|Thuréophores et lanciers|Tureóforos y lanceros|Thureophoroi und Speerträger
+1543|Hongrois|Húngaros|Ungarn
+1544|Hongrois et Coumans|Húngaros y cumanos|Ungarn und Kumanen
+1545|Hongrois ou Coumans|Húngaros o cumanos|Ungarn oder Kumanen
+1546|Hongrois ou Turcs|Húngaros o turcos|Ungarn oder Türken
+1547|Hongrois, Croates ou Bosniaques|Húngaros, croatas o bosnios|Ungarn, Kroaten oder Bosnier
+1548|Hongrois, Coumans ou Tatars|Húngaros, cumanos o tártaros|Ungarn, Kumanen oder Tataren
+1549|Huns|Hunos|Hunnen
+1550|Huns ou Alains|Hunos o alanos|Hunnen oder Alanen
+1551|Huns ou Alains|Hunos o alanos|Hunnen oder Alanen
+1552|Hommes d'armes|Hombres de armas|Gewappnete
+1553|Hommes d'armes à cheval|Hombres de armas a caballo|Berittene Gewappnete
+1554|Hommes d'armes à pied|Hombres de armas a pie|Gewappnete zu Fuß
+1555|Hommes d'armes démontés|Hombres de armas desmontados|Abgesessene Gewappnete
+1556|Hommes d'armes avec épée|Hombres de armas con espada|Gewappnete mit Schwert
+1557|Hommes d'armes et mercenaires|Hombres de armas y mercenarios|Gewappnete und Söldner
+1558|Hommes d'armes anglais|Hombres de armas ingleses|Englische Gewappnete
+1559|Hommes d'armes mal équipés|Hombres de armas mal equipados|Schlecht ausgerüstete Gewappnete
+1560|Hommes d'honneur|Hombres de honor|Ehrenmänner
+1561|Hussards serbes|Húsares serbios|Serbische Husaren
+1562|Hussites à pied|Husitas a pie|Hussiten zu Fuß
+1563|Uzes ou Ghuzz|Uzos o ghuzz|Uzen oder Ghuzz
+1564|Valaques|Valacos|Walachen
+1565|Valets et sergents|Valets y sargentos|Valets und Sergeanten
+1566|Valets et serviteurs (smaasvenner)|Valets y sirvientes (smaasvenner)|Knappen und Diener (Smaasvenner)
+1567|Varègues|Varegos|Waräger
+1568|Troupes vassales bretonnes|Vasallos britanos|Britannische Vasallentruppen
+1569|Vassaux géorgiens|Vasallos georgianos|Georgische Vasallen
+1570|Vassaux musulmans|Vasallos musulmanes|Muslimische Vasallen
+1571|Vétérans albanais|Veteranos albaneses|Albanische Veteranen
+1572|Vétérans bruttiens|Veteranos brucios|Bruttische Veteranen
+1573|Vikings de retour de raid|Vikingos que regresan de una incursión|Vom Raubzug heimkehrende Wikinger
+1574|Mercenaires vikings|Mercenarios vikingos|Wikingersöldner
+1575|Volontaires crétois|Voluntarios cretenses|Kretische Freiwillige
+1576|Vougiers|Vougiers|Vougiers
+1577|Vougiers|Vougiers|Vougiers
+1578|Voynuks|Voynuks|Voynuks
+1579|Vélites|Vélites|Velites
+1580|=
+1581|=
+1582|Zhongxiao jun (troupes loyales)|Zhongxiao jun (tropas leales)|Zhongxiao jun (loyale Truppen)
+1583|Général monté sur éléphant|General montado en elefante|Feldherr auf Elefant

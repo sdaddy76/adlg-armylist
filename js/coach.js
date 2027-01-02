@@ -43,7 +43,7 @@
   // vantaggio atteso di a contro b in punti coesione (due turni di mischia, il primo con le cariche), con cache
   const CACHE = new Map();
   function edge(pa, pb, terr) {
-    const k = JSON.stringify([pa.type, pa.q, pa.cat, pa.sub, pa.armour, pa.impact, pa.imp, pb.type, pb.q, pb.cat, pb.sub, pb.armour, pb.impact, pb.imp, terr || 0]);
+    const k = JSON.stringify([pa, pb, terr || 0]); // tutto il profilo: anche A2M, asta, supporto, pavese e pali delle migliorie
     if (!CACHE.has(k)) CACHE.set(k, duel(pa, pb, { rounds: 2, n: 300, terr: terr || 0 }).net);
     return CACHE.get(k);
   }

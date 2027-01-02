@@ -1818,6 +1818,7 @@ function statsPickers(sel) {
     <div class="card"><h3>${T("byArmy")}</h3><select id="stArmy" style="width:100%"><option value="">— ${T("chooseArmy")} —</option>${ids.map((i) => `<option value="${i}" ${sel.army === i ? "selected" : ""}>${i} – ${esc(listName(LISTS[i]))}</option>`).join("")}</select></div>
     <div class="card"><h3>${T("byType")}</h3><select id="stType" style="width:100%"><option value="">— ${T("chooseType")} —</option>${types.map((t) => `<option value="${t.i}" ${sel.type === t.i ? "selected" : ""}>${esc(t.n)}</option>`).join("")}</select></div>
   </div>
+  <div class="card" id="ctCard"></div>
   <div class="card" id="cmpCard"><h3>${T("cmpTitle")}</h3><p class="mut">${T("cmpHelp")}</p>
     <div class="oddsPick"><select id="cA">${listOpts(sel.army || 53)}</select><span class="mut">${T("vs")}</span><select id="cB">${listOpts(89)}</select><button class="pri" id="cRun">${T("oddsRun")}</button></div>
     <div id="cOut"></div></div>
@@ -1838,7 +1839,52 @@ function statsPickers(sel) {
     <p><button id="sClr">${T("srchClear")}</button> <span class="mut">${T("sortHint")}</span></p>
     <div id="sRes"></div></div>`;
 }
+// ===== contromosse: le unità e gli eserciti che battono meglio un tipo di unità avversaria (js/counters.js) =====
+const CTR = { tid: "", army: "", foe: "", terr: 0, by: "net", allU: false, allA: false };
+function renderCounters() {
+  const B = $("ctCard"), C = window.ADLG_COUNTER; if (!B || !C) return;
+  const today = new Date().toISOString().slice(0, 10), t = TOURS.find((x) => x.id === CTR.tid) || null; if (!t) CTR.tid = "";
+  const tours = TOURS.filter((x) => !x.closed && (x.end_date || x.event_date || "9999") >= today || x.id === CTR.tid);
+  const allowed = ids.map((i) => LISTS[i]).filter((L) => L && !L.virtual && A.tournamentAllows(L, t)); if (CTR.army && !allowed.some((L) => L.id === +CTR.army)) CTR.army = "";
+  const rules = (t && t.rules) || [], out = new Set(rules.filter((r) => r.kind === "exclude").map((r) => r.type)), cap = {}; rules.filter((r) => r.kind === "max").forEach((r) => (cap[r.type] = r.n));
+  const foeLists = CTR.army ? [LISTS[CTR.army]] : allowed, keys = C.enemyKeys(foeLists);
+  const fam = (f) => (I.S.it["ctF_" + f] ? T("ctF_" + f) : T("ug_" + f));
+  const famO = keys.fams.map((f) => ["f:" + f, fam(f)]), tyO = keys.types.filter((k) => !out.has(k)).map((k) => ["t:" + k, typeName(k)]).sort((a, b) => a[1].localeCompare(b[1], LANG));
+  const known = new Map([...famO, ...tyO]); if (!known.has(CTR.foe)) CTR.foe = "";
+  const op = (v, n, s) => `<option value="${esc(v)}" ${String(v) === String(s) ? "selected" : ""}>${esc(n)}</option>`;
+  const nf = (x) => x.toLocaleString(LANG, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  let h = `<h3>🎯 ${T("ctTitle")}</h3><p class="mut">${T("ctLead")}</p><div class="ctf">
+    <label>${T("ctTour")}<select id="ctTour">${op("", T("fdNoTour"), CTR.tid)}${tours.map((x) => op(x.id, x.name + " · " + tourDates(x), CTR.tid)).join("")}</select></label>
+    <label>${T("ctFoeArmy")}<select id="ctArmy">${op("", T("ctAny"), CTR.army)}${allowed.map((L) => op(L.id, L.id + " – " + listName(L), CTR.army)).join("")}</select></label>
+    <label>${T("ctFoe")}<select id="ctFoe">${op("", "— " + T("ctPick") + " —", CTR.foe)}<optgroup label="${esc(T("ctFams"))}">${famO.map((o) => op(o[0], o[1], CTR.foe)).join("")}</optgroup><optgroup label="${esc(T("ctTypes"))}">${tyO.map((o) => op(o[0], o[1], CTR.foe)).join("")}</optgroup></select></label>
+    <label>${T("ctTerr")}<select id="ctTerr">${[0, 1, 2].map((i) => op(i, T("ctT" + i), CTR.terr)).join("")}</select></label>
+    <label>${T("ctBy")}<select id="ctBy">${op("net", T("ctNet"), CTR.by)}${op("value", T("ctValue"), CTR.by)}</select></label></div>`;
+  if (CTR.foe) {
+    const R = C.rank({ lists: allowed, foeLists, foe: CTR.foe, terr: CTR.terr, by: CTR.by, points: (t && t.points) || 200, exclude: out, maxOf: cap });
+    const uN = (r) => `${esc(typeName(r.type))}${r.q === "E" ? " " + T("elite") : r.q === "M" ? " " + T("mediocre") : ""}`, ups = (r) => r.ups.map((u) => esc(upName(u.name))).join(" · ");
+    if (!R.armies.length) h += `<p class="mut">${T("ctNone")}</p>`;
+    else {
+      const US = CTR.allU ? R.units : R.units.slice(0, 8), AS = CTR.allA ? R.armies : R.armies.slice(0, 12);
+      if (!CTR.army) h += `<details class="small"><summary>${T("ctWho", { n: R.foe.who.length })}</summary><p>${R.foe.who.map((i) => `<a href="#stats-${i}">#${i} ${esc(listName(LISTS[i]))}</a>`).join(" · ")}</p></details>`;
+      if (R.units[0].d.net <= 0) h += `<p class="msg warn">${T("ctBad")}</p>`;
+      h += `<h4>${T("ctUnits")}</h4><div class="ctl">${US.map((r, i) => `<div class="ctu"><b class="ctn">${i + 1}</b><div class="ctb"><b>${uN(r)}</b> <span class="mut small">${r.min}${r.maxc > r.min ? "–" + r.maxc : ""} pt · ${T("ctHave")}: ${r.lists.length}</span>${r.ups.length ? `<div class="mut small">${ups(r)}</div>` : ""}
+          <div class="ctm"><span class="g">${T("ctDone")} <b>${nf(r.d.done)}</b></span><span class="b">${T("ctTaken")} <b>${nf(r.d.taken)}</b></span><span>${T("ctKill")} <b>${Math.round(r.d.kill * 100)}%</b></span></div>
+          <div class="fchips">${R.why(r.p).map((k) => `<span class="fchip">${T("ctR_" + k)}</span>`).join("")}</div></div></div>`).join("")}</div>${!CTR.allU && R.units.length > US.length ? `<button type="button" id="ctAllU">${T("ctMore", { n: R.units.length })}</button>` : ""}
+        <h4>${T("ctArmies")}</h4><div class="flist">${AS.map((a, i) => `<div class="fres"><b class="ctn">${i + 1}</b>${bannerOf(a.list, 34)}<div class="fresb"><b><a href="#stats-${a.list}">#${a.list} ${esc(listName(LISTS[a.list]))}</a></b> <span class="mut small">${esc(TD(LISTS[a.list].dates) || "")}</span>
+          ${a.pick.slice(0, 3).map((r) => `<div class="small">${esc(LBL(r.it) || "")}${r.it.label ? ": " : ""}${uN(r)} <b>${r.n >= 99 ? T("all") : T("ctUpTo", { n: r.n })}</b> <span class="mut">${r.cost} pt${r.ups.length ? " · " + ups(r) : ""}${r.opt && r.sec.title ? " · " + esc(TD(r.sec.title)) : ""}</span></div>`).join("")}</div>
+          <button type="button" class="${t ? "pri" : ""}" data-ctopen="${a.list}">${t ? T("createForT") : T("fdOpen")}</button></div>`).join("")}</div>${!CTR.allA && R.armies.length > AS.length ? `<button type="button" id="ctAllA">${T("ctMore", { n: R.armies.length })}</button>` : ""}
+        <p class="mut small">${T("ctBlock")} ${T("ctHow")}</p>`;
+    }
+  }
+  B.innerHTML = h;
+  const set = (id, k, n) => ($(id).onchange = (e) => { CTR[k] = n ? +e.target.value : e.target.value; CTR.allU = CTR.allA = false; renderCounters(); $(id).focus({ preventScroll: true }); });
+  set("ctTour", "tid"); set("ctArmy", "army"); set("ctFoe", "foe"); set("ctTerr", "terr", 1); set("ctBy", "by");
+  if ($("ctAllU")) $("ctAllU").onclick = () => { CTR.allU = true; renderCounters(); }; if ($("ctAllA")) $("ctAllA").onclick = () => { CTR.allA = true; renderCounters(); };
+  B.querySelectorAll("[data-ctopen]").forEach((b) => (b.onclick = () => { army = A.newArmy(+b.dataset.ctopen, t ? t.points : (army && army.points) || 200, LISTS); if (t) army.tournament = t.id; armyName = ""; currentId = null;
+    location.hash = "#builder"; setupBuilder(); render(); window.scrollTo(0, 0); }));
+}
 function wirePickers() {
+  renderCounters();
   $("stArmy").onchange = (e) => { if (e.target.value) location.hash = "#stats-" + e.target.value; };
   $("cRun").onclick = async () => { const a = +$("cA").value, b = +$("cB").value; const [ta, tb] = await Promise.all([typicalOf(a, 200), typicalOf(b, 200)]);
     const note = [[a, ta], [b, tb]].map(([id, t]) => srcNote(id, t)).join(" · ");

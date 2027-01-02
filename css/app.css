@@ -1398,3 +1398,10 @@ html.cpropen{overflow:hidden}.cprealm{position:fixed;inset:0;z-index:70;backgrou
 .cprctl{display:flex;gap:10px;align-items:center;width:100%;max-width:900px}.cprctl button,.cprctl select{min-height:44px;min-width:48px}.cprctl input{flex:1;min-width:80px;min-height:44px}.cprnews{width:100%;max-width:900px;margin:0;padding-left:1.2em}.cprnews li{margin:.2rem 0}@media(max-width:700px){.cprctl{flex-wrap:wrap}.cprctl input{order:-1;flex-basis:100%}}
 /* tornei a campagna */
 .cprin{padding:0;margin:8px 0}.cprin canvas{max-height:min(74dvh,820px)}.ctscore{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center;font-size:1.05rem}.ctlist li{margin:.5rem 0}.ctsides{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px 18px}.ctsides label{display:flex;justify-content:space-between;gap:8px;align-items:center}.cttours{max-height:300px;overflow:auto}#ctHub summary,#ctMan summary{min-height:40px;cursor:pointer}
+
+/* contromosse nelle statistiche */
+.ctf{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:8px 0}.ctf label{display:flex;flex-direction:column;gap:3px;min-width:0}.ctf select{width:100%;min-width:0}
+#ctCard h4{margin:16px 0 6px}.ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:8px;margin-bottom:8px}
+.ctu{display:flex;gap:10px;padding:9px 11px;border:1px solid var(--line,#e2d8c2);border-radius:8px;min-width:0}.ctb{min-width:0;flex:1}.ctn{flex:none;width:24px;color:#8a2a2a}
+.ctm{display:flex;flex-wrap:wrap;gap:3px 14px;font-size:13.5px;margin:3px 0 5px}.ctm .g b{color:#2f6b2f}.ctm .b b{color:#a3262a}
+@media (max-width:560px){#ctCard .fres{flex-wrap:wrap}#ctCard .fresb{flex:1 1 60%}}

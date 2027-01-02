@@ -411,7 +411,18 @@
     ? `<g class="fig"><path d="M-10,8 L-9,-1 C-9,-4.6 -5,-5.6 -1,-5 L3.4,-5.4 L6,-12 L8.6,-13.6 L9,-11.6 L12.4,-8.2 L11.2,-6 L8.2,-6.6 L7.2,-.4 L8.2,8 H5.2 L4.2,1.8 H-4.8 L-6.4,8Z"/><path d="M-4.2,-3.6 L-3.6,-12 H2 L3,-3.6Z" fill="${col}"/><circle cx="-.8" cy="-14.8" r="2.9"/><path class="hm" d="M-4.2,-14.6 a3.4,3.8 0 0 1 6.8,0Z"/><path class="sp" d="M5,-2 L-8,-19"/></g>`
     : `<g class="fig"><path class="sp" d="M8.6,8 V-17"/><path class="tip" d="M8.6,-21.5 L10.6,-16.5 H6.6Z"/><path d="M-4.6,8 L-3.8,-6 H5 L6.4,8Z" fill="${col}"/><circle cx=".6" cy="-9" r="3.4"/><path class="hm" d="M-3.4,-8.8 a4,4.4 0 0 1 8,0Z"/><path d="M-3,-12.6 C-1.4,-17.6 4,-17.4 5.4,-11.6 C3,-13.8 0,-13.8 -3,-12.6Z" fill="${col}"/><path class="shd" d="M-9.4,-5.6 C-6.4,-5 -4.2,-5.8 -2.6,-6.8 C-1,-5.8 1.2,-5 4.2,-5.6 C4.2,.6 1.8,4.4 -2.6,6.8 C-7,4.4 -9.4,.6 -9.4,-5.6Z"/><circle cx="-2.6" cy="-.6" r="2.3" fill="${col}"/></g>`}<rect class="pl" x="-8.5" y="6.6" width="17" height="10" rx="3"/><text y="14.6" text-anchor="middle" class="cpnum">${n}</text>`;
   const markKind = (r) => (isCap(S, r.id) ? "cap" : r.port ? "sea" : "land");
-  const markLegend = () => `<span class="cpmarks">${[["land", "cpMarkLand"], ["sea", "cpMarkSea"], ["cap", "cpMarkCap"]].map(([k, t]) => `<span><svg viewBox="-9.5 -9.5 19 19" aria-hidden="true"><g class="cptown free ${k}"><circle r="8" fill="#f3e7c8" class="disc"/>${GLYPH[k]}</g></svg>${T(t)}</span>`).join("")}${P.on() && (THEMES[S.theme].map.riv || []).length ? `<span><svg viewBox="-9.5 -9.5 19 19" aria-hidden="true"><g class="cpbridge">${P.BRIDGE}</g></svg>${T("cpMarkRiver")}</span>` : ""}</span>`;
+  // legenda: ogni simbolo è un pulsante, toccandolo si legge la regola
+  let LEGK = null, LEGO = true; try { LEGO = localStorage.getItem("adlg-cpleg") !== "0"; } catch (e) { /* resta aperta */ }
+  const legIcon = (k) => { const sv = (x) => `<svg viewBox="-9.5 -9.5 19 19" aria-hidden="true">${x}</svg>`, tx = (t) => sv(`<text y="5" text-anchor="middle" class="e">${t}</text>`);
+    switch (k) { case "land": case "sea": case "cap": return sv(`<g class="cptown free ${k}"><circle r="8" fill="#f3e7c8" class="disc"/>${GLYPH[k]}</g>`);
+      case "river": return sv(`<g class="cpbridge">${P.BRIDGE}</g>`); case "mud": return sv('<text y="6" text-anchor="middle" class="m">≈</text>'); case "wall": return sv('<circle r="7.6" class="cpwall" style="stroke-width:2.4;stroke-dasharray:3 1.6"/>');
+      case "lane": return sv('<path d="M-9,4 Q0,-7 9,4" class="lane"/>'); case "army": return `<svg viewBox="-14 -22 28 40" aria-hidden="true"><g class="cptok">${pawn("#a3231b", false, "12")}</g></svg>`;
+      case "fleet": return sv('<g class="cpship"><path class="hull" d="M-8,2 H8 L5.4,7 H-5.4Z"/><path class="mast" d="M0,2 V-9"/><path class="sail" d="M.8,-8.6 C7,-7 7,-2 .8,.4Z M-.8,-8.6 C-5,-6 -5,-2 -.8,.4Z" fill="#a3231b"/></g>');
+      case "siege": return tx("🔥"); case "scout": return tx("🔭"); default: return tx(P.ICON[k] || ""); } };
+  const legBox = () => (LEGK ? `<b>${esc(P.tx("y_" + LEGK))}</b> ${esc(P.symRule(LEGK))}` : "");
+  const markLegend = () => `<details class="cphelp cpleg"${LEGO ? " open" : ""}><summary>${P.tx("legT")}</summary><div class="cpmarks">${P.symList().map((k) => `<button type="button" data-cpleg="${k}" aria-pressed="${LEGK === k}">${legIcon(k)}${esc(P.tx("y_" + k))}</button>`).join("")}</div><p class="small cplegr" role="status"${LEGK ? "" : " hidden"}>${legBox()}</p></details>`;
+  const bindLegend = (host) => { const d = host.querySelector(".cpleg"); if (!d) return; d.ontoggle = () => { LEGO = d.open; try { localStorage.setItem("adlg-cpleg", LEGO ? "1" : "0"); } catch (e) { /* vale fino alla chiusura */ } }; const q = d.querySelector(".cplegr");
+    d.querySelectorAll("[data-cpleg]").forEach((b) => (b.onclick = () => { LEGK = LEGK === b.dataset.cpleg ? null : b.dataset.cpleg; d.querySelectorAll("[data-cpleg]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.cpleg === LEGK)); q.hidden = !LEGK; q.innerHTML = legBox(); })); };
   // UPP = unità della mappa per pixel dello schermo, MARK = raggio dei segnalini in pixel: i segnalini hanno la misura giusta a ogni ingrandimento
   function citySvg(th, R, sA, reach) { const M = th.map, W = M.w, H = M.h; const bg = mapBg(th); const K = (MARK * UPP) / 8.8; const px = (n) => (n * UPP).toFixed(2);
     const ids = M.nodes.map((n) => n[0]);
@@ -434,7 +445,7 @@
       const mark = `<g transform="translate(${r.x} ${r.y}) scale(${K * (cap ? 1.35 : 1.1)})" class="cptown ${markKind(r)}${f ? "" : " free"}"><circle r="8" fill="${col}" class="disc"/>${GLYPH[markKind(r)]}</g>`;
       return `<g class="cpreg cpcity${INFO === r.id ? " info" : ""}${go ? " reach" : ""}${path.includes(r.id) ? " onpath" : ""}${here ? " here" : ""}" data-cpreg="${r.id}">
         <circle class="cphit" cx="${r.x}" cy="${r.y}" r="${Math.min(Math.max(15 * K, 13 * UPP), Math.max(NN[r.id] * .52, 6.5 * K))}"/>${go ? `<circle class="cpring" cx="${r.x}" cy="${r.y}" r="${13.5 * K}"/>` : ""}${here ? `<circle class="cphere" cx="${r.x}" cy="${r.y}" r="${13 * K}"/>` : ""}${mark}
-        ${r.mud && season(S) === "autumn" ? `<text x="${r.x - 15 * K}" y="${r.y + 2 * K}" text-anchor="middle" class="cpmud">≈</text>` : ""}</g>`; }).join("");
+        ${r.mud && season(S) === "autumn" ? `<g class="cpmudg" data-cpsy="mud" data-cpr="${r.id}" data-x="${r.x - 15 * K}" data-y="${r.y - 2 * K}"><circle class="hit" cx="${r.x - 16 * K}" cy="${r.y - 2 * K}" r="${8 * K}"/><text x="${r.x - 15 * K}" y="${r.y + 2 * K}" text-anchor="middle" class="cpmud">≈</text></g>` : ""}</g>`; }).join("");
     // pedina dell'esercito: fante o cavaliere sulla base del colore del giocatore, con il numero di unità («?» se la composizione non è nota)
     const toks = S.armies.map((a) => { const R0 = R[a.region]; const same = armiesIn(a.region); const i = same.indexOf(a), n = same.length; const st = n > 3 ? 54 / (n - 1) : 27; const x = R0.x + (i - (n - 1) / 2) * st * K, y = R0.y - 25 * K;
       const mine = a.side === S.me && !a.fresh; const kn = known(a, S.me), sc = scouted(a, S.me);
@@ -669,18 +680,25 @@
       CENTER = [CENTER[0] + dx * f, CENTER[1] + dy * f]; ZOOM = z; draw(); };
     // la scheda sta sopra la mappa accanto alla città cliccata (sotto se c'è posto, altrimenti sopra) e la segue quando si scorre
     const pop = host.querySelector("#cpInfo");
-    const put = (el, id) => { const c = host.querySelector(`[data-cpreg="${id}"] .disc`); if (!c) return;
+    const put = (el, id, c) => { c = c || host.querySelector(`[data-cpreg="${id}"] .disc`); if (!c) return;
       const b = box0.getBoundingClientRect(), q = c.getBoundingClientRect(), v = mw.getBoundingClientRect(); const cx = q.left + q.width / 2, cy = q.top + q.height / 2;
       el.style.visibility = cx < v.left || cx > v.right || cy < v.top || cy > v.bottom ? "hidden" : "visible";
       const w = el.offsetWidth, h = el.offsetHeight, gap = 8; const below = q.bottom - b.top + gap, above = q.top - b.top - gap - h;
       const fits = below + h <= b.height || above >= 0; // scheda alta (scout): di fianco alla città, sempre dentro il riquadro
       const side = q.right - b.left + gap + w <= b.width ? q.right - b.left + gap : q.left - b.left - gap - w;
       el.style.left = Math.max(4, Math.min(b.width - w - 4, fits ? cx - b.left - w / 2 : side)) + "px"; el.style.top = (fits ? (below + h <= b.height ? below : above) : Math.max(4, Math.min(b.height - h - 4, cy - b.top - h / 2))) + "px"; };
-    const place = () => { if (pop && INFO) put(pop, INFO); };
+    // scheda con la regola di un simbolo toccato sulla mappa (ponte o fango): c'è una sola scheda per volta
+    let sym = null; const symOff = () => { if (sym) sym.el.remove(); sym = null; if (pop) pop.hidden = false; };
+    const symAt = () => (sym ? host.querySelector(sym.q) : null);
+    const symOn = (g) => { const d = g.dataset, k = d.cpsy, q = k === "river" ? `[data-cpe="${d.cpe}"]` : `[data-cpsy="mud"][data-cpr="${d.cpr}"]`; if (sym && sym.q === q) return symOff(); symOff(); hovOff(); if (pop) pop.hidden = true;
+      const e = k === "river" ? th.edges[+d.cpe] : null; const el = document.createElement("div"); el.className = "cpinfo cpsym"; el.setAttribute("role", "status");
+      el.innerHTML = `<button type="button" class="x" aria-label="${esc(T("cpDesel"))}">✕</button><b>${esc(e ? P.tx("bridgeB", { a: R[e[0]].name, b: R[e[1]].name }) : P.tx("mudB", { a: R[d.cpr].name }))}</b><p class="small">${esc(P.symRule(k))}</p>`;
+      box0.appendChild(el); el.querySelector(".x").onclick = symOff; sym = { q, el }; put(el, null, g.querySelector(".hit")); };
+    const place = () => { if (sym) { const c = symAt(); if (c) put(sym.el, null, c.querySelector(".hit")); else symOff(); return; } if (pop && INFO) put(pop, INFO); };
     // con il mouse la scheda si apre già passando sulla città o su una pedina; il clic la lascia aperta
     const hov = host.querySelector("#cpHov");
-    const hovOff = () => { hov.hidden = true; if (pop) pop.hidden = false; };
-    const hovOn = (id) => { if (drag) return; const go = sel && canOrder() && nextSteps(sel).includes(id); hov.innerHTML = cityCard(id) + (go ? `<p class="act">👆 ${T(armiesIn(id).some((a) => enemy(a.side, S.me)) ? "cpClickAttack" : "cpClickMove")}${P.on() && P.riverEdge(pathOf(sel)[pathOf(sel).length - 1] || sel.region, id) ? `<br><small>${T("cpOverRiver")}</small>` : ""}</p>` : ""); hov.classList.toggle("mv", !!sel); hov.hidden = false; if (pop) pop.hidden = true; put(hov, id); };
+    const hovOff = () => { hov.hidden = true; if (pop && !sym) pop.hidden = false; };
+    const hovOn = (id) => { if (drag || sym) return; const go = sel && canOrder() && nextSteps(sel).includes(id); hov.innerHTML = cityCard(id) + (go ? `<p class="act">👆 ${T(armiesIn(id).some((a) => enemy(a.side, S.me)) ? "cpClickAttack" : "cpClickMove")}${P.on() && P.riverEdge(pathOf(sel)[pathOf(sel).length - 1] || sel.region, id) ? `<br><small>${T("cpOverRiver")}</small>` : ""}</p>` : ""); hov.classList.toggle("mv", !!sel); hov.hidden = false; if (pop) pop.hidden = true; put(hov, id); };
     const ix = host.querySelector("#cpInfoX"); if (ix) ix.onclick = () => { INFO = null; render(); };
     const on = (id, f) => { host.querySelector(id).onclick = f; };
     on("#cpZp", () => zoomTo(ZOOM * 1.5)); on("#cpZm", () => zoomTo(ZOOM / 1.5)); on("#cpZa", () => { ZAUTO = false; ZOOM = 1; draw(); });
@@ -711,7 +729,10 @@
       fp.onclick = () => { fullOff(); SF().campBattle(get(f.a), get(f.b), regionOf(f.r), { title: R[f.r].name, a: fN(get(f.a).side), b: fN(get(f.b).side) }); };
       host.querySelector("#cpFAuto").onclick = (e) => wait(e.target, () => { resolveFight(f); stepFights(); }); host.querySelector("#cpFAll").onclick = (e) => wait(e.target, () => stepFights(true)); }
     const nw = host.querySelector("#cpNewsX"); if (nw) nw.onclick = () => { S.news = null; save(S); render(); };
+    bindLegend(host);
     const bindMap = () => { hovOff();
+      host.querySelectorAll("[data-cpsy]").forEach((g) => (g.onclick = (e) => { e.stopPropagation(); // se il simbolo copre una città, il tocco dentro il cerchio vale per la città
+        const c = [...host.querySelectorAll("[data-cpreg]")].find((x) => { const q = x.querySelector(".disc").getBoundingClientRect(); return Math.hypot(e.clientX - q.left - q.width / 2, e.clientY - q.top - q.height / 2) < q.width / 2; }); if (c) c.onclick(); else symOn(g); }));
       host.querySelectorAll("[data-cpreg],[data-cpat]").forEach((g) => { const id = g.dataset.cpreg || g.dataset.cpat; g.onpointerenter = (e) => { if (e.pointerType === "mouse") hovOn(id); }; g.onpointerleave = hovOff; });
       const cityClick = (r) => { const g = host.querySelector(`[data-cpreg="${r}"]`); if (g) g.onclick(); };
       host.querySelectorAll("[data-cparmy]").forEach((g) => (g.onclick = (e) => { e.stopPropagation(); PICK = null; SELF = null; SEL = SEL === g.dataset.cparmy ? null : g.dataset.cparmy; render(); }));
